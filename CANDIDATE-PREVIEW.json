@@ -1,34 +1,29 @@
 {
     "status":  "test-only",
-    "provenance":  "Noncanonical integrated practice candidate; not production or public Roblox release.",
-    "source_branch":  "test/unified-obby-readability",
-    "source_sha":  "d0dd788411b4c8a63aaefa75f73eb27bdca31632",
+    "provenance":  "Noncanonical integrated practice candidate; not production, Roblox publication or a native graphics/physics benchmark.",
+    "source_branch":  "test/unified-main1-giant-shop",
+    "source_sha":  "9a61b6a6e6b0fe657aae8876af5207843958a537",
     "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
     "reviewed_parents":  {
-                             "expedition_loading":  "e7c7c26648eb474561b4b616e8c5301823685eaa",
-                             "actual_practice_obby":  "d93c8b9dd43a182d0948e466823fe4ccfbae6232",
-                             "camera_sign":  "51b327460dc4eeeaa09d04bbb729af2a53912f0e",
-                             "pet_portrait":  "366725ef4a880605a7369b43f5de75dd20c9291f"
+                             "main1_shop":  "cfcaab10e543369e59a8ac4d22cf5bbe8c6f4c25",
+                             "giant_challenge":  "f89b32d56c334558f0a82da538830e625e0f8301",
+                             "union":  "14f49e97f7a2876b28dad84a77befc729486c837"
                          },
-    "filename":  "DucksOverboard-Obby-Readability-test-candidate.rbxl",
-    "sha256":  "a963a458ff5f3c430f06b1c6ccbf91970f13bcde7dd9ef376b9fd635a879f8eb",
-    "practice_features":  "All prior expedition/loading practice: four pet slots/followers/fusion, event weather and earned 20%/250x/10x variants, gems, free milestone wheel, confirmed voyage rebirth, lifetime wallet, chat-aware journal; actual Secret Tide Steps obby via starter prompt with server-private no-flock gate and fixed repeatable 350-credit completion (wallet and lifetime only), improved plaque-only camera occlusion readability and framed/lit companion portraits.",
+    "filename":  "DucksOverboard-Expanded-Giant-Wardrobe-test-candidate.rbxl",
+    "sha256":  "0992e747e327b1ed933a68feac757a64213677a68836c0eaf4ff376ffcdebe0e",
+    "bytes":  1302516,
+    "practice_features":  "Prior loading, pet collection/four followers/fusion, earned weather variants, expedition, gems, free milestone wheel, rebirth, repeatable 350-credit obby and camera/pet portrait fixes; bright enlarged Main1 (10.01384x playable footprint) with working ferry and three calm routes, south moving giant-wave challenge, earned outer jump progression, six actual physical south pickups, and real earned credit/gem wardrobe shop with five original cosmetic items and wheel charm.",
     "validation":  {
-                       "source":  "Exact merge of reviewed obby, camera and portrait; 11 resulting camera/portrait blobs match parents, public noreply and privacy scan clear.",
+                       "source":  "Exact normal merge of reviewed cfcaab1 and f89b32d; only simulator conflict and fixture reconciliation plus vault. Public noreply, sensitive-pattern scan clear.",
                        "core_groups":  48,
-                       "geometry":  "714 original Harbor parts, 13 walkables, one seabed",
-                       "obby":  "6 pure groups including 100 independent repeat runs; actual strict server 3 consecutive 350 payouts + two concurrent players, fall/leave/return, unchanged physical XP egg tokens, later rescue",
-                       "camera":  "Four sides, no near fade, lamp retained and cleanup under strict mock",
-                       "pet_portraits":  "Pure geometry and actual procedural/exported bounding fit, viewer lighting, resize and mesh upgrade, four animated hero yaw cycles and cleanup under strict mock",
-                       "prior_ui":  "All existing UX, gallery, pet-v2, expedition, HUD/chat, weather, follower, loading, progression and inventory checks",
-                       "strict":  "obby_gate, camera_sign, pet_portraits, loading_screen, expedition, pet_inventory, weather, pet_followers, journal_chat, hud_hazard, center_light, water, lighthouse, two_players; both actual UI callback adapters pass. Five repairs by 299 simulated seconds, 100 physical rescued level6.",
-                       "blood":  "Frozen check, VM 8/8, lint0 and actual Luau catalog/policy parity pass",
-                       "compile":  "pass (12K LOC)",
-                       "analyze":  "pass, preexisting stamina style warnings only",
-                       "rojo":  "pass",
-                       "native":  "Exact candidate startup, course native jump physics/proximity, camera signage visual quality, pet portrait rendering, performance/mobile/controller remain unverified. No active user Studio changed."
+                       "compile":  "14K LOC pass, analyzer and client API pass",
+                       "geometry":  "714 original parts, 13 walkable + seabed, 489 expansion parts/16 walkables, 252 noncolliding boundary ornaments; original transforms and geometry unchanged; exact two permitted labels",
+                       "giant":  "Actual strict server starter stage1 wave fail, earned JumpPower82 full sweep and landing receipt once, no instant wallet award, six actual carries/bank +6 credits +6 physical rescues +48 tokens; other routes calm",
+                       "shop":  "Actual physical lifetime41 and wallet41, Signal Pin purchase15 leaves wallet26 and lifetime41/power82, replay denied; XP/physical/token unchanged at purchase, real equipped renderer, return starter power58",
+                       "strict":  "12 independently rerun strict scenarios main1_slice/map_transit/map_expansion/scenic_boundary/jump_service/wardrobe_visuals/expedition/obby_gate/pet_inventory/weather/hud_hazard/camera_sign, actual PetV2+Expedition+Shop GUI adapters, pure giant checks and full core build pass",
+                       "blood":  "Frozen check, VM8/8, lint0, actual Luau parity",
+                       "native":  "Not yet validated on native Studio graphics, physics, input, mobile/controller or hardware FPS."
                    },
-    "exclusions":  "Practice memory only, no live saves, paid currency, live purchases/gear/accessory effects, expanded map access, giant hazards or jump upgrades. Bright World separate visual A/B; original or external audio not added. No public Roblox place deployment.",
-    "bytes":  1252086,
-    "date_utc":  "2026-12-31T09:35:09Z"
+    "exclusions":  "Practice memory only; Main2 locked, giant enabled on south only, starter upgrades not enabled, no live persistence or Robux, no alternate egg art, no original/external audio, no production publication.",
+    "date_utc":  "2026-12-31T10:11:03Z"
 }
