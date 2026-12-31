@@ -1,29 +1,30 @@
 {
     "status":  "test-only",
-    "provenance":  "Noncanonical integrated practice candidate; not production, Roblox publication or a native graphics/physics benchmark.",
-    "source_branch":  "test/unified-main1-giant-shop",
-    "source_sha":  "9a61b6a6e6b0fe657aae8876af5207843958a537",
+    "provenance":  "Noncanonical integrated practice candidate; not production, native render/physics proof or Roblox publication.",
+    "source_branch":  "test/unified-main1-giant-shop-starter",
+    "source_sha":  "8ae0d5d31054c125c1d031898ca8a5a4bd95e6af",
     "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
     "reviewed_parents":  {
-                             "main1_shop":  "cfcaab10e543369e59a8ac4d22cf5bbe8c6f4c25",
-                             "giant_challenge":  "f89b32d56c334558f0a82da538830e625e0f8301",
-                             "union":  "14f49e97f7a2876b28dad84a77befc729486c837"
+                             "main1_giant_shop":  "9a61b6a6e6b0fe657aae8876af5207843958a537",
+                             "starter_jump":  "f1d7146adf6457737385d3b143e11cc5e2523248"
                          },
-    "filename":  "DucksOverboard-Expanded-Giant-Wardrobe-test-candidate.rbxl",
-    "sha256":  "0992e747e327b1ed933a68feac757a64213677a68836c0eaf4ff376ffcdebe0e",
-    "bytes":  1302516,
-    "practice_features":  "Prior loading, pet collection/four followers/fusion, earned weather variants, expedition, gems, free milestone wheel, rebirth, repeatable 350-credit obby and camera/pet portrait fixes; bright enlarged Main1 (10.01384x playable footprint) with working ferry and three calm routes, south moving giant-wave challenge, earned outer jump progression, six actual physical south pickups, and real earned credit/gem wardrobe shop with five original cosmetic items and wheel charm.",
+    "filename":  "DucksOverboard-Superjump-Expedition-test-candidate.rbxl",
+    "sha256":  "52c6da0c90e961d8958c27dd5539e4a9e0c657ece8b9b5e7792c18b83d823fee",
+    "bytes":  1303687,
+    "practice_features":  "All prior loading, four pet slots/followers/fusion, weather variants, expedition, gems, milestone wheel, rebirth, repeatable 350-credit obby, readability and portraits, bright Main1 (10.01384x playable footprint), working ferry, three calm routes, southern live giant-wave challenge and earned wardrobe; now also server-authoritative earned jump upgrades at supported starter deck, with verified return reapplying earned entitlement and temporary baseline58 while in obby/water.",
     "validation":  {
-                       "source":  "Exact normal merge of reviewed cfcaab1 and f89b32d; only simulator conflict and fixture reconciliation plus vault. Public noreply, sensitive-pattern scan clear.",
+                       "source":  "Exact normal merge; sole fixture conflict, Dock byte-identical to reviewed starter parent. Public noreply and sensitive-pattern scan clear.",
                        "core_groups":  48,
-                       "compile":  "14K LOC pass, analyzer and client API pass",
-                       "geometry":  "714 original parts, 13 walkable + seabed, 489 expansion parts/16 walkables, 252 noncolliding boundary ornaments; original transforms and geometry unchanged; exact two permitted labels",
-                       "giant":  "Actual strict server starter stage1 wave fail, earned JumpPower82 full sweep and landing receipt once, no instant wallet award, six actual carries/bank +6 credits +6 physical rescues +48 tokens; other routes calm",
-                       "shop":  "Actual physical lifetime41 and wallet41, Signal Pin purchase15 leaves wallet26 and lifetime41/power82, replay denied; XP/physical/token unchanged at purchase, real equipped renderer, return starter power58",
-                       "strict":  "12 independently rerun strict scenarios main1_slice/map_transit/map_expansion/scenic_boundary/jump_service/wardrobe_visuals/expedition/obby_gate/pet_inventory/weather/hud_hazard/camera_sign, actual PetV2+Expedition+Shop GUI adapters, pure giant checks and full core build pass",
-                       "blood":  "Frozen check, VM8/8, lint0, actual Luau parity",
-                       "native":  "Not yet validated on native Studio graphics, physics, input, mobile/controller or hardware FPS."
+                       "compile":  "14K LOC pass, analyzer/API checks",
+                       "geometry":  "714 original parts transforms unchanged except RGB, 13 walkables and seabed, 489 expansion parts/16 walkables, 252 scenic ornaments",
+                       "starter":  "Actual legitimate stage1/2/3/4 JumpPower58/82/104/128, peaks8.57/17.11/27.56/41.73; legacy wave, physical bank, water baseline, hostile warp/hover, four-slot strongest, frozen midair unequip, obby58 and restored128, second player/reset",
+                       "giant":  "Stage1 fails south crest, earned82 full sweep/one landing receipt, six actual carries and bank +6 credits/+6 rescues/+48 tokens, no instant grant",
+                       "shop":  "Wallet41 -\u003e 26 after spend15; lifetime41 and power82 preserved, replay rejected, actual rendered wearer; supported starter return restores earned82",
+                       "author":  "23 strict scenes, 3 GUI adapters, all pure/compile/build/Bright and Blood pass, exact identical hash",
+                       "independent":  "15 strict scenes rerun in detached exact worktree: starter_jump_upgrade/main1_slice/map_transit/map_expansion/jump_service/wardrobe_visuals/expedition/obby_gate/pet_inventory/weather/hud_hazard/camera_sign/water/lighthouse/two_players; 3 actual UI adapters and starter/giant pure checks; lighthouse five repairs by299s; exact Rojo hash",
+                       "blood":  "Frozen check, VM8/8, lint0, Luau parity",
+                       "native":  "Native Studio graphics/input/physics/mobile/controller/FPS remain unverified; no active user Studio changed."
                    },
-    "exclusions":  "Practice memory only; Main2 locked, giant enabled on south only, starter upgrades not enabled, no live persistence or Robux, no alternate egg art, no original/external audio, no production publication.",
-    "date_utc":  "2026-12-31T10:11:03Z"
+    "exclusions":  "Practice memory only; Main2 locked (no permit), giant enabled south only; stage5 entitlement policy but no actual stage5 starter playtest claimed, no live persistence or Robux, alternate egg art not included, no production publication.",
+    "date_utc":  "2026-12-31T10:16:52Z"
 }
