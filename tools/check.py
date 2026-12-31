@@ -1,0 +1,18 @@
+"""Run the same verification locally on Windows, macOS or Linux."""
+from pathlib import Path
+from subprocess import run
+import os
+import sys
+
+root=Path(__file__).resolve().parents[1]
+os.chdir(root)
+def check(*cmd):
+    run(list(map(str,cmd)),check=True)
+
+check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
+check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau')
+check('luau','tests/run.luau')
+check(sys.executable,'tools/build.py')
+with open('build/DucksOverboard.rbxl','rb') as f:
+    assert f.read(8)==b'<roblox!'
+print('Place header OK')
