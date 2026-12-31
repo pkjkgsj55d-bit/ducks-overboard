@@ -1,6 +1,6 @@
 -- All distances in studs, times in seconds relative to a replicated round epoch.
 local C = {
-    Bank = 18, Limit = 6, Refill = 11, Goal = 24, Boost = 12,
+    Bank = 18, Limit = 6, Refill = 7, Goal = 24, Boost = 12,
     Floor = 6, Radius = 4.7, Speed = 20, WaveSpeed = 14, JumpClearance = 2.8,
     -- Push-your-luck extras. A plain six-bird trip still pays exactly 21.
     GoldBonus = 8, DaringCap = 12, BuddyWindow = 4, BuddyStars = 3, BuddyFlock = 3,
@@ -33,7 +33,7 @@ local C = {
         {kind="flock",need=3,goal=1,reward=5,text="Bring 3 home in one trip",tip="Pass the first duck and keep walking"},
         {kind="leap",goal=1,reward=6,text="Jump a wave with a duck",tip="Jump when the top bar says JUMP NOW"},
         {kind="lane",goal=3,reward=6,text="Rescue 3 from %s pier",tip="Signs at the far end name each pier"},
-        {kind="flock",need=6,goal=1,reward=10,text="Bring home a full flock",tip="Side docks hold two of the six"},
+        {kind="flock",need=6,goal=1,reward=10,text="Bring 6 home in one trip",tip="Side docks hold two of the six"},
         {kind="gold",goal=1,reward=10,text="Bring home a golden duck",tip="Follow the beam of light. Leave room for it"},
         {kind="piers",need=2,goal=1,reward=12,text="Visit 2 piers in one trip",tip="Walk around the deck outside the ring"},
         {kind="leap",goal=3,reward=12,text="Jump 3 waves with ducks",tip="They do not need to be in one trip"},
@@ -44,6 +44,24 @@ local C = {
 for lane, dir in ipairs(C.Lanes) do
     for _,spec in ipairs({{29,0,1},{43,0,2},{55,-10,lane+2},{55,10,7},{73,0,1},{95,0,8}}) do
         table.insert(C.Spots, {lane=lane,kind=spec[3],x=dir.x*spec[1]-dir.z*spec[2],z=dir.z*spec[1]+dir.x*spec[2]})
+    end
+end
+-- Preserve legacy IDs 1..24: the golden schedule and original rescue route
+-- still index those exact six sites per pier. Add safely separated off-route
+-- waiting ducks on the existing dry piers/side landings, not on the new hub.
+C.CoreSpotCount=#C.Spots
+local beachExtras={ -- distinct local decor leaves different free beach areas
+    {{84.5,12},{94,11.5}},
+    {{85.5,12},{95,11.5}},
+    {{84.5,12},{93.5,15}},
+    {{84.5,12},{93.5,15}},
+}
+for lane,dir in ipairs(C.Lanes) do
+    local spots={{46.3,-14},{46.3,14},{63.7,-14},{63.7,14}}
+    for _,spec in ipairs(beachExtras[lane]) do table.insert(spots,spec) end
+    for j,spec in ipairs(spots) do
+        table.insert(C.Spots,{lane=lane,kind=(lane+j-2)%#C.Birds+1,
+            x=dir.x*spec[1]-dir.z*spec[2],z=dir.z*spec[1]+dir.x*spec[2]})
     end
 end
 -- Staggered forecasts. The long calm after each third breaker is a full-route window.

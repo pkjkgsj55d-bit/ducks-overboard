@@ -19,10 +19,21 @@ function R.worth(p,c)
     for _ in pairs(p.carriedGold) do gold+=1 end
     return n*(n+1)/2+p.daring+gold*c.GoldBonus, gold
 end
+-- Personal refill supply; only server Dock supplies a ready/live same-zone
+-- population. Existing outstanding cooldown deadlines do not change when
+-- someone arrives or leaves. Pure callers default to the solo rate.
+function R.refillFor(c,active)
+    if type(active)~="number" or active~=active or math.abs(active)==math.huge then active=1 end
+    active=math.clamp(math.floor(active),1,5)
+    local reduction=if active==1 then 0 elseif active==2 then 2 elseif active<=4 then 3.5 else 4
+    return math.max(3,c.Refill-reduction)
+end
 function R.release(p,c,t,success)
     local n=#p.flock
+    local refill=p.refillSeconds
+    if type(refill)~="number" or refill~=refill or refill<3 or refill>c.Refill then refill=c.Refill end
     for _,id in ipairs(p.flock) do
-        p.taken[id]=if success then t+c.Refill else nil
+        p.taken[id]=if success then t+refill else nil
         if success then
             p.seen[c.Spots[id].kind]=true
             if p.carriedGold[id] then p.gold[c.Spots[id].kind]=true end

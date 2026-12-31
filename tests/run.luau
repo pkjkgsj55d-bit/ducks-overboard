@@ -73,11 +73,12 @@ end
 
 test("map layout and first playable route in all four directions",function()
     equal(#C.Lanes,4)
-    equal(#C.Spots,24)
+    equal(C.CoreSpotCount,24)
+    equal(#C.Spots,48)
     local seen={}
     for i,s in ipairs(C.Spots) do
         equal(C.locate(s.x,s.z),s.lane)
-        equal(s.lane,1+math.floor((i-1)/6))
+        equal(s.lane,if i<=C.CoreSpotCount then 1+math.floor((i-1)/6) else 1+math.floor((i-C.CoreSpotCount-1)/6))
         assert(C.Birds[s.kind])
         seen[s.kind]=true
     end

@@ -894,6 +894,31 @@ Run.Heartbeat:Connect(function(frameDt)
     last=t
     local spot,_,number=C.golden(t)
     crew.golden,crew.goldNumber=spot,number
+    -- A personal duck is never stolen by another player. Speed subsequent
+    -- successful-bank refills only, based on authoritative living ready crew
+    -- in this zone. Snapshot before any player moves for this heartbeat:
+    -- departure/order/iteration cannot re-time an already-banked duck.
+    local counts={}
+    local eligible={}
+    for pl,p in pairs(roster) do
+        local char=pl.Character
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if pl.Parent and p.ready and hum and root and hum.Health>0 and not root.Anchored
+            and p.faultCharacter~=char and (not hasObby or not Obby.shouldSuspendHarbor(pl))
+            and (not hasMap or not Transit.isTransitioning(pl)) then
+            local current=zone(pl)
+            if type(current)=="string" and current~="" then eligible[pl]=current;counts[current]=(counts[current] or 0)+1 end
+        end
+    end
+    for pl,p in pairs(roster) do
+        local active=eligible[pl] and counts[eligible[pl]] or 1
+        local refill=R.refillFor(C,active)
+        if p.refillSeconds~=refill then
+            p.refillSeconds=refill
+            pl:SetAttribute("DuckRefillSeconds",refill)
+        end
+    end
     for pl,p in pairs(roster) do
         if p.ready and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
             local ok,why=pcall(update,pl,p,t,frameDt)
