@@ -30,7 +30,7 @@ local cachedHarborSupport={}
 for _,p in ipairs(haul:GetDescendants()) do
     if p:IsA("BasePart") and p.CanCollide and p.CanQuery then table.insert(cachedHarborSupport,p) end
 end
-assert(#cachedHarborSupport==34)
+assert(#cachedHarborSupport==39)
 function methods.Raycast(_,from,ray,params)
     local best=nil
     for _,model in ipairs(params.FilterDescendantsInstances) do
@@ -137,7 +137,7 @@ end
 -- Route around the perimeter, not through local banking circles. Entry/exit
 -- is along continuous z0 bridge and each bank stays avoided unless deliberate.
 local function collectCell(b,cell,target,exit)
- local mid=cell.z>0 and 10 or -10
+ local mid=cell.near and -52 or 10
  local side=nil
  local route=L.starterSpots(cell)
  for _,spot in ipairs(route) do
@@ -145,14 +145,14 @@ local function collectCell(b,cell,target,exit)
   local sign=if spot.x<cell.x then -1 else 1
   local edge=cell.x+sign*45.5
   if side~=sign then
-   if side then walk(b,cell.x+side*45.5,mid) else walk(b,cell.x,0) end
+   if side then walk(b,cell.x+side*45.5,mid) else walk(b,cell.x,if cell.near then mid else 0) end
    walk(b,edge,mid);side=sign
   end
   walk(b,edge,spot.z);walk(b,spot.x,spot.z);walk(b,edge,spot.z)
  end
  if exit then
   ck(side~=nil,"visited cell")
-  walk(b,cell.x+side*45.5,mid);walk(b,cell.x+side*45.5,0)
+  walk(b,cell.x+side*45.5,mid);if not cell.near then walk(b,cell.x+side*45.5,0) end
  end
  return side
 end
@@ -183,13 +183,26 @@ ck(state(A).creditedDucks==156250 and count(A)==120,"max/stale no debit")
 action(A,"Equip","");ck(count(A)==120 and state(A).speciesMultiplier==1,"unequip leaves capacity")
 wait(8);walk(A,180,0)
 -- 47+47+26 genuine distinct physical pickups, no earlier bank.
-local order={L.StarterCells[6],L.StarterCells[5],L.StarterCells[7]}
+local order={L.StarterCells[6],L.StarterCells[7],L.StarterCells[5]}
 for i,cell in ipairs(order) do
  local target=if i==1 then 47 elseif i==2 then 94 else 120
+ if i==2 then
+  -- Actual 36-wide cell7 causeway, no positional grants or water crossing.
+  path(A,{{200,0},{200,-52}})
+ elseif i==3 then
+  -- Actual adjoining continuous northern coast shares its south rim;
+  -- stay on it rather than cross either local bank while full.
+  walk(A,100,-52)
+ end
  collectCell(A,cell,target,i<3)
  print("ACTUAL COLLECT CELL",i,flock(A))
  ck(flock(A)==target,"full physical count after cell "..i)
  ck(A.p:GetAttribute("Saved")==physical,"no incidental bank")
+ local held=0;local bits=A.p:GetAttribute("Taken")
+ for id,site in ipairs(C.Spots) do
+  if site.cell==cell.id and bits:sub(id,id)=="2" then held+=1 end
+ end
+ ck(held==(if i==3 then 26 else 47),"exact distinct cell receipts "..cell.id.." count "..held)
 end
 local last=order[3]
 ck(flock(A)==120 and count(A)==120,"actual complete 120 physical flock")
@@ -209,7 +222,7 @@ for i,site in ipairs(C.Spots) do if site.cell==last.id and taken:sub(i,i)=="0" t
 ck(blocked~=nil,"available 121st site")
 local sgn=if blocked.x<last.x then -1 else 1
 local current=if A.r.Position.X<last.x then -1 else 1
-local mid=last.z>0 and 10 or -10
+local mid=last.near and -52 or 10
 walk(A,last.x+current*45.5,mid);walk(A,last.x+sgn*45.5,mid);walk(A,last.x+sgn*45.5,blocked.z);walk(A,blocked.x,blocked.z)
 ck(flock(A)==120 and A.p:GetAttribute("Saved")==physical,"121st real spot denied without bank")
 bank(A,last,120,120)

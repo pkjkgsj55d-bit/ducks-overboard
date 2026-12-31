@@ -39,20 +39,40 @@ local function extraCounts()
     end
     return owned,visible
 end
+local function exactVisibleAtBank(low)
+    local taken=p:GetAttribute("Taken")
+    local expected=C.nearest(C.Spots,0,0,if low then 58 else 95,if low then 14 else 36,function(i)
+        local state=taken:sub(i,i)
+        return i>C.CoreSpotCount and state~="1" and state~="2"
+    end)
+    local got={}
+    for obj,d in pairs(raw) do
+        if d.attr.SupplyExtraSpot and not d.dead and obj.Parent==surf then
+            got[d.attr.SupplyExtraSpot]=true
+        end
+    end
+    local n=0
+    for _ in pairs(got) do n+=1 end
+    check(n==#expected,"exact new nearby model count at bank")
+    for _,id in ipairs(expected) do check(got[id],"missing exact nearby model "..id) end
+    return n,got
+end
 wait(.5)
 local first,visible=extraCounts()
-check(first>0 and visible==first and first<=24,"normal extras bounded visible at bank")
+local expected=exactVisibleAtBank(false)
+check(first>0 and visible==first and first==expected and first<=36,"normal exact nearby extras bounded at bank")
 p:SetAttribute("LowFX",true);wait(.3)
 local owned,low=extraCounts()
-check(owned==low and low<visible,"LowFX hides distant extras")
+check(owned==low and low==exactVisibleAtBank(true) and low<=14 and low<visible,"LowFX exact bounded nearby extras")
 p:SetAttribute("LowFX",false);wait(.3)
 local old=created;wait(.5)
 check(created==old,"stationary extra renderer does not allocate")
 p:SetAttribute("Taken",string.rep("0",24).."1"..string.rep("0",#C.Spots-25));wait(.15)
 local _,after=extraCounts()
-check(after==visible-1,"personal refilling extra hides")
+local expectedAfter,setAfter=exactVisibleAtBank(false)
+check(after==expectedAfter and not setAfter[25],"personal refilling extra hides, next nearest may replace at cap")
 p:SetAttribute("Taken",string.rep("0",#C.Spots));wait(.15)
-local _,restored=extraCounts();check(restored==visible,"private refill visual restored")
+local _,restored=extraCounts();local expectedRestored,setRestored=exactVisibleAtBank(false);check(restored==visible and restored==expectedRestored and setRestored[25],"private refill visual restored")
 -- Test remote portal presentation with a mirrored flock (fixture only; server
 -- independently enforces bank-before-transit and 24 maximum).
 local flock={};for i=1,120 do flock[i]="1" end

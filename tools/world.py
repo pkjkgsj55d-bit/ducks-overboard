@@ -376,28 +376,28 @@ def near_vista(root):
     # decorative side-water gap, not on its actual 18-wide rescue pier.
     for side in (-1,1):
         x=side*45
-        disc(g,'ArchFoot',(x,3.6,-80),4.1,1.1,DEEP)
-        disc(g,'ArchTowerBase',(x,8.7,-80),3.8,8.7,'F7F0D8')
-        disc(g,'ArchTower',(x,28,-80),2.85,30,'FFF4DF',material='Concrete')
+        disc(g,'ArchFoot',(x,3.6,-70),4.1,1.1,DEEP)
+        disc(g,'ArchTowerBase',(x,8.7,-70),3.8,8.7,'F7F0D8')
+        disc(g,'ArchTower',(x,28,-70),2.85,30,'FFF4DF',material='Concrete')
         for y in (19,31,43):
-            disc(g,'ArchStripe',(x,y,-80),3.02,2.8,'21B7B0')
-        disc(g,'ArchCrown',(x,46,-80),4.6,3.1,GOLD)
-        disc(g,'ArchLantern',(x,49.6,-80),2.7,4,'73FFF3',material='Neon')
-        disc(g,'ArchRoof',(x,52,-80),4.1,.8,INK)
-    for a,b in (((-45,43,-80),(-27,54,-80)),((-27,54,-80),(0,57,-80)),
-                ((0,57,-80),(27,54,-80)),((27,54,-80),(45,43,-80))):
+            disc(g,'ArchStripe',(x,y,-70),3.02,2.8,'21B7B0')
+        disc(g,'ArchCrown',(x,46,-70),4.6,3.1,GOLD)
+        disc(g,'ArchLantern',(x,49.6,-70),2.7,4,'73FFF3',material='Neon')
+        disc(g,'ArchRoof',(x,52,-70),4.1,.8,INK)
+    for a,b in (((-45,43,-70),(-27,54,-70)),((-27,54,-70),(0,57,-70)),
+                ((0,57,-70),(27,54,-70)),((27,54,-70),(45,43,-70))):
         rod(g,'ArchBeam',a,b,3.8,'148F9F',5.8,material='Metal')
         rod(g,'ArchAccent',add(a,(0,2,0)),add(b,(0,2,0)),.7,GOLD,2.0,material='Neon')
-    plaque(g,'GRAND RESCUE COAST',(0,49,-83),0,'176B85',43)
+    plaque(g,'GRAND RESCUE COAST',(0,49,-73),0,'176B85',43)
     # Stylized guardian duck: simple sculptural silhouette, bright bill/eyes.
-    part(g,'GuardianBody',(0,60,-80),(19,11,15),'FFCC55',shape='Ball')
-    part(g,'GuardianWing',(-6.5,60,-79),(9,6,8),'F0A932',yaw(-.3),shape='Ball')
-    part(g,'GuardianWing',(6.5,60,-79),(9,6,8),'F0A932',yaw(.3),shape='Ball')
-    part(g,'GuardianHead',(0,69,-84),(11.8,11.8,11.8),'FFDB72',shape='Ball')
-    part(g,'GuardianBill',(0,66.5,-90),(8,3.4,6.5),'F58B39',shape='Ball')
+    part(g,'GuardianBody',(0,60,-70),(19,11,15),'FFCC55',shape='Ball')
+    part(g,'GuardianWing',(-6.5,60,-69),(9,6,8),'F0A932',yaw(-.3),shape='Ball')
+    part(g,'GuardianWing',(6.5,60,-69),(9,6,8),'F0A932',yaw(.3),shape='Ball')
+    part(g,'GuardianHead',(0,69,-74),(11.8,11.8,11.8),'FFDB72',shape='Ball')
+    part(g,'GuardianBill',(0,66.5,-80),(8,3.4,6.5),'F58B39',shape='Ball')
     for side in (-1,1):
-        part(g,'GuardianEye',(side*3.3,70,-89),(1.8,2.1,1.4),INK,shape='Ball')
-        part(g,'GuardianGlint',(side*3.3-.3,70.4,-89.6),(.55,.55,.45),WHITE,shape='Ball')
+        part(g,'GuardianEye',(side*3.3,70,-79),(1.8,2.1,1.4),INK,shape='Ball')
+        part(g,'GuardianGlint',(side*3.3-.3,70.4,-79.6),(.55,.55,.45),WHITE,shape='Ball')
     # Wing-specific beacons read from spawn and from the boardwalk. Their
     # bases stay on pickup-free local cross axes; no collision or fake floor.
     for side in (-1,1):
