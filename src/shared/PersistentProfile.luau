@@ -167,6 +167,7 @@ local schemas={
  xp={kind=true,time=true,xp=true},
  hatch={kind=true,time=true,egg=true,roll=true,variantRoll=true,eventTime=true},
  equipSlots={kind=true,time=true,slots=true},
+ equip={kind=true,time=true,pet=true},
  fuse={kind=true,time=true,key=true},
  claim={kind=true,time=true,key=true},
  buy={kind=true,time=true,key=true},
@@ -239,6 +240,7 @@ local function apply(d,catalog,req)
    op.kind="hatch";op.cost=egg.cost;op.eggId=egg.id;op.roll=req.roll;op.variantRoll=req.variantRoll;op.eventTime=req.eventTime
    op.pool=egg.pool;op.pets=catalog.Pets;op.guarantee=catalog.Guarantee
   elseif kind=="equipSlots" then op.kind=kind;op.slots=req.slots
+  elseif kind=="equip" then op.kind=kind;op.pet=req.pet
   elseif kind=="fuse" then op.kind=kind;op.key=req.key
   else
    op.kind="expedition";op.action=kind;op.evidence=evidence(d)
