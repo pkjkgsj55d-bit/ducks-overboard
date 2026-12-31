@@ -156,21 +156,21 @@ local function present(zone)
     -- Normal movement after server arrival is permitted: don't hold the loader
     -- if the player walks off the exact landing pad onto another valid support.
     local expansion=workspace:FindFirstChild("MapExpansionPreview")
-    local zoneModel=expansion and expansion:FindFirstChild(zone)
-    local harbor=workspace:FindFirstChild("Harbor")
+    local model=if zone=="starter" then workspace:FindFirstChild("Harbor") else expansion and expansion:FindFirstChild(zone)
+    if not model then return false end
+    local linked=if zone=="starter" and expansion then expansion:FindFirstChild("StarterLink") else nil
+    -- Mirror the server's exact support roots. Another player's queryable
+    -- limbs or an unrelated local effect must not hide a valid streamed floor.
     local params=RaycastParams.new()
-    params.FilterType=Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances={char}
+    params.FilterType=Enum.RaycastFilterType.Include
+    params.FilterDescendantsInstances=if linked then {model,linked} else {model}
     params.RespectCanCollide=true
     local hit=workspace:Raycast(pos,Vector3.new(0,-16,0),params)
     local part=hit and hit.Instance
     if not part or not part:IsA("BasePart") or not part.Anchored or not part.CanCollide or not part.CanQuery then return false end
-    if zone=="starter" then
-        -- All physically authorized new starter hub supports may be under
-        -- Harbor or the exact generated expansion (e.g. StarterLink).
-        return (harbor and part:IsDescendantOf(harbor)) or (expansion and part:IsDescendantOf(expansion)) or false
-    end
-    return zoneModel~=nil and part:IsDescendantOf(zoneModel)
+    if not (part:IsDescendantOf(model) or (linked and part:IsDescendantOf(linked))) then return false end
+    -- A remaining wade floor is not the destination deck.
+    return math.abs(hit.Position.Y-M.Floor)<=.15
 end
 local function poll(force,dt)
     if stopped then return end

@@ -28,18 +28,32 @@ local function area(name,parent,x,z)
     return g,f,b
 end
 local main,mainPart=area("Main",harbor,0,0)
+local link,linkPart=area("StarterLink",expansion,0,114)
 local outer,outerPart,outerSign=area("outer",expansion,0,420)
 local storm,stormPart,stormSign=area("stormglass",expansion,1680,1200)
 local gate,gatePart=area("storm_return",expansion,1680,1228)
 gate:SetAttribute("GateId","storm_return")
+local peer,peerRoot=addPlayer("OtherTraveler",844,390,2)
+peerRoot.CanCollide=true;peerRoot.CanQuery=true
 local rayEnabled=true
+local waterOnly=false
+local peerInTheWay=false
 function methods.Raycast(_,from,direction,params)
     if not rayEnabled then return nil end
-    for _,floor in ipairs({mainPart,outerPart,stormPart}) do
+    assert(direction.Y<0 and params.FilterType==Enum.RaycastFilterType.Include,"destination support roots must be included")
+    local function included(part)
+        for _,rootModel in ipairs(params.FilterDescendantsInstances) do
+            if part:IsDescendantOf(rootModel) then return true end
+        end
+        return false
+    end
+    -- A collidable/queryable limb at the arrival spot would intercept a
+    -- broad exclude-own-character ray. Exact support roots ignore it.
+    if peerInTheWay and included(peerRoot) then return {Instance=peerRoot,Position=peerRoot.Position} end
+    for _,floor in ipairs({mainPart,linkPart,outerPart,stormPart}) do
         local pos=floor.Position
-        if math.abs(pos.X-from.X)<=floor.Size.X/2 and math.abs(pos.Z-from.Z)<=floor.Size.Z/2 then
-            assert(direction.Y<0 and params.FilterDescendantsInstances[1]==P.Character)
-            return {Instance=floor}
+        if included(floor) and math.abs(pos.X-from.X)<=floor.Size.X/2 and math.abs(pos.Z-from.Z)<=floor.Size.Z/2 then
+            return {Instance=floor,Position=Vector3.new(from.X,if waterOnly then 1.6 else 6,from.Z)}
         end
     end
     return nil
@@ -64,7 +78,10 @@ P:SetAttribute("PortalTransition","1|loading|outer");advance(.12)
 assert(get()==initial and status():find("Arriving"),"phase regressed")
 P:SetAttribute("MapZone","outer");advance(.15);assert(get(),"old root incorrectly ready")
 r.CFrame=CFrame.new(0,9,420);rayEnabled=false;advance(.15);assert(get(),"missing support incorrectly ready")
-rayEnabled=true;advance(.2);assert(not get(),"real local support did not dismiss")
+rayEnabled=true;waterOnly=true;advance(.2);assert(get(),"wade floor incorrectly counted as deck")
+waterOnly=false;peerRoot.CFrame=CFrame.new(0,8,420);peerInTheWay=true
+advance(.2);assert(not get(),"queryable peer blocked valid local destination support")
+peerInTheWay=false
 P:SetAttribute("PortalTransition","1|loading|outer");advance(.15);assert(not get(),"terminal same seq reopened")
 P:SetAttribute("PortalTransition","2|loading|stormglass");advance(.1);assert(get())
 P:SetAttribute("PortalTransition","2|failed|stormglass");advance(.15)
@@ -83,10 +100,12 @@ initialLoader:Destroy();advance(.2);assert(get(),"pending portal didn't resume")
 P:SetAttribute("PortalTransition","6|failed|stormglass");advance(.2);assert(not get())
 P:SetAttribute("PortalTransition","nil|loading|outer");advance(.2);assert(not get(),"malformed receipt parsed")
 P:SetAttribute("PortalTransition","7|loading|starter");advance(.2);assert(get())
-P:SetAttribute("PortalTransition","7|arrived|starter");P:SetAttribute("MapZone","starter");r.CFrame=CFrame.new(0,9,0)
-advance(.2);assert(not get(),"starter return stuck")
+P:SetAttribute("PortalTransition","7|arrived|starter");P:SetAttribute("MapZone","starter");r.CFrame=CFrame.new(0,9,114)
+advance(.2);assert(not get(),"starter link support return stuck")
+P:SetAttribute("PortalTransition","8|loading|starter");advance(.15);assert(get())
+r.CFrame=CFrame.new(0,9,0);P:SetAttribute("PortalTransition","8|arrived|starter");advance(.15);assert(not get(),"starter Harbor support return stuck")
 loader.Destroying:Fire()
-P:SetAttribute("PortalTransition","8|loading|outer");advance(.2);assert(not get(),"destroy leaked presentation")
+P:SetAttribute("PortalTransition","9|loading|outer");advance(.2);assert(not get(),"destroy leaked presentation")
 -- Static groups remain replicated/physical. Only local draw properties change.
 local originals={outerPart.CFrame,stormPart.CFrame,gatePart.CFrame}
 local cull=run("PortalZoneRender",P)
