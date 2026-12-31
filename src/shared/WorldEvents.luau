@@ -1,6 +1,7 @@
 -- Deterministic UTC schedule. No Roblox API dependency.
 local E = {}
-E.CycleSeconds = 600
+E.CycleSeconds = 1800
+E.ActiveSeconds = 480
 E.MaxMultiplierBps = 15000
 E.RollDenominator = 10000
 E.VariantOddsBps = 2000
@@ -8,12 +9,12 @@ E.MaxEquippedPets = 4
 E.MaxDuckMultiplier = 250
 E.MaxLuckMultiplier = 10
 E.Events = table.freeze({
-    table.freeze({id="blood_moon", name="Blood Moon", duration=135, multiplierBps=12500, variant="crimson", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="FF768C", secondary="8A385D", kind="moon"}),
-    table.freeze({id="slime_rain", name="Slime Rain", duration=120, multiplierBps=12000, variant="slime", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="83EDAE", secondary="317E7D", kind="rain"}),
-    table.freeze({id="meteor_shower", name="Meteor Shower", duration=120, multiplierBps=14000, variant="meteor", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="FFC889", secondary="C77863", kind="meteor"}),
-    table.freeze({id="celestial_starlight", name="Celestial Starlight", duration=150, multiplierBps=13000, variant="celestial", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="B8B8FF", secondary="7279BA", kind="stars"}),
-    table.freeze({id="solar_flare", name="Solar Flare", duration=120, multiplierBps=14500, variant="solar", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="FFD97D", secondary="C29B59", kind="sun"}),
-    table.freeze({id="eclipse", name="Eclipse", duration=120, multiplierBps=15000, variant="eclipse", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="C6D2FF", secondary="536182", kind="eclipse"}),
+    table.freeze({id="blood_moon", name="Blood Moon", duration=E.ActiveSeconds, multiplierBps=12500, variant="crimson", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="FF768C", secondary="8A385D", kind="moon"}),
+    table.freeze({id="slime_rain", name="Slime Rain", duration=E.ActiveSeconds, multiplierBps=12000, variant="slime", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="83EDAE", secondary="317E7D", kind="rain"}),
+    table.freeze({id="meteor_shower", name="Meteor Shower", duration=E.ActiveSeconds, multiplierBps=14000, variant="meteor", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="FFC889", secondary="C77863", kind="meteor"}),
+    table.freeze({id="celestial_starlight", name="Celestial Starlight", duration=E.ActiveSeconds, multiplierBps=13000, variant="celestial", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="B8B8FF", secondary="7279BA", kind="stars"}),
+    table.freeze({id="solar_flare", name="Solar Flare", duration=E.ActiveSeconds, multiplierBps=14500, variant="solar", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="FFD97D", secondary="C29B59", kind="sun"}),
+    table.freeze({id="eclipse", name="Eclipse", duration=E.ActiveSeconds, multiplierBps=15000, variant="eclipse", variantBps=2000,duckMultiplier=250,luckMultiplier=10, color="C6D2FF", secondary="536182", kind="eclipse"}),
 })
 local function whole(n, max)
     return type(n)=="number" and n>=0 and n<=max and n%1==0
