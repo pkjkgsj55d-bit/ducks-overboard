@@ -4,6 +4,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local Layout=require(script.Parent:WaitForChild("HudLayout"))
 local E=require(Rep:WaitForChild("Shared"):WaitForChild("WorldEvents"))
 local state=Rep:WaitForChild("Dock"):WaitForChild("WorldEventState")
 local function make(parent,class,properties)
@@ -40,14 +41,15 @@ local caption=make(card,"TextLabel",{
     BackgroundTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,
     Font=Enum.Font.Gotham,TextSize=11,TextColor3=Color3.fromHex("B8C8D5"),Text="",
 })
+local fits=true
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
-    local s=math.clamp(math.min((v.X-112)/238,v.Y/530),.58,1)
-    -- Match Lookout toast bottom, keeping the card above PetLookout at y=151.
-    local lookoutScale=math.clamp(math.min((v.X-18)/338,v.Y/440),math.min(.60,(v.X-18)/338),.90)
-    scale.Scale=s
-    card.Position=UDim2.new(.5,0,0,12+113*lookoutScale)
+    local placement=Layout.eventCard(v.X,v.Y)
+    fits=placement.visible
+    scale.Scale=placement.scale
+    card.AnchorPoint=Vector2.new(placement.anchor,0)
+    card.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
@@ -120,7 +122,7 @@ local connection=Run.RenderStepped:Connect(function()
     local unobstructed=cam~=nil and cam.CameraType~=Enum.CameraType.Scriptable
         and player:GetAttribute("LocalPetPanelOpen")~=true
         and player:GetAttribute("LocalRescueJournalOpen")~=true
-    card.Visible=event~=nil and unobstructed
+    card.Visible=event~=nil and unobstructed and fits
     if not event or not unobstructed then
         if folder then clear() end
         shownCycle=-1
