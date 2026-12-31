@@ -4,6 +4,7 @@ local Run=game:GetService("RunService")
 local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
+local Meshes=require(script.Parent:WaitForChild("PetMeshes"))
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
 local PI=math.pi
@@ -54,6 +55,9 @@ local fx=folder("Effects",root)
 -- Native geometry keeps this build playable offline without published mesh assets.
 local function makePet(id)
     local k=kind(id)
+    Meshes.request(id)
+    local sculpted=Meshes.create(id)
+    if sculpted then return {model=sculpted.model,mesh=sculpted,k=k} end
     local p=palettes[k]
     if k=="Common" and commonColors[id] then p={commonColors[id]:Lerp(ink,.25),commonColors[id],hex("FFF7D9")} end
     local m=Instance.new("Model")
@@ -239,7 +243,8 @@ local function makePet(id)
     end
     return {model=m,parts=pieces,joints=joints,k=k}
 end
-local function pose(pet,cf,t,moving)
+local function pose(pet,cf,t,moving,action)
+    if pet.mesh then Meshes.pose(pet.mesh,cf,t,moving,action) return end
     local k=pet.k
     local amplitude=if k=="Leviathan" then .18 elseif k=="Moth" then .30 elseif k=="Jackal" then .035 else .12
     local base=cf*C(0,amplitude*math.sin(t*(k=="Jackal" and 8 or 2.6)),0)
@@ -320,6 +325,22 @@ function visuals.mountPreview(viewport,id,animated)
         if viewport.CurrentCamera==cam then viewport.CurrentCamera=nil end
         world:Destroy(); cam:Destroy()
     end
+    -- Cards open with the native model and upgrade when the sculpted one has loaded.
+    if not pet.mesh and pet.k~="Common" then
+        task.spawn(function()
+            for _=1,80 do
+                task.wait(.25)
+                if done or pet.mesh then return end
+                if Meshes.get(id) then
+                    pet.model:Destroy()
+                    pet=makePet(id)
+                    pet.model.Parent=world
+                    pose(pet,CFrame.identity,.4,false)
+                    return
+                end
+            end
+        end)
+    end
     ancestry=viewport.AncestryChanged:Connect(function(_,parent) if not parent then cleanup() end end)
     if animated then
         local start=os.clock()
@@ -348,6 +369,29 @@ function visuals.follow(plr,id,reduced)
     follow[plr]={id=id,pet=pet,reduced=reduced,last=nil,sync=0}
 end
 Players.PlayerRemoving:Connect(visuals.cleanup)
+-- Skill clip: wind up and hold while the player aims, then strike on release.
+local HOLD,WINDUP,STRIKE=.44,.9,1.35
+local function skillAction(x,t)
+    local a=x.action
+    if not a then return nil end
+    if a.released then
+        local u=(t-a.released)/STRIKE
+        if u>=1 then x.action=nil return nil end
+        return {"Skill",a.from+(1-a.from)*u}
+    end
+    if t-a.start>12 then x.action=nil return nil end
+    return {"Skill",math.min((t-a.start)/WINDUP,1)*HOLD}
+end
+local function playSkill(owner,mode)
+    local x=owner and follow[owner]
+    if not x then return end
+    local t=os.clock()
+    if mode=="start" then x.action={start=t}
+    elseif mode=="release" then
+        local held=x.action and math.min((t-x.action.start)/WINDUP,1)*HOLD or HOLD*.5
+        x.action={start=t,released=t,from=held}
+    else x.action=nil end
+end
 Run.RenderStepped:Connect(function(dt)
     local eye=workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
     local t=os.clock()
@@ -363,7 +407,14 @@ Run.RenderStepped:Connect(function(dt)
             local rate=if distance>70 then 12 elseif x.reduced or distance>34 then 24 else 60
             if t-x.sync>=1/rate then
                 x.sync=t
-                pose(x.pet,x.last,t,hrp.AssemblyLinearVelocity.Magnitude>2)
+                -- Swap in the sculpted model once it has finished loading.
+                if not x.pet.mesh and Meshes.get(x.id) then
+                    x.pet.model:Destroy()
+                    x.pet=makePet(x.id)
+                    x.pet.model.Parent=followers
+                end
+                local ground=if x.pet.mesh and x.pet.k=="Jackal" then C(0,-1.45,0) else CFrame.identity
+                pose(x.pet,x.last*ground,t,hrp.AssemblyLinearVelocity.Magnitude>2,skillAction(x,t))
             end
         else
             x.pet.model.Parent=nil
@@ -496,6 +547,7 @@ local function trailing(p,color,width)
 end
 function visuals.cancelSkill(owner)
     if not owner then return end
+    playSkill(owner,"cancel")
     if phaseFX[owner] then phaseFX[owner]() end
     if markFX[owner] then markFX[owner]() end
     phaseFX[owner]=nil
@@ -506,6 +558,7 @@ function visuals.skip()
     if ownerCancel then ownerCancel() end
 end
 function visuals.hatch(id,origin,reduced,localOwner,owner)
+    Meshes.request(id)
     reduced=lowFx(reduced)
     local k=kind(id)
     local p=palettes[k]
@@ -687,7 +740,9 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         else
             local rise=math.clamp((elapsed-revealAt)/.36,0,1)
             rise=1-(1-rise)^3
-            pose(pet,C(origin+V(0,.05+.22*rise,0))*A(0,-.28+.38*rise,0),elapsed,false)
+            -- The shell opens during the second half of the authored hatch clip.
+            local act=if pet.mesh then {"Hatch",.6+.4*math.clamp((elapsed-revealAt)/math.max(.6,duration-revealAt-.3),0,1)} else nil
+            pose(pet,C(origin+V(0,.05+.22*rise,0))*A(0,-.28+.38*rise,0),elapsed,false,act)
         end
     end)
     task.delay(duration+.1,cancel)
@@ -702,6 +757,7 @@ function visuals.skill(id,phase,origin,aim,points,owner)
     local mode=string.lower(tostring(phase))
     local finish=mode:find("release") or mode:find("commit") or mode:find("end") or mode:find("expire")
     local isStart=mode:find("start")~=nil
+    if isStart then playSkill(owner,"start") elseif finish then playSkill(owner,"release") end
     local slot=if isStart then phaseFX else markFX
     local rec=owner and phaseData[owner]
     local priorPoints=rec and table.clone(rec.points)

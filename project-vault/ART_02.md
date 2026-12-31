@@ -1,8 +1,18 @@
 # ART-02 • Blender chase pets
 
-Issue #6. Base `076a09a`. Owned paths: `art/` and this file. No shared game code changed.
+Issue #6. Base `076a09a`. Owned paths: `art/`, `src/client/PetData/`, `src/client/PetMeshes.luau` and this file, plus hooks in `PetVisuals.luau`.
 
-**Status:** real Blender source, rigs, animation and exports are done for all four chase pets. **Nothing here is in the game yet.** Import needs a person with Roblox Studio, and the current pets stay until a side-by-side comparison there.
+**Status:** all four chase pets have Blender source, rigs, animation and exports, and the client now builds them at runtime. **Not yet seen in Roblox Studio.**
+
+## Runtime route, no upload
+
+- `art/blender/export_runtime.py` writes mesh and animation data to `src/client/PetData/`. `src/client/PetMeshes.luau` rebuilds each pet with `EditableMesh` the first time it is needed.
+- The follower, collection cards and hatch reveal use the sculpted model. Skill start winds up and holds, and release strikes.
+- **Fallback:** if mesh creation fails, the native models stay and one warning is logged. That case was tested.
+- **Published games** need "Allow Mesh / Image APIs" turned on in Experience Settings, otherwise players see the native models. The owner decides that. Uploaded assets remain the alternative.
+- Tested in a simulated Roblox only: loading, swapping in, idle, move, skill, hatch, and forced failure for the Jackal.
+
+Look for in Studio: load hitches on first hatch, gaps at joints, facing, brightness, and frame rate with several players. The Moth is the heaviest at about 12,000 triangles and 55 pieces.
 
 ## What is here
 
@@ -46,7 +56,7 @@ Timing marks for effects and sound, as a fraction of the clip. They are also mar
 
 Not checked: Roblox import, materials in Roblox lighting, frame rate, phones, or how they read at follower size.
 
-## Import, for a person in Studio
+## Alternative: import and upload, for a person in Studio
 
 1. Use a disposable copy of the current preview place.
 2. Avatar tab, 3D Importer (or File, Import 3D). Choose one `.glb`. Import as a rigged model, scale in studs.
