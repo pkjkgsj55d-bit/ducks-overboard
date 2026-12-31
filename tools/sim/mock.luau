@@ -182,7 +182,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
 function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
 function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
 local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
 local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
  warn=function(...) print("WARN",...) end,
  require=function(h)
@@ -208,7 +208,7 @@ function runScript(name,ctx)
  parent.WaitForChild=get
  if SRC.Profiles then parent.Profiles=get(parent,"Profiles") end
  if SRC.PetService then parent.PetService=get(parent,"PetService") end
- local f=assert(loadstring(SRC[name],name)) setfenv(f,envFor(ctx,name,{Parent=parent})) resume(coroutine.create(f),ctx) end
+ local f=assert(loadstring(SRC[name],name)) local obj={Parent=parent,Destroying=signal()} setfenv(f,envFor(ctx,name,obj)) resume(coroutine.create(f),ctx) return obj end
 function step(dt) clock+=dt
  local due={} for i=#queue,1,-1 do if queue[i].at<=clock then table.insert(due,1,table.remove(queue,i)) end end
  for _,q in ipairs(due) do resume(q.co,q.ctx) end
