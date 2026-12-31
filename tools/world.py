@@ -235,20 +235,7 @@ def sea(root):
         p = pos(tau*rng.random(),rng.uniform(27,172),3.04)
         part(g,'Ripple',p,(rng.uniform(2,8),.06,rng.uniform(.26,.82)),
              '7BA7AC' if i%4 else 'BCD0CF',yaw(.2),alpha=.42)
-    for i in range(12):
-        a = (i+.5)*tau/12
-        r = 159+rng.uniform(0,45)
-        size = rng.uniform(12,24)
-        disc(g,'Reef',pos(a,r,3.1),size+3,.16,'508D8F')
-        disc(g,'Beach',pos(a,r,3.8),size,1.6,SAND)
-        for k in range(3):
-            height = rng.uniform(5,17) * (1.20 if i%3 == 0 else .7)
-            p = pos(a,r,4+height/2,(k-1)*size*.55)
-            radius = size*(.58 if k==1 else .42)
-            part(g,'WeatheredRock',p,(radius*2,height,radius*1.65),'485967' if k%2 else '586976',yaw(a+k*.47),shape='Ball',material='Rock',shadow=i<4)
-            part(g,'CoastalGrass',add(p,(0,height*.34,0)),(radius*1.48,max(1.8,height*.30),radius*1.28),'69856B' if k%2 else '77916C',yaw(a+k*.47),shape='Ball',material='Grass')
-        if i%3 == 1:
-            palm(g,pos(a,r-size*.57,4.5),a+.5,1.7)
+    # Islands and hills are Terrain, see src/shared/Landscape.luau.
     for i in range(4):
         a = (i+.5)*pi/2
         sailboat(g,a+.24,130,ROUTES[i][1])
