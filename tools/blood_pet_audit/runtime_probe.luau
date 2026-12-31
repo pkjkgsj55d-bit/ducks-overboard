@@ -10,9 +10,9 @@ local function poolOut(k,pool,rarity,earned,slots)
  for i,row in ipairs(result) do eq(row.id,pool[i].id); values[i]=tostring(row.weight) end
  out(k,table.concat(values,","))
 end
-local harbor={{id="sproutling",weight=3000},{id="lantern",weight=3000},{id="comet",weight=1750},{id="gull",weight=1750},{id="leviathan",weight=250},{id="jackal",weight=250}}
-local rift={{id="lantern",weight=2500},{id="sproutling",weight=2500},{id="comet",weight=2000},{id="gull",weight=2000},{id="moth",weight=500},{id="hydra",weight=500}}
-local rarity={sproutling="Common",lantern="Common",comet="Rare",gull="Rare",leviathan="Mythic",jackal="Mythic",moth="Mythic",hydra="Mythic"}
+local harbor={{id="sproutling",weight=1500},{id="lantern",weight=1500},{id="comet",weight=1000},{id="gull",weight=1000},{id="tidecrab",weight=3000},{id="ray",weight=1000},{id="nautilus",weight=500},{id="leviathan",weight=200},{id="jackal",weight=200},{id="oracle",weight=100}}
+local rift={{id="lantern",weight=1500},{id="sproutling",weight=1500},{id="comet",weight=1000},{id="gull",weight=1000},{id="tidecrab",weight=3000},{id="ray",weight=1000},{id="nautilus",weight=500},{id="moth",weight=200},{id="hydra",weight=200},{id="oracle",weight=100}}
+local rarity={sproutling="Common",lantern="Common",comet="Rare",gull="Rare",leviathan="Mythic",jackal="Mythic",moth="Mythic",hydra="Mythic",tidecrab="Uncommon",ray="Epic",nautilus="Legendary",oracle="Secret"}
 poolOut("harbor_luck_weights",harbor,rarity,true,{"crimson"})
 poolOut("rift_luck_weights",rift,rarity,true,{"crimson","meteor","solar",""})
 poolOut("harbor_base",harbor,rarity,false,{"crimson"})

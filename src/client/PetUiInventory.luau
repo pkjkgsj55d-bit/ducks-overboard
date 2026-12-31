@@ -76,7 +76,7 @@ function M.odds(s,egg)
     local expected,seen,total={},{},0
     for _,e in ipairs(egg.pool) do expected[e.id]=true end
     for _,e in ipairs(current) do
-        if type(e)~="table" or not expected[e.id] or seen[e.id] or type(e.weight)~="number" or e.weight%1~=0 or e.weight<1 then return egg.pool,false end
+        if type(e)~="table" or not expected[e.id] or seen[e.id] or type(e.weight)~="number" or e.weight%1~=0 or e.weight<0 then return egg.pool,false end
         seen[e.id]=true; total+=e.weight
     end
     if total~=10000 then return egg.pool,false end
