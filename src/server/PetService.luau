@@ -19,7 +19,7 @@ local function send(pl,s,msg)
  if not pl.Parent then return end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
  pl:SetAttribute("PetTokens",s.data.tokens)
- Net.PetState:FireClient(pl,{tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
+ Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
 end
 local function effect(event,pl,id,pos,aim,points,preview)
@@ -307,8 +307,8 @@ function Pet.install(roster,sync,sharedCrew)
      if not egg or (egg.position-v).Magnitude>P.EggDistance then send(pl,s,"Move closer to the egg"); return end
      if s.data.tokens<egg.cost then send(pl,s,"Not enough pet tokens"); return end
      if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
-     local id=Rules.roll(egg.pool,rng:NextInteger(1,10000))
-     if not op(pl,s,"hatch",{cost=egg.cost,pet=id}) then send(pl,s,"Hatch not saved"); return end
+     local id=Rules.pick(egg.pool,P.Pets,s.data,P.Guarantee,rng:NextInteger(1,10000))
+     if not op(pl,s,"hatch",{cost=egg.cost,pet=id,rarity=P.Pets[id].rarity}) then send(pl,s,"Hatch not saved"); return end
      send(pl,s,"Hatched "..P.Pets[id].name)
      effect("Hatch",pl,id,egg.position)
      s.nextAction=clock()+1.2

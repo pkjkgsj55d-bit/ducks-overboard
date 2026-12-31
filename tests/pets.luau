@@ -153,5 +153,36 @@ test("shared contact and skill capture preserves golden refill, dedup and flock 
     eq(R.capture(b,C,team,0),nil)
 end)
 
+test("guarantees cap bad luck, prefer a new chase pet and survive old profiles",function()
+    local pets={sproutling={rarity="Common"},lantern={rarity="Common"},comet={rarity="Rare"},gull={rarity="Rare"},leviathan={rarity="Mythic"},jackal={rarity="Mythic"}}
+    local pool={{id="sproutling",weight=5200},{id="lantern",weight=3500},{id="comet",weight=800},{id="gull",weight=450},{id="leviathan",weight=25},{id="jackal",weight=25}}
+    local g={rare=5,chase=25}
+    local d=Rules.read(nil,1e6)
+    local function hatch(n,roll)
+        local id=Rules.pick(pool,pets,d,g,roll)
+        d=Rules.apply(d,1e6,op("h"..n,"hatch",{cost=40,pet=id,rarity=pets[id].rarity}))
+        return id
+    end
+    -- The worst roll every time still reaches every tier on schedule.
+    local rares,chases={},{}
+    for n=1,50 do
+        local r=pets[hatch(n,1)].rarity
+        if r~="Common" then table.insert(rares,n) end
+        if r=="Mythic" then table.insert(chases,n) end
+    end
+    eq(rares[1],5); eq(rares[2],10); eq(chases[1],25); eq(chases[2],50); eq(#chases,2)
+    assert(d.owned.leviathan==1 and d.owned.jackal==1,"second guarantee should be the missing pet")
+    -- Normal odds are untouched when nothing is due.
+    local fresh=Rules.read(nil,40)
+    for roll=1,10000 do eq(Rules.pick(pool,pets,fresh,g,roll),Rules.roll(pool,roll)) end
+    -- A natural win resets the count. Older saves without counters still load and hatch.
+    d=Rules.read({v=1,tokens=500,owned={},equipped="",receipts={}},40)
+    hatch("x",1); eq(d.dryChase,1)
+    hatch("y",10000); eq(d.dryChase,0); eq(d.dryRare,0)
+    for _,bad in ipairs({-1,.5,"3",0/0}) do
+        local p=Rules.read(nil,40); p.dryChase=bad
+        eq(pcall(Rules.read,p,40),false)
+    end
+end)
 print(string.format("Pet checks: %d/%d passed",cases-failures,cases))
 assert(failures==0,"pet test failures")

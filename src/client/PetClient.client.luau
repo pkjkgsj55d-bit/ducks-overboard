@@ -306,7 +306,7 @@ local function refreshRows()
             local title=text(card,149,10,286,23,egg.name,19,cream,true,Enum.Font.GothamBlack)
             local sum=0
             for _,v in ipairs(egg.pool) do sum+=v.weight end
-            text(card,150,36,281,15,"DROP TABLE                 EXACT ODDS",10,muted,true,Enum.Font.GothamMedium)
+            text(card,150,36,281,15,"DROP TABLE                 BASE ODDS",10,muted,true,Enum.Font.GothamMedium)
             for n,v in ipairs(egg.pool) do
                 local pet=Catalog.Pets[v.id]
                 local y=55+(n-1)*19
@@ -389,7 +389,7 @@ local function setTab(value)
     eggsTab.BackgroundColor3=if tab=="Eggs" then gold else cream
     collectionTab.BackgroundColor3=if tab=="Collection" then gold else cream
     previewTab.BackgroundColor3=if tab=="Preview" then gold else cream
-    sectionTitle.Text=if tab=="Eggs" then "Choose an egg  •  Every outcome and its odds are shown" elseif tab=="Collection" then "Equip one companion  /  Discover all eight species" else "Studio only  /  Cinematics and skill practice"
+    sectionTitle.Text=if tab=="Eggs" then "Base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Equip one companion  /  Discover all eight species" else "Studio only  /  Cinematics and skill practice"
     scroller.CanvasPosition=Vector2.zero
     if panel.Visible then refreshRows() end
 end
@@ -609,7 +609,9 @@ local function updateState(new)
     end
     if new.message and new.message~=old.message then announce(new.message) end
     if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
-    balance.Text=string.format("%d   TOKENS        /        Rescue ducks to earn more",state.tokens or 0)
+    -- Always visible, also on phones where the section title is hidden.
+    balance.Text=string.format("%d TOKENS   /   Rare within %d   /   Mythic within %d",state.tokens or 0,
+        Catalog.Guarantee.rare-(state.dryRare or 0),Catalog.Guarantee.chase-(state.dryChase or 0))
 end
 State.OnClientEvent:Connect(updateState)
 Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
