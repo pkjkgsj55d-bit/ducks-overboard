@@ -1,0 +1,46 @@
+{
+    "status":  "test-only-motion-study",
+    "provenance":  "Matched Studio-only disposable art comparison, not production, not current gameplay preview.",
+    "base_source":  "d0dd788411b4c8a63aaefa75f73eb27bdca31632",
+    "comparison_A":  {
+                         "source_branch":  "test/dot-jackal-motion-lab-a",
+                         "source_sha":  "42b8085026094af6d0836cf118d10be3c6089862",
+                         "filename":  "DucksOverboard-Jackal-A-49Samples-24Hz-TEST-ONLY.rbxl",
+                         "sha256":  "880453c58fba549873a34c570dcc189ed33cb548ab64ae1c36e857b3aee1b174",
+                         "stored_samples":  49,
+                         "track_sampling_hz":  24,
+                         "ground_contact_misses":  208,
+                         "min_paw_height_studs":  -0.29521,
+                         "hold_min_max_studs":  [
+                                                    0.126688,
+                                                    0.210755
+                                                ],
+                         "worst_seam_proxy_studs":  0.237432,
+                         "bytes":  1254876
+                     },
+    "comparison_B2":  {
+                          "source_branch":  "test/dot-jackal-motion-lab-b2",
+                          "source_sha":  "5138c14e755d7be2b0aa4e5cd186f34b21bdd9d1",
+                          "filename":  "DucksOverboard-Jackal-B2-121Samples-60Hz-TEST-ONLY.rbxl",
+                          "sha256":  "bc0f4edc777cb9032be5849d445a44cf6209a8c098bd03d77d0468ae2e84f507",
+                          "stored_samples":  121,
+                          "track_sampling_hz":  60,
+                          "ground_contact_misses":  0,
+                          "min_paw_height_studs":  0.0002,
+                          "hold_min_max_studs":  [
+                                                     0.0002,
+                                                     0.0217
+                                                 ],
+                          "worst_seam_proxy_studs":  0.298728,
+                          "bytes":  1263649
+                      },
+    "procedure":  [
+                      "Open a disposable A or B2 local place in Roblox Studio and Play. Never publish or save over a production place.",
+                      "Click JACKAL MOTION LAB at lower left or F7. Wait for actual sculpted geometry; if mesh APIs fail, fixture explicitly says unavailable.",
+                      "Replay, Hold .44, Release; compare at identical camera, viewport, light and timing. Replay uses 0.9s windup, 1.1s hold and 1.35s release.",
+                      "Check feet, silhouette, seam/hips/chest/neck/tail overlap, clipping and native frame pacing. Close or F7 cleans fixture."
+                  ],
+    "validation":  "Independent strict actual PetMeshes and PetVisuals data/pose, same fixture and both motion lab tests pass. Ground misses measured at below -.005 studs; B2 sampled contact improved, seam proxy worst increased. 24Hz/60Hz are track sampling rates, not measured rendered FPS. Native Roblox visual, mesh memory, terrain, full-game FPS and human A/B not yet verified.",
+    "exclusions":  "No production merge, live persistence, money, ownership grants, new assets, normal gameplay feature, or public Roblox deployment. CANDIDATE-PREVIEW, LATEST-PREVIEW and ART-REVIEW-MANIFEST remain unchanged.",
+    "date_utc":  "2026-12-31T09:50:05Z"
+}
