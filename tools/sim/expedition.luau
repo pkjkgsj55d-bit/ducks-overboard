@@ -37,8 +37,8 @@ local function move(x,z)
  end
  root.AssemblyLinearVelocity=Vector3.zero; advance(.09)
 end
-eq(state().practiceOnly,true); eq(exp().gems,0); eq(exp().purchasesEnabled,false); eq(exp().crewPairsAvailable,false)
-eq(exp().accessoryEffectsAvailable,false); eq(#exp().wheelRewards,5)
+eq(state().practiceOnly,true); eq(exp().gems,0); eq(exp().purchasesEnabled,true); eq(exp().crewPairsAvailable,false)
+eq(exp().accessoryEffectsAvailable,true); eq(#exp().catalog,5); eq(#exp().wheelRewards,5)
 eq(state().lifetimeCreditedDucks,0)
 -- No client attribute proof, amount, arbitrary selection or roll is trusted.
 pl:SetAttribute("Saved",99999); pl:SetAttribute("Score",99999)
@@ -82,7 +82,19 @@ record.total=800
 action("SpinMilestone","voyage_800",nil,1.25)
 eq(rng,4); eq(exp().lastReceipt.receipt.fallback,true); eq(exp().gems,11)
 local credit=state().creditedDucks; tokens=state().tokens
-action("BuyExpeditionItem","signal_pin"); eq(state().creditedDucks,credit); eq(exp().gems,11)
+action("BuyExpeditionItem","signal_pin"); eq(state().creditedDucks,credit); eq(exp().gems,11) -- 14 credits, insufficient
+action("BuyExpeditionItem","wave_lantern"); eq(state().creditedDucks,credit) -- unimplemented gear
+action("EquipExpeditionItem","beacon_charm"); eq(exp().wearables.charm,"beacon_charm"); eq(pl:GetAttribute("ExpeditionWearable_charm"),"beacon_charm")
+action("BuyExpeditionItem","copper_trail"); eq(exp().gems,6); eq(exp().lastReceipt.receipt.kind,"buy")
+action("BuyExpeditionItem","copper_trail"); eq(exp().gems,6)
+action("EquipExpeditionItem","copper_trail"); eq(exp().wearables.trail,"copper_trail")
+action("EquipExpeditionItem","solar_trail"); eq(exp().wearables.trail,"copper_trail")
+action("UnequipExpeditionItem","trail"); eq(exp().wearables.trail,nil); eq(pl:GetAttribute("ExpeditionWearable_trail"),"")
+Pet.bank(pl,1)
+credit=state().creditedDucks; local earned=state().lifetimeCreditedDucks
+action("BuyExpeditionItem","signal_pin"); eq(state().creditedDucks,credit-15); eq(state().lifetimeCreditedDucks,earned)
+action("BuyExpeditionItem","signal_pin"); eq(state().creditedDucks,credit-15)
+action("EquipExpeditionItem","signal_pin"); eq(exp().wearables.signal,"signal_pin")
 -- Actual earned hatch and primary equip activates exactly 250x, not prestige stacking.
 action("Hatch","harbor",nil,1.25); eq(rng,6)
 local variantKey
@@ -90,12 +102,12 @@ for key,stack in pairs(state().inventory) do if stack.species=="sproutling" and 
 assert(variantKey)
 action("EquipSlots",{variantKey}); eq(state().duckMultiplier,250); eq(state().luckMultiplier,10)
 credit=state().creditedDucks; tokens=state().tokens
-Pet.bank(pl,1); eq(state().creditedDucks,credit+250); eq(state().lifetimeCreditedDucks,credit+250); eq(state().tokens,tokens+8)
+Pet.bank(pl,1); eq(state().creditedDucks,credit+250); eq(state().lifetimeCreditedDucks,credit+250+15); eq(state().tokens,tokens+8)
 -- Fixed obby remains fixed, and does count toward lifetime-earned balance.
 pl:SetAttribute("SecretObbyActive",true)
 credit=state().creditedDucks; tokens=state().tokens
 assert(Pet.grantObbyCredits(pl,"exp-test",350)); assert(Pet.grantObbyCredits(pl,"exp-test",350))
-eq(state().creditedDucks,credit+350); eq(state().lifetimeCreditedDucks,credit+350); eq(state().tokens,tokens)
-action("ClaimAchievement","fresh_paint"); eq(exp().gems,11)
+eq(state().creditedDucks,credit+350); eq(state().lifetimeCreditedDucks,credit+350+15); eq(state().tokens,tokens)
+action("ClaimAchievement","fresh_paint"); eq(exp().gems,6)
 pl:SetAttribute("SecretObbyActive",false)
 print("Expedition actual practice remotes passed: physical proof, gems, free atomic wheel pets/accessory/fallback, confirmed prestige, credit carry/lifetime, no fake purchases")
