@@ -150,7 +150,8 @@ Run.Heartbeat:Connect(function(dt)
     if since<1/30 then return end
     local step=math.min(since,.1)
     since=0
-    local on=player:GetAttribute("LowFX")~=true
+    local zone=player:GetAttribute("MapZone")
+    local on=player:GetAttribute("LowFX")~=true and (not zone or zone=="starter" or zone=="outer")
     if on~=shown then
         shown=on
         folder.Parent=if on then workspace else nil
