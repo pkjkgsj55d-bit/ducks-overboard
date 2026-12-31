@@ -4,7 +4,7 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 
 - **Waves** (`Ocean.luau`): a curling face, a foam lip, spray and trailing foam. Every wave has the same solid shape, which matches the server hit box and jump height. Only the foam and spray change between a clean, a calm and a foamy wave.
 - **Ducks** (`Ocean.luau`): pale breast, layered wings, split bill, feet, and one signature item per species, such as Sunny's sunglasses. Waiting ducks ride over breakers.
-- **Sky** (`Sky.client.luau`): bright afternoon to golden hour to dusk and back every ten minutes, shared by everyone. Sets the local `Dusk` attribute from 0 to 1 for other scripts.
+- **Sky** (`Sky.client.luau`): bright day to a warm golden hour and back every ten minutes, shared by everyone. It never goes dark, following the game owner's bright and colorful direction. Sets the local `Dusk` attribute from 0 to 1 for other scripts.
 - **Music**: held back. The game owner asked for original or authorized audio only, so no track IDs ship here until the owner approves a source.
 - **Details** (`Cozy.client.luau`): lanterns and bulb strings that warm up at dusk, a campfire with log seats on each beach, sandcastles, shells, starfish, dune grass, fireflies and leaping fish. About 610 small parts and 28 lights without shadows. Light effects drops the small pieces, lights and movement.
 
@@ -18,7 +18,7 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 
 ## Look at in Studio
 
-1. Is dusk bright enough to read waves and ducks?
+1. Is golden hour bright enough to read waves and ducks?
 2. Does the center lighthouse stay solid when you stand under it?
 3. Frame rate on a phone, with Light effects on and off.
 

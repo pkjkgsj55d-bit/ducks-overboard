@@ -1,4 +1,4 @@
--- A slow, calm day: bright afternoon to golden hour to dusk and back, about ten minutes. Local looks only.
+-- A slow, calm day: bright day to a warm golden hour and back, about ten minutes. Local looks only.
 -- Everyone shares the clock, so friends see the same sky. Other scripts read the "Dusk" attribute, 0 to 1.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
@@ -12,10 +12,11 @@ local air=Lighting:WaitForChild("CoastalAtmosphere")
 local grade=Lighting:WaitForChild("IslandGrade")
 local rays=Lighting:WaitForChild("LateSun")
 local Cycle=600
+-- Always bright and colorful. The late light is warm, never dark, so paths, ducks and waves stay easy to read.
 local looks={
-    {at=0,clock=14.2,bright=2.3,ambient=hex("56647A"),outdoor=hex("7D8FA3"),haze=.9,air=hex("C6DDF0"),decay=hex("9CC0D8"),tint=hex("FFFBF3"),glow=.03,exposure=-.10,cloud=hex("FFFFFF")},
-    {at=.6,clock=17.1,bright=2.0,ambient=hex("665A66"),outdoor=hex("8F8590"),haze=1.5,air=hex("F2CFA8"),decay=hex("D99A78"),tint=hex("FFF0DC"),glow=.09,exposure=-.02,cloud=hex("FFE3C4")},
-    {at=1,clock=17.95,bright=1.35,ambient=hex("5A5072"),outdoor=hex("756C92"),haze=1.9,air=hex("DDA3A6"),decay=hex("7E6BA0"),tint=hex("F9E9F0"),glow=.05,exposure=.12,cloud=hex("F4BFB8")},
+    {at=0,clock=13.6,bright=2.7,ambient=hex("6B7C96"),outdoor=hex("93A6BC"),haze=.4,air=hex("BFE2FF"),decay=hex("8FCBEF"),tint=hex("FFFDF8"),glow=.03,exposure=0,cloud=hex("FFFFFF")},
+    {at=.6,clock=15.9,bright=2.6,ambient=hex("77768A"),outdoor=hex("A09DAA"),haze=.8,air=hex("FFE0B0"),decay=hex("F2B58A"),tint=hex("FFF6E6"),glow=.07,exposure=.03,cloud=hex("FFF0D6")},
+    {at=1,clock=16.9,bright=2.35,ambient=hex("807590"),outdoor=hex("A797AE"),haze=1.0,air=hex("FFC9A0"),decay=hex("EE9C96"),tint=hex("FFF1E2"),glow=.09,exposure=.08,cloud=hex("FFD6BE")},
 }
 local function blend(u)
     local a,b=looks[1],looks[2]
