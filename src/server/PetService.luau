@@ -12,6 +12,27 @@ local crew
 local Pet={}
 local Net=Rep.Dock
 local states={}
+-- Trusted Dock callback. The mirror MapZone is never used as authority.
+local zoneOf=nil
+function Pet.bindZone(callback)
+ assert(zoneOf==nil and type(callback)=="function")
+ zoneOf=callback
+end
+local rarityMap={}
+for id,pet in pairs(P.Pets) do rarityMap[id]=pet.rarity end
+table.freeze(rarityMap)
+function Pet.zoneEvidence(pl)
+ local s=states[pl]
+ if not s or not s.ready or s.failed or s.leaving or s.busy then return nil end
+ local inv=s.data.inventory
+ -- Only verified equipped rows and their actual counts, not the entire collection
+ -- or receipt ledger. No mutable profile object escapes this module.
+ local copy={version=2,stacks={},slots=table.clone(inv.slots),receipts={}}
+ for _,key in ipairs(copy.slots) do copy.stacks[key]=table.freeze(table.clone(inv.stacks[key])) end
+ table.freeze(copy.stacks);table.freeze(copy.slots);table.freeze(copy.receipts);table.freeze(copy)
+ return table.freeze({ready=true,skillIdle=not(s.phase or s.preview or s.replayChar or s.targets),
+   lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap})
+end
 -- V2 inventory migration must not write existing live saves until explicit migration QA/approval.
 local liveBlocked=C.SaveEnabled and game.GameId~=0 and not Run:IsStudio()
 if liveBlocked then warn("[Ducks] Pet v2 migration blocked: live storage unavailable") end
@@ -332,6 +353,9 @@ function Pet.install(roster,sync,sharedCrew)
    if type(action)~="string" or clock()<s.nextAction then return end
    s.nextAction=clock()+.15
    if action=="State" then send(pl,s); return end
+   if zoneOf and zoneOf(pl)~="starter" and (action=="Skill" or action=="Commit" or action=="Undo" or action=="Preview") then
+     send(pl,s,"Outer Harbor skills are not available yet"); return
+   end
    if s.busy then send(pl,s,"Please wait"); return end
    local v=pos(p,pl)
    if not v then return end

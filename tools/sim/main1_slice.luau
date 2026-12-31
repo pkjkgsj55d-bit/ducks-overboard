@@ -1,0 +1,246 @@
+-- Actual Dock + PetService + transit prompt + generated geometry in the strict Roblox mock.
+assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
+VERBOSE=false
+for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","SecretObby"}) do
+    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
+end
+local C=assert(loadstring(SRC.Config))()
+local M=assert(loadstring(SRC.MapExpansionPolicy))()
+-- Actual generated outer geometry, accurate analytic cylinder/bridge support.
+-- Starter fixture is the authored support envelope, not a native physics engine.
+local harbor=Instance.new("Model");harbor.Name="Harbor";harbor.Parent=workspace
+local base=Instance.new("Part");base.Name="Mock Harbor deck";base.Size=Vector3.new(1,1,1);base.Anchored=true;base.CanQuery=true;base.CanCollide=true;base.Parent=harbor
+RaycastParams={new=function() return {} end}
+function methods.Raycast(_,from,ray,params)
+    local root=params.FilterDescendantsInstances[1]
+    if root==harbor then
+        if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
+            return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
+        end
+        return nil
+    end
+    local best=nil
+    for _,p in ipairs(root:GetDescendants()) do
+        if p:IsA("BasePart") and p.CanCollide and p.CanQuery then
+            local x,z=from.X-p.Position.X,from.Z-p.Position.Z
+            local top,inside
+            if p.Name=="Walkable island" then
+                top=p.Position.Y+p.Size.X/2;inside=x*x+z*z<=(p.Size.Y/2)^2
+            else
+                top=p.Position.Y+p.Size.Y/2;inside=math.abs(x)<=p.Size.X/2 and math.abs(z)<=p.Size.Z/2
+            end
+            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
+                best={Instance=p,Position=Vector3.new(from.X,top,from.Z)}
+            end
+        end
+    end
+    return best
+end
+local server,parent={},{}
+for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
+parent.WaitForChild=function(_,n) return parent[n] end
+local function serve(n)
+    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
+end
+local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
+local function new(n)
+    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+    return {p=p,r=r,h=h}
+end
+local A,B=new("A"),new("B")
+local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
+wait(.6)
+local Transit=server.cache.MapExpansionSession
+local Jump=server.cache.JumpProgressionService
+local Pet=server.cache.PetService
+local O=server.cache.OuterRescueRoute
+check(Transit.ready() and Jump.ready(),"actual Dock bindings")
+local geometry=workspace.MapExpansionPreview
+local function prompt(id)
+    local m=geometry:FindFirstChild(id)
+    for _,d in ipairs(m:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end
+end
+local ferry=prompt("main1_ferry")
+local back=prompt("outer_ferry_back")
+local main2=prompt("main2_gate")
+check(ferry.Enabled and back.Enabled,"both ferry prompts")
+local function trigger(b,pr)
+    context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+end
+local function walk(b,x,z,feet)
+    feet=feet or 6
+    for _=1,1500 do
+        local p=b.r.Position
+        local dx,dz=x-p.X,z-p.Z
+        local d=math.sqrt(dx*dx+dz*dz)
+        -- Move <=18 studs/sec on the analytic deck.
+        local nx=if d>18/30 then p.X+dx/d*18/30 else x
+        local nz=if d>18/30 then p.Z+dz/d*18/30 else z
+        b.r.CFrame=CFrame.new(nx,feet+3,nz)
+        b.r.AssemblyLinearVelocity=Vector3.new((nx-p.X)*30,0,(nz-p.Z)*30)
+        step(1/30)
+        if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
+    end
+    error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
+end
+local function credits(b)return petState[b.p.Name].creditedDucks end
+local function tokens(b)return petState[b.p.Name].tokens end
+local function saved(b)return b.p:GetAttribute("Saved") end
+local function score(b)return b.p:GetAttribute("Score") end
+-- First: spoofed zone/remote prompt or forged direct destination cannot travel.
+A.p:SetAttribute("MapZone","outer")
+trigger(A,back)
+check(Transit.zone(A.p)=="starter","forged zone ignored")
+A.r.CFrame=CFrame.new(-5,9,101);trigger(A,ferry)
+check(Transit.zone(A.p)=="starter" and A.r.Position.Z<50,"last accepted motion must match")
+wait(.6)
+-- Approach outer ferry avoiding pickups and time base waves. Try safe calm intervals.
+local function getFerry(b)
+    for try=1,12 do
+        -- Begin just before long calm; if wave interrupts walking then reset path.
+        if b.r.Position.Z<20 then
+            walk(b,-5,0);walk(b,-5,101)
+        end
+        trigger(b,ferry)
+        if Transit.zone(b.p)=="outer" then return end
+        print("ferry attempt",try,b.p:GetAttribute("MapTransitMessage"),b.p:GetAttribute("Flock"),b.r.Position.X,b.r.Position.Z)
+        if #(b.p:GetAttribute("Flock") or "")>0 then walk(b,-5,0);walk(b,0,0) end
+        wait(3)
+    end
+    error("failed to enter ferry")
+end
+-- To avoid wave timing nondeterminism, this is a real legal walk during the south lane's initial calm.
+getFerry(A)
+check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1,"actual ferry moved A")
+check(Transit.zone(B.p)=="starter","B tenancy unchanged")
+check(Jump.snapshot(A.p).appliedStage==1 and A.h.JumpPower==58,"initial outer jump")
+-- Actual local presentation, not rendered pixels.
+local client=runScript("OuterRescue",{player=A.p})
+runScript("Lookout",{player=A.p})
+setSize(A.p.PlayerGui.Lookout,844,390)
+local function hudText(needle)
+    for _,d in ipairs(A.p.PlayerGui.Lookout:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Text==needle then return true end
+    end
+    return false
+end
+wait(.2)
+check(workspace:FindFirstChild("LocalOuterRescue")~=nil,"outer bank display created")
+check(hudText("Outer Harbor: rescue route") and hudText("Follow island paths - calm route"),"outer zone HUD not starter forecast")
+local baseline,baseXP,baseCredits,baseTokens=saved(A),score(A),credits(A),tokens(A)
+-- Independent second player cannot invoke remote return from starter.
+trigger(B,back);check(Transit.zone(B.p)=="starter","B cannot use remote return")
+-- Exact actual first route north: center bridge, then route spots; safe dry walk.
+walk(A,0,1102)
+for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
+check(A.p:GetAttribute("OuterTaken"):sub(1,3)=="222","outer captures personal")
+check(hudText("Outer Harbor: bank your flock"),"outer bank cue")
+check(B.p:GetAttribute("OuterTaken"):sub(1,3)=="000","B personal picks isolated")
+walk(A,0,1102);walk(A,0,1160);walk(A,-22,1200)
+trigger(A,back)
+check(Transit.zone(A.p)=="outer" and saved(A)==baseline and A.p:GetAttribute("MapTransitMessage")=="Bank your flock before travelling.","carried flock cannot use return")
+walk(A,0,1200)
+check(saved(A)==baseline+3 and score(A)>baseXP and credits(A)==baseCredits+3 and tokens(A)>baseTokens,"actual bank awards")
+local c=credits(A)
+wait(1);check(credits(A)==c,"bank cannot replay")
+-- Skill authority denies a forged mirror even with valid local positions.
+A.p:SetAttribute("MapZone","starter")
+context={player=A.p};Rep.Dock.PetAction.OnServerEvent:Fire(A.p,"Preview","jackal","Skill");context=nil
+check(Pet.zoneEvidence(A.p).skillIdle,"outer skills unavailable via private zone")
+-- Hostile teleport out of the authorized zone returns to hub without reward.
+A.r.CFrame=CFrame.new(0,9,0);wait(.3)
+check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and credits(A)==c,"outer hostile teleport recovery")
+-- Bad vertical burst likewise no reward.
+A.r.CFrame=CFrame.new(0,100,1200);wait(.3)
+check(math.abs(A.r.Position.Y-9.18)<.5 and credits(A)==c,"vertical rejection")
+A.r.CFrame=CFrame.new(0,-10,1200);wait(.3)
+check(math.abs(A.r.Position.Y-9.18)<.5 and credits(A)==c,"fall recovery")
+walk(A,-22,1200);trigger(A,back)
+check(Transit.zone(A.p)=="starter" and A.r.Position.Z<1 and A.h.JumpPower==58,"actual return and baseline")
+trigger(A,main2);check(Transit.zone(A.p)=="starter","Main2 remains locked")
+check(saved(B)==0 and credits(B)==0,"unrelated player not awarded")
+wait(.3)
+check(not workspace:FindFirstChild("LocalOuterRescue"),"local map display cleaned on return")
+client.Destroying:Fire()
+-- Second player independently traverses ferry and east island.
+getFerry(B)
+check(Transit.zone(B.p)=="outer" and Transit.zone(A.p)=="starter","second tenancy independent")
+local bs,bc=saved(B),credits(B)
+walk(B,98,1200)
+for i=4,6 do local s=O.Spots[i];walk(B,s.x,s.z) end
+check(B.p:GetAttribute("OuterTaken"):sub(4,6)=="222","second player island captures")
+walk(B,98,1200);walk(B,0,1200)
+check(saved(B)==bs+3 and credits(B)==bc+3 and saved(A)==baseline+3 and credits(A)==c,"second bank isolated")
+-- Reset while carrying: starter spawn and revoked session, no paid credit.
+wait(12);walk(B,98,1200);local s=O.Spots[4];walk(B,s.x,s.z)
+check(#(B.p:GetAttribute("Flock") or "")>0,"B holding before reset")
+local old=B.p.Character
+local m=Instance.new("Model");m.Name="B-new";m.Parent=workspace
+local r=Instance.new("Part");r.Name="HumanoidRootPart";r.Size=Vector3.new(2,2,1);r.CFrame=CFrame.new(0,9,0);r.Parent=m
+local h=Instance.new("Humanoid");h.Name="Humanoid";raw[h].p.Health=100;raw[h].p.MaxHealth=100;raw[h].p.HipHeight=2;raw[h].p.RigType=Enum.HumanoidRigType.R15;raw[h].p.FloorMaterial=Enum.Material.Air;h.Parent=m
+raw[B.p].p.Character=m;B.p.CharacterAdded:Fire(m);B.r=r;B.h=h;wait(.5)
+check(Transit.zone(B.p)=="starter" and credits(B)==bc+3 and #(B.p:GetAttribute("Flock") or "")==0,"respawn revokes outer tenancy/release")
+old:Destroy()
+check(not server.cache.SecretObbySession.shouldSuspendHarbor(A.p),"no obby bypass")
+
+-- Same bound map server, actual secret course still completes exactly once.
+local course=workspace:FindFirstChild("SecretTideSteps")
+local entry
+for _,d in ipairs(course:GetDescendants()) do if d:IsA("ProximityPrompt") and d.ActionText=="Investigate" then entry=d end end
+local Ob=server.cache.SecretObby
+local xp0,saved0,tok0,credit0=score(A),saved(A),tokens(A),credits(A)
+walk(A,13.6,13.6);trigger(A,entry)
+check(A.p:GetAttribute("SecretObbyActive")==true and A.r.Position.X>700,"bound map server supports actual obby")
+trigger(A,ferry)
+check(A.p:GetAttribute("SecretObbyActive")==true and Transit.zone(A.p)=="starter","ferry cannot interrupt obby")
+local function padFeet(x,z)
+    for _,q in ipairs(Ob.Pads) do
+        if math.abs(x-q.x)<=q.w/2 and math.abs(z-q.z)<=q.d/2 then return q.y end
+    end
+    return 83.5
+end
+for i=2,#Ob.Pads do
+    local q=Ob.Pads[i]
+    for _=1,100 do
+        local at=A.r.Position
+        local dx,dz=q.x-at.X,q.z-at.Z
+        local d=math.sqrt(dx*dx+dz*dz)
+        local x,z=if d>.55 then at.X+dx/d*.55 else q.x,if d>.55 then at.Z+dz/d*.55 else q.z
+        A.r.CFrame=CFrame.new(x,padFeet(x,z)+3,z)
+        A.r.AssemblyLinearVelocity=Vector3.new((x-at.X)*30,0,(z-at.Z)*30)
+        step(1/30)
+        if d<.55 then break end
+    end
+    if not A.p:GetAttribute("SecretObbyActive") or A.r.Position.X<700 then break end
+end
+wait(1)
+check(not A.p:GetAttribute("SecretObbyActive") and Transit.zone(A.p)=="starter","actual course returned")
+check(credits(A)==credit0+350 and saved(A)==saved0 and score(A)==xp0 and tokens(A)==tok0,"obby fixed credit remains isolated")
+-- Earn actual physical XP with full outer flocks and apply stage 2 from the
+-- actual PetService lifetime evidence (no forged attributes or test grants).
+getFerry(A)
+local function fullTrip()
+    walk(A,0,1102)
+    for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
+    walk(A,0,1102);walk(A,0,1160);walk(A,40,1200);walk(A,98,1200)
+    for i=4,6 do local s=O.Spots[i];walk(A,s.x,s.z) end
+    check(#(A.p:GetAttribute("Flock") or "")==11 or A.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","six carried")
+    walk(A,98,1200);walk(A,0,1200)
+end
+for _=1,3 do
+    if Jump.snapshot(A.p).appliedStage>=2 then break end
+    wait(12);fullTrip()
+end
+check(Jump.snapshot(A.p).appliedStage>=2 and A.h.JumpPower>=82,"earned outer stage 2 actually applied")
+local power=A.h.JumpPower
+local ats=A.r.Position
+for i=1,math.ceil(2*power/196.2*30)+2 do
+    local th=i/30
+    A.r.CFrame=CFrame.new(ats.X,9+math.max(0,power*th-98.1*th*th),ats.Z)
+    step(1/30)
+end
+check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and A.h.JumpPower==power and not Jump.snapshot(A.p).flightActive,"actual entitled flight landed")
+walk(A,-22,1200);trigger(A,back)
+check(Transit.zone(A.p)=="starter" and A.h.JumpPower==58,"starter legacy baseline restored")
+print("PASS actual Main1 ferry -> two independent dry rescue routes -> exact bank -> return; hostile warp/fall, reset, skill and Main2 locked; actual obby 350; earned outer jump stage",power)

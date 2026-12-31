@@ -71,6 +71,9 @@ local connection=Run.Heartbeat:Connect(function()
     local cam=workspace.CurrentCamera
     local p=cam and cam.CFrame.Position
     local id=if p and cam.CameraType~=Enum.CameraType.Scriptable and player:GetAttribute("LowFX")~=true then M.visualZone(p.X,p.Z) else nil
+    -- The first playable outer route is calm. Do not depict unimplemented
+    -- giant hazards as live danger, and do not simulate any outside a preview.
+    if player:GetAttribute("MapZone")=="outer" then id=nil end
     if not id then
         if folder then cleanup() end
         return

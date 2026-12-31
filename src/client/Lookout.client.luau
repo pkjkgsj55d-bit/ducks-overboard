@@ -618,7 +618,8 @@ local function render()
     stars.Text="Lv "..Mission.level(points).." • "..Layout.compact(points).." XP"
     -- Keep the golden arrival out of the first lesson.
     local goldSpot,goldLeft,goldNumber=C.golden(t)
-    local goldOpen=goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
+    local inOuter=player:GetAttribute("MapZone")=="outer"
+    local goldOpen=not inOuter and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
     local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
     if goldOpen and lastGold~=goldNumber then
         lastGold=goldNumber
@@ -670,7 +671,7 @@ local function render()
         title,tip="Get out of the water!","Swim to a pier and jump up"
         danger=true
     end
-    if r>C.Bank then
+    if r>C.Bank and not inOuter then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -689,6 +690,10 @@ local function render()
         elseif count>0 and started and not inWater then
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
+    end
+    if inOuter and not inWater then
+        title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
+        tip=if count>0 then "Return to the coral bank ring" else "Follow island paths - calm route"
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
