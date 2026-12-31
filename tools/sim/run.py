@@ -61,6 +61,19 @@ if a.scene in ('scenery','living','long_visit','beaches','graphics_review','grap
                 yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency']),*(str(g.get(k,True)).lower() for k in ('CanCollide','CanQuery','CanTouch','Anchored'))])+'}'
             elif child.get('$className')=='Model': yield from walk(child,name)
     out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
+# The camera lifecycle fixture consumes the exact generated current lighthouse,
+# including nested authored labels, rather than recreating plaque dimensions.
+if a.scene == 'camera_sign':
+    tower=json.load(open(root/'Harbor.project.json'))['tree']['Lighthouse']
+    nodes=[]
+    for name,child in tower.items():
+        if not isinstance(child,dict) or child.get('$className') not in ('Part','WedgePart'): continue
+        g=child['$properties']
+        paint=child.get('Paint',{}).get('Word',{}).get('$properties',{})
+        nodes.append('{'+','.join((q(name),q(child['$className']),
+            *('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame')),
+            str(g['CanCollide']).lower(),str(g['Transparency']),q(paint.get('Text',''))))+'}')
+    out.append('LIGHTHOUSE={'+','.join(nodes)+'}')
 # These historical isolated fixtures deliberately do not construct the real
 # map or run map-zone/support authority. Keep their original local egg
 # coordinate assumption only here, never in shipped source. Actual moved
