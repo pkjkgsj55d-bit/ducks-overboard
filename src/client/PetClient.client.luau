@@ -16,6 +16,7 @@ local Catalog=require(Shared:WaitForChild("PetCatalog"))
 local Config=require(Shared:WaitForChild("Config"))
 local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
 local Art=require(script.Parent:WaitForChild("PetUiArt"))
+local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
 -- Original marine expedition visual system. One style, rarity accents used sparingly.
 local hex=Color3.fromHex
 local ink,mid,cream,gold,mint,red=hex("100D1C"),hex("1C1830"),hex("FFF9EC"),hex("F5C975"),hex("81F2D6"),hex("FF777C")
@@ -221,7 +222,7 @@ local function root()
     return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 end
 equipReveal.Activated:Connect(function()
-    if revealId and os.clock()>=equipReadyAt and ((state.owned or {})[revealId] or 0)>0 then send("Equip",revealId) end
+    if Policy.canEquip(os.clock(),equipReadyAt,revealId,state.owned or {}) then send("Equip",revealId) end
 end)
 local lastMouseAim=nil
 local function aim(usePrevious)
@@ -352,7 +353,7 @@ local function refreshRows()
         list.Parent=nil
         if not grid then grid=make(scroller,"UIGridLayout",{CellSize=U(215,272),CellPadding=U(10,10),SortOrder=Enum.SortOrder.LayoutOrder,FillDirectionMaxCells=2}) else grid.Parent=scroller end
         local columns=if tab=="Collection" and landscape then 4 else 2
-        local w=math.floor((panelWidth-54-10*(columns-1))/columns)
+        local w=Policy.gridWidth(panelWidth,columns)
         grid.CellSize=U(w,if landscape then shortCardHeight else 272)
         grid.FillDirectionMaxCells=columns
         cardWidth=w
@@ -366,7 +367,7 @@ local function refreshRows()
             local artW=if landscape then 76 elseif portrait then 89 else 124
             local left=if landscape then 92 elseif portrait then 106 else 149
             local width=if landscape then cardWidth else panelWidth-51
-            eggArt(card,egg,color,10,if landscape then 29 else 12,artW,if landscape then 78 elseif portrait then 166 else 143)
+            eggArt(card,egg,color,10,if landscape then 29 else 12,artW,if landscape then math.min(78,shortCardHeight-76) elseif portrait then 166 else 143)
             local title=text(card,if landscape then 11 else left,if landscape then 3 else 10,width-(if landscape then 22 else left)-8,23,egg.name,if landscape or portrait then 16 else 19,cream,true,Enum.Font.GothamBlack)
             local sum=0
             for _,v in ipairs(egg.pool) do sum+=v.weight end
@@ -500,7 +501,10 @@ local function toggle(forceOpen)
 end
 player:SetAttribute("LocalPetPanelOpen",false)
 player:GetAttributeChangedSignal("LocalRescueJournalOpen"):Connect(function()
-    if panel.Visible and player:GetAttribute("LocalRescueJournalOpen") then closePanel() end
+    if player:GetAttribute("LocalRescueJournalOpen") then
+        if panel.Visible then closePanel() end
+        if reveal.Visible and clearReveal then clearReveal() end
+    end
 end)
 openBtn.Activated:Connect(function()
     if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
@@ -550,6 +554,7 @@ clearReveal=function()
     equipReveal.Visible=false
     laterReveal.Visible=false
     revealPersistent=false
+    if not panel.Visible then player:SetAttribute("LocalPetPanelOpen",false) end
     if GuiService.SelectedObject==equipReveal or GuiService.SelectedObject==laterReveal then GuiService.SelectedObject=nil end
 end
 laterReveal.Activated:Connect(clearReveal)
@@ -563,7 +568,7 @@ local function showReveal(id,preview)
     revealRarity.Text=string.upper(pet.rarity).."   /   "..(if preview then "PREVIEW" else "DISCOVERED")
     revealName.Text=pet.name
     revealId=if preview then nil else id
-    revealPersistent=not preview and not learnedEquip and (state.equipped or "")==""
+    revealPersistent=Policy.keepReveal(preview,learnedEquip,state.equipped)
     equipReadyAt=hatchSafeAt
     equipReveal.Visible=not preview and state.equipped~=id
     equipReveal.Active=false; equipReveal.Selectable=false
@@ -575,6 +580,7 @@ local function showReveal(id,preview)
     end
     notice.Visible=false
     reveal.Visible=true
+    if revealPersistent then player:SetAttribute("LocalPetPanelOpen",true) end
     reveal.Position=if revealPersistent then UDim2.fromScale(.5,.5) else UDim2.new(.5,0,.35,0)
     local target=if revealPersistent then revealTarget else revealTarget*.7
     revealScale.Scale=target*.91
@@ -616,7 +622,10 @@ Context:BindAction("PetUndoRoute",function(_,phase)
 end,false,Enum.KeyCode.T,Enum.KeyCode.ButtonL2)
 Inputs.InputBegan:Connect(function(input,processed)
     if processed or Inputs:GetFocusedTextBox() then return end
-    if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then toggle() end
+    if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
+        if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
+        toggle()
+    end
     if Run:IsStudio() and input.KeyCode==Enum.KeyCode.F8 then
         toggle(true); setTab("Preview")
     end
@@ -630,15 +639,10 @@ local function resize()
     -- At 750x330 both egg buttons and the first four collection actions fit on screen.
     if v.X<100 or v.Y<100 then return end
     local wasLandscape,oldWidth,oldCard,wasPortrait=landscape,panelWidth,shortCardHeight,portrait
-    landscape=v.X>=620 and v.Y<500 and v.Y>=304
-    portrait=v.X<500 and v.Y>=500
+    local h
+    landscape,portrait,panelWidth,h,panelTarget,shortCardHeight=Policy.measure(v.X,v.Y)
     local compact=v.Y<500
-    local h=562
     if landscape then
-        panelWidth=math.min(720,v.X-24)
-        h=math.min(440,v.Y-16)
-        panelTarget=1
-        shortCardHeight=math.max(142,math.min(192,h-150))
         eyebrow.Visible=false; accent.Visible=false
         headline.Position=U(18,8); headline.TextSize=24
         headline.Size=U(216,44)
@@ -656,12 +660,7 @@ local function resize()
         fx.Position=U(12,h-40); fx.Size=U(footerW,33)
         mute.Position=U(20+footerW,h-40); mute.Size=U(footerW,33)
         unequip.Position=U(28+footerW*2,h-40); unequip.Size=U(footerW,33)
-        -- Preserve action visibility even in the 750×330 safe-area benchmark.
-        shortCardHeight=math.max(146,math.min(192,h-162))
     elseif portrait then
-        panelWidth=math.max(290,v.X-18)
-        h=math.min(660,v.Y-18)
-        panelTarget=math.min(1,(v.X-18)/panelWidth)
         eyebrow.Visible=true; accent.Visible=false
         eyebrow.Position=U(16,11); eyebrow.Size=U(panelWidth-86,18)
         headline.Position=U(16,29); headline.Size=U(panelWidth-80,33); headline.TextSize=26
@@ -680,16 +679,7 @@ local function resize()
         mute.Position=U(20+fw,h-50); mute.Size=U(fw,44)
         unequip.Position=U(28+fw*2,h-50); unequip.Size=U(fw,44)
     else
-        panelWidth=500
         eyebrow.Position=U(22,25); eyebrow.Size=U(376,19)
-        local widthScale=math.clamp((v.X-18)/500,.44,1.12)
-        if compact then
-            panelTarget=math.min(widthScale,.94)
-            h=math.min(562,math.max(356,math.floor((v.Y-18)/panelTarget)))
-            panelTarget=math.min(panelTarget,(v.Y-18)/h)
-        else
-            panelTarget=math.min(widthScale,(v.Y-18)/h)
-        end
         eyebrow.Visible=not compact; accent.Visible=not compact
         headline.Position=U(22,if compact then 10 else 42); headline.TextSize=if compact then 24 else 29
         headline.Size=U(385,36)
@@ -783,7 +773,7 @@ local function updateState(new)
     end
     -- Always visible, also on phones where the section title is hidden.
     balance.Text=string.format("%d TOKENS   /   Rare within %d   /   Mythic within %d",state.tokens or 0,
-        math.max(0,Catalog.Guarantee.rare-(state.dryRare or 0)),math.max(0,Catalog.Guarantee.chase-(state.dryChase or 0)))
+        Policy.remaining(Catalog.Guarantee.rare,state.dryRare),Policy.remaining(Catalog.Guarantee.chase,state.dryChase))
 end
 State.OnClientEvent:Connect(updateState)
 Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
@@ -830,7 +820,7 @@ local function render()
     if t>=messageUntil then notice.Visible=false end
     if reveal.Visible and t>=revealUntil then clearReveal() end
     if reveal.Visible and equipReveal.Visible then
-        local ready=t>=equipReadyAt and revealId and ((state.owned or {})[revealId] or 0)>0
+        local ready=Policy.canEquip(t,equipReadyAt,revealId,state.owned or {})
         local justReady=ready and not equipReveal.Selectable
         equipReveal.Active=ready==true
         equipReveal.Selectable=ready==true
@@ -843,7 +833,8 @@ local function render()
     end
     if skip.Visible and t>=skipUntil then finishHatch() end
     local saved=(player:GetAttribute("Saved") or 0)>0
-    openBtn.Size=if received and not saved and ownedCount()==0 then U(78,44) else U(132,56)
+    local step=Policy.firstStep(saved,ownedCount(),state.equipped,firstSkillDone)
+    openBtn.Size=if received and step=="rescue" then U(78,44) else U(132,56)
     if saved and not invited then
         invited=true
         if ownedCount()==0 and not player:GetAttribute("LowFX") then
@@ -851,7 +842,7 @@ local function render()
             task.delay(.28,function() if openBtn.Parent then ease(openBtn,.35,{BackgroundColor3=gold}) end end)
         end
     end
-    openBtn.Text=if received and ownedCount()>0 and (state.equipped or "")=="" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and (saved or ownedCount()>0) then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
+    openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
     if panel.Visible then
         if tab=="Eggs" then sectionTitle.Text=if ownedCount()==0 then "01  /  Lighthouse • "..promptKey().." nearby  |  Base odds · both eggs count" else "Base odds below  •  Guarantee counts both eggs"
         elseif tab=="Collection" then sectionTitle.Text=if state.equipped=="" and ownedCount()>0 then "02  /  Equip a companion for your next rescue" else "ARCHIVE  /  "..ownedCount().." of "..#petIds.." discovered" end
@@ -870,6 +861,11 @@ local function render()
     -- Let the rescue game's existing danger warning take priority over this panel.
     local epoch=Dock:GetAttribute("Epoch")
     if (panel.Visible or reveal.Visible) and r and type(epoch)=="number" then
+        local human=player.Character:FindFirstChildOfClass("Humanoid")
+        if human and Config.feet(r,human)<Config.WaterLine then
+            if panel.Visible then toggle(false) end
+            if reveal.Visible then clearReveal() end
+        end
         local lane,along=Config.locate(r.Position.X,r.Position.Z)
         local dist=Config.wave(workspace:GetServerTimeNow()-epoch,lane)
         local dir=Config.Lanes[lane]
