@@ -26,6 +26,22 @@ for lane,route in ipairs(zone.routes) do
     end
 end
 table.freeze(S.Spots);table.freeze(S.All.Spots);table.freeze(S.All)
+-- One expedition per joined player session. Only banked physical site IDs
+-- earn signal marks; refills, loss, pet bonuses and replicated attrs do not.
+S.FinaleXP=75
+function S.beaconBits(p)
+    local bits={}
+    for i=1,#S.Spots do bits[i]=if p.stormBanked and p.stormBanked[i] then "1" else "0" end
+    return table.concat(bits)
+end
+function S.beaconCount(mark)
+    local n=0
+    for i=1,#S.Spots do if string.sub(mark,i,i)=="1" then n+=1 end end
+    return n
+end
+function S.beaconRoute(mark,lane)
+    return string.sub(mark,(lane-1)*3+1,lane*3)=="111"
+end
 function S.home(x,z)
     return (x-zone.x)^2+(z-zone.z)^2<=S.Bank^2
 end
@@ -36,7 +52,18 @@ function S.step(p,crew,t,x,z,supported)
         -- Normal physical bank only. No named starter route, gold, fake
         -- giant-wave bonus, paid luck or independent currency multiplier.
         local worth=R.worth(p,S.All)
+        local marked=p.stormBanked or {}
+        p.stormBanked=marked
+        for _,id in ipairs(p.flock) do
+            local index=id-S.StartId
+            if S.Spots[index] then marked[index]=true end
+        end
         local n=R.release(p,S.All,t,true)
+        local finale=not p.stormComplete and S.beaconCount(S.beaconBits(p))==#S.Spots
+        if finale then
+            p.stormComplete=true
+            p.points+=S.FinaleXP
+        end
         p.trip={n=n,gold=0,lanes={}}
         local score=worth*(if t<crew.untilTime then 2 else 1)
         p.points+=score
@@ -45,7 +72,7 @@ function S.step(p,crew,t,x,z,supported)
             crew.count-=C.Goal
             crew.untilTime=t+C.Boost
         end
-        return "Home",n,score
+        return "Home",n,score,finale
     end
     if #p.flock>=C.Limit then return end
     for i,s in ipairs(S.Spots) do
