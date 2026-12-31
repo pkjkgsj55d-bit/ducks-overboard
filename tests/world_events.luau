@@ -21,14 +21,36 @@ test("six event IDs rotate without repeat, with exact durations and cooldowns",f
         seen[s.event.id]=true
         equal(s.startTime,now)
         equal(s.endTime,now+s.event.duration)
-        assert(s.event.duration>=120 and s.event.duration<=150)
-        assert(s.nextStart-s.endTime>=450)
+        equal(s.event.duration,480)
+        equal(E.ActiveSeconds,480)
+        equal(E.CycleSeconds,1800)
+        equal(s.nextStart-s.endTime,1320)
         equal(E.at(s.endTime-.001).event.id,s.event.id)
         equal(E.at(s.endTime).event,nil)
         equal(E.at(s.nextStart-.001).event,nil)
         assert(E.at(s.nextStart).event.id~=s.event.id)
     end
     equal(E.at(0).event.id,E.at(E.CycleSeconds*#E.Events).event.id)
+end)
+test("48 UTC half-hour starts each day, exactly eight active minutes and 22 quiet",function()
+    local day=math.floor(1800000000/86400)*86400
+    local rotations={}
+    for i=0,47 do
+        local start=day+i*1800
+        local current=E.at(start)
+        equal(current.startTime,start); equal(current.endTime,start+480); equal(current.nextStart,start+1800)
+        assert(current.event)
+        rotations[current.event.id]=(rotations[current.event.id] or 0)+1
+        equal(E.at(start+479.999).event.id,current.event.id)
+        equal(E.at(start+480).event,nil)
+        equal(E.at(start+1799.999).event,nil)
+        assert(E.at(start+1800).event)
+        assert(E.at(start+1800).event.id~=current.event.id)
+        equal(E.at(start+6*1800).event.id,current.event.id)
+        equal(start%3600,if i%2==0 then 0 else 1800)
+    end
+    for _,e in ipairs(E.Events) do equal(rotations[e.id],8) end
+    equal(E.at(day+86400).event.id,E.at(day).event.id)
 end)
 test("UTC phase repeat and late join agree",function()
     local start=math.floor(1800000000/E.CycleSeconds)*E.CycleSeconds
