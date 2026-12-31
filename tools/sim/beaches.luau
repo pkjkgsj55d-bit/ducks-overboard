@@ -13,10 +13,10 @@ local C=loadstring(SRC.Config)() local root=workspace.Beaches
 local function stay(x,z,sec) for _=1,sec*30 do r.CFrame=CFrame.new(x,9,z) step(1/30) end end
 local function solid(m) local o={} for _,x in ipairs(m:GetDescendants()) do if x:IsA("BasePart") then table.insert(o,x) end end return o end
 stay(0,0,1) check(#root:GetChildren()==0,"beaches drawn from the round deck: "..#root:GetChildren())
-local kinds={}
+stay(0,0,1) for _,at in ipairs({{47,47},{-47,47},{-50,-44},{66,66}}) do stay(at[1],at[2],1) check(#root:GetChildren()<=1,"two beaches at once") end
 for i,lane in ipairs(C.Lanes) do
  stay(lane.x*92,lane.z*92,1) check(#root:GetChildren()==1 and root:GetChildren()[1].Name==lane.name.."Beach","wrong beach for "..lane.name)
- local m=root:GetChildren()[1] local flowers=m:FindFirstChild("Flowers") local all=solid(m) kinds[#all]=true
+ local m=root:GetChildren()[1] local flowers=m:FindFirstChild("Flowers") local all=solid(m)
  local before={} for _,x in ipairs(all) do before[x]=x.Position
   check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way")
   local on,along,side=C.locate(x.Position.X,x.Position.Z) check(on==i and math.sqrt((along-94)^2+side^2)<17.2 and x.Position.Y>5.9,lane.name.." part off the sand "..along.." "..side) check(side>5,"blocks the path "..side)

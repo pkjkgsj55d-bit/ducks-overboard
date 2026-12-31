@@ -1,5 +1,5 @@
 -- Gives each beach its own character, taken from its pier's name: a poppy picnic, honey bees, a lilac painter's corner and a bluebell lookout.
--- Local and never collidable. Only the beach you are near is shown. Light effects removes the flowers and bees.
+-- Local and never collidable. Each beach is built the first time you come near it, and only the nearest one is shown. Light effects removes the flowers and bees.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
@@ -106,8 +106,7 @@ function features.Bluebell(m,base)
     piece(m,hex("D9473F"),V(.3,.05,.08),base*C(1.85,.84,.45)*A(0,.8,0))
     piece(m,hex("D9473F"),V(.3,.05,.08),base*C(1.85,.84,.45)*A(0,-.8,0))
 end
-local beaches={}
-for _,lane in ipairs(Config.Lanes) do
+local function build(lane)
     -- Same frame as Config.Spots: along the pier, then to its side.
     local function on(along,side) return V(lane.x*along-lane.z*side,ground,lane.z*along+lane.x*side) end
     local model=Instance.new("Model")
@@ -132,8 +131,10 @@ for _,lane in ipairs(Config.Lanes) do
         end
     end
     flowers.Parent=model
-    table.insert(beaches,b)
+    return b
 end
+local beaches={}
+for i,lane in ipairs(Config.Lanes) do beaches[i]={lane=lane,center=V(lane.x*94,ground,lane.z*94)} end
 local parts,frames={},{}
 local function move(b,t)
     table.clear(parts) table.clear(frames)
@@ -168,20 +169,26 @@ Run.Heartbeat:Connect(function(dt)
     if nextLook<=0 then
         nextLook=.3
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        near=nil
-        for _,b in ipairs(beaches) do
-            local d=if root then ((root.Position-b.center)*V(1,0,1)).Magnitude else math.huge
+        local best,away=nil,math.huge
+        for _,spot in ipairs(beaches) do
+            local d=if root then ((root.Position-spot.center)*V(1,0,1)).Magnitude else math.huge
             -- A little slack, so it does not flicker at the edge.
-            local show=d<(if b.shown then 86 else 78)
-            if show~=b.shown then
-                b.shown=show
-                b.model.Parent=if show then folder else nil
+            if d<(if spot.shown then 86 else 78) and d<away then best,away=spot,d end
+        end
+        near=nil
+        for _,spot in ipairs(beaches) do
+            local show=spot==best
+            if show and not spot.made then spot.made=build(spot.lane) end
+            local b=spot.made
+            if b then
+                if show~=spot.shown then b.model.Parent=if show then folder else nil end
+                if b.low~=low then
+                    b.low=low
+                    b.flowers.Parent=if low then nil else b.model
+                end
+                if show and away<55 then near=b end
             end
-            if b.low~=low then
-                b.low=low
-                b.flowers.Parent=if low then nil else b.model
-            end
-            if show and d<55 then near=b end
+            spot.shown=show
         end
     end
     wait+=dt
