@@ -36,6 +36,14 @@ B.path=nil race({A},149) if get(B,"DashLeg")>0 then race({B},149) check(get(B,"D
 -- Going somewhere else ends the race, and leaving the game cleans up.
 to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(A,"DashLeg")==1,"third race did not start") A.p:SetAttribute("SecretObbyActive",true) wait(.3) check(get(A,"DashLeg")==0,"race went on in the obby") A.p:SetAttribute("SecretObbyActive",false)
 to(B,0,0) to(B,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(B,"DashLeg")==1,"B did not start") B.path=nil B.p.Parent=nil Players.PlayerRemoving:Fire(B.p) wait(1)
+-- Cheating against the real harbor: warp, then sit high up at every flag while the harbor is still putting the body back.
+to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) local record=board:GetAttribute("Record") A.path=nil
+for round=1,3 do A.r.CFrame=CFrame.new(100,60,100) step(1/30) for leg=1,5 do local g=P.target(leg) for _=1,2 do A.r.CFrame=CFrame.new(g.x,if round==3 then 9 else 100,g.z) step(1/30) end end end
+check(get(A,"DashLeg")<=1 and board:GetAttribute("Record")==record,"a warp passed flags") wait(1)
+-- A new body ends the race.
+if get(A,"DashLeg")==0 then to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) end check(get(A,"DashLeg")==1,"no race before the reset")
+do local old=A.p.Character local m=make("Model") m.Name="A2" local r=make("Part") r.Name="HumanoidRootPart" r.Size=Vector3.new(2,2,1) r.CFrame=CFrame.new(0,9,0) r.Parent=m local h=make("Humanoid") h.Name="Humanoid" raw[h].p.Health=100 raw[h].p.MaxHealth=100 raw[h].p.HipHeight=2 raw[h].p.RigType=Enum.HumanoidRigType.R15 raw[h].p.FloorMaterial=Enum.Material.Air h.Parent=m m.Parent=workspace raw[A.p].p.Character=m A.r=r A.p.CharacterAdded:Fire(m) old:Destroy() end
+wait(.6) check(get(A,"DashLeg")==0,"a new body kept the race")
 -- Giving up: the race ends by itself.
 to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) to(A,0,0) wait(P.Limit) check(get(A,"DashLeg")==0,"race never timed out")
 local n=0 for _,x in ipairs(workspace.PierDashArt:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(not x.CanCollide and x.Anchored,"art collides") end end print("art parts",n) print("OK")

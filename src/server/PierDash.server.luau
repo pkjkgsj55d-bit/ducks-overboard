@@ -29,7 +29,7 @@ local function begin(racers,t)
     local heat={places=0,size=#racers}
     for _,player in ipairs(racers) do
         local run=P.new(t)
-        run.heat=heat
+        run.heat,run.character=heat,player.Character
         runs[player]=run
         rested[player]=false
         player:SetAttribute("DashPlace",0)
@@ -43,14 +43,10 @@ local function race(player,run,t)
     if not player.Parent then runs[player]=nil return end
     if t-run.start>P.Limit then stop(player) return end
     local at=stand(player)
-    if not at then
-        -- Between lives there is no body for a moment. Leaving the harbor for another place ends the race.
-        if player:GetAttribute("SecretObbyActive")==true or (player:GetAttribute("MapZone") or "starter")~="starter" then stop(player) end
-        run.x,run.z=nil,nil
-        return
-    end
+    -- Losing the body, or leaving the harbor for another place, ends the race.
+    if not at or player.Character~=run.character then stop(player) return end
     local start=run.start
-    local result=P.step(run,at.X,at.Z)
+    local result=P.step(run,at.X,at.Y,at.Z,t)
     if run.start~=start then player:SetAttribute("DashStart",run.start) end
     if result=="gate" then player:SetAttribute("DashLeg",run.leg) end
     if result~="done" then return end
