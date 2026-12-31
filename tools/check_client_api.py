@@ -52,7 +52,14 @@ def main():
     if problems:
         print("\n".join(problems))
         raise SystemExit(1)
-    print(f"Client constructor alias regression OK ({aliases} aliases); runtime/API render remains unverified.")
+    # A rewrite once dropped a method that the client still called in live play.
+    # Verify every direct Visuals.method call is actually exported by the module.
+    client = NONCODE.sub(erase, (ROOT / "src/client/PetClient.client.luau").read_text(encoding="utf-8-sig"))
+    module = NONCODE.sub(erase, (ROOT / "src/client/PetVisuals.luau").read_text(encoding="utf-8-sig"))
+    calls = set(re.findall(r"\bVisuals\.([A-Za-z_]\w*)\s*\(", client))
+    exports = set(re.findall(r"\bfunction\s+visuals\.([A-Za-z_]\w*)\s*\(", module))
+    assert "cancelSkill" in calls and calls <= exports, f"Missing Visuals API: {sorted(calls - exports)}"
+    print(f"Client constructor alias regression OK ({aliases} aliases); Visuals API {len(calls)} calls exported.")
 
 if __name__ == "__main__":
     main()

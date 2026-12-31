@@ -494,6 +494,14 @@ local function trailing(p,color,width)
     trail.WidthScale=NumberSequence.new(1,0)
     trail.Parent=p
 end
+function visuals.cancelSkill(owner)
+    if not owner then return end
+    if phaseFX[owner] then phaseFX[owner]() end
+    if markFX[owner] then markFX[owner]() end
+    phaseFX[owner]=nil
+    markFX[owner]=nil
+    phaseData[owner]=nil
+end
 function visuals.skip()
     if ownerCancel then ownerCancel() end
 end
