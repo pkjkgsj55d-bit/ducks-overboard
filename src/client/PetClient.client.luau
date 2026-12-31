@@ -21,6 +21,7 @@ local Inventory=require(script.Parent:WaitForChild("PetUiInventory"))
 local Weather=require(Shared:WaitForChild("WorldEvents"))
 local Expedition=require(script.Parent:WaitForChild("ExpeditionUi"))
 local Shop=require(script.Parent:WaitForChild("ExpeditionShopUi"))
+local Route=require(script.Parent:WaitForChild("ExpeditionRouteUi"))
 -- Original marine expedition visual system. One style, rarity accents used sparingly.
 local hex=Color3.fromHex
 local ink,mid,cream,gold,mint,red=hex("091722"),hex("153442"),hex("FFF4D7"),hex("EBC27A"),hex("8CE8DA"),hex("FF8E81")
@@ -292,10 +293,13 @@ local function expeditionBalance()
             Policy.remaining(Catalog.Guarantee.rare,state.dryRare),Policy.remaining(Catalog.Guarantee.chase,state.dryChase))
     end
 end
+local function purchaseConfirm(s,q)
+    return if q and q.route then Route.confirm(s,q) else Shop.confirm(s,q)
+end
 local function sendExpedition(action,arg,confirmMode)
     if os.clock()<hatchSafeAt or os.clock()<expeditionSafeAt then announce("Waiting for server"); return false end
     if action=="ClaimAchievement" and not Expedition.goal(state,arg) or action=="SpinMilestone" and not Expedition.spin(state,arg) or action=="RechartVoyage" and not Expedition.rechart(state,arg) then announce("Milestone changed; review again"); return false end
-    if action=="BuyExpeditionItem" and (not expectedPurchase or expectedPurchase.id~=arg or not Shop.confirm(state,expectedPurchase)) or action=="EquipExpeditionItem" and not Shop.equip(state,arg) or action=="UnequipExpeditionItem" and not Shop.unequip(state,arg) then announce("Wardrobe changed; review again"); return false end
+    if action=="BuyExpeditionItem" and (not expectedPurchase or expectedPurchase.id~=arg or not purchaseConfirm(state,expectedPurchase)) or action=="EquipExpeditionItem" and not Shop.equip(state,arg) or action=="UnequipExpeditionItem" and not Shop.unequip(state,arg) then announce("Purchase or wardrobe changed; review again"); return false end
     expeditionSafeAt=os.clock()+(if action=="SpinMilestone" then 1.35 else .30)
     if not send(action,arg,confirmMode) then expeditionSafeAt=0; return false end
     return true
@@ -638,11 +642,11 @@ local function refreshRows()
             back.Activated:Connect(function() setTab("Collection") end)
         end
     elseif tab=="Expedition" and Expedition.available(state) then
-        local expFocus=Expedition.render({state=state,mode=expeditionMode,expected=expectedPrestige,shopQuote=expectedPurchase,width=panelWidth-51,row=row,text=text,button=button,frame=frame,stripe=stripe,make=make,U=U,mount=mount,catalog=Catalog.Pets,hex=hex,cream=cream,gold=gold,mint=mint,muted=muted,ink=ink,mid=mid,
-            select=function(value) if value=="Shop" and not Shop.available(state) then return end; expeditionMode=value; expectedPrestige=nil; expectedPurchase=nil; scroller.CanvasPosition=Vector2.zero; refreshRows() end,
+        local expFocus=Expedition.render({state=state,mode=expeditionMode,expected=expectedPrestige,shopQuote=expectedPurchase,jumpUnlocked=player:GetAttribute("JumpUnlockedStage"),jumpApplied=player:GetAttribute("JumpAppliedStage"),width=panelWidth-51,row=row,text=text,button=button,frame=frame,stripe=stripe,make=make,U=U,mount=mount,catalog=Catalog.Pets,hex=hex,cream=cream,gold=gold,mint=mint,muted=muted,ink=ink,mid=mid,
+            select=function(value) if value=="Shop" and not Shop.available(state) or value=="Routes" and not Route.present(state) then return end; expeditionMode=value; expectedPrestige=nil; expectedPurchase=nil; scroller.CanvasPosition=Vector2.zero; refreshRows(); if value=="Routes" then send("State") end end,
             review=function() if Expedition.rechart(state,state.expedition.prestige) then expectedPrestige=state.expedition.prestige; refreshRows() end end,
             cancel=function() expectedPrestige=nil; refreshRows() end,
-            shopReview=function(id) expectedPurchase=Shop.quote(state,id); if expectedPurchase then refreshRows() end end,
+            shopReview=function(id) expectedPurchase=if expeditionMode=="Routes" then Route.quote(state,id) else Shop.quote(state,id); if expectedPurchase then refreshRows() end end,
             shopCancel=function() expectedPurchase=nil; refreshRows() end,
             send=sendExpedition})
         if wasGamepad and not GuiService.SelectedObject then
@@ -756,6 +760,7 @@ setTab=function(value)
     if value=="Expedition" and not Expedition.available(state) then value="Collection" end
     expectedPrestige=nil
     expectedPurchase=nil
+    if expeditionMode=="Routes" and not Route.present(state) then expeditionMode=if Shop.available(state) then "Shop" else "Claims" end
     if expeditionMode=="Shop" and not Shop.available(state) then expeditionMode="Claims" end
     tab=value
     if tab=="Collection" then selectedPet=Policy.selectPet(selectedPet,petIds,state.owned or {},state.equipped,true) end
@@ -797,6 +802,7 @@ local function toggle(forceOpen)
             ease(panel,.20,{Position=UDim2.fromScale(.5,.5)},Enum.EasingStyle.Quart)
         end
         refreshRows()
+        if Route.present(state) then send("State") end
         if Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=if tab=="Collection" and heroEquip and heroEquip.Selectable then heroEquip else if tab=="Collection" then collectionButtons[selectedPet] else close end
     else
         closePanel()
@@ -1109,7 +1115,8 @@ local function updateState(new)
     end
     if confirmKey and not Inventory.fusion(new,confirmKey) then closeConfirm() end
     if expectedPrestige~=nil and not Expedition.rechart(new,expectedPrestige) then expectedPrestige=nil end
-    if expectedPurchase~=nil and not Shop.confirm(new,expectedPurchase) then expectedPurchase=nil end
+    if expectedPurchase~=nil and not purchaseConfirm(new,expectedPurchase) then expectedPurchase=nil end
+    if expeditionMode=="Routes" and not Route.present(new) then expeditionMode=if Shop.available(new) then "Shop" else "Claims" end
     if expeditionMode=="Shop" and not Shop.available(new) then expeditionMode="Claims" end
     if panel.Visible and tab=="Expedition" and exp then
         local last=new.expedition.lastReceipt
@@ -1140,6 +1147,13 @@ local function updateState(new)
     expeditionBalance()
 end
 State.OnClientEvent:Connect(updateState)
+for _,attr in ipairs({"JumpUnlockedStage","JumpAppliedStage"}) do
+    player:GetAttributeChangedSignal(attr):Connect(function()
+        if panel.Visible and tab=="Expedition" and expeditionMode=="Routes" then
+            local scroll=scroller.CanvasPosition; refreshRows(); scroller.CanvasPosition=scroll
+        end
+    end)
+end
 Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
     if not Catalog.Pets[id] or typeof(position)~="Vector3" then return end
     if event=="SkillCancel" then Visuals.cancelSkill(owner); return end
@@ -1247,7 +1261,7 @@ local function render()
             end
         elseif tab=="Team" then sectionTitle.Text="TEAM "..#Inventory.slots(state).."/4 • first slot is your only active skill"
         elseif tab=="Stacks" then sectionTitle.Text="STACKS / "..(selectedPet and Catalog.Pets[selectedPet].name or "Companion").." • fuse exactly 3 free copies"
-        elseif tab=="Expedition" then sectionTitle.Text=if expeditionMode=="Shop" then "PRACTICE / Earned shop / one item per slot" elseif expeditionMode=="Wheel" then "PRACTICE / Free physical milestones" elseif expeditionMode=="Voyage" then "PRACTICE / Rebirth keeps lifetime progress" else "PRACTICE / Earned expedition rewards"
+        elseif tab=="Expedition" then sectionTitle.Text=if expeditionMode=="Routes" then "PRACTICE / Stormglass gate certificates" elseif expeditionMode=="Shop" then "PRACTICE / Earned shop / one item per slot" elseif expeditionMode=="Wheel" then "PRACTICE / Free physical milestones" elseif expeditionMode=="Voyage" then "PRACTICE / Rebirth keeps lifetime progress" else "PRACTICE / Earned expedition rewards"
         end
     end
     local r=root()

@@ -2,6 +2,7 @@
 local M={}
 local scriptRef=getfenv().script
 local Shop=if scriptRef then require(scriptRef.Parent:WaitForChild("ExpeditionShopUi")) else require("./ExpeditionShopUi")
+local Route=if scriptRef then require(scriptRef.Parent:WaitForChild("ExpeditionRouteUi")) else require("./ExpeditionRouteUi")
 local names={first_light="First light",fresh_paint="Fresh paint",warm_windows="Warm windows",new_roof="New roof",great_light="Great light",long_voyage="Long voyage",deep_water="Deep water",storm_veteran="Storm veteran",harbor_legacy="Harbor legacy",full_flock="Full flock",first_golden="First golden",gold_album="Golden album"}
 local function whole(n) return type(n)=="number" and n>=0 and n<1e13 and n%1==0 end
 function M.available(s)
@@ -40,7 +41,8 @@ end
 function M.receipt(last,catalog,shopAvailable)
  if type(last)~="table" or type(last.id)~="string" or type(last.receipt)~="table" then return nil end
  local r=last.receipt
- if r.kind=="buy" and Shop.label(r.key) then return Shop.label(r.key).." purchased","Spent "..r.amount.." "..(if r.currency=="credits" then "Duck Credits" else "Gems")..". Owned; equip separately."
+ if r.kind=="buy" and Route.label(r.key) then return Route.receipt(r)
+ elseif r.kind=="buy" and Shop.label(r.key) then return Shop.label(r.key).." purchased","Spent "..r.amount.." "..(if r.currency=="credits" then "Duck Credits" else "Gems")..". Owned; equip separately."
  elseif r.kind=="prestige" then return "Voyage recharted / +"..r.amount.." gems","New voyage started. All lifetime progress retained."
  elseif r.currency=="pet" and catalog[r.species] then return catalog[r.species].name.." collected",r.variant.." variant / "..r.tier.." tier",r.species
  elseif r.currency=="accessory" then return "Beacon Charm collected",if shopAvailable then "Owned in your wardrobe. Equip under Shop." else "Owned in your archive. Wearable effect not available yet."
@@ -82,10 +84,13 @@ function M.render(c)
  for i,v in ipairs(modes) do
   local b=action(nav,8+(i-1)*(bw+6),5,bw,44,v[2],"Expedition"..v[1],true,function() c.select(v[1]) end)
   if bw<80 then b.TextSize=11 end
-  if c.mode==v[1] then b.BackgroundColor3=mint; focus=b end
+  if c.mode==v[1] or c.mode=="Routes" and v[1]=="Shop" then b.BackgroundColor3=mint; focus=b end
  end
  local title,detail,pet=M.receipt(e.lastReceipt,c.catalog,shop)
- if title and e.lastReceipt.receipt.kind==(if c.mode=="Claims" then "claim" elseif c.mode=="Wheel" then "spin" elseif c.mode=="Shop" then "buy" else "prestige") then
+ local receipt=type(e.lastReceipt)=="table" and type(e.lastReceipt.receipt)=="table" and e.lastReceipt.receipt or nil
+ local isRouteReceipt=receipt and receipt.kind=="buy" and Route.label(receipt.key)~=nil
+ if title and receipt.kind==(if c.mode=="Claims" then "claim" elseif c.mode=="Wheel" then "spin" elseif c.mode=="Shop" or c.mode=="Routes" then "buy" else "prestige")
+  and (c.mode~="Shop" or not isRouteReceipt) and (c.mode~="Routes" or isRouteReceipt) then
   local r=card(80,mint); r.Name="ExpeditionReceipt"
   local tx=12
   if pet then
@@ -142,7 +147,14 @@ function M.render(c)
    label(p,12,31,width-142,29,if a.spun then "Reward received" else if a.eligible then "Available / no cost" else tostring(math.min(e.physical,a.physical)).." / "..a.physical,12,muted,false)
    action(p,width-124,16,112,44,if a.spun then "USED" elseif a.eligible then "FREE SPIN" else "LOCKED","Spin_"..a.id,a.eligible and not a.spun,function() c.send("SpinMilestone",a.id) end)
   end
+ elseif c.mode=="Routes" and Route.present(s) then
+  focus=Route.render(c,card,label,action) or focus
  elseif c.mode=="Shop" and shop then
+  if Route.present(s) then
+   local route=card(76,mint); route.Name="RouteEntry"
+   label(route,12,4,width-24,22,"Stormglass / "..e.permitChainCount.." of 3 certificates",15,mint,true)
+   action(route,12,28,width-24,44,"MAP PASS / EARNED CERTIFICATES","RouteOpen",true,function() c.select("Routes") end)
+  end
   focus=Shop.render(c,card,label,action) or focus
  else
   local v=e.voyage
