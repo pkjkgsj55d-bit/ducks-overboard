@@ -1,6 +1,6 @@
 """Run real game scripts in a strict fake Roblox. Finds script errors and rule bugs, not looks or feel.
 
-    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery, center_light, obby_gate, pet_models, living
+    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery, center_light, obby_gate, pet_models, living, lantern_echo
     python tools/sim/run.py two_players --seed 3 --seconds 60
 
 Needs the luau command on PATH. Downloads Roblox's public API listing once to build/api.json.
@@ -45,7 +45,7 @@ for p in files:
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # The built harbor, for scenes that need real parts: {model, name, class, size, cframe, color, material, shape, transparency}
-if a.scene in ('scenery','living'):
+if a.scene in ('scenery','living','lantern_echo'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
