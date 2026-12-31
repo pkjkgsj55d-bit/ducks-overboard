@@ -1,16 +1,20 @@
--- Local Outer Harbor ducks and bank ring. The client cannot capture or award.
+-- Local expanded-zone ducks and bank rings. Client cannot capture or award.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local C=require(Rep.Shared.Config)
 local O=require(Rep.Shared.OuterRescueRoute)
+local S=require(Rep.Shared.StormglassRescueRoute)
+local M=require(Rep.Shared.MapExpansionPolicy)
 local player=Players.LocalPlayer
 local folder=nil
+local shown=nil
 local ducks={}
 local function cleanup()
     for _,m in ipairs(ducks) do m:Destroy() end
     if folder then folder:Destroy(); folder=nil end
     table.clear(ducks)
+    shown=nil
 end
 local function shape(group,name,color,size,at,kind)
     local p=Instance.new("Part")
@@ -20,12 +24,12 @@ local function shape(group,name,color,size,at,kind)
     p.CFrame=CFrame.new(at); p.Parent=group
     return p
 end
-local function model(spot)
+local function model(spot,storm)
     local bird=C.Birds[spot.kind]
     local color=Color3.fromHex(bird.color)
     local wing=color:Lerp(Color3.fromHex("FFFDF2"),.32)
     local navy=Color3.fromHex("162C48")
-    local m=Instance.new("Model");m.Name=bird.name.." - outer rescue"
+    local m=Instance.new("Model");m.Name=bird.name..(if storm then " - Stormglass rescue" else " - outer rescue")
     m.WorldPivot=CFrame.identity
     local function piece(n,c,s,x,y,z)
         local p=shape(m,n,c,Vector3.new(s[1],s[2],s[3]),Vector3.new(x,y,z))
@@ -39,41 +43,51 @@ local function model(spot)
         piece("Eye",navy,{.23,.28,.23},s*.432,1.9,-1.105)
         piece("Wing",wing,{.42,.85,1.4},s*.82,.92,.34)
     end
+    if storm then
+        -- Distinct original sapphire crest, no gameplay variant or reward claim.
+        local gem=shape(m,"Stormglass crest",Color3.fromHex("87E6FF"),Vector3.new(.44,.54,.44),Vector3.new(0,2.48,-.44))
+        gem.CFrame*=CFrame.Angles(0,math.pi/4,math.pi/4)
+        gem.Material=Enum.Material.Glass
+    end
     m:PivotTo(CFrame.new(spot.x,6.12,spot.z))
     return m
 end
-local function build()
-    folder=Instance.new("Folder");folder.Name="LocalOuterRescue";folder.Parent=workspace
-    for i,s in ipairs(O.Spots) do ducks[i]=model(s) end
+local function build(current,route)
+    shown=current
+    local storm=current=="stormglass"
+    local zone=M.Zones[current]
+    folder=Instance.new("Folder");folder.Name=if storm then "LocalStormglassRescue" else "LocalOuterRescue";folder.Parent=workspace
+    for i,s in ipairs(route.Spots) do ducks[i]=model(s,storm) end
     -- Ring radius matches authoritative bank region exactly; no collision.
-    local ringColor=Color3.fromHex("EF9178")
+    local ringColor=Color3.fromHex(if storm then "A78BFA" else "EF9178")
     for i=1,24 do
         local a=(i-.5)*math.pi/12
-        local part=shape(folder,"Bank ring",ringColor,Vector3.new(4.3,.08,.62),Vector3.new(18*math.cos(a),6.16,1200+18*math.sin(a)))
+        local part=shape(folder,"Bank ring",ringColor,Vector3.new(4.3,.08,.62),Vector3.new(zone.x+route.Bank*math.cos(a),6.16,zone.z+route.Bank*math.sin(a)))
         part.CFrame*=CFrame.Angles(0,-a+math.pi/2,0)
     end
-    local post=shape(folder,"Bank sign anchor",ringColor,Vector3.new(1,1,1),Vector3.new(0,11,1200));post.Transparency=1
+    local post=shape(folder,"Bank sign anchor",ringColor,Vector3.new(1,1,1),Vector3.new(zone.x,11,zone.z));post.Transparency=1
     local billboard=Instance.new("BillboardGui")
-    billboard.Name="Outer Bank";billboard.Size=UDim2.fromOffset(170,42);billboard.MaxDistance=110
+    billboard.Name=if storm then "Stormglass Bank" else "Outer Bank";billboard.Size=UDim2.fromOffset(170,42);billboard.MaxDistance=110
     billboard.AlwaysOnTop=false;billboard.Parent=post
     local label=Instance.new("TextLabel")
-    label.Size=UDim2.fromScale(1,1);label.TextScaled=true;label.Text="BANK FLOCK HERE"
-    label.Font=Enum.Font.GothamBold;label.TextColor3=Color3.fromHex("FFF8E4");label.BackgroundColor3=Color3.fromHex("16374A")
+    label.Size=UDim2.fromScale(1,1);label.TextScaled=true;label.Text=if storm then "CITADEL BANK" else "BANK FLOCK HERE"
+    label.Font=Enum.Font.GothamBold;label.TextColor3=Color3.fromHex("FFF8E4");label.BackgroundColor3=Color3.fromHex(if storm then "32365E" else "16374A")
     label.BackgroundTransparency=.15;label.Parent=billboard
     local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,12);corner.Parent=label
 end
 local last=0
 local connection=Run.Heartbeat:Connect(function()
-    local active=player:GetAttribute("MapZone")=="outer"
-    if not active then if folder then cleanup() end return end
-    if not folder then build() end
+    local current=player:GetAttribute("MapZone")
+    local route=if current=="outer" then O elseif current=="stormglass" then S else nil
+    if not route then if folder then cleanup() end return end
+    if current~=shown then cleanup();build(current,route) end
     local t=workspace:GetServerTimeNow()
     if t-last<.12 then return end
     last=t
-    local bits=player:GetAttribute("OuterTaken") or ""
+    local bits=player:GetAttribute(if current=="stormglass" then "StormTaken" else "OuterTaken") or ""
     local low=player:GetAttribute("LowFX")==true
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    for i,s in ipairs(O.Spots) do
+    for i,s in ipairs(route.Spots) do
         local m=ducks[i]
         local state=bits:sub(i,i)
         local visible=state=="0" and root and (root.Position-Vector3.new(s.x,6,s.z)).Magnitude<110

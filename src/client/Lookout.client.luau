@@ -620,7 +620,9 @@ local function render()
     -- Keep the golden arrival out of the first lesson.
     local goldSpot,goldLeft,goldNumber=C.golden(t)
     local inOuter=player:GetAttribute("MapZone")=="outer"
-    local goldOpen=not inOuter and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
+    local inStorm=player:GetAttribute("MapZone")=="stormglass"
+    local inRemote=inOuter or inStorm
+    local goldOpen=not inRemote and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
     local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
     if goldOpen and lastGold~=goldNumber then
         lastGold=goldNumber
@@ -672,7 +674,7 @@ local function render()
         title,tip="Get out of the water!","Swim to a pier and jump up"
         danger=true
     end
-    if r>C.Bank and not inOuter then
+    if r>C.Bank and not inRemote then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -706,6 +708,10 @@ local function render()
                 tip=if f.canClear then "Full crest clearance needed" else "Too high for your jump - retreat or dodge"
             end
         end
+    end
+    if inStorm and not inWater then
+        title=if count>0 then "Stormglass: bank your flock" else "Stormglass: rescue route"
+        tip=if count>0 then "Return to the citadel bank ring" else "Explore three citadel islands"
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
