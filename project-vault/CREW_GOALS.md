@@ -37,7 +37,7 @@ Rankings differ by source and by day. Other December trackers also put Steal An 
 - Golden duckling: first at 20 s, then every 45 s, stays 32 s. Worth +8. Never the starter spot, never the same pier twice running. The schedule is fixed and the same for everyone, so there is no paid or hidden chance. The beam and announcement wait until a player's first rescue.
 - Wave jump: +1 per duck carried, at most +12 per trip, lost if the flock is lost.
 - Orders: +5 to +12, never doubled. Swapping costs nothing.
-- Ranks: 0, 15, 60, 160, 400, 900 and 2,000 stars.
+- Ranks: 0, 15, 75, 175, 400, 975 and 1,995 XP, shown as levels. See [CORE_LOOP](CORE_LOOP.md).
 - A plain six-duck trip still pays 21. Lane waves, map, pickups and the 24-duck goal are unchanged.
 
 ## Deliberately left out
@@ -87,7 +87,7 @@ Watch the frame rate too. The lagoon adds up to 24 small moving ducks, or 12 wit
 
 ## Water, weather and sound
 
-- **Falling in:** 20% of full health on touch and again every 1.6 s in the water. Ducks stay with you. Wade to a pier and jump up. The fifth soak sends you home and scatters the flock. Breakers still reset, on the pier and in the water beside it.
+- **Falling in:** 20% of full health on touch and again every 1.2 s in the water. Ducks stay with you. Wade to a pier and jump up. The fifth soak sends you home and scatters the flock. Breakers still reset, on the pier and in the water beside it.
 - A hidden seabed under the harbor makes this possible. The 13 walkable surfaces are unchanged.
 - **Clouds** are fuller and drift with a global wind.
 - **Sound:** lapping water, wind, and a roar that travels with each breaker. Only sounds that ship with Roblox, so there are no gull calls yet. The audio button mutes them.
