@@ -207,7 +207,10 @@ State.OnClientEvent:Connect(function(s)
             lastNotice=if refreshed then "Balance verified. Review the current quote." else clean.message
         end
     end
-    data=clean;render();sync()
+    data=clean
+    -- Local presentation only; server never reads this attribute.
+    player:SetAttribute("LocalCarryUpgradeLevel",clean.level)
+    render();sync()
 end)
 Input.InputBegan:Connect(function(k,consumed)
     if not consumed and panel.Visible and (k.KeyCode==Enum.KeyCode.Escape or k.KeyCode==Enum.KeyCode.ButtonB) then hide();sync() end

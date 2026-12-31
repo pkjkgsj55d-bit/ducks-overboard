@@ -9,7 +9,7 @@ assert(C.Limit==30)
 local p,r,h=addPlayer("P",320,568,2)
 raw[h].p.MaxHealth=100
 p:SetAttribute("Saved",0);p:SetAttribute("Score",0)
-p:SetAttribute("CarryLimit",30);p:SetAttribute("CarryLevel",0)
+p:SetAttribute("CarryLimit",30);p:SetAttribute("LocalCarryUpgradeLevel",0)
 p:SetAttribute("Flock",string.rep("1 ",15))
 net:SetAttribute("Epoch",1000)
 runScript("Lookout",{player=p})
@@ -20,7 +20,7 @@ local function named(n)
 end
 local function wait() for _=1,6 do step(1/30) end end
 local function check(level,cap,length)
-    p:SetAttribute("CarryLevel",level);p:SetAttribute("CarryLimit",cap);p:SetAttribute("Flock",string.rep("1 ",length));wait()
+    p:SetAttribute("LocalCarryUpgradeLevel",level);p:SetAttribute("CarryLimit",cap);p:SetAttribute("Flock",string.rep("1 ",length));wait()
     local held=named("RescueCarryCount")
     local meter=named("CarryCapacityMeter")
     local safe=named("RepairSafeCounter")
@@ -37,6 +37,6 @@ end
 for _,sz in ipairs({{280,500},{320,568},{390,844},{750,330},{1366,768}}) do
     setSize(gui,sz[1],sz[2]);check(0,30,15);check(50,120,120)
 end
-p:SetAttribute("CarryLimit",999);p:SetAttribute("CarryLevel",51);wait()
+p:SetAttribute("CarryLimit",999);p:SetAttribute("LocalCarryUpgradeLevel",51);wait()
 assert(named("RescueCarryCount").Text=="WITH YOU  120/30" and named("CarryPetBonus").Text=="BANK FIRST")
 print("PASS actual Lookout 30/120 counts, level meter, six bounded hidden pips, invalid projection fallback, five viewport clearance")

@@ -633,8 +633,8 @@ local function render()
     carryMeter.Visible=showMeter
     carryFill.Size=UDim2.new(math.min(#kinds/carryLimit,1),0,1,0)
     carryFill.BackgroundColor3=if overflow then red else hex("285666")
-    local upgradeLevel=player:GetAttribute("CarryLevel")
-    carryBonus.Text=if overflow then "BANK FIRST" elseif type(upgradeLevel)=="number" and upgradeLevel%1==0 and upgradeLevel>=0 and upgradeLevel<=50 then "CARRY LV "..upgradeLevel else "CARRY"
+    local upgradeLevel=player:GetAttribute("LocalCarryUpgradeLevel")
+    carryBonus.Text=if overflow then "BANK FIRST" elseif type(upgradeLevel)=="number" and upgradeLevel%1==0 and upgradeLevel>=0 and upgradeLevel<=50 and carryLimit==30+math.floor(upgradeLevel*90/50) then "CARRY LV "..upgradeLevel else "CARRY"
     for i,pip in ipairs(pips) do
         pip[1].Visible=not showMeter
         local bird=kinds[i] and C.Birds[kinds[i]]
