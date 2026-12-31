@@ -39,3 +39,7 @@ Light effects turns off wildlife and plant movement. `python tools/sim/run.py li
 ## Beaches with their own character
 
 `src/client/Beaches.client.luau` gives each beach something of its own, taken from its pier's name: a picnic among poppies, beehives with bees and daisies, a painter's easel by lilacs, and a brass telescope by bluebells. It is local and never collidable, stays on the sand clear of the path and duck spots, and only the nearest beach is drawn (72 to 88 parts). A beach is built the first time you come near it and then kept in memory, 309 parts once all four have been visited. Light effects hides the flowers and bees but does not free their memory. Scene: `tools/sim/beaches.luau`. Not seen in Roblox Studio.
+
+## Nature on the bigger map
+
+`src/client/OuterLife.client.luau` adds trees, swaying plants, butterflies and small animals (crabs, frogs and rabbits that hop, rest and blink) to every island in `MapExpansionPolicy`, colored to match each one. It keeps clear of routes, shelters, landmarks and duck spots. Trees show from about 210 studs away. Plants and animals are drawn only on the nearest island, and each island is built the first time it is needed. It is local and never collidable, with no remotes or rewards. Light effects hides the small things and holds the trees still. Scene: `tools/sim/outer_life.luau`, which skips when the bigger map is not in the tree. Not seen in Roblox Studio.
