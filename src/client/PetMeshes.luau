@@ -1,9 +1,13 @@
--- Rebuilds the Blender chase pets from local data with EditableMesh. No uploaded assets.
+-- Rebuilds the Blender pets from local data with EditableMesh. No uploaded assets.
 -- Everything is optional: if one pet cannot be built, get() stays nil for it and the caller keeps
 -- its native model. Published games need Allow Mesh / Image APIs switched on.
 local AssetService=game:GetService("AssetService")
 local folder=script.Parent:WaitForChild("PetData")
-local sources={leviathan="Leviathan",jackal="Jackal",moth="Moth",hydra="Hydra"}
+local sources={leviathan="Leviathan",jackal="Jackal",moth="Moth",hydra="Hydra",
+    sproutling="Sproutling",lantern="Lantern",comet="Comet",gull="Gull"}
+-- Followers float 1.45 studs up by default. Walking pets stand on the deck and step at their own pace.
+local ground={sproutling=CFrame.new(0,-1.45,0),comet=CFrame.new(0,-1.45,0)}
+local cadence={sproutling=2.6,comet=3.2,gull=1.3}
 local ready,state={},{}
 local queue,working={},false
 local looseOwner -- At most one pet may keep full-size editable meshes if compaction is unavailable.
@@ -40,7 +44,7 @@ local function build(id,made)
     for i=1,source.chunks do text[i]=require(folder:WaitForChild(sources[id].."Data"..i)) end
     local data=decode(table.concat(text))
     task.wait()
-    local kit={bones=source.bones,unit=source.unit,data=data,clips=source.clips,pieces={}}
+    local kit={id=id,bones=source.bones,unit=source.unit,data=data,clips=source.clips,pieces={}}
     for _,p in ipairs(source.pieces) do
         local bone,look,center,size,vertices,faces,at=p[1],source.looks[p[2]],v3(p[3]),v3(p[4]),p[5],p[6],p[7]
         local mesh=AssetService:CreateEditableMesh()
@@ -159,6 +163,10 @@ end
 -- gait is an optional stride phase from real distance covered, so feet do not slide.
 function Meshes.pose(pet,cf,t,moving,action,gait)
     local kit=pet.kit
+    if gait then -- only followers have a gait; cards and hatches stay centered
+        cf*=ground[kit.id] or CFrame.identity
+        gait*=cadence[kit.id] or 1
+    end
     local dt=math.clamp(t-(pet.last or t),0,.2)
     pet.last=t
     pet.moving+=((if moving then 1 else 0)-pet.moving)*(1-math.exp(-dt*9))
