@@ -1,0 +1,29 @@
+{
+  "status": "isolated TEST-ONLY art review, not current gameplay candidate",
+  "A": {
+    "source_sha": "ef07467e8db3b868f51fb9d25381cf606ceb91b5",
+    "builds_sha": "a736818430da5e58ee2b053aa51a8997b2680f81",
+    "filename": "DucksOverboard-Pier-Adventure-test-candidate.rbxl",
+    "raw_url": "https://raw.githubusercontent.com/pkjkgsj55d-bit/ducks-overboard/a736818430da5e58ee2b053aa51a8997b2680f81/DucksOverboard-Pier-Adventure-test-candidate.rbxl",
+    "sha256": "05b5a0ff32effb86186cc35a2617b30dd47149acdc6dca8ad22ec54f3b7ff28d",
+    "bytes": 1340322,
+    "model": "Existing original procedural geometry; unchanged."
+  },
+  "B": {
+    "source_branch": "test/oracle-runtime-b",
+    "source_sha": "591be37397ebb69714a95006de6fa02af27557d1",
+    "reviewed_runtime_sha": "7cfa8c4f68eaa6c2bb957307f799e3b68c9db3c2",
+    "filename": "DucksOverboard-Oracle-B-Sculpted-TEST-ONLY.rbxl",
+    "sha256": "1e4301a3f9a1b779a7378d241480666e3c35b181596777921d8175d0aef28004",
+    "bytes": 1436907,
+    "model": "Original 8-bone, 22-piece, 5092-triangle Blender sculpt, 93098 raw packed bytes, four local clips Idle 3.4s, Move 1.5s, Hatch 1.7s, Skill 1.8s. Existing native procedural A remains fallback."
+  },
+  "matched_review_route": "Play A and B separately, preferably identical resolution and fresh practice profile. Open companion menu > PETS collection > scroll to unique pink SECRET ??? card (Abyss Oracle, the last card on a fresh profile) > select. Unowned hero is dimmed and static in both builds; no actual hatch or ownership required. Allow up to 20s for optional B portrait upgrade. A may remain visible in B if native EditableMesh API is unavailable, denied, budget exhausted or not yet loaded. Compare same camera/framing and verify geometry before judging. Actual animation and hatch visuals need genuine ownership/hatch and native review.",
+  "validation": {
+    "author": "Exact runtime packed byte hashes, full checker/compile/API/geometry/Rojo and all pure tests; strict actual-source PetMeshes/PetVisuals cold portrait upgrade, 22 packed MeshParts, square/narrow/wide fit, animation, normal and LowFX warm hatch, stable camera, four followers 88 mesh pieces, idle/move/primary-only skill/release/cancel, no stable Instance allocation, death cleanup. Actual server pet_inventory genuine hatch/equip/fusion and variant/10x luck/250x rewards; expanded_hatch_fx, pet_followers and wardrobe_visuals passed.",
+    "independent": "Exact runtime 7cfa8c4 independently passed, including packed geometry and forced API fallback; docs-only 591be37 corrected complete contact-sheet SHA256 without changing runtime or binary.",
+    "blender": "Editable original matched views and 60Hz offline geometry sampling, not native Roblox pixels. Four B pets 20368 triangles/88 MeshParts before editions/LOD; native memory/FPS not measured.",
+    "limits": "No native Studio render, cold loading, ownership acquisition, hatch visibility, physical frame pacing, memory/FPS/mobile or human visual winner claim. No live changes, saves, paid assets, purchases, security flag changes or publication. All other preview manifests and artifacts remain unchanged."
+  },
+  "source_review": "https://github.com/pkjkgsj55d-bit/ducks-overboard/pull/72"
+}
