@@ -52,8 +52,8 @@ test("exact earned rewards rounded down and never exceed 1.5x",function()
 end)
 test("per-event odds match declared integer basis points, inclusive boundary",function()
     local expected={
-        blood_moon=250,slime_rain=300,meteor_shower=175,
-        celestial_starlight=200,solar_flare=150,eclipse=100,
+        blood_moon=2000,slime_rain=2000,meteor_shower=2000,
+        celestial_starlight=2000,solar_flare=2000,eclipse=2000,
     }
     for i=0,#E.Events-1 do
         local now=i*E.CycleSeconds
@@ -84,5 +84,65 @@ test("invalid times, rewards, eligibility and rolls fail closed",function()
         rejected(function() E.rollVariant(true,0,roll) end)
     end
     rejected(function() E.rollVariant("paid",0,1) end)
+end)
+test("equipped event variants grant exact persistent 250x duck credits and 10x luck, strongest only",function()
+    local empty=E.equippedStats({})
+    equal(empty.duckMultiplier,1)
+    equal(empty.luckMultiplier,1)
+    for _,event in ipairs(E.Events) do
+        local slots={event.variant}
+        equal(E.equippedStats(slots).duckMultiplier,250)
+        equal(E.equippedStats(slots).luckMultiplier,10)
+        equal(E.duckCredits(0,slots),0)
+        equal(E.duckCredits(1,slots),250)
+        equal(E.duckCredits(6,slots),1500)
+        equal(E.duckCredits(6,slots),1500) -- repeat banks, no one-time grant
+        equal(E.duckCredits(6,{}),6) -- unequip restores base
+    end
+    local four={"crimson","slime","eclipse","eclipse"}
+    equal(E.duckCredits(6,four),1500)
+    equal(E.equippedStats(four).luckMultiplier,10)
+    equal(E.duckCredits(1000000,four),250000000)
+    equal(E.duckCredits(4,{"","","",""}),4)
+    rejected(function() E.equippedStats({"crimson","","","",""}) end)
+    rejected(function() E.equippedStats({"fake"}) end)
+    rejected(function() E.equippedStats({[2]="slime"}) end)
+    rejected(function() E.equippedStats({hidden="eclipse"}) end)
+    rejected(function() E.duckCredits(1.5,{"eclipse"}) end)
+    rejected(function() E.duckCredits(-1,{"eclipse"}) end)
+    rejected(function() E.duckCredits(1000001,{"eclipse"}) end)
+end)
+test("10x favorable weights normalize to 10000 only on earned hatches; variants stay independent",function()
+    local pool={
+        {id="sproutling",weight=5200},{id="lantern",weight=3500},{id="comet",weight=800},
+        {id="gull",weight=450},{id="leviathan",weight=25},{id="jackal",weight=25},
+    }
+    local rarities={sproutling="Common",lantern="Common",comet="Rare",gull="Rare",leviathan="Mythic",jackal="Mythic"}
+    local base=E.hatchPool(pool,rarities,true,{})
+    local paid=E.hatchPool(pool,rarities,false,{"eclipse","slime"})
+    local lucky=E.hatchPool(pool,rarities,true,{"eclipse"})
+    local four=E.hatchPool(pool,rarities,true,{"eclipse","crimson","slime","meteor"})
+    local expected={2396,1613,3687,2074,115,115}
+    local sum=0
+    for i,entry in ipairs(pool) do
+        equal(base[i].weight,entry.weight)
+        equal(paid[i].weight,entry.weight)
+        equal(lucky[i].weight,expected[i])
+        equal(lucky[i].id,entry.id)
+        equal(four[i].weight,lucky[i].weight)
+        sum+=lucky[i].weight
+    end
+    equal(sum,10000)
+    equal(pool[1].weight,5200) -- pure, no mutation of catalog
+    equal(E.rollVariant(true,0,2000),"crimson")
+    equal(E.rollVariant(true,0,2001),nil)
+    equal(E.rollVariant(false,0,1),nil)
+    -- Preserve tiny positive species even when normalized weight rounds to zero.
+    local extreme=E.hatchPool({{id="a",weight=1},{id="b",weight=9999}},{a="Common",b="Mythic"},true,{"eclipse"})
+    equal(extreme[1].weight,1)
+    equal(extreme[2].weight,9999)
+    rejected(function() E.hatchPool({{id="a",weight=9999}},{a="Rare"},true,{}) end)
+    rejected(function() E.hatchPool({{id="a",weight=5000},{id="a",weight=5000}},{a="Rare"},true,{}) end)
+    rejected(function() E.hatchPool({{id="a",weight=10000}},{a="invalid"},true,{}) end)
 end)
 print("World event groups passed:",count)
