@@ -203,8 +203,9 @@ player:GetAttributeChangedSignal("LowFX"):Connect(lowEffects)
 local elapsed=0
 Run.Heartbeat:Connect(function(dt)
     elapsed+=dt
-    if elapsed<1/30 then return end
-    elapsed%=1/30
+    local interval=if player:GetAttribute("LowFX")==true then 1/12 else 1/30
+    if elapsed<interval then return end
+    elapsed%=interval
     animate(workspace:GetServerTimeNow()%100000)
 end)
 print("[Ducks] Scenery ready",#root:GetDescendants())
