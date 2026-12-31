@@ -504,6 +504,8 @@ local function refreshRows()
                 text(card,left+7,y,width-left-(if sideEggs or portrait then 59 else 76),lineH,pet and (pet.name.."\n"..pet.rarity) or v.id,10,c,true,Enum.Font.GothamMedium)
                 text(card,width-(if sideEggs or portrait then 55 else 80),y,if sideEggs or portrait then 48 else 69,lineH,percent(v.weight,sum),12,c)
             end
+            local roster=if egg.id=="rift" then "ALTERNATE MYTHICS: Moth + Hydra" else "MYTHICS: Leviathan + Jackal"
+            text(card,9,eggRows.rosterY,width-18,34,roster.."\nSame base tier odds as the other egg",11,cream,true,Enum.Font.GothamMedium)
             local b=button(card,if sideEggs then 9 else 12,eggRows.hatchY,if sideEggs then width-18 elseif portrait then 100 else 124,44,"HATCH  /  "..egg.cost,color)
             local distance=text(card,9,eggRows.distanceY,width-18,17,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
             distance.Visible=not landscape or shortCardHeight>=180

@@ -4,7 +4,8 @@ for _,size in ipairs({{750,330},{844,390},{390,844},{1024,768},{1366,768},{1920,
  local landscape,portrait,panelW=P.measure(size[1],size[2])
  local side=not portrait and panelW>=620
  local card=P.eggRows(10,landscape,side)
- assert(card.start+10*card.rowH<=card.distanceY)
+ assert(card.start+10*card.rowH<=card.rosterY)
+ assert(card.rosterY+34<=card.distanceY)
  assert(card.distanceY+17<=card.hatchY)
  assert(card.hatchY+44<=card.height)
  print(size[1],size[2],card.height,"10 two-line rows + independent status and hatch")
