@@ -312,12 +312,12 @@ local function makeWave(lane)
     -- Points run from the foot of the face (-Z, toward the harbor) over the lip and down the back.
     local colors = {}
     for i, h in {"1F5F78","2C8296","46A9B4","7FD0CF","BFE9DF","5FB9BF","3A93A3","2A7288"} do colors[i] = Color3.fromHex(h) end
-    local curve = {{-3.15,0},{-2.62,.62},{-2.36,1.42},{-2.34,2.20},{-2.62,2.80},{-1.70,2.98},{-.45,2.46},{1.15,1.40},{3.15,.05}}
+    local curve = {{-2.86,0},{-2.44,.62},{-2.20,1.42},{-2.18,2.20},{-2.44,2.80},{-1.55,2.98},{-.40,2.46},{1.05,1.40},{2.78,.05}}
     local foam, crest = Color3.fromHex("E4F1EC"), Color3.fromHex("FFFFFF")
     piece(body, colors[1], V(38,3.3,6.2), C(0,-1.66,0), nil, nil, .1)
     for s = -2,2 do
         -- Outer sections lag and drop a little, so the crest reads as one arc instead of a wall.
-        local bend = C(s*7.6, 0, .14*s*s)*A(0,-s*.045,0)
+        local bend = C(s*7.6, 0, .035*s*s)*A(0,-s*.010,0)
         local tall = 1-.045*s*s
         piece(body, colors[2], V(7.9,1.5*tall,4.4), bend*C(0,.72*tall,.15), nil, nil, .06)
         piece(body, colors[3], V(7.9,1.1*tall,2.3), bend*C(0,1.95*tall,-.95), nil, nil, .1)
@@ -332,7 +332,7 @@ local function makeWave(lane)
     for i = -13,13 do
         -- Broken whitewater: small uneven clumps along the lip, with a few scraps spilling down the face.
         local x, n, k = i*1.42, math.noise(i*.73,4.2), math.noise(i*1.91,8.6)
-        local z, y = .14*(x/7.6)^2, 2.86-.010*(x/2)^2
+        local z, y = .035*(x/7.6)^2, 2.86-.010*(x/2)^2
         piece(froth, if i%3 == 0 then foam else crest, V(1.85+1.7*math.abs(k),.42+.7*math.abs(n),.75+.7*math.abs(k)),
             C(x,y+.2*n,z-2.42+.55*k)*A(.3*n,.5*k,.25*n), ball)
         if i%2 == 0 then
@@ -356,6 +356,9 @@ local function makeWave(lane)
     fly.Acceleration = V(0,-9,0)
     fly.Rate = 42
     fly.Parent = mist
+    -- A dark board behind the flags keeps them readable against bright water and sky.
+    piece(lights, navy, V(36,1.9,0.16), C(0,0,0.30))
+    piece(lights, white, V(36.4,2.3,0.10), C(0,0,0.42))
     for i = -4,4 do
         -- Orange flags on the far horizon precede the first visible breaker.
         for _, sign in {-1,1} do

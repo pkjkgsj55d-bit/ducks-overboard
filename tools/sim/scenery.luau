@@ -25,6 +25,7 @@ do local heights,seen={},0 local last=0 while seen<6 do put(0,0) local d,_,n=C.w
   for _,x in ipairs(m:GetChildren()) do local c,s=x.CFrame,x.Size local hz=(math.abs(c.r[7])*s.X+math.abs(c.r[8])*s.Y+math.abs(c.r[9])*s.Z)/2 local hy=(math.abs(c.r[4])*s.X+math.abs(c.r[5])*s.Y+math.abs(c.r[6])*s.Z)/2 lo,hi,top=math.min(lo,c.Z-hz),math.max(hi,c.Z+hz),math.max(top,c.Y+hy-C.Floor) end
   table.insert(heights,{top,hi-lo}) end end end end
  check(#heights>=5,"saw too few waves") for _,h in ipairs(heights) do check(math.abs(h[1]-heights[1][1])<.01 and math.abs(h[2]-heights[1][2])<.01,"wave size changed between waves") check(h[1]>C.JumpClearance and h[1]<C.JumpClearance+.6,"wave top "..h[1].." does not match the jump height") end
+ check(heights[1][2]>5.9 and heights[1][2]<=6.45,"wave body is "..heights[1][2].." deep, the server hit box is 6.4")
  print("wave top",heights[1][1],"needed jump",C.JumpClearance,"footprint",heights[1][2]) end
 -- The gate: closed with ducks, leaves the player alone while away, and comes back without a splash.
 r.CFrame=CFrame.new(0,9,0) for i=1,30 do step(1/30) end check(COURSE.ready(p),"ready at home") while true do local d,eta=C.wave(clock,1) if not d and eta>8 then break end put(0,0) end
