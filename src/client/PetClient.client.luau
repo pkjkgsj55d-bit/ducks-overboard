@@ -439,8 +439,14 @@ task.spawn(function()
             local prompt=make(shell,"ProximityPrompt",{Name="InspectEggClient",ActionText="Inspect odds",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=15,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
             -- Do not draw a duplicate floating plaque behind the focused prompt.
             local plaque=shell:FindFirstChild("Egg plaque")
-            prompt.PromptShown:Connect(function() if plaque and plaque:IsA("BillboardGui") then plaque.Enabled=false end end)
-            prompt.PromptHidden:Connect(function() if plaque and plaque:IsA("BillboardGui") then plaque.Enabled=true end end)
+            local function promptVisible(shown)
+                if plaque and plaque:IsA("BillboardGui") then
+                    plaque:SetAttribute("LocalPromptShown",shown)
+                    plaque.Enabled=not (shown or plaque:GetAttribute("LocalHatching")==true)
+                end
+            end
+            prompt.PromptShown:Connect(function() promptVisible(true) end)
+            prompt.PromptHidden:Connect(function() promptVisible(false) end)
             prompt.Triggered:Connect(function()
                 if skip.Visible then return end
                 setTab("Eggs")

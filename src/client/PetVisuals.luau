@@ -520,7 +520,7 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     local conn
     local oldType,oldCF,oldFOV
     local grade
-    local hiddenEgg,oldTransparency,hiddenLabel,oldLabel
+    local hiddenEgg,oldTransparency,hiddenLabel,hiddenPrompt,oldPrompt
     if localOwner then
         -- The animated shell replaces the static station shell only on the hatching client.
         local stations=workspace:FindFirstChild("PetEggs")
@@ -530,7 +530,9 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
                     hiddenEgg,oldTransparency=candidate,candidate.LocalTransparencyModifier
                     candidate.LocalTransparencyModifier=1
                     hiddenLabel=candidate:FindFirstChildOfClass("BillboardGui")
-                    if hiddenLabel then oldLabel=hiddenLabel.Enabled; hiddenLabel.Enabled=false end
+                    if hiddenLabel then hiddenLabel:SetAttribute("LocalHatching",true); hiddenLabel.Enabled=false end
+                    hiddenPrompt=candidate:FindFirstChild("InspectEggClient")
+                    if hiddenPrompt and hiddenPrompt:IsA("ProximityPrompt") then oldPrompt=hiddenPrompt.Enabled; hiddenPrompt.Enabled=false end
                     break
                 end
             end
@@ -554,7 +556,8 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         if conn then conn:Disconnect() end
         if grade then grade:Destroy() end
         if hiddenEgg and hiddenEgg.Parent then hiddenEgg.LocalTransparencyModifier=oldTransparency end
-        if hiddenLabel and hiddenLabel.Parent then hiddenLabel.Enabled=oldLabel end
+        if hiddenPrompt and hiddenPrompt.Parent and hiddenPrompt:IsA("ProximityPrompt") then hiddenPrompt.Enabled=oldPrompt end
+        if hiddenLabel and hiddenLabel.Parent then hiddenLabel:SetAttribute("LocalHatching",false); hiddenLabel.Enabled=hiddenLabel:GetAttribute("LocalPromptShown")~=true end
         if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
             cam.CameraType=oldType
             cam.FieldOfView=oldFOV or 70
