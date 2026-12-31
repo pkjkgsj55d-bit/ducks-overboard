@@ -19,6 +19,7 @@ local Art=require(script.Parent:WaitForChild("PetUiArt"))
 local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
 local Inventory=require(script.Parent:WaitForChild("PetUiInventory"))
 local Weather=require(Shared:WaitForChild("WorldEvents"))
+local Expedition=require(script.Parent:WaitForChild("ExpeditionUi"))
 -- Original marine expedition visual system. One style, rarity accents used sparingly.
 local hex=Color3.fromHex
 local ink,mid,cream,gold,mint,red=hex("091722"),hex("153442"),hex("FFF4D7"),hex("EBC27A"),hex("8CE8DA"),hex("FF8E81")
@@ -132,6 +133,9 @@ local eggsTab=button(panel,22,137,145,48,"EGGS",gold)
 local collectionTab=button(panel,176,137,146,48,"PETS",cream)
 local teamTab=button(panel,331,137,147,48,"TEAM",cream)
 teamTab.Visible=false
+local expeditionTab=button(panel,331,137,147,48,"VOYAGE",cream)
+expeditionTab.Name="ExpeditionTab"
+expeditionTab.Visible=false
 local previewTab=button(panel,331,137,147,48,"LAB",cream)
 previewTab.Visible=Run:IsStudio()
 if not previewTab.Visible then eggsTab.Size=U(224,48); collectionTab.Position=U(255,137); collectionTab.Size=U(223,48) end
@@ -209,6 +213,9 @@ local selectedStack=nil
 local confirmKey=nil
 local pendingFusion=nil
 local pendingInventoryUntil=0
+local expeditionMode="Claims"
+local expectedPrestige=nil
+local expeditionSafeAt=0
 local setTab
 local heroFrame=nil
 local heroCleanup=nil
@@ -273,6 +280,21 @@ local function sendInventory(action,arg)
     if os.clock()<pendingInventoryUntil then announce("Waiting for server…"); return false end
     pendingInventoryUntil=os.clock()+2
     if not send(action,arg) then pendingInventoryUntil=0; return false end
+    return true
+end
+local function expeditionBalance()
+    if tab=="Expedition" and Expedition.available(state) then
+        balance.Text=string.format("%d CREDITS / %d LIFETIME / %d GEMS",state.creditedDucks,state.lifetimeCreditedDucks,state.expedition.gems)
+    else
+        balance.Text=string.format("%d TOKENS   /   Rare within %d   /   Mythic within %d",state.tokens or 0,
+            Policy.remaining(Catalog.Guarantee.rare,state.dryRare),Policy.remaining(Catalog.Guarantee.chase,state.dryChase))
+    end
+end
+local function sendExpedition(action,arg,confirmMode)
+    if os.clock()<hatchSafeAt or os.clock()<expeditionSafeAt then announce("Waiting for server"); return false end
+    if action=="ClaimAchievement" and not Expedition.goal(state,arg) or action=="SpinMilestone" and not Expedition.spin(state,arg) or action=="RechartVoyage" and not Expedition.rechart(state,arg) then announce("Milestone changed; review again"); return false end
+    expeditionSafeAt=os.clock()+(if action=="SpinMilestone" then 1.35 else .30)
+    if not send(action,arg,confirmMode) then expeditionSafeAt=0; return false end
     return true
 end
 local function closeConfirm()
@@ -433,6 +455,7 @@ end
 local refreshHero
 local function refreshRows()
     local wasGamepad=Inputs:GetLastInputType().Name:find("Gamepad")~=nil
+    local expSelection=if wasGamepad and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(scroller) then GuiService.SelectedObject.Name else nil
     clearRows()
     collectionRoot.Visible=tab=="Collection" or tab=="Team"
     scroller.Visible=tab~="Collection" and tab~="Team"
@@ -610,6 +633,16 @@ local function refreshRows()
             local back=button(card,10,49,140,44,"BACK TO PETS",gold)
             back.Activated:Connect(function() setTab("Collection") end)
         end
+    elseif tab=="Expedition" and Expedition.available(state) then
+        local expFocus=Expedition.render({state=state,mode=expeditionMode,expected=expectedPrestige,width=panelWidth-51,row=row,text=text,button=button,frame=frame,stripe=stripe,make=make,U=U,mount=mount,catalog=Catalog.Pets,hex=hex,cream=cream,gold=gold,mint=mint,muted=muted,ink=ink,mid=mid,
+            select=function(value) expeditionMode=value; expectedPrestige=nil; scroller.CanvasPosition=Vector2.zero; refreshRows() end,
+            review=function() if Expedition.rechart(state,state.expedition.prestige) then expectedPrestige=state.expedition.prestige; refreshRows() end end,
+            cancel=function() expectedPrestige=nil; refreshRows() end,
+            send=sendExpedition})
+        if wasGamepad and not GuiService.SelectedObject then
+            if expSelection then for _,item in ipairs(scroller:GetDescendants()) do if item.Name==expSelection and item:IsA("TextButton") and item.Selectable then expFocus=item; break end end end
+            GuiService.SelectedObject=expFocus or expeditionTab
+        end
     elseif tab=="Preview" and Run:IsStudio() then
         for i,id in ipairs(chaseIds) do
             local pet=Catalog.Pets[id]
@@ -715,19 +748,23 @@ end
 setTab=function(value)
     closeConfirm()
     if (value=="Team" or value=="Stacks") and not Inventory.v2(state) then value="Collection" end
+    if value=="Expedition" and not Expedition.available(state) then value="Collection" end
+    expectedPrestige=nil
     tab=value
     if tab=="Collection" then selectedPet=Policy.selectPet(selectedPet,petIds,state.owned or {},state.equipped,true) end
-    for _,entry in ipairs({{eggsTab,"Eggs"},{collectionTab,"Collection"},{teamTab,"Team"},{previewTab,"Preview"}}) do
+    for _,entry in ipairs({{eggsTab,"Eggs"},{collectionTab,"Collection"},{teamTab,"Team"},{expeditionTab,"Expedition"},{previewTab,"Preview"}}) do
         local active=tab==entry[2] or (tab=="Stacks" and entry[2]=="Collection")
         entry[1].BackgroundColor3=if active then gold else hex("294B55")
         entry[1].TextColor3=if active then ink else cream
     end
-    sectionTitle.Text=if tab=="Eggs" then "Base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" else "Studio only  /  Cinematics and skill practice"
+    sectionTitle.Text=if tab=="Eggs" then "Base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" elseif tab=="Expedition" then "PRACTICE / Earned expedition rewards" else "Studio only  /  Cinematics and skill practice"
+    expeditionBalance()
     scroller.CanvasPosition=Vector2.zero
     if panel.Visible then refreshRows(); if Inputs:GetLastInputType().Name:find("Gamepad") and not GuiService.SelectedObject then GuiService.SelectedObject=close end end
 end
 local function closePanel()
     panel.Visible=false
+    expectedPrestige=nil
     closeConfirm()
     setSettings(false)
     player:SetAttribute("LocalPetPanelOpen",false)
@@ -772,6 +809,7 @@ close.Activated:Connect(function() toggle(false) end)
 eggsTab.Activated:Connect(function() setTab("Eggs") end)
 collectionTab.Activated:Connect(function() setTab("Collection") end)
 teamTab.Activated:Connect(function() setTab("Team") end)
+expeditionTab.Activated:Connect(function() setTab("Expedition") end)
 previewTab.Activated:Connect(function() if Run:IsStudio() then setTab("Preview") end end)
 task.spawn(function()
     local holder=workspace:WaitForChild("PetEggs",15)
@@ -897,16 +935,17 @@ Inputs.InputBegan:Connect(function(input,processed)
     if Run:IsStudio() and input.KeyCode==Enum.KeyCode.F8 then
         toggle(true); setTab("Preview")
     end
-    if panel.Visible and input.KeyCode==Enum.KeyCode.ButtonB then if confirmFrame.Visible then closeConfirm() else toggle(false) end end
+    if panel.Visible and input.KeyCode==Enum.KeyCode.ButtonB then if confirmFrame.Visible then closeConfirm() elseif expectedPrestige~=nil then expectedPrestige=nil; refreshRows() else toggle(false) end end
     if reveal.Visible and input.KeyCode==Enum.KeyCode.ButtonB and not skip.Visible then clearReveal() end
     if skip.Visible and input.KeyCode==Enum.KeyCode.ButtonB then finishHatch() end
 end)
 local function layoutTabs(x,y,width,gap,height)
     local tabs={eggsTab,collectionTab}
     if teamTab.Visible then table.insert(tabs,teamTab) end
+    if expeditionTab.Visible then table.insert(tabs,expeditionTab) end
     if previewTab.Visible then table.insert(tabs,previewTab) end
     local w=math.floor((width-gap*(#tabs-1))/#tabs)
-    for i,b in ipairs(tabs) do b.Position=U(x+(i-1)*(w+gap),y); b.Size=U(w,height) end
+    for i,b in ipairs(tabs) do b.Position=U(x+(i-1)*(w+gap),y); b.Size=U(w,height); b.TextSize=if w<65 then 11 else 14 end
 end
 local function resize()
     local v=gui.AbsoluteSize
@@ -1043,10 +1082,12 @@ local function updateState(new)
     received=true
     pendingInventoryUntil=0
     local v2=Inventory.v2(new)
-    if teamTab.Visible~=v2 then
+    local exp=Expedition.available(new)
+    if teamTab.Visible~=v2 or expeditionTab.Visible~=exp then
         teamTab.Visible=v2
+        expeditionTab.Visible=exp
         resize()
-        if not v2 and (tab=="Team" or tab=="Stacks") then setTab("Collection") end
+        if not v2 and (tab=="Team" or tab=="Stacks") or not exp and tab=="Expedition" then setTab("Collection") end
     end
     unequip.Text=if v2 then "Manage team" else "Unequip"
     if pendingFusion then
@@ -1058,6 +1099,15 @@ local function updateState(new)
         elseif type(new.message)=="string" and new.message:find("Need three",1,true) then pendingFusion=nil end
     end
     if confirmKey and not Inventory.fusion(new,confirmKey) then closeConfirm() end
+    if expectedPrestige~=nil and not Expedition.rechart(new,expectedPrestige) then expectedPrestige=nil end
+    if panel.Visible and tab=="Expedition" and exp then
+        local last=new.expedition.lastReceipt
+        local oldLast=old.expedition and old.expedition.lastReceipt
+        local fresh=last and (not oldLast or last.id~=oldLast.id)
+        local scroll=scroller.CanvasPosition
+        refreshRows()
+        scroller.CanvasPosition=if fresh then Vector2.zero else scroll
+    end
     if panel.Visible and (tab=="Collection" or tab=="Team" or tab=="Stacks" or tab=="Eggs") then
         local changed=new.equipped~=old.equipped or Inventory.changed(old,new) or (tab=="Eggs" and not Inventory.sameOdds(old,new,Catalog.Eggs))
         for _,id in ipairs(petIds) do if ((new.owned or {})[id] or 0)~=((old.owned or {})[id] or 0) then changed=true; break end end
@@ -1076,8 +1126,7 @@ local function updateState(new)
         elseif revealId==new.equipped then clearReveal(); announce("Equipped • aim and try your companion skill") end
     end
     -- Always visible, also on phones where the section title is hidden.
-    balance.Text=string.format("%d TOKENS   /   Rare within %d   /   Mythic within %d",state.tokens or 0,
-        Policy.remaining(Catalog.Guarantee.rare,state.dryRare),Policy.remaining(Catalog.Guarantee.chase,state.dryChase))
+    expeditionBalance()
 end
 State.OnClientEvent:Connect(updateState)
 Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
