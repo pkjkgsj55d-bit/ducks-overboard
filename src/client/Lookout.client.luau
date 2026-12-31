@@ -624,7 +624,9 @@ local function render()
     local goldSpot,goldLeft,goldNumber=C.golden(t)
     local inOuter=player:GetAttribute("MapZone")=="outer"
     local inStorm=player:GetAttribute("MapZone")=="stormglass"
-    local inRemote=inOuter or inStorm
+    local mapZone=player:GetAttribute("MapZone")
+    local inLater=mapZone=="embervault" or mapZone=="aurora"
+    local inRemote=inOuter or inStorm or inLater
     local goldOpen=not inRemote and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
     local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
     if goldOpen and lastGold~=goldNumber then
@@ -732,6 +734,16 @@ local function render()
             end
             tip=if count>0 then "Bank distinct ducks: "..completed.."/9" else completed.."/9 banked - "..nextRoute
         end
+    end
+    if inLater and not inWater then
+        local ember=mapZone=="embervault"
+        local name=if ember then "Embervault" else "Aurora"
+        local marks=player:GetAttribute(if ember then "EmberMarks" else "AuroraMarks") or ""
+        local completed=0
+        for i=1,9 do if marks:sub(i,i)=="1" then completed+=1 end end
+        title=name..(if count>0 then ": bank your flock" else ": rescue route")
+        tip=if completed==9 then (if ember then "9 sites banked - earn Aurora requirements" else "All 9 sanctuary sites banked")
+            else tostring(completed).."/9 distinct sites banked"
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)

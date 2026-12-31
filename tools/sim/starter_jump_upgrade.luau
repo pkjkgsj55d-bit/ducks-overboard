@@ -58,6 +58,7 @@ local A,B=new("A"),new("B")
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.6)
+for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
 local Transit=server.cache.MapExpansionSession
 local Jump=server.cache.JumpProgressionService
 local Pet=server.cache.PetService
@@ -76,7 +77,7 @@ check(ferry.Enabled and back.Enabled,"both ferry prompts")
 local function trigger(b,pr)
     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
 end
-local function walk(b,x,z,feet)
+local function walkDirect(b,x,z,feet)
     feet=feet or 6
     for _=1,1500 do
         local p=b.r.Position
@@ -91,6 +92,28 @@ local function walk(b,x,z,feet)
         if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
     end
     error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
+end
+-- When the real central hub is relocated, travel its actual safe spine;
+-- never fake a warp across the unwalkable gulf to preserve old assertions.
+local function walk(b,x,z,feet)
+    if M.hubDistrict and Transit.zone(b.p)=="starter" and b.r.Position.Z< -140 and z> -130 then
+        walkDirect(b,0,-192)
+        walkDirect(b,-32,-162)
+        walkDirect(b,-32,-20)
+        walkDirect(b,-8,-20)
+    end
+    walkDirect(b,x,z,feet)
+end
+local function walkToMain2(b)
+    local goal=nil
+    for _,g in ipairs(M.Gates) do if g.id=="main2_gate" then goal=g;break end end
+    if math.abs(goal.z)>100 then
+        if b.r.Position.Z> -140 then
+            walk(b,0,0);walkDirect(b,-8,-20);walkDirect(b,-32,-20);walkDirect(b,-32,-162)
+        end
+        walkDirect(b,0,-192)
+    end
+    walkDirect(b,goal.x,goal.z)
 end
 local function eventCount(b,n)
     local count=0
@@ -289,7 +312,11 @@ local function action(kind,arg,sec)
     context={player=A.p};Rep.Dock.PetAction:FireServer(kind,arg);context=nil
     wait(sec or .2)
 end
-walk(A,8,8)
+local egg=server.cache.PetCatalog.Eggs[1].position
+if math.abs(egg.Z)>100 then
+    walk(A,0,0);walkDirect(A,-8,-20);walkDirect(A,-32,-20);walkDirect(A,-32,-162);walkDirect(A,0,-192);walkDirect(A,106,-192)
+end
+walkDirect(A,egg.X,egg.Z)
 local t0=tokens(A)
 for _=1,4 do action("Hatch","harbor",1.25) end
 eq(tokens(A),t0-160,"four actual earned hatches")
@@ -325,6 +352,6 @@ old:Destroy();assertStage(4,128)
 eq(Jump.snapshot(B.p).appliedStage,1,"second player no inherited power")
 eq(saved(B),0,"second player no inherited rewards")
 -- Actual Main2 still locked despite stage4 because permit and route absent.
-walk(A,12.6,-12.6);trigger(A,main2)
+walkToMain2(A);trigger(A,main2)
 eq(Transit.zone(A.p),"starter","Map2 still fail closed")
 print("PASS actual starter stage1/2/3/4 legacy wave + physical bank, water baseline, hostile warp/hover, four-slot strongest, frozen midair unequip, obby58 and restored128, reset and second player")

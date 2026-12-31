@@ -134,4 +134,52 @@ test("linked walk only crosses fresh adjacent supported seam, never portal/warps
     }) do local _,good=T.walkAcross(a,"starter","outer",e,before,bad);eq(good,false) end
     local _,storm=T.walkAcross(a,"starter","stormglass",e,before,after);eq(storm,false)
 end)
+test("later gates require exact physical, level and private prior nine-site evidence",function()
+    local ember=T.gate("ember_gate")
+    local aurora=T.gate("aurora_gate")
+    local e=ordinary("stormglass")
+    e.physical=650;e.xp=Mission.need(23);e.routeMarks={stormglass=9}
+    eq(T.laterEligible(ember,e),true)
+    for _,change in ipairs({{"physical",649},{"xp",Mission.need(23)-1},{"routeMarks",{stormglass=8}},{"routeMarks",{stormglass=true}}}) do
+        local bad=table.clone(e);bad[change[1]]=change[2];eq(T.laterEligible(ember,bad),false)
+    end
+    local a=ordinary("embervault");a.physical=900;a.xp=Mission.need(29);a.routeMarks={embervault=9}
+    eq(T.laterEligible(aurora,a),true)
+    a.routeMarks={stormglass=9};eq(T.laterEligible(aurora,a),false)
+    local _,skip=T.begin(T.new(),"aurora_gate",request(T.new(),"skip"),a,position("aurora_gate"),10,true)
+    eq(skip,nil)
+end)
+test("exact aperture continuous dry samples reject near-only, edge, air, stale or wrong zone",function()
+    local g=T.gate("ember_gate")
+    local ident={}
+    local function sample(side,lateral,t)
+        return {x=g.x+g.nx*side+g.nz*lateral,z=g.z+g.nz*side-g.nx*lateral,feetY=6,
+            zone=g.from,supported=true,supportKind="deck",characterIdentity=ident,generation=1,serverTime=t}
+    end
+    local a=sample(-.6,0,1)
+    local b=sample(.6,0,1.05)
+    eq(T.crossesAperture(g,a,b),true)
+    eq(T.crossesAperture(g,sample(.6,0,1),sample(-.6,0,1.05)),true)
+    eq(T.crossesAperture(g,a,sample(-.3,0,1.05)),false)
+    eq(T.crossesAperture(g,sample(-.6,12,1),sample(.6,12,1.05)),false)
+    for _,change in ipairs({{"supported",false},{"supportKind","air"},{"feetY",9},{"zone","starter"},{"generation",2},{"serverTime",2}}) do
+        local bad=table.clone(b);bad[change[1]]=change[2];eq(T.crossesAperture(g,a,bad),false)
+    end
+end)
+test("fast travel requires prior visited target and separate authorization",function()
+    local s=T.new()
+    local e=ordinary("starter")
+    local p={x=0,z=0,feetY=6,grounded=true}
+    local visited={starter=true,stormglass=true}
+    local _,skip=T.beginTravel(s,"aurora",request(s,"skip"),e,p,1,true,true,visited)
+    eq(skip,nil)
+    local _,unowned=T.beginTravel(s,"stormglass",request(s,"no"),e,p,1,true,false,visited)
+    eq(unowned,nil)
+    local carried=table.clone(e);carried.emptyFlock=false
+    local _,full=T.beginTravel(s,"stormglass",request(s,"full"),carried,p,1,true,true,visited)
+    eq(full,nil)
+    local pending,tx=T.beginTravel(s,"stormglass",request(s,"yes"),e,p,1,true,true,visited)
+    assert(tx);eq(tx.mode,"fast_travel");local done,ok=T.finish(pending,tx.id,true,1.5)
+    eq(ok,true);eq(done.zone,"stormglass")
+end)
 print("Map transit groups passed:",groups)
