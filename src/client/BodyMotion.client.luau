@@ -78,7 +78,7 @@ Run.Stepped:Connect(function(_,dt)
             else
                 if b.air>.18 then
                     local hit=math.clamp(-b.fall/60,.25,1)
-                    b.dipSpeed-=hit*7
+                    b.dipSpeed-=hit*15
                     if not low then b.dust:Emit(math.floor(5+9*hit)) end
                 end
                 b.air,b.fall=0,0

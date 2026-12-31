@@ -408,7 +408,7 @@ Run.RenderStepped:Connect(function(dt)
             end
             -- A damped spring gives each pet weight: it lags, catches up and settles.
             local h=math.min(dt,.05)
-            local heavy=if x.pet.k=="Leviathan" then 6.5 elseif x.pet.k=="Jackal" then 12 else 9
+            local heavy=if x.pet.k=="Leviathan" then 9.5 elseif x.pet.k=="Jackal" then 15 else 12
             x.velocity+=((target.Position-x.at)*heavy*heavy-x.velocity*2*heavy)*h
             x.at+=x.velocity*h
             local flat=x.velocity*V(1,0,1)
