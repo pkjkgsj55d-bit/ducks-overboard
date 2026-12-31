@@ -114,12 +114,14 @@ local function build(lane)
     local flowers=Instance.new("Model")
     flowers.Name="Flowers"
     local b={model=model,flowers=flowers,center=on(94,0),plants={},bees={}}
-    local at=on(93.5,-13.6)
+    -- The Lilac pier's sign stands where the other beaches have their feature, so its easel and flowers trade places.
+    local lilac=lane.name=="Lilac"
+    local at=if lilac then on(104.8,-9.9) else on(93.5,-13.6)
     -- Features face the middle of the beach. The telescope looks out to sea instead.
     local face=if lane.name=="Bluebell" then C(at)*A(0,math.atan2(-lane.x,-lane.z),0) else CFrame.lookAt(at,b.center)*A(0,pi,0)
     if features[lane.name] then features[lane.name](model,face) end
     bed(b,lane.name,on(105,10),8)
-    bed(b,lane.name,on(105.4,-9.2),8)
+    bed(b,lane.name,if lilac then on(89,-14.1) else on(105.4,-9.2),8)
     bed(b,lane.name,on(97.1,-14),4)
     if lane.name=="Honey" then
         for i=1,3 do
