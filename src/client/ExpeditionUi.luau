@@ -1,5 +1,7 @@
 -- Read-only expedition projection and coastal panel rows. Only PetClient dispatches requests.
 local M={}
+local scriptRef=getfenv().script
+local Shop=if scriptRef then require(scriptRef.Parent:WaitForChild("ExpeditionShopUi")) else require("./ExpeditionShopUi")
 local names={first_light="First light",fresh_paint="Fresh paint",warm_windows="Warm windows",new_roof="New roof",great_light="Great light",long_voyage="Long voyage",deep_water="Deep water",storm_veteran="Storm veteran",harbor_legacy="Harbor legacy",full_flock="Full flock",first_golden="First golden",gold_album="Golden album"}
 local function whole(n) return type(n)=="number" and n>=0 and n<1e13 and n%1==0 end
 function M.available(s)
@@ -35,12 +37,13 @@ function M.reward(row)
  if row.kind=="pet" then return row.name.." / "..row.rarity end
  return "Unknown reward"
 end
-function M.receipt(last,catalog)
+function M.receipt(last,catalog,shopAvailable)
  if type(last)~="table" or type(last.id)~="string" or type(last.receipt)~="table" then return nil end
  local r=last.receipt
- if r.kind=="prestige" then return "Voyage recharted / +"..r.amount.." gems","New voyage started. All lifetime progress retained."
+ if r.kind=="buy" and Shop.label(r.key) then return Shop.label(r.key).." purchased","Spent "..r.amount.." "..(if r.currency=="credits" then "Duck Credits" else "Gems")..". Owned; equip separately."
+ elseif r.kind=="prestige" then return "Voyage recharted / +"..r.amount.." gems","New voyage started. All lifetime progress retained."
  elseif r.currency=="pet" and catalog[r.species] then return catalog[r.species].name.." collected",r.variant.." variant / "..r.tier.." tier",r.species
- elseif r.currency=="accessory" then return "Beacon Charm collected","Owned in your archive. Wearable effect not available yet."
+ elseif r.currency=="accessory" then return "Beacon Charm collected",if shopAvailable then "Owned in your wardrobe. Equip under Shop." else "Owned in your archive. Wearable effect not available yet."
  elseif r.currency=="gems" and r.fallback then return "+"..r.amount.." gems / duplicate Charm","Beacon Charm already owned."
  elseif r.currency=="gems" then return "+"..r.amount.." gem"..(if r.amount==1 then "" else "s"),if r.kind=="claim" then "Achievement claimed" else "Earned milestone reward"
  end
@@ -57,6 +60,7 @@ function M.render(c)
  local row,text,button,frame,stripe=c.row,c.text,c.button,c.frame,c.stripe
  local cream,gold,mint,muted,ink,mid=c.cream,c.gold,c.mint,c.muted,c.ink,c.mid
  local layout=M.layout(width)
+ local shop=Shop.available(s)
  local narrow=layout.narrow
  local order=0
  local focus=nil
@@ -72,13 +76,16 @@ function M.render(c)
   return b
  end
  local nav=card(54,gold); nav.Name="ExpeditionNav"
- local bw=layout.nav
- for i,v in ipairs({{"Claims","GEMS"},{"Wheel","WHEEL"},{"Voyage","REBIRTH"}}) do
+ local modes={{"Claims","GEMS"},{"Wheel","WHEEL"},{"Voyage","REBIRTH"}}
+ if shop then table.insert(modes,{"Shop","SHOP"}) end
+ local bw=if shop then Shop.navWidth(width) else layout.nav
+ for i,v in ipairs(modes) do
   local b=action(nav,8+(i-1)*(bw+6),5,bw,44,v[2],"Expedition"..v[1],true,function() c.select(v[1]) end)
+  if bw<80 then b.TextSize=11 end
   if c.mode==v[1] then b.BackgroundColor3=mint; focus=b end
  end
- local title,detail,pet=M.receipt(e.lastReceipt,c.catalog)
- if title and e.lastReceipt.receipt.kind==(if c.mode=="Claims" then "claim" elseif c.mode=="Wheel" then "spin" else "prestige") then
+ local title,detail,pet=M.receipt(e.lastReceipt,c.catalog,shop)
+ if title and e.lastReceipt.receipt.kind==(if c.mode=="Claims" then "claim" elseif c.mode=="Wheel" then "spin" elseif c.mode=="Shop" then "buy" else "prestige") then
   local r=card(80,mint); r.Name="ExpeditionReceipt"
   local tx=12
   if pet then
@@ -108,7 +115,13 @@ function M.render(c)
  elseif c.mode=="Wheel" then
   local header=card(92,gold); local owned=e.accessories.beacon_charm==true
   label(header,12,5,width-24,27,"Earned milestone wheel",19,gold,true)
-  label(header,12,32,width-24,54,"Free, once per physical milestone. No purchase, expiry or rerolls. Beacon Charm: "..(if owned then "OWNED; duplicate grants 3 gems." else "not owned; wearable effect unavailable."),12,cream,false)
+  label(header,12,32,width-24,54,"Free, once per physical milestone. No purchase, expiry or rerolls. Beacon Charm: "..(if owned then "OWNED; duplicate grants 3 gems." elseif shop then "not owned; wearable when earned." else "not owned; wearable effect unavailable."),12,cream,false)
+  if owned and shop then
+   local charm=card(64,mint)
+   action(charm,12,10,width-24,44,if Shop.equipped(s,"beacon_charm") then "CHARM EQUIPPED / WARDROBE" else "EQUIP BEACON CHARM","WheelCharm",true,function()
+    if Shop.equip(s,"beacon_charm") then c.send("EquipExpeditionItem","beacon_charm") else c.select("Shop") end
+   end)
+  end
   -- Proportional nautical enamel bands, exact server weights and text alternatives.
   local odds=card(166,mint); odds.Name="WheelOdds"
   label(odds,12,4,width-24,23,"All possible rewards / disclosed odds",14,cream,true)
@@ -129,6 +142,8 @@ function M.render(c)
    label(p,12,31,width-142,29,if a.spun then "Reward received" else if a.eligible then "Available / no cost" else tostring(math.min(e.physical,a.physical)).." / "..a.physical,12,muted,false)
    action(p,width-124,16,112,44,if a.spun then "USED" elseif a.eligible then "FREE SPIN" else "LOCKED","Spin_"..a.id,a.eligible and not a.spun,function() c.send("SpinMilestone",a.id) end)
   end
+ elseif c.mode=="Shop" and shop then
+  focus=Shop.render(c,card,label,action) or focus
  else
   local v=e.voyage
   local p=card(94,gold)
