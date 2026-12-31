@@ -1,0 +1,143 @@
+-- Geometry topology and future server authority contract. Pure Luau.
+-- Prototype: portal transitions and huge-wave damage deliberately NOT wired.
+local M={}
+M.PortalsWired=false
+M.HazardsWired=false
+M.Floor=6
+M.WaterTop=3
+M.StarterBounds=table.freeze({minX=-111,maxX=111,minZ=-111,maxZ=111})
+local function finite(x)
+    return type(x)=="number" and x==x and math.abs(x)<1e7
+end
+local dirs={
+    {name="north",dx=0,dz=-1},{name="east",dx=1,dz=0},
+    {name="south",dx=0,dz=1},{name="west",dx=-1,dz=0},
+}
+local function island(id,title,x,z,r,palette,route)
+    return table.freeze({id=id,title=title,x=x,z=z,r=r,palette=palette,route=route})
+end
+local function bridge(id,cx,cz,dir,start,finish,w)
+    return table.freeze({id=id,x=cx+dir.dx*(start+finish)/2,z=cz+dir.dz*(start+finish)/2,
+        w=if dir.dx==0 then w else finish-start,d=if dir.dz==0 then w else finish-start,dx=dir.dx,dz=dir.dz})
+end
+local outer={
+    id="outer",title="Outer Harbor",x=0,z=1200,
+    sea={minX=-360,maxX=360,minZ=900,maxZ=1520},
+    bounds={minX=-257,maxX=257,minZ=943,maxZ=1457},
+    spawn={x=0,z=1200},islands={},bridges={},routes={},
+}
+table.insert(outer.islands,island("outer_hub","Harbor Exchange",0,1200,52,"harbor",0))
+local names={"Coral Watch","Sunken Market","Mangrove Reach","Moon Bay"}
+local palettes={"coral","market","mangrove","moon"}
+for i,dir in ipairs(dirs) do
+    local x,z=outer.x+dir.dx*175,outer.z+dir.dz*175
+    table.insert(outer.islands,island("outer_"..dir.name,names[i],x,z,82,palettes[i],i))
+    table.insert(outer.bridges,bridge("outer_bridge_"..i,outer.x,outer.z,dir,50,98,26))
+    table.insert(outer.routes,table.freeze({dx=dir.dx,dz=dir.dz,span=104,start=270,finish=58}))
+end
+local storm={
+    id="stormglass",title="Stormglass Citadel",x=1680,z=1200,
+    sea={minX=1280,maxX=2080,minZ=880,maxZ=1580},
+    bounds={minX=1445,maxX=1915,minZ=957,maxZ=1296},
+    spawn={x=1680,z=1200},islands={},bridges={},routes={},
+}
+table.insert(storm.islands,island("storm_hub","Obsidian Citadel",1680,1200,96,"storm",0))
+for i,index in ipairs({1,2,4}) do
+    local d=dirs[index]
+    local distance=if index==1 then 175 else 170
+    local r=if index==1 then 68 else 65
+    local title=({"Thunder Observatory","Glass Reef","Eclipse Bastion"})[i]
+    table.insert(storm.islands,island("storm_"..d.name,title,storm.x+d.dx*distance,storm.z+d.dz*distance,r,"storm",i))
+    table.insert(storm.bridges,bridge("storm_bridge_"..i,storm.x,storm.z,d,93,distance-r+5,32))
+    table.insert(storm.routes,table.freeze({dx=d.dx,dz=d.dz,span=80,start=255,finish=103}))
+end
+for _,zone in ipairs({outer,storm}) do
+    table.freeze(zone.islands); table.freeze(zone.bridges); table.freeze(zone.routes)
+    table.freeze(zone.sea); table.freeze(zone.bounds); table.freeze(zone.spawn); table.freeze(zone)
+end
+M.Zones=table.freeze({outer=outer,stormglass=storm})
+M.Gates=table.freeze({
+    table.freeze({id="main2_gate",from="starter",to="stormglass",x=12.6,z=-12.6,nx=.7071,nz=-.7071,
+        width=24,height=28,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
+    table.freeze({id="main1_ferry",from="starter",to="outer",x=-5,z=101,nx=0,nz=1,
+        width=12,height=12,requiresEarnedUnlock=false,title="OUTER HARBOR FERRY"}),
+    table.freeze({id="outer_ferry_back",from="outer",to="starter",x=-22,z=1200,nx=-1,nz=0,
+        width=14,height=14,requiresEarnedUnlock=false,title="STARTER HARBOR FERRY"}),
+    table.freeze({id="storm_return",from="stormglass",to="starter",x=1680,z=1228,nx=0,nz=1,
+        width=36,height=34,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
+})
+M.StarterArrival=table.freeze({x=0,z=0})
+M.WaveClasses=table.freeze({
+    table.freeze({id="giant",height=14,clearance=14,speed=22,color="49B6D5"}),
+    table.freeze({id="breaker",height=24,clearance=24,speed=28,color="409DCB"}),
+    table.freeze({id="tsunami",height=38,clearance=38,speed=34,color="727FEB"}),
+})
+M.WaveBand=6.4
+M.WavePeriod=64
+local function inBounds(bounds,x,z)
+    return x>=bounds.minX and x<=bounds.maxX and z>=bounds.minZ and z<=bounds.maxZ
+end
+function M.onStarter(x,z)
+    if not(finite(x) and finite(z)) then return false end
+    local along,side=math.max(math.abs(x),math.abs(z)),math.min(math.abs(x),math.abs(z))
+    return x*x+z*z<=24*24 or (along>=21 and along<=92 and side<=9)
+        or (along>=45 and along<=65 and side<=18) or (along-94)^2+side^2<=17^2
+end
+function M.onWalkable(zoneId,x,z)
+    if zoneId=="starter" then return M.onStarter(x,z) end
+    local zone=M.Zones[zoneId]
+    if not zone or not(finite(x) and finite(z)) or not inBounds(zone.bounds,x,z) then return false end
+    for _,p in ipairs(zone.islands) do
+        if (x-p.x)^2+(z-p.z)^2<=p.r*p.r then return true end
+    end
+    for _,b in ipairs(zone.bridges) do
+        if math.abs(x-b.x)<=b.w/2 and math.abs(z-b.z)<=b.d/2 then return true end
+    end
+    return false
+end
+-- Camera region for visual previews only, NOT verified player tenancy.
+function M.visualZone(x,z)
+    if not(finite(x) and finite(z)) then return nil end
+    for id,zone in pairs(M.Zones) do if inBounds(zone.sea,x,z) then return id end end
+    return nil
+end
+function M.arrival(zoneId)
+    if zoneId=="starter" then return M.StarterArrival end
+    local zone=M.Zones[zoneId]
+    return if zone then zone.spawn else nil
+end
+-- Future integration owner must deliberately wire this and validate current
+-- server-owned loadout/progression/zone, movement state, and empty flock.
+function M.gateDecision(gateId,context)
+    if not M.PortalsWired then return false,"not_integrated" end
+    if type(context)~="table" or context.serverVerified~=true or context.emptyFlock~=true then
+        return false,"unverified"
+    end
+    for _,gate in ipairs(M.Gates) do
+        if gate.id==gateId then
+            if context.zone~=gate.from or not(finite(context.x) and finite(context.z)) then return false,"wrong_zone" end
+            if (context.x-gate.x)^2+(context.z-gate.z)^2>12^2 then return false,"too_far" end
+            if gate.requiresEarnedUnlock and context.map2EarnedUnlock~=true then return false,"not_unlocked" end
+            return true,gate.to
+        end
+    end
+    return false,"unknown_gate"
+end
+-- Deterministic huge wave visuals. Long calm intervals and broad island side
+-- shores (outside span/2) offer a future dodge path. No starter hazard edits.
+function M.waveAt(zoneId,lane,t)
+    local zone=M.Zones[zoneId]
+    local route=zone and zone.routes[lane]
+    if not route or type(t)~="number" or t~=t or t<0 or t>1e12 then return nil end
+    local offset=(lane-1)*9
+    if t<offset then return nil end
+    local cycle=math.floor((t-offset)/M.WavePeriod)
+    local phase=(t-offset)%M.WavePeriod
+    local class=M.WaveClasses[(cycle+lane-1)%#M.WaveClasses+1]
+    local front=route.start-phase*class.speed
+    if front<route.finish then return nil end
+    return {id=class.id,height=class.height,clearance=class.clearance,speed=class.speed,color=class.color,
+        front=front,width=M.WaveBand,span=route.span,dx=route.dx,dz=route.dz,
+        x=zone.x+route.dx*front,z=zone.z+route.dz*front,cycle=cycle}
+end
+return table.freeze(M)
