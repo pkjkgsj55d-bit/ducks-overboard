@@ -25,10 +25,10 @@ def main():
             solids.append(p)
             x,y,z,*rot=p['CFrame']
             top=y+sum(abs(a*b) for a,b in zip(rot[3:6],p['Size']))/2
-            assert abs(top-6)<.01, (x,top,z)
-    assert len(solids)==13
+            assert abs(top-(1.6 if p['Size'][0]==300 else 6))<.01, (x,top,z)
+    assert len(solids)==14     # 13 walkable surfaces and one hidden seabed
     Path('Harbor.project.json').write_text(json.dumps({'name':'Harbor','tree':harbor},separators=(',',':'))+'\n')
-    print(f'Harbor verified • {len(objs)} parts, {len(solids)} walkable',flush=True)
+    print(f'Harbor verified • {len(objs)} parts, {len(solids)-1} walkable, 1 seabed',flush=True)
     Path('build').mkdir(exist_ok=True)
     subprocess.run(['rojo','build','default.project.json','-o','build/DucksOverboard.rbxl'],check=True)
 if __name__=='__main__':

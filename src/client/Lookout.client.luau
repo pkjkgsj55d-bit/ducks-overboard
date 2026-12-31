@@ -176,6 +176,7 @@ txt(page,20,587,400,16,"Golden duck +8. Home together, 3+ each: +3.",11,cream,tr
 local muted=false
 sound.Activated:Connect(function()
     muted=not muted
+    player:SetAttribute("SoundOff",muted)
     sound.Text=if muted then "Audio • Off" else "Audio • On"
 end)
 effects.Activated:Connect(function()
@@ -316,6 +317,9 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         pop("New rank: "..C.Ranks[n].name.."!",hex(C.Ranks[n].color))
         play("volume_slider.ogg",1.6,.45,false)
         confetti()
+    elseif event=="Soak" then
+        pop("Cold water!     "..n.."% health left",red)
+        play("impact_water.mp3",1.05,.34,true)
     elseif event=="Splash" or event=="Wave" then
         pop(if n>0 then "Washed back! Flock scattered" else "Back on dry land!",red,"now")
         play("impact_water.mp3",1.18,.4,true)
@@ -419,6 +423,10 @@ local function render()
     -- One pointer to the first egg, as soon as the player has banked and can afford it.
     if count==0 and banks>0 and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
         title,tip="Hatch your first pet!",FirstEgg.name.." is under the lighthouse"
+    end
+    local human=player.Character:FindFirstChildOfClass("Humanoid")
+    if human and C.feet(root,human)<C.WaterLine then
+        title,tip="Get out of the water!","Swim to a pier and jump up"
     end
     if r>C.Bank then
         local velocity=root.AssemblyLinearVelocity

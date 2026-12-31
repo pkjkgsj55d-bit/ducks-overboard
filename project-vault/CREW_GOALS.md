@@ -84,3 +84,12 @@ Watch the frame rate too. The lagoon adds up to 24 small moving ducks, or 12 wit
 - **Guarantee:** a Rare or better within 5 hatches and a Mythic within 25, about 125 rescues with Harbor Eggs only. A guaranteed Mythic is one the player does not own, if possible. Base odds are unchanged. The remaining counts are always on screen, and both numbers are in `PetCatalog.Guarantee`.
 - **First pet:** after the first bank, the HUD points to Harbor Egg until the player owns a pet. They can already afford it.
 - Never sell tokens without reviewing Roblox's paid random item rules first.
+
+## Water, weather and sound
+
+- **Falling in:** 20% of full health on touch and again every 1.6 s in the water. Ducks stay with you. Wade to a pier and jump up. The fifth soak sends you home and scatters the flock. Breakers still reset, on the pier and in the water beside it.
+- A hidden seabed under the harbor makes this possible. The 13 walkable surfaces are unchanged.
+- **Clouds** are fuller and drift with a global wind.
+- **Sound:** lapping water, wind, and a roar that travels with each breaker. Only sounds that ship with Roblox, so there are no gull calls yet. The audio button mutes them.
+- **Movement:** palms, sailboats, buoys and ripples sway. Light effects keeps them still.
+- Not yet heard or seen in Studio. Check loudness, whether the two built-in loops sound natural, and climbing out with small and tall avatars.

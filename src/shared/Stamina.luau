@@ -4,6 +4,7 @@ local S={
     Drain=18, DrainPerDuck=1.8,         -- alone about 5.5 s of running, with six ducks about 3.5 s
     Rest=26, Stroll=15, Home=2,         -- recovery per second still or walking, doubled inside the ring
     Recovered=35,                       -- once empty, no sprint until back to this
+    Grace=.35,                          -- late poses from a sprint that just ended
     Allowance=36, WalkAllowance=26,     -- movement budget for the server's speed check
 }
 function S.new() return {value=S.Max,winded=false,running=false} end
@@ -20,7 +21,8 @@ function S.step(s,dt,wants,moving,ducks,home)
     end
     return s.running
 end
-function S.speed(s)
+function S.speed(s,wading,wade)
+    if wading then return math.min(wade,S.Winded) end
     return if s.winded then S.Winded elseif s.running then S.Sprint else S.Walk
 end
 return S

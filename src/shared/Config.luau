@@ -4,6 +4,8 @@ local C = {
     Floor = 6, Radius = 4.7, Speed = 20, WaveSpeed = 14, JumpClearance = 2.8,
     -- Push-your-luck extras. A plain six-bird trip still pays exactly 21.
     GoldBonus = 8, DaringCap = 12, BuddyWindow = 4, BuddyStars = 3, BuddyFlock = 3,
+    -- Falling in hurts instead of resetting. A hidden seabed lets players wade and jump back up.
+    Sea = 3, WaterLine = 3.6, Wade = 12, SoakShare = .2, SoakEvery = 1.6,
     SaveEnabled = false, AnalyticsEnabled = false,
     Lanes = {
         {name="Poppy", x=0,z=-1, color="F4504E"},
@@ -81,6 +83,15 @@ function C.locate(x,z)
         return if x>0 then 2 else 4, math.abs(x),math.abs(z)
     end
     return if z<0 then 1 else 3, math.abs(z),math.abs(x)
+end
+-- Everything a player can stand on, with a little edge tolerance.
+function C.onPath(along,side)
+    return along<=23 or (along<=95 and side<=10) or
+        (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)
+end
+-- Height of the soles for any avatar size.
+function C.feet(root,human)
+    return root.Position.Y-root.Size.Y/2-human.HipHeight-(if human.RigType.Name=="R6" then 2 else 0)
 end
 -- Time until the FRONT edge reaches the player, not the wave's center.
 function C.contact(distance,along,outwardSpeed)
