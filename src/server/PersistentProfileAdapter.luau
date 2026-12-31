@@ -33,7 +33,13 @@ function A.new(store,catalog,freshNow)
   -- on every actual transform invocation, then again before returning a lease.
   local d,reason=update(key,function(old) return P.acquire(old,catalog.StarterTokens,owner,expectedEpoch,freshNow()) end)
   if not d then return nil,reason end
-  if d.epoch==expectedEpoch+1 and d.lease.owner==owner and freshNow()<d.lease.expires then return d end
+  local sampled,current=pcall(freshNow)
+  if sampled and type(current)=="number" and current==current and math.abs(current)<1e13 and current%1==0
+   and d.epoch==expectedEpoch+1 and d.lease.owner==owner
+   and current>=d.lease.at and current<d.lease.expires then return d end
+  -- A response on an expired/regressed clock is not admission proof.
+  -- It may have committed a lease, but never authorize a release/write
+  -- from a response whose ownership time cannot be established.
   return nil,"LEASE_UNAVAILABLE"
  end
  function api.commit(key,owner,epoch,revision,request)

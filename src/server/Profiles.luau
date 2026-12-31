@@ -160,6 +160,13 @@ function Profiles.shadowReconcile(player,p)
     end
     return true
 end
+local function ownedFreshLease(q,record)
+    if type(record)~="table" or type(record.lease)~="table" or record.lease.owner~=q.owner then return false end
+    local sampled,current=pcall(shadow.clock)
+    return sampled and type(current)=="number" and current==current and math.abs(current)<1e13 and current%1==0
+        and type(record.lease.at)=="number" and type(record.lease.expires)=="number"
+        and current>=record.lease.at and current<record.lease.expires
+end
 local function shadowLoad(player,p)
     local q={key="p"..player.UserId,owner=Http:GenerateGUID(false),failed=false,busy=false,loading=true}
     p.shadowQA=q
@@ -177,11 +184,11 @@ local function shadowLoad(player,p)
         Profiles.beginShadowClose(player,p)
         -- A delayed acquire can have committed before cancellation. Release
         -- only if its response established the exact owned lease.
-        if ok and record then q.record=record elseif not ok then q.failed=true end
+        if ok and record and ownedFreshLease(q,record) then q.record=record elseif not ok or record then q.failed=true end
         finalizeShadowClose(player,p)
         return false
     end
-    if not ok or not record then unavailable(player,p);activeShadow=nil;return false end
+    if not ok or not record or not ownedFreshLease(q,record) then unavailable(player,p);activeShadow=nil;return false end
     q.record=record
     hydrate(p,record,true)
     player:SetAttribute("Storage","Shadow QA (test only)")

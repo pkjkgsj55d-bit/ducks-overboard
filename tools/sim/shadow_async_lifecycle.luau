@@ -61,7 +61,8 @@ local Profiles=module("Profiles")
 local Factory=module("PersistentProfileAdapter")
 local Catalog=assert(loadstring(SRC.PetCatalog))()
 local P=assert(server.cache.PersistentProfile)
-local function now() return math.floor(workspace:GetServerTimeNow()) end
+local trustedOffset=0
+local function now() return math.floor(workspace:GetServerTimeNow())+trustedOffset end
 local function eq(a,b) assert(a==b,tostring(a).." ~= "..tostring(b)) end
 local function clone(x)
  if type(x)~="table" then return x end
@@ -233,5 +234,42 @@ eq(deniedRelease:GetAttribute("Storage"),"Shadow QA unavailable - rejoin");leave
 advance(2.4)
 closing,cr=join("AsyncReleaseRetry",407)
 eq(state(closing).tokens,40);leave(closing)
+-- Acquisition response itself can be delayed. Expiry/takeover during that
+-- wait cannot hydrate or publish old PetState, nor release the new owner's lease.
+store.delay={kind="acquire",when="after",seconds=2}
+local expired,er=join("AsyncExpiredAcquire",408,.1)
+assert(store.waiting and records.p408.lease.owner~="")
+oldEpoch=records.p408.epoch;clock+=91
+takeover=assert(api.acquire("p408","competing-acquire",oldEpoch))
+advance(.2)
+eq(expired:GetAttribute("Storage"),"Shadow QA unavailable - rejoin")
+assert(not petState.AsyncExpiredAcquire);eq(records.p408.lease.owner,"competing-acquire");leave(expired)
+-- A fresh clock regressing below the recorded lease start was a real
+-- independent reproduced admission bug: no state/ready, no release based
+-- on a regressed response. After recovery, wait for the original lease.
+store.delay={kind="acquire",when="after",seconds=2}
+local rg,rgr=join("AsyncRegressedAcquire",409,.1)
+assert(store.waiting and records.p409.lease.owner~="")
+local regressedOwner=records.p409.lease.owner
+trustedOffset=-50;advance(2.4)
+eq(rg:GetAttribute("Storage"),"Shadow QA unavailable - rejoin")
+assert(not petState.AsyncRegressedAcquire and rgr.Anchored)
+eq(records.p409.lease.owner,regressedOwner);leave(rg)
+trustedOffset=0
+assert(not api.acquire("p409","too-early",records.p409.epoch),"cannot steal unexpired lease")
+clock+=91
+rg,rgr=join("AsyncRegressedRetry",409)
+eq(state(rg).tokens,40);leave(rg)
+-- Close waiter bound does not force admission or abandon callback owner.
+-- A 14s fake release response crosses the 10s waiter; pending local admission
+-- still refuses a new profile until actual response settles.
+local long,lor=join("AsyncLongRelease",410)
+store.delay={kind="release",when="after",seconds=14};leave(long);advance(10.5)
+assert(store.waiting and store.waiting.kind=="release")
+local lateJoin=join("AsyncLongDuring",498,.1)
+eq(lateJoin:GetAttribute("Storage"),"Shadow QA unavailable - rejoin");assert(records.p498==nil);leave(lateJoin)
+advance(4.2)
+long,lor=join("AsyncLongRetry",410);eq(state(long).tokens,40);leave(long)
+print("PASS delayed acquire expiry and regressed-clock lower bound; no stale load or release")
 print("PASS actual delayed-before/after callback stale lease fencing and no stale Home")
 print("PASS real yielding Dock shadow: delayed bank disconnect, canceled migrate/acquire, delayed hatch, immediate rejoin and no duplicate reward")
