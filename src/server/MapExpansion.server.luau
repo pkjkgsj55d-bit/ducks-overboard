@@ -53,7 +53,7 @@ local function sign(parent,x,y,z,title,subtitle,tint,range)
     make(box,"UIStroke",{Color=Color3.fromHex(tint),Thickness=1})
     make(box,"TextLabel",{Position=UDim2.fromOffset(5,4),Size=UDim2.new(1,-10,0,30),BackgroundTransparency=1,
         Font=Enum.Font.GothamBold,TextColor3=Color3.fromHex(tint),Text=title,TextScaled=true})
-    make(box,"TextLabel",{Position=UDim2.fromOffset(6,34),Size=UDim2.new(1,-12,0,25),BackgroundTransparency=1,
+    make(box,"TextLabel",{Name="GateStatus",Position=UDim2.fromOffset(6,34),Size=UDim2.new(1,-12,0,25),BackgroundTransparency=1,
         Font=Enum.Font.Gotham,TextColor3=Color3.fromHex("E8F3FF"),Text=subtitle,TextScaled=true})
 end
 local palettes={
