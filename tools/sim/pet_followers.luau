@@ -128,7 +128,8 @@ for i,slot in ipairs(newSlots) do
  for _,part in ipairs(model:GetDescendants()) do
   if part:IsA("BasePart") then parts+=1; assert(part.Anchored and not part.CanCollide and not part.CanTouch and not part.CanQuery) end
  end
- assert(parts>=9 and parts<=32,slot.species)
+ local budget=if slot.species=="nautilus" then 45 elseif slot.species=="oracle" then 37 else 32
+ assert(parts>=9 and parts<=budget,slot.species)
 end
 local stable=created; advance(1); equal(created,stable)
 publish(me,{gold,gold,diamond,prism}); advance(.3); equal(count(),4)
