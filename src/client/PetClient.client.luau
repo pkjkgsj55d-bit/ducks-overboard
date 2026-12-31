@@ -17,10 +17,12 @@ local Config=require(Shared:WaitForChild("Config"))
 local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
 local Art=require(script.Parent:WaitForChild("PetUiArt"))
 local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
+local Inventory=require(script.Parent:WaitForChild("PetUiInventory"))
+local Weather=require(Shared:WaitForChild("WorldEvents"))
 -- Original marine expedition visual system. One style, rarity accents used sparingly.
 local hex=Color3.fromHex
-local ink,mid,cream,gold,mint,red=hex("100D1C"),hex("1C1830"),hex("FFF9EC"),hex("F5C975"),hex("81F2D6"),hex("FF777C")
-local muted=hex("C0B5CE")
+local ink,mid,cream,gold,mint,red=hex("091722"),hex("153442"),hex("FFF4D7"),hex("EBC27A"),hex("8CE8DA"),hex("FF8E81")
+local muted=hex("B1C7C9")
 local U=UDim2.fromOffset
 local function make(parent,kind,props)
     local item=Instance.new(kind)
@@ -44,13 +46,21 @@ end
 local function text(parent,x,y,w,h,str,size,color,left,font)
     return make(parent,"TextLabel",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=size,TextColor3=color or cream,BackgroundTransparency=1,TextWrapped=true,Font=font or Enum.Font.GothamBold,TextXAlignment=if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center})
 end
+local activeTweens=setmetatable({},{__mode="k"})
 local function ease(target,time,props,style)
+    local previous=activeTweens[target]
+    if previous then activeTweens[target]=nil; previous.tween:Cancel() end
     if player:GetAttribute("LowFX") then for k,v in pairs(props) do target[k]=v end; return end
-    Tween:Create(target,TweenInfo.new(time,style or Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+    local tween=Tween:Create(target,TweenInfo.new(time,style or Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props)
+    local record={tween=tween,props=props}
+    activeTweens[target]=record
+    tween.Completed:Connect(function() if activeTweens[target]==record then activeTweens[target]=nil end end)
+    tween:Play()
 end
 local function button(parent,x,y,w,h,str,bg)
-    local b=rounded(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=14,TextColor3=ink,BackgroundColor3=bg or cream,BorderSizePixel=0,TextWrapped=true,Font=Enum.Font.GothamBold,Selectable=true,AutoButtonColor=false}),10)
-    local g=gradient(b,Color3.new(1,1,1),hex("C1B1D0"),105)
+    local b=rounded(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=14,TextColor3=ink,BackgroundColor3=bg or cream,BorderSizePixel=0,TextWrapped=true,Font=Enum.Font.FredokaOne,Selectable=true,AutoButtonColor=false}),10)
+    local g=gradient(b,Color3.new(1,1,1),hex("B4C0B9"),105)
+    local bevel=edge(b,hex("FFE6AD"),.54,1)
     local st=edge(b,cream,.72)
     local scale=if parent:IsA("ScreenGui") then nil else make(b,"UIScale",{Scale=1})
     b.MouseEnter:Connect(function() if scale then ease(scale,.12,{Scale=1.025}) end; ease(st,.16,{Transparency=.25}) end)
@@ -63,8 +73,8 @@ local function button(parent,x,y,w,h,str,bg)
 end
 local function glass(parent,x,y,w,h)
     local p=frame(parent,x,y,w,h,mid,16)
-    gradient(p,hex("292139"),hex("100E20"),116)
-    edge(p,hex("E4B975"),.54,1)
+    gradient(p,hex("244752"),hex("0A1B2A"),112)
+    edge(p,hex("E9C083"),.46,1)
     return p
 end
 local function stripe(parent,x,y,w,h,c)
@@ -102,7 +112,8 @@ make(reticle,"UIStroke",{Color=mint,Thickness=1.5})
 stripe(reticle,8,8,6,6,mint)
 reticle.Visible=false
 local dim=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=hex("03111D"),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,Active=false})
-local panel=glass(gui,0,0,500,562)
+local panel=glass(gui,0,0,680,562)
+Art.forge(panel,gold)
 panel.AnchorPoint=Vector2.new(.5,.5)
 panel.Position=UDim2.fromScale(.5,.5)
 panel.Visible=false
@@ -110,16 +121,18 @@ local panelScale=make(panel,"UIScale",{Scale=1})
 local accent=stripe(panel,22,18,37,2,gold)
 Art.corner(panel,9,9,gold,false)
 -- The right rim is drawn by the responsive panel stroke; no fixed-width ornament.
-local eyebrow=text(panel,22,25,376,19,"HARBOR   /   CELESTIAL ARCHIVE",11,mint,true,Enum.Font.GothamMedium)
-local headline=text(panel,22,42,385,36,"Companions",29,cream,true,Enum.Font.GothamBlack)
+local eyebrow=text(panel,22,25,376,19,"CAPTAIN’S CABINET   /   COMPANIONS",11,mint,true,Enum.Font.GothamMedium)
+local headline=text(panel,22,42,385,36,"Companions",29,cream,true,Enum.Font.FredokaOne)
 local close=button(panel,431,21,49,52,"CLOSE",cream)
-local balancePlate=frame(panel,22,86,456,39,hex("0E101D"),9)
-Art.medal(balancePlate,8,7,24,gold)
+local balancePlate=frame(panel,22,86,456,39,hex("081622"),9)
+Art.bearing(balancePlate,8,7,24,gold)
 edge(balancePlate,gold,.66)
 local balance=text(balancePlate,39,0,411,39,"Loading archive…",13,gold,true)
-local eggsTab=button(panel,22,137,145,48,"01  /  EGGS",gold)
-local collectionTab=button(panel,176,137,146,48,"02  /  COLLECTION",cream)
-local previewTab=button(panel,331,137,147,48,"03  /  PREVIEW",cream)
+local eggsTab=button(panel,22,137,145,48,"EGGS",gold)
+local collectionTab=button(panel,176,137,146,48,"PETS",cream)
+local teamTab=button(panel,331,137,147,48,"TEAM",cream)
+teamTab.Visible=false
+local previewTab=button(panel,331,137,147,48,"LAB",cream)
 previewTab.Visible=Run:IsStudio()
 if not previewTab.Visible then eggsTab.Size=U(224,48); collectionTab.Position=U(255,137); collectionTab.Size=U(223,48) end
 local sectionTitle=text(panel,22,193,456,28,"",13,cream,true,Enum.Font.GothamMedium)
@@ -127,9 +140,31 @@ local scroller=rounded(make(panel,"ScrollingFrame",{Position=U(16,224),Size=U(46
 local list=make(scroller,"UIListLayout",{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
 local grid=nil
 make(scroller,"UIPadding",{PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,7)})
-local fx=button(panel,22,502,145,46,"Effects • Full",mint)
-local mute=button(panel,176,502,146,46,"Audio • On",mint)
-local unequip=button(panel,331,502,147,46,"Unequip",cream)
+local collectionRoot=make(panel,"Frame",{Name="CompanionCollection",BackgroundTransparency=1,BorderSizePixel=0,Visible=false})
+local settings=button(panel,22,502,105,44,"SETTINGS",hex("D6E3DB"))
+local fx=button(panel,135,502,105,44,"FX Full",mint)
+local mute=button(panel,248,502,105,44,"Audio On",mint)
+local unequip=button(panel,361,502,117,44,"Unequip",cream)
+local settingsOpen=false
+local function setSettings(show)
+    settingsOpen=show
+    settings.Text=if show then "HIDE" else "SETTINGS"
+    fx.Visible, mute.Visible, unequip.Visible=show,show,show
+end
+settings.Activated:Connect(function() setSettings(not settingsOpen) end)
+setSettings(false)
+local confirmFrame=glass(panel,0,0,420,172)
+confirmFrame.Name="FusionConfirm"
+confirmFrame.AnchorPoint=Vector2.new(.5,.5)
+confirmFrame.Position=UDim2.fromScale(.5,.5)
+confirmFrame.ZIndex=20
+confirmFrame.Active=true
+confirmFrame.Visible=false
+Art.forge(confirmFrame,gold)
+local confirmTitle=text(confirmFrame,14,12,392,29,"Fuse matching copies?",20,cream,true,Enum.Font.FredokaOne)
+local confirmText=text(confirmFrame,14,42,392,68,"",13,cream,true,Enum.Font.GothamMedium)
+local confirmYes=button(confirmFrame,14,116,190,44,"FUSE 3 → 1",gold)
+local confirmNo=button(confirmFrame,216,116,190,44,"CANCEL",cream)
 local notice=glass(gui,0,0,370,54)
 notice.AnchorPoint=Vector2.new(.5,0)
 notice.Position=UDim2.new(.5,0,0,187)
@@ -138,6 +173,7 @@ stripe(notice,8,9,4,35,gold)
 local noticeText=text(notice,20,2,344,50,"",14,gold,true)
 local noticeScale=make(notice,"UIScale",{Scale=1})
 local reveal=glass(gui,0,0,520,250)
+Art.forge(reveal,gold)
 reveal.AnchorPoint=Vector2.new(.5,.5)
 reveal.Position=UDim2.fromScale(.5,.5)
 reveal.Visible=false
@@ -147,14 +183,16 @@ local revealWell=frame(reveal,20,16,216,218,ink,10)
 Art.portrait(revealWell,216,218,gold,true)
 local revealViewport=make(revealWell,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
 local revealRarity=text(reveal,250,20,251,24,"",14,gold,true,Enum.Font.GothamBlack)
-local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.GothamBlack)
+local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.FredokaOne)
 local revealStatus=text(reveal,250,114,251,39,"",14,muted,true,Enum.Font.GothamMedium)
-local equipReveal=button(reveal,250,158,250,49,"EQUIP COMPANION",gold)
+local equipReveal=button(reveal,250,153,250,44,"EQUIP COMPANION",gold)
 local equipProgress=make(equipReveal,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,2,1,-2),Size=UDim2.new(0,0,0,3),BackgroundColor3=gold,BorderSizePixel=0,Visible=false})
-local laterReveal=button(reveal,250,213,250,29,"Later",cream)
+local laterReveal=button(reveal,250,202,250,44,"Later",cream)
 equipReveal.Visible=false
 laterReveal.Visible=false
 local revealId=nil
+local revealStackKey=nil
+local revealStackCount=0
 local revealPersistent=false
 local equipReadyAt=0
 local hatchSafeAt=0
@@ -165,7 +203,18 @@ local invited=false
 local clearReveal
 local landscape=false
 local portrait=false
-local panelWidth=500
+local panelWidth=680
+local selectedPet=nil
+local selectedStack=nil
+local confirmKey=nil
+local pendingFusion=nil
+local pendingInventoryUntil=0
+local setTab
+local heroFrame=nil
+local heroCleanup=nil
+local heroEquip=nil
+local selectionBorders={}
+
 local cardWidth=215
 local shortCardHeight=150
 local revealCleanup=nil
@@ -214,15 +263,47 @@ local function announce(str)
 end
 local function send(action,...)
     local t=os.clock()
-    if t-lastSend<.16 then return end
+    if t-lastSend<.16 then return false end
     lastSend=t
     Action:FireServer(action,...)
+    return true
 end
+local function sendInventory(action,arg)
+    if os.clock()<hatchSafeAt then announce("Preparing companion…"); return false end
+    if os.clock()<pendingInventoryUntil then announce("Waiting for server…"); return false end
+    pendingInventoryUntil=os.clock()+2
+    if not send(action,arg) then pendingInventoryUntil=0; return false end
+    return true
+end
+local function closeConfirm()
+    confirmFrame.Visible=false
+    confirmKey=nil
+    if GuiService.SelectedObject==confirmYes or GuiService.SelectedObject==confirmNo then GuiService.SelectedObject=collectionTab end
+end
+local function openConfirm(key)
+    local info,reason=Inventory.fusion(state,key)
+    if not info then announce(reason); return end
+    confirmKey=key
+    local pet=Catalog.Pets[info.species]
+    confirmText.Text="Consume 3 unequipped "..(pet and pet.name or info.species).." • "..Inventory.label(info.variant).." "..info.fromTier.." → 1 "..info.toTier..". Equipped copies are not consumed."
+    confirmFrame.Visible=true
+    if Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=confirmNo end
+end
+confirmNo.Activated:Connect(closeConfirm)
+confirmYes.Activated:Connect(function()
+    local info=confirmKey and Inventory.fusion(state,confirmKey)
+    if not info then announce("Fusion requirements changed"); closeConfirm(); return end
+    pendingFusion=info
+    if sendInventory("Fuse",confirmKey) then closeConfirm() else pendingFusion=nil end
+end)
 local function root()
     return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 end
 equipReveal.Activated:Connect(function()
-    if Policy.canEquip(os.clock(),equipReadyAt,revealId,state.owned or {}) then send("Equip",revealId) end
+    if Inventory.v2(state) then
+        local slots=Inventory.add(state,revealStackKey)
+        if slots and os.clock()>=equipReadyAt then sendInventory("EquipSlots",slots) end
+    elseif Policy.canEquip(os.clock(),equipReadyAt,revealId,state.owned or {}) then send("Equip",revealId) end
 end)
 local lastMouseAim=nil
 local function aim(usePrevious)
@@ -290,7 +371,11 @@ local function mount(viewport,id,animated)
     end
 end
 local function clearRows()
-    if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(scroller) then GuiService.SelectedObject=nil end
+    if GuiService.SelectedObject and (GuiService.SelectedObject:IsDescendantOf(scroller) or GuiService.SelectedObject:IsDescendantOf(collectionRoot)) then GuiService.SelectedObject=nil end
+    if heroCleanup then heroCleanup(); heroCleanup=nil end
+    heroFrame=nil; heroEquip=nil
+    table.clear(selectionBorders)
+    for _,child in collectionRoot:GetChildren() do child:Destroy() end
     for _,cleanup in ipairs(previewCleanups) do cleanup() end
     table.clear(previewCleanups)
     for _,child in scroller:GetChildren() do if child:IsA("GuiObject") then child:Destroy() end end
@@ -299,16 +384,15 @@ local function clearRows()
 end
 local function percent(weight,total)
     local p=100*weight/math.max(1,total)
-    if p<1 then return string.format("%.2f%%",p) end
-    if p%1==0 then return string.format("%.0f%%",p) end
-    return string.format("%.1f%%",p)
+    if math.abs(p-math.floor(p+.5))<.000001 then return string.format("%.0f%%",p) end
+    return string.format("%.2f%%",p)
 end
 local function rarityColor(pet)
     if pet.rarity=="Mythic" then return hex("F5D690") elseif pet.rarity=="Rare" then return hex("9AD6FF") end
     return hex("BFEAD1")
 end
 local function eggArt(parent,egg,c,x,y,w,h)
-    local inset=frame(parent,x,y,w,h,hex("100D20"),12)
+    local inset=frame(parent,x,y,w,h,hex("081B2A"),12)
     gradient(inset,c:Lerp(ink,.88),ink,120)
     edge(inset,c,.48)
     Art.portrait(inset,w,h,c,egg.id=="rift")
@@ -335,7 +419,7 @@ local function eggArt(parent,egg,c,x,y,w,h)
         local cf=CFrame.new(math.cos(a)*.9,.08+math.sin(i)*.7,math.sin(a)*.9)*CFrame.Angles(0,-a,math.pi/4)
         part(Vector3.new(.16,.4,.16),cf,c:Lerp(cream,.15),Enum.PartType.Block,Enum.Material.Neon)
     end
-    part(Vector3.new(.14,2.7,2.7),CFrame.new(0,-1.38,0)*CFrame.Angles(0,0,math.pi/2),hex("302244"),Enum.PartType.Cylinder,Enum.Material.Metal)
+    part(Vector3.new(.14,2.7,2.7),CFrame.new(0,-1.38,0)*CFrame.Angles(0,0,math.pi/2),hex("264651"),Enum.PartType.Cylinder,Enum.Material.Metal)
     return inset
 end
 local function requestHatch(egg)
@@ -346,15 +430,21 @@ local function requestHatch(egg)
     if state.tokens<egg.cost then announce("Earn tokens by bringing ducks back safely."); return end
     send("Hatch",egg.id)
 end
+local refreshHero
 local function refreshRows()
+    local wasGamepad=Inputs:GetLastInputType().Name:find("Gamepad")~=nil
     clearRows()
+    collectionRoot.Visible=tab=="Collection" or tab=="Team"
+    scroller.Visible=tab~="Collection" and tab~="Team"
     if grid then grid.Parent=nil end
-    if tab=="Collection" or (landscape and tab=="Eggs") then
+    local sideEggs=not portrait and panelWidth>=620
+    local eggHeight=if landscape then shortCardHeight else 234
+    if sideEggs and tab=="Eggs" then
         list.Parent=nil
         if not grid then grid=make(scroller,"UIGridLayout",{CellSize=U(215,272),CellPadding=U(10,10),SortOrder=Enum.SortOrder.LayoutOrder,FillDirectionMaxCells=2}) else grid.Parent=scroller end
-        local columns=if tab=="Collection" and landscape then 4 else 2
+        local columns=2
         local w=Policy.gridWidth(panelWidth,columns)
-        grid.CellSize=U(w,if landscape then shortCardHeight else 272)
+        grid.CellSize=U(w,eggHeight)
         grid.FillDirectionMaxCells=columns
         cardWidth=w
     else
@@ -363,28 +453,29 @@ local function refreshRows()
     if tab=="Eggs" then
         for i,egg in ipairs(Catalog.Eggs) do
             local color=if egg.id=="harbor" then gold else hex("BBAAFF")
-            local card=row(if portrait then 240 else 216,i,color)
-            local artW=if landscape then 76 elseif portrait then 89 else 124
-            local left=if landscape then 92 elseif portrait then 106 else 149
-            local width=if landscape then cardWidth else panelWidth-51
-            eggArt(card,egg,color,10,if landscape then 29 else 12,artW,if landscape then math.min(78,shortCardHeight-76) elseif portrait then 166 else 143)
-            local title=text(card,if landscape then 11 else left,if landscape then 3 else 10,width-(if landscape then 22 else left)-8,23,egg.name,if landscape or portrait then 16 else 19,cream,true,Enum.Font.GothamBlack)
+            local card=row(if portrait then 240 elseif sideEggs then eggHeight else 216,i,color)
+            local artW=if landscape then 76 elseif sideEggs then 94 elseif portrait then 89 else 124
+            local left=if landscape then 92 elseif sideEggs then 112 elseif portrait then 106 else 149
+            local width=if sideEggs then cardWidth else panelWidth-51
+            eggArt(card,egg,color,10,if sideEggs then 29 else 12,artW,if landscape then math.min(72,shortCardHeight-80) elseif sideEggs then 130 elseif portrait then 166 else 143)
+            local title=text(card,if sideEggs then 11 else left,if sideEggs then 3 else 10,width-(if sideEggs then 22 else left)-8,23,egg.name,if sideEggs or portrait then 16 else 19,cream,true,Enum.Font.FredokaOne)
+            local pool,adjusted=Inventory.odds(state,egg)
             local sum=0
-            for _,v in ipairs(egg.pool) do sum+=v.weight end
-            if not landscape then text(card,left+1,36,width-left-16,15,if portrait then "BASE DROP ODDS" else "DROP TABLE                 BASE ODDS",11,muted,true,Enum.Font.GothamMedium) end
-            for n,v in ipairs(egg.pool) do
+            for _,v in ipairs(pool) do sum+=v.weight end
+            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then "LUCK-ADJUSTED ODDS" elseif portrait or sideEggs then "BASE DROP ODDS" else "DROP TABLE                 BASE ODDS",11,muted,true,Enum.Font.GothamMedium) end
+            for n,v in ipairs(pool) do
                 local pet=Catalog.Pets[v.id]
-                local y=(if landscape then 24 else 55)+(n-1)*(if landscape then 13 elseif portrait then 23 else 19)
+                local y=(if landscape then 24 elseif sideEggs then 40 else 55)+(n-1)*(if landscape then 13 elseif sideEggs then 21 elseif portrait then 22 else 19)
                 local c=if pet then rarityColor(pet) else cream
-                local lineH=if landscape then 13 elseif portrait then 22 else 18
+                local lineH=if landscape then 13 elseif sideEggs then 20 elseif portrait then 22 else 18
                 if n%2==0 then local shade=frame(card,left-4,y,width-left-12,lineH,ink,4); shade.BackgroundTransparency=.38 end
                 stripe(card,left,y+4,2,7,c)
-                text(card,left+7,y,width-left-(if landscape or portrait then 59 else 76),lineH,pet and pet.name or v.id,if landscape or portrait then 11 else 12,c,true,Enum.Font.GothamMedium)
-                text(card,width-(if landscape or portrait then 55 else 80),y,if landscape or portrait then 48 else 69,lineH,percent(v.weight,sum),12,c)
+                text(card,left+7,y,width-left-(if sideEggs or portrait then 59 else 76),lineH,pet and pet.name or v.id,if sideEggs or portrait then 11 else 12,c,true,Enum.Font.GothamMedium)
+                text(card,width-(if sideEggs or portrait then 55 else 80),y,if sideEggs or portrait then 48 else 69,lineH,percent(v.weight,sum),12,c)
             end
-            local b=button(card,if landscape then 9 else 12,if landscape then shortCardHeight-43 elseif portrait then 188 else 161,if landscape then width-18 elseif portrait then 100 else 124,if landscape then 36 else 44,"HATCH  /  "..egg.cost,color)
-            local distance=text(card,if landscape then 9 elseif portrait then 119 else 150,if landscape then 108 elseif portrait then 194 else 172,if landscape then width-18 elseif portrait then width-130 else 282,if landscape then 14 else 34,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
-            distance.Visible=not landscape or shortCardHeight>=166
+            local b=button(card,if sideEggs then 9 else 12,if sideEggs then eggHeight-49 elseif portrait then 188 else 161,if sideEggs then width-18 elseif portrait then 100 else 124,44,"HATCH  /  "..egg.cost,color)
+            local distance=text(card,if sideEggs then 9 elseif portrait then 119 else 150,if landscape then math.max(108,eggHeight-69) elseif sideEggs then 166 elseif portrait then 194 else 172,if sideEggs then width-18 elseif portrait then width-130 else 282,if sideEggs then 17 else 34,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
+            distance.Visible=not landscape or shortCardHeight>=180
             eggButtons[i]={button=b,distance=distance,egg=egg,accent=color}
             b.Activated:Connect(function() requestHatch(egg) end)
         end
@@ -397,35 +488,127 @@ local function refreshRows()
             if oa~=ob then return oa end
             return table.find(petIds,a)<table.find(petIds,b)
         end)
+        selectedPet=Policy.selectPet(selectedPet,displayIds,state.owned or {},state.equipped,false)
+        if Inventory.v2(state) then selectedStack=Inventory.select(state,selectedPet,selectedStack) end
+        local size=collectionRoot.Size
+        local g=Policy.collectionLayout(size.X.Offset,size.Y.Offset,portrait)
+        heroFrame=glass(collectionRoot,0,0,g.heroW,g.heroH)
+        heroFrame.ClipsDescendants=true
+        local wellGrid=make(collectionRoot,"Frame",{Name="BrowseGrid",Position=U(g.gridX,g.gridY),Size=U(g.gridW,g.gridH),BackgroundTransparency=1})
         for i,id in ipairs(displayIds) do
             local pet=Catalog.Pets[id]
             local count=(state.owned or {})[id] or 0
-            local isEquipped=state.equipped==id
-            local c=rarityColor(pet)
-            local card=row(272,i)
-            card.Size=U(cardWidth,if landscape then shortCardHeight else 272)
-            edge(card,if isEquipped then mint else c,if isEquipped then .08 else .45,if isEquipped then 2 else 1)
-            local portraitHeight=if landscape then math.max(53,shortCardHeight-91) else 151
-            local well=frame(card,8,8,cardWidth-16,portraitHeight,ink,10)
-            gradient(well,pet.color:Lerp(ink,.82),ink,115)
-            Art.portrait(well,cardWidth-16,portraitHeight,pet.color,pet.rarity=="Mythic")
-            local view=make(well,"ViewportFrame",{Position=U(0,4),Size=UDim2.new(1,0,1,-4),BackgroundTransparency=1})
-            mount(view,id,false)
-            if count==0 then view.ImageColor3=hex("222032") end
-            local rarityTag=frame(card,12,13,if landscape then cardWidth-24 else 105,23,ink,5)
-            Art.medal(rarityTag,3,3,17,c,pet.rarity)
-            text(rarityTag,23,0,(if landscape then cardWidth-24 else 105)-23,23,string.upper(pet.rarity),11,c,true)
-            if count>0 and not landscape then
-                local badge=frame(card,cardWidth-50,13,38,23,ink,6)
-                text(badge,0,0,38,23,"×"..count,11,cream)
+            local equipped=state.equipped==id
+            if Inventory.v2(state) then
+                for _,key in ipairs(Inventory.slots(state)) do local st=Inventory.inventory(state)[key]; if st and st.species==id then equipped=true; break end end
             end
-            if not landscape then stripe(card,13,166,30,2,c) end
-            text(card,10,if landscape then portraitHeight+10 else 171,cardWidth-20,if landscape then 30 else 32,if count>0 then pet.name else "???",if landscape then 13 else 15,cream,true,Enum.Font.GothamBlack)
-            if not landscape then text(card,12,203,cardWidth-24,20,if count>0 then tostring(pet.skill or "Companion") else "Uncharted species",12,muted,true,Enum.Font.GothamMedium) end
-            local b=button(card,10,if landscape then shortCardHeight-41 else 218,cardWidth-20,if landscape then 34 else 44,if isEquipped then "EQUIPPED" elseif count>0 then "EQUIP" else "UNDISCOVERED",if isEquipped then mint elseif count>0 then gold else hex("382D4D"))
-            if count<=0 or isEquipped then b.TextColor3=if count<=0 then muted else ink; b.Selectable=false end
+            local c=rarityColor(pet)
+            local x=((i-1)%4)*(g.cellW+g.gap)
+            local y=math.floor((i-1)/4)*(g.cellH+g.gap)
+            local b=button(wellGrid,x,y,g.cellW,g.cellH,"",hex("203D49"))
+            b.Name="Browse_"..id
+            b.ClipsDescendants=true
+            local activeBorder=edge(b,if equipped then mint else c,if id==selectedPet then 0 else .64,if id==selectedPet then 2 else 1)
+            selectionBorders[id]={border=activeBorder,color=c,equipped=equipped}
+            local imageH=math.max(22,g.cellH-37)
+            local well=frame(b,5,5,g.cellW-10,imageH,ink,5)
+            gradient(well,pet.color:Lerp(ink,.80),ink,115)
+            Art.portrait(well,g.cellW-10,imageH,pet.color,pet.rarity=="Mythic")
+            local view=make(well,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+            mount(view,id,false)
+            if count==0 then view.ImageColor3=hex("172B37") end
+            -- Compact cards remain selectable even when undiscovered, but only the hero can equip.
+            Art.medal(b,6,6,14,c,pet.rarity)
+            local label=text(b,4,imageH+5,g.cellW-8,16,if count>0 then pet.name else "???",if g.cellW>=88 then 12 else 10,cream,false,Enum.Font.GothamBold)
+            label.TextWrapped=false; label.TextTruncate=Enum.TextTruncate.AtEnd
+            text(b,4,g.cellH-17,g.cellW-8,15,if equipped and Inventory.v2(state) then "TEAM • ×"..count elseif equipped then "EQUIPPED" elseif count>0 then "×"..count.." OWNED" else string.upper(pet.rarity),if g.cellW>=88 then 10 else 9,if equipped then mint else c,false,Enum.Font.GothamMedium)
             collectionButtons[id]=b
-            b.Activated:Connect(function() if os.clock()<hatchSafeAt then announce("Preparing companion…"); return end; if ((state.owned or {})[id] or 0)>0 then send("Equip",id) end end)
+            b.Activated:Connect(function()
+                if selectedPet==id then return end
+                selectedPet=id
+                selectedStack=Inventory.select(state,id,selectedStack)
+                refreshHero()
+                for key,item in pairs(selectionBorders) do
+                    item.border.Color=if key==id or item.equipped then mint else item.color
+                    item.border.Thickness=if key==id then 2 else 1
+                    ease(item.border,.14,{Transparency=if key==id then 0 else .64})
+                end
+            end)
+        end
+        refreshHero()
+        if wasGamepad and not GuiService.SelectedObject then GuiService.SelectedObject=if heroEquip and heroEquip.Selectable then heroEquip else collectionButtons[selectedPet] end
+    elseif tab=="Team" and Inventory.v2(state) then
+        local w,h=collectionRoot.Size.X.Offset,collectionRoot.Size.Y.Offset
+        local l=Inventory.teamLayout(w,h,portrait)
+        local slots=Inventory.slots(state)
+        local info=Inventory.inventory(state)
+        local banner=text(collectionRoot,5,0,w-10,l.banner-3,
+            (if state.practiceOnly then "PRACTICE  •  " else "")..tostring(state.creditedDucks or 0).." credited ducks  •  "..tostring(state.duckMultiplier or 1).."x credit  •  "..tostring(state.luckMultiplier or 1).."x earned luck",13,gold,false,Enum.Font.GothamBold)
+        for i=1,4 do
+            local x=((i-1)%l.columns)*(l.cellW+l.gap)
+            local y=l.banner+math.floor((i-1)/l.columns)*(l.cellH+l.gap)
+            local key=slots[i]
+            local stack=key and info[key]
+            local pet=stack and Catalog.Pets[stack.species]
+            local card=glass(collectionRoot,x,y,l.cellW,l.cellH)
+            card.Name="TeamSlot"..i
+            card.ClipsDescendants=true
+            local c=if pet then rarityColor(pet) else muted
+            stripe(card,7,7,3,20,c)
+            text(card,16,3,l.cellW-24,19,if i==1 then "01 • PRIMARY SKILL" else "SLOT 0"..i,10,c,true,Enum.Font.GothamBold)
+            if pet then
+                local imgH=if l.cellH<150 then math.max(25,l.cellH-96) else math.max(45,l.cellH-125)
+                local imgW=if l.cellH<150 then math.floor(l.cellW*.36) else l.cellW-16
+                local view=make(card,"ViewportFrame",{Position=U(8,24),Size=U(imgW,imgH),BackgroundTransparency=1})
+                mount(view,stack.species,false)
+                local tx=if l.cellH<150 then imgW+13 else 8
+                local ty=if l.cellH<150 then 21 else imgH+21
+                local tw=l.cellW-tx-7
+                text(card,tx,ty,tw,26,pet.name,if l.cellH<150 then 11 else 14,cream,true,Enum.Font.FredokaOne)
+                text(card,tx,ty+26,tw,17,Inventory.label(stack.variant).." • "..stack.tier,10,c,true,Enum.Font.GothamMedium)
+            else
+                text(card,8,26,l.cellW-16,30,"EMPTY",17,muted,false,Enum.Font.FredokaOne)
+                if l.cellH>=150 then Art.bearing(card,math.floor(l.cellW/2)-20,65,40,muted) end
+            end
+            local action=button(card,7,l.cellH-49,l.cellW-14,44,if pet then "REMOVE" else "CHOOSE PET",if pet then cream else gold)
+            action.Name=if pet then "RemoveSlot"..i else "ChooseSlot"..i
+            action.Activated:Connect(function()
+                if pet then
+                    local updated=Inventory.remove(state,i)
+                    if updated then sendInventory("EquipSlots",updated) end
+                else
+                    setTab(if ownedCount()>0 then "Collection" else "Eggs")
+                end
+            end)
+        end
+    elseif tab=="Stacks" and Inventory.v2(state) then
+        local keys=Inventory.forSpecies(state,selectedPet)
+        for i,key in ipairs(keys) do
+            local stack=Inventory.inventory(state)[key]
+            local card=row(108,i,rarityColor(Catalog.Pets[stack.species]))
+            local width=panelWidth-51
+            local tx=12
+            local label=Inventory.label(stack.variant).." • "..stack.tier
+            text(card,tx,5,width-24,27,label,17,cream,true,Enum.Font.FredokaOne)
+            text(card,tx,31,width-24,20,"Owned ×"..stack.count.."  /  Equipped ×"..Inventory.count(state,key).."  /  Free ×"..Inventory.free(state,key),12,muted,true,Enum.Font.GothamMedium)
+            local bw=math.floor((width-31)/2)
+            local selected=key==selectedStack
+            local pick=button(card,10,56,bw,44,if selected then "SELECTED" else "SELECT STACK",if selected then mint else gold)
+            pick.Name="ChooseStack"..i
+            pick.Activated:Connect(function() selectedStack=key; setTab("Collection") end)
+            local canFuse=Inventory.fusion(state,key)
+            local fuse=button(card,17+bw,56,bw,44,if canFuse then "FUSE → "..canFuse.toTier else if stack.tier=="Prismatic" then "MAX TIER" else "NEED 3 FREE",if canFuse then gold else hex("415660"))
+            fuse.Name="FuseStack"..i
+            fuse.Active=canFuse~=nil
+            fuse.Selectable=canFuse~=nil
+            if not canFuse then fuse.TextColor3=cream end
+            fuse.Activated:Connect(function() openConfirm(key) end)
+        end
+        if #keys==0 then
+            local card=row(100,1,muted)
+            text(card,10,8,panelWidth-72,35,"No discovered stacks for this species.",14,cream,true)
+            local back=button(card,10,49,140,44,"BACK TO PETS",gold)
+            back.Activated:Connect(function() setTab("Collection") end)
         end
     elseif tab=="Preview" and Run:IsStudio() then
         for i,id in ipairs(chaseIds) do
@@ -438,10 +621,11 @@ local function refreshRows()
                 text(card,98,6,width-110,25,pet.name,16,cream,true,Enum.Font.GothamBlack)
                 text(card,98,31,width-110,17,pet.skill,11,muted,true,Enum.Font.GothamMedium)
                 local bw=math.floor((width-118)/2)
-                local h=button(card,98,52,bw,40,"PLAY HATCH",cream)
-                local sk=button(card,104+bw,52,bw,40,"TRY SKILL",mint)
+                local h=button(card,98,52,bw,44,"PLAY HATCH",cream)
+                local sk=button(card,104+bw,52,bw,44,"TRY SKILL",mint)
                 h.Activated:Connect(function()
                     panel.Visible=false
+                    setSettings(false)
                     player:SetAttribute("LocalPetPanelOpen",false)
                     dim.Visible=false
                     GuiService.SelectedObject=nil
@@ -461,17 +645,91 @@ local function refreshRows()
         end
     end
 end
-local function setTab(value)
+refreshHero=function()
+    if heroCleanup then heroCleanup(); heroCleanup=nil end
+    if heroEquip and GuiService.SelectedObject==heroEquip then GuiService.SelectedObject=collectionButtons[selectedPet] end
+    heroEquip=nil
+    if not heroFrame or not selectedPet then return end
+    for _,child in heroFrame:GetChildren() do if child:IsA("GuiObject") then child:Destroy() end end
+    local pet=Catalog.Pets[selectedPet]
+    if not pet then return end
+    local id=selectedPet
+    local count=(state.owned or {})[id] or 0
+    local equipped=state.equipped==id
+    local isV2=Inventory.v2(state)
+    if isV2 then selectedStack=Inventory.select(state,id,selectedStack) end
+    local stack=selectedStack and Inventory.inventory(state)[selectedStack]
+    local c=rarityColor(pet)
+    local w,h=heroFrame.Size.X.Offset,heroFrame.Size.Y.Offset
+    local horizontal=h<220 or portrait
+    local pw,ph=if horizontal then math.clamp(math.floor(w*.40),80,125) else w-18,if horizontal then h-18 else math.max(84,h-136)
+    local preview=frame(heroFrame,9,9,pw,ph,ink,9)
+    gradient(preview,pet.color:Lerp(ink,.70),ink,120)
+    edge(preview,c,.26,1)
+    Art.portrait(preview,pw,ph,pet.color,pet.rarity=="Mythic")
+    local view=make(preview,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+    if count==0 then view.ImageColor3=hex("192D39") end
+    local ok,cleanup=pcall(Visuals.mountPreview,view,id,not player:GetAttribute("LowFX") and count>0)
+    if ok and type(cleanup)=="function" then heroCleanup=cleanup end
+    local x=if horizontal then pw+17 else 11
+    local y=if horizontal then 8 else ph+12
+    local tw=w-x-9
+    Art.medal(heroFrame,x,y,16,c,pet.rarity)
+    text(heroFrame,x+20,y,tw-20,18,string.upper(pet.rarity),11,c,true,Enum.Font.GothamBold)
+    local name=text(heroFrame,x,y+18,tw,if horizontal then 30 else 28,if count>0 then pet.name else "Uncharted companion",if horizontal then 16 else 21,cream,true,Enum.Font.FredokaOne)
+    local status=if isV2 and stack then Inventory.label(stack.variant).." • "..stack.tier.." ×"..stack.count elseif equipped then "Equipped • ×"..count elseif count>0 then "Owned ×"..count else "Not discovered"
+    text(heroFrame,x,y+(if horizontal then 48 else 45),tw,15,status,11,if equipped then mint else muted,true,Enum.Font.GothamMedium)
+    local actionY=h-50
+    local skillY=y+(if horizontal then 63 else 60)
+    if skillY+15<=actionY then text(heroFrame,x,skillY,tw,math.min(27,actionY-skillY-1),if isV2 and stack then "Free ×"..Inventory.free(state,selectedStack).."  •  Team ×"..Inventory.count(state,selectedStack) elseif count>0 then pet.skill else "Find in the egg list",12,cream,true,Enum.Font.GothamMedium) end
+    local bw=if isV2 and stack then math.floor((tw-5)/2) else tw
+    local b=button(heroFrame,x,actionY,bw,44,if isV2 and stack then "ADD" elseif equipped then "EQUIPPED" elseif count>0 then "EQUIP" else "UNDISCOVERED",if equipped then mint elseif count>0 then gold else hex("415660"))
+    b.Name="SelectedPetEquip"
+    heroEquip=b
+    b.Selectable=if isV2 then stack~=nil and Inventory.add(state,selectedStack)~=nil else count>0 and not equipped
+    b.Active=b.Selectable
+    if count==0 then b.TextColor3=cream end
+    b.Activated:Connect(function()
+        if Inventory.v2(state) then
+            local slots,reason=Inventory.add(state,selectedStack)
+            if slots then sendInventory("EquipSlots",slots) else announce(reason) end
+            return
+        end
+        if id==state.equipped or not Policy.canEquip(os.clock(),hatchSafeAt,id,state.owned or {}) then
+            if os.clock()<hatchSafeAt then announce("Preparing companion…") end
+            return
+        end
+        send("Equip",id)
+    end)
+    if isV2 and stack then
+        local stacks=button(heroFrame,x+bw+5,actionY,tw-bw-5,44,"STACKS",cream)
+        stacks.Name="SelectedPetStacks"
+        stacks.Activated:Connect(function() setTab("Stacks") end)
+    end
+    -- No paywall or fake action: undiscoved creatures remain inspectable; odds live in Eggs.
+    if not player:GetAttribute("LowFX") then
+        name.TextTransparency=.18
+        ease(name,.17,{TextTransparency=0})
+    end
+end
+setTab=function(value)
+    closeConfirm()
+    if (value=="Team" or value=="Stacks") and not Inventory.v2(state) then value="Collection" end
     tab=value
-    eggsTab.BackgroundColor3=if tab=="Eggs" then gold else cream
-    collectionTab.BackgroundColor3=if tab=="Collection" then gold else cream
-    previewTab.BackgroundColor3=if tab=="Preview" then gold else cream
-    sectionTitle.Text=if tab=="Eggs" then "Base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Equip one companion  /  Discover all eight species" else "Studio only  /  Cinematics and skill practice"
+    if tab=="Collection" then selectedPet=Policy.selectPet(selectedPet,petIds,state.owned or {},state.equipped,true) end
+    for _,entry in ipairs({{eggsTab,"Eggs"},{collectionTab,"Collection"},{teamTab,"Team"},{previewTab,"Preview"}}) do
+        local active=tab==entry[2] or (tab=="Stacks" and entry[2]=="Collection")
+        entry[1].BackgroundColor3=if active then gold else hex("294B55")
+        entry[1].TextColor3=if active then ink else cream
+    end
+    sectionTitle.Text=if tab=="Eggs" then "Base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" else "Studio only  /  Cinematics and skill practice"
     scroller.CanvasPosition=Vector2.zero
     if panel.Visible then refreshRows(); if Inputs:GetLastInputType().Name:find("Gamepad") and not GuiService.SelectedObject then GuiService.SelectedObject=close end end
 end
 local function closePanel()
     panel.Visible=false
+    closeConfirm()
+    setSettings(false)
     player:SetAttribute("LocalPetPanelOpen",false)
     dim.Visible=false
     clearRows()
@@ -494,7 +752,7 @@ local function toggle(forceOpen)
             ease(panel,.20,{Position=UDim2.fromScale(.5,.5)},Enum.EasingStyle.Quart)
         end
         refreshRows()
-        if Inputs.GamepadEnabled then GuiService.SelectedObject=close end
+        if Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=if tab=="Collection" and heroEquip and heroEquip.Selectable then heroEquip else if tab=="Collection" then collectionButtons[selectedPet] else close end
     else
         closePanel()
     end
@@ -513,6 +771,7 @@ end)
 close.Activated:Connect(function() toggle(false) end)
 eggsTab.Activated:Connect(function() setTab("Eggs") end)
 collectionTab.Activated:Connect(function() setTab("Collection") end)
+teamTab.Activated:Connect(function() setTab("Team") end)
 previewTab.Activated:Connect(function() if Run:IsStudio() then setTab("Preview") end end)
 task.spawn(function()
     local holder=workspace:WaitForChild("PetEggs",15)
@@ -539,18 +798,23 @@ task.spawn(function()
                 if skip.Visible then return end
                 setTab("Eggs")
                 toggle(true)
-                if i>1 and not landscape then task.defer(function() if panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end end) end
+                if i>1 and (portrait or panelWidth<620) then task.defer(function() if panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end end) end
             end)
         end
     end
 end)
-unequip.Activated:Connect(function() send("Equip",""); Visuals.skip(); skip.Visible=false end)
+unequip.Activated:Connect(function()
+    if Inventory.v2(state) then setSettings(false); setTab("Team"); return end
+    send("Equip",""); Visuals.skip(); skip.Visible=false
+end)
 fx.Activated:Connect(function() player:SetAttribute("LowFX",not player:GetAttribute("LowFX")) end)
-mute.Activated:Connect(function() player:SetAttribute("PetMuted",not player:GetAttribute("PetMuted")); mute.Text=if player:GetAttribute("PetMuted") then "Audio • Off" else "Audio • On" end)
+mute.Activated:Connect(function() player:SetAttribute("PetMuted",not player:GetAttribute("PetMuted")); mute.Text=if player:GetAttribute("PetMuted") then "Audio Off" else "Audio On" end)
 clearReveal=function()
     if revealCleanup then revealCleanup(); revealCleanup=nil end
     reveal.Visible=false
     revealId=nil
+    revealStackKey=nil
+    revealStackCount=0
     equipReveal.Visible=false
     laterReveal.Visible=false
     revealPersistent=false
@@ -558,7 +822,7 @@ clearReveal=function()
     if GuiService.SelectedObject==equipReveal or GuiService.SelectedObject==laterReveal then GuiService.SelectedObject=nil end
 end
 laterReveal.Activated:Connect(clearReveal)
-local function showReveal(id,preview)
+local function showReveal(id,preview,award)
     clearReveal()
     local pet=Catalog.Pets[id]
     if not pet then return end
@@ -568,12 +832,16 @@ local function showReveal(id,preview)
     revealRarity.Text=string.upper(pet.rarity).."   /   "..(if preview then "PREVIEW" else "DISCOVERED")
     revealName.Text=pet.name
     revealId=if preview then nil else id
+    if not preview and type(award)=="table" and award.species==id and type(award.key)=="string" then
+        revealStackKey=award.key
+        revealStackCount=Inventory.count(state,revealStackKey)
+    end
     revealPersistent=Policy.keepReveal(preview,learnedEquip,state.equipped)
     equipReadyAt=hatchSafeAt
-    equipReveal.Visible=not preview and state.equipped~=id
+    equipReveal.Visible=not preview and (if Inventory.v2(state) then revealStackKey~=nil else state.equipped~=id)
     equipReveal.Active=false; equipReveal.Selectable=false
     laterReveal.Visible=revealPersistent
-    revealStatus.Text=if preview then "Practice • no collection change" elseif equipReveal.Visible then "Rescue skill: "..pet.skill else "Added to your collection"
+    revealStatus.Text=if preview then "Practice • no collection change" elseif revealStackKey then Inventory.label(award.variant).." • "..tostring(award.tier).."\nSkill: "..pet.skill elseif equipReveal.Visible then "Rescue skill: "..pet.skill else "Added to your collection"
     if type(Visuals.mountPreview)=="function" then
         local success,cleanup=pcall(Visuals.mountPreview,revealViewport,id,not player:GetAttribute("LowFX"))
         if success and type(cleanup)=="function" then revealCleanup=cleanup end
@@ -592,7 +860,7 @@ local function showPendingReveal()
     if pendingReveal then
         local p=pendingReveal
         pendingReveal=nil
-        showReveal(p.id,p.preview)
+        showReveal(p.id,p.preview,p.award)
     end
 end
 local function finishHatch()
@@ -629,16 +897,24 @@ Inputs.InputBegan:Connect(function(input,processed)
     if Run:IsStudio() and input.KeyCode==Enum.KeyCode.F8 then
         toggle(true); setTab("Preview")
     end
-    if panel.Visible and input.KeyCode==Enum.KeyCode.ButtonB then toggle(false) end
+    if panel.Visible and input.KeyCode==Enum.KeyCode.ButtonB then if confirmFrame.Visible then closeConfirm() else toggle(false) end end
     if reveal.Visible and input.KeyCode==Enum.KeyCode.ButtonB and not skip.Visible then clearReveal() end
     if skip.Visible and input.KeyCode==Enum.KeyCode.ButtonB then finishHatch() end
 end)
+local function layoutTabs(x,y,width,gap,height)
+    local tabs={eggsTab,collectionTab}
+    if teamTab.Visible then table.insert(tabs,teamTab) end
+    if previewTab.Visible then table.insert(tabs,previewTab) end
+    local w=math.floor((width-gap*(#tabs-1))/#tabs)
+    for i,b in ipairs(tabs) do b.Position=U(x+(i-1)*(w+gap),y); b.Size=U(w,height) end
+end
 local function resize()
     local v=gui.AbsoluteSize
     -- Wide short screens use real pixel reflow, not the old globally scaled layout.
     -- At 750x330 both egg buttons and the first four collection actions fit on screen.
     if v.X<100 or v.Y<100 then return end
     local wasLandscape,oldWidth,oldCard,wasPortrait=landscape,panelWidth,shortCardHeight,portrait
+    local oldBodyH=collectionRoot.Size.Y.Offset
     local h
     landscape,portrait,panelWidth,h,panelTarget,shortCardHeight=Policy.measure(v.X,v.Y)
     local compact=v.Y<500
@@ -649,13 +925,9 @@ local function resize()
         close.Position=U(panelWidth-58,7); close.Size=U(48,45)
         balancePlate.Position=U(240,12); balancePlate.Size=U(panelWidth-310,37)
         balance.Position=U(39,0); balance.Size=U(panelWidth-356,37)
-        local nTabs=if previewTab.Visible then 3 else 2
-        local tw=math.floor((panelWidth-36-(nTabs-1)*8)/nTabs)
-        eggsTab.Position=U(18,55); eggsTab.Size=U(tw,40)
-        collectionTab.Position=U(26+tw,55); collectionTab.Size=U(tw,40)
-        previewTab.Position=U(34+tw*2,55); previewTab.Size=U(tw,40)
+        layoutTabs(18,51,panelWidth-36,8,44)
         sectionTitle.Visible=true; sectionTitle.Position=U(18,96); sectionTitle.Size=U(panelWidth-36,20)
-        scroller.Position=U(12,116); scroller.Size=U(panelWidth-24,h-154)
+        scroller.Position=U(12,114); scroller.Size=U(panelWidth-24,h-162)
         local footerW=math.floor((panelWidth-46)/3)
         fx.Position=U(12,h-40); fx.Size=U(footerW,33)
         mute.Position=U(20+footerW,h-40); mute.Size=U(footerW,33)
@@ -667,11 +939,7 @@ local function resize()
         close.Position=U(panelWidth-58,10); close.Size=U(48,48)
         balancePlate.Position=U(14,69); balancePlate.Size=U(panelWidth-28,43)
         balance.Size=U(panelWidth-74,43)
-        local nTabs=if previewTab.Visible then 3 else 2
-        local tw=math.floor((panelWidth-36-(nTabs-1)*6)/nTabs)
-        eggsTab.Position=U(16,121); eggsTab.Size=U(tw,45)
-        collectionTab.Position=U(22+tw,121); collectionTab.Size=U(tw,45)
-        previewTab.Position=U(28+tw*2,121); previewTab.Size=U(tw,45)
+        layoutTabs(16,121,panelWidth-36,6,45)
         sectionTitle.Visible=true; sectionTitle.Position=U(16,170); sectionTitle.Size=U(panelWidth-32,37)
         scroller.Position=U(12,210); scroller.Size=U(panelWidth-24,h-267)
         local fw=math.floor((panelWidth-44)/3)
@@ -682,22 +950,35 @@ local function resize()
         eyebrow.Position=U(22,25); eyebrow.Size=U(376,19)
         eyebrow.Visible=not compact; accent.Visible=not compact
         headline.Position=U(22,if compact then 10 else 42); headline.TextSize=if compact then 24 else 29
-        headline.Size=U(385,36)
-        close.Position=U(431,if compact then 8 else 21); close.Size=U(49,52)
-        balancePlate.Position=U(22,if compact then 52 else 86); balancePlate.Size=U(456,39)
-        balance.Position=U(39,0); balance.Size=U(411,39)
+        headline.Size=U(panelWidth-115,36)
+        close.Position=U(panelWidth-69,if compact then 8 else 21); close.Size=U(49,52)
+        balancePlate.Position=U(22,if compact then 52 else 86); balancePlate.Size=U(panelWidth-44,39)
+        balance.Position=U(39,0); balance.Size=U(panelWidth-89,39)
         local tabY=if compact then 99 else 137
-        eggsTab.Position=U(22,tabY); eggsTab.Size=U(if previewTab.Visible then 145 else 224,48)
-        collectionTab.Position=U(if previewTab.Visible then 176 else 255,tabY); collectionTab.Size=U(if previewTab.Visible then 146 else 223,48)
-        previewTab.Position=U(331,tabY); previewTab.Size=U(147,48)
-        sectionTitle.Visible=not compact; sectionTitle.Position=U(22,193); sectionTitle.Size=U(456,28)
+        layoutTabs(22,tabY,panelWidth-44,8,48)
+        sectionTitle.Visible=not compact; sectionTitle.Position=U(22,193); sectionTitle.Size=U(panelWidth-44,28)
         scroller.Position=U(16,if compact then 154 else 224)
-        scroller.Size=U(468,h-(if compact then 218 else 293))
+        scroller.Size=U(panelWidth-32,h-(if compact then 218 else 293))
         fx.Position=U(22,h-60); fx.Size=U(145,46)
         mute.Position=U(176,h-60); mute.Size=U(146,46)
         unequip.Position=U(331,h-60); unequip.Size=U(147,46)
     end
     panel.Size=U(panelWidth,h)
+    local cw=math.min(420,panelWidth-26)
+    confirmFrame.Size=U(cw,172)
+    confirmTitle.Size=U(cw-28,29); confirmText.Size=U(cw-28,68)
+    local bw=math.floor((cw-34)/2)
+    confirmYes.Position=U(14,116); confirmYes.Size=U(bw,44)
+    confirmNo.Position=U(20+bw,116); confirmNo.Size=U(bw,44)
+    collectionRoot.Position=scroller.Position
+    collectionRoot.Size=scroller.Size
+    local footerY=if landscape then h-46 else h-52
+    local settingsW=if portrait then 76 else 104
+    local fw=math.floor((panelWidth-36-settingsW-18)/3)
+    settings.Position=U(12,footerY); settings.Size=U(settingsW,44)
+    fx.Position=U(18+settingsW,footerY); fx.Size=U(fw,44)
+    mute.Position=U(24+settingsW+fw,footerY); mute.Size=U(fw,44)
+    unequip.Position=U(30+settingsW+2*fw,footerY); unequip.Size=U(fw,44)
     panelScale.Scale=panelTarget
     local scale=math.clamp(math.min((v.X-22)/396,if compact then .90 else v.Y/620),.56,1)
     dockScale.Scale=scale
@@ -712,7 +993,7 @@ local function resize()
         revealName.Position=U(18,261); revealName.Size=U(302,52)
         revealStatus.Position=U(18,315); revealStatus.Size=U(302,37)
         equipReveal.Position=U(18,354); equipReveal.Size=U(302,52)
-        laterReveal.Position=U(18,412); laterReveal.Size=U(302,35)
+        laterReveal.Position=U(18,408); laterReveal.Size=U(302,44)
         revealTarget=math.clamp(math.min((v.X-24)/338,(v.Y-24)/456,1),.4,1)
     else
         reveal.Size=U(520,250)
@@ -721,12 +1002,12 @@ local function resize()
         revealRarity.Position=U(250,20); revealRarity.Size=U(251,24)
         revealName.Position=U(250,47); revealName.Size=U(251,63)
         revealStatus.Position=U(250,114); revealStatus.Size=U(251,39)
-        equipReveal.Position=U(250,158); equipReveal.Size=U(250,49)
-        laterReveal.Position=U(250,213); laterReveal.Size=U(250,29)
+        equipReveal.Position=U(250,153); equipReveal.Size=U(250,44)
+        laterReveal.Position=U(250,202); laterReveal.Size=U(250,44)
         revealTarget=math.clamp(math.min((v.X-24)/520,(v.Y-24)/250,1),.4,1)
     end
     revealScale.Scale=if revealPersistent then revealTarget else revealTarget*.7
-    if panel.Visible and (wasLandscape~=landscape or wasPortrait~=portrait or oldWidth~=panelWidth or oldCard~=shortCardHeight) then refreshRows() end
+    if panel.Visible and (wasLandscape~=landscape or wasPortrait~=portrait or oldWidth~=panelWidth or oldCard~=shortCardHeight or oldBodyH~=collectionRoot.Size.Y.Offset) then refreshRows() end
 end
 resize()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -747,7 +1028,11 @@ Players.PlayerRemoving:Connect(function(plr)
     Visuals.cleanup(plr)
 end)
 player:GetAttributeChangedSignal("LowFX"):Connect(function()
-    fx.Text=if player:GetAttribute("LowFX") then "Effects • Light" else "Effects • Full"
+    fx.Text=if player:GetAttribute("LowFX") then "FX Light" else "FX Full"
+    for target,record in pairs(activeTweens) do
+        if player:GetAttribute("LowFX") then activeTweens[target]=nil; record.tween:Cancel(); if target.Parent then for k,v in pairs(record.props) do target[k]=v end end end
+    end
+    if panel.Visible and tab=="Collection" then refreshHero() end
     for _,plr in Players:GetPlayers() do follow(plr) end
 end)
 player.CharacterRemoving:Connect(function() pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
@@ -756,8 +1041,25 @@ local function updateState(new)
     local old=state
     state=new
     received=true
-    if panel.Visible and tab=="Collection" then
-        local changed=new.equipped~=old.equipped
+    pendingInventoryUntil=0
+    local v2=Inventory.v2(new)
+    if teamTab.Visible~=v2 then
+        teamTab.Visible=v2
+        resize()
+        if not v2 and (tab=="Team" or tab=="Stacks") then setTab("Collection") end
+    end
+    unequip.Text=if v2 then "Manage team" else "Unequip"
+    if pendingFusion then
+        if new.message=="Fusion complete" then
+            selectedStack=Inventory.findStack(new,pendingFusion.species,pendingFusion.variant,pendingFusion.toTier)
+            selectedPet=pendingFusion.species
+            announce("Fusion complete • "..pendingFusion.toTier.." tier")
+            pendingFusion=nil
+        elseif type(new.message)=="string" and new.message:find("Need three",1,true) then pendingFusion=nil end
+    end
+    if confirmKey and not Inventory.fusion(new,confirmKey) then closeConfirm() end
+    if panel.Visible and (tab=="Collection" or tab=="Team" or tab=="Stacks" or tab=="Eggs") then
+        local changed=new.equipped~=old.equipped or Inventory.changed(old,new) or (tab=="Eggs" and not Inventory.sameOdds(old,new,Catalog.Eggs))
         for _,id in ipairs(petIds) do if ((new.owned or {})[id] or 0)~=((old.owned or {})[id] or 0) then changed=true; break end end
         if changed then
             local scroll=scroller.CanvasPosition
@@ -765,11 +1067,13 @@ local function updateState(new)
             scroller.CanvasPosition=scroll
         end
     end
-    if new.message and new.message~=old.message and not new.message:match("^%+%d+ pet tokens$") then announce(new.message) end
+    if new.message and new.message~=old.message and not new.message:match("^%+%d+ pet tokens$") and new.message~="Fusion complete" then announce(new.message) end
     if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
     if new.equipped~="" and new.equipped~=nil then
         learnedEquip=true
-        if revealId==new.equipped then clearReveal(); announce("Equipped • aim and try your companion skill") end
+        if Inventory.v2(new) then
+            if revealStackKey and Inventory.count(new,revealStackKey)>revealStackCount then clearReveal(); announce("Added to your companion team") end
+        elseif revealId==new.equipped then clearReveal(); announce("Equipped • aim and try your companion skill") end
     end
     -- Always visible, also on phones where the section title is hidden.
     balance.Text=string.format("%d TOKENS   /   Rare within %d   /   Mythic within %d",state.tokens or 0,
@@ -790,7 +1094,7 @@ Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
             local preview=type(extra)=="table" and extra.preview==true
             hatchSequence+=1
             hatchSafeAt=os.clock()+1.3
-            pendingReveal={id=id,preview=preview}
+            pendingReveal={id=id,preview=preview,award=if type(extra)=="table" then extra.award else nil}
         end
         local _,duration=Visuals.hatch(id,position,reduced,mine,owner)
         if mine then
@@ -820,18 +1124,38 @@ local function render()
     if t>=messageUntil then notice.Visible=false end
     if reveal.Visible and t>=revealUntil then clearReveal() end
     if reveal.Visible and equipReveal.Visible then
-        local ready=Policy.canEquip(t,equipReadyAt,revealId,state.owned or {})
+        local slots,reason=Inventory.add(state,revealStackKey)
+        local isV2=Inventory.v2(state)
+        local ready=if isV2 then slots~=nil and t>=equipReadyAt and t>=pendingInventoryUntil else Policy.canEquip(t,equipReadyAt,revealId,state.owned or {})
         local justReady=ready and not equipReveal.Selectable
         equipReveal.Active=ready==true
         equipReveal.Selectable=ready==true
         if justReady and revealPersistent and GuiService.SelectedObject==laterReveal and Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=equipReveal end
         equipReveal.BackgroundColor3=if ready then gold else hex("514461")
         equipReveal.TextColor3=if ready then ink else cream
-        equipReveal.Text=if ready then "EQUIP COMPANION" else "Preparing companion…"
-        equipProgress.Visible=not ready
+        equipReveal.Text=if ready then (if isV2 then "ADD TO TEAM" else "EQUIP COMPANION") elseif isV2 and reason=="Team full" then "TEAM FULL" elseif isV2 and reason=="No free copy" then "ALREADY EQUIPPED" else "Preparing companion…"
+        equipProgress.Visible=not ready and t<equipReadyAt
         equipProgress.Size=UDim2.new(math.clamp(1-(equipReadyAt-t)/1.3,0,1),0,0,3)
     end
     if skip.Visible and t>=skipUntil then finishHatch() end
+    if heroEquip and heroEquip.Parent and selectedPet and ((state.owned or {})[selectedPet] or 0)>0 then
+        if Inventory.v2(state) then
+            local slots,reason=Inventory.add(state,selectedStack)
+            local ready=slots~=nil and t>=hatchSafeAt and t>=pendingInventoryUntil
+            heroEquip.Active=ready
+            heroEquip.Selectable=ready
+            heroEquip.Text=if ready then "ADD" elseif reason=="Team full" then "FULL" elseif reason=="No free copy" then "NO FREE" else "WAIT"
+            heroEquip.BackgroundColor3=if ready then gold else hex("415660")
+            heroEquip.TextColor3=if ready then ink else cream
+        elseif state.equipped~=selectedPet then
+            local ready=Policy.canEquip(t,hatchSafeAt,selectedPet,state.owned or {})
+            heroEquip.Active=ready
+            heroEquip.Selectable=ready
+            heroEquip.Text=if ready then "EQUIP" else "PREPARING…"
+            heroEquip.BackgroundColor3=if ready then gold else hex("415660")
+            heroEquip.TextColor3=if ready then ink else cream
+        end
+    end
     local saved=(player:GetAttribute("Saved") or 0)>0
     local step=Policy.firstStep(saved,ownedCount(),state.equipped,firstSkillDone)
     openBtn.Size=if received and step=="rescue" then U(78,44) else U(132,56)
@@ -844,8 +1168,26 @@ local function render()
     end
     openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
     if panel.Visible then
-        if tab=="Eggs" then sectionTitle.Text=if ownedCount()==0 then "01  /  Lighthouse • "..promptKey().." nearby  |  Base odds · both eggs count" else "Base odds below  •  Guarantee counts both eggs"
-        elseif tab=="Collection" then sectionTitle.Text=if state.equipped=="" and ownedCount()>0 then "02  /  Equip a companion for your next rescue" else "ARCHIVE  /  "..ownedCount().." of "..#petIds.." discovered" end
+        if tab=="Eggs" then
+            local _,adjusted=Inventory.odds(state,Catalog.Eggs[1])
+            local oddsText=if adjusted then "Luck-adjusted • before both-egg guarantees" else "Base odds • both eggs count"
+            if Inventory.v2(state) and state.practiceOnly then
+                local event=Weather.at(server).event
+                if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
+            end
+            sectionTitle.Text=if ownedCount()==0 then "Lighthouse • "..promptKey().." nearby | "..oddsText else oddsText
+        elseif tab=="Collection" then
+            local chosen=selectedPet and Catalog.Pets[selectedPet]
+            local learned=selectedPet and ((state.owned or {})[selectedPet] or 0)>0
+            if Inventory.v2(state) then
+                local stack=selectedStack and Inventory.inventory(state)[selectedStack]
+                sectionTitle.Text="TEAM "..#Inventory.slots(state).."/4  •  "..(if stack and chosen then "Free ×"..Inventory.free(state,selectedStack).." / Equipped ×"..Inventory.count(state,selectedStack).." • "..chosen.skill else ownedCount().." of "..#petIds.." discovered")
+            else
+                sectionTitle.Text=if learned and chosen then "ARCHIVE  /  "..ownedCount().." of "..#petIds.." discovered • "..chosen.skill elseif state.equipped=="" and ownedCount()>0 then "02  /  Equip a companion for your next rescue" else "ARCHIVE  /  "..ownedCount().." of "..#petIds.." discovered"
+            end
+        elseif tab=="Team" then sectionTitle.Text="TEAM "..#Inventory.slots(state).."/4 • first slot is your only active skill"
+        elseif tab=="Stacks" then sectionTitle.Text="STACKS / "..(selectedPet and Catalog.Pets[selectedPet].name or "Companion").." • fuse exactly 3 free copies"
+        end
     end
     local r=root()
     local inputType=Inputs:GetLastInputType()

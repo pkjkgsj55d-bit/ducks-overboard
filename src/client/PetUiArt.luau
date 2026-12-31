@@ -53,4 +53,26 @@ function Art.portrait(parent,w,h,c,mythic)
     Art.corner(parent,6,6,c,false)
     Art.corner(parent,w-24,6,c,true)
 end
+-- Forged edge: subtle rivets and inner top/bottom seams, independent of panel width.
+function Art.forge(parent,c)
+    local low=Color3.fromHex("09151E")
+    local rim=make(parent,"Frame",{Name="ForgedRim",Size=UDim2.new(1,-10,1,-10),Position=U(5,5),BackgroundTransparency=1,BorderSizePixel=0,Active=false})
+    make(rim,"UICorner",{CornerRadius=UDim.new(0,10)})
+    stroke(rim,c,.82)
+    for _,p in ipairs({{0,0,7,7},{1,0,-7,7},{0,1,7,-7},{1,1,-7,-7}}) do
+        local dot=make(parent,"Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(p[1],p[3],p[2],p[4]),Size=U(5,5),BackgroundColor3=c,BorderSizePixel=0,Active=false})
+        make(dot,"UICorner",{CornerRadius=UDim.new(1,0)})
+        stroke(dot,low,.2)
+    end
+end
+function Art.bearing(parent,x,y,d,c)
+    local f=make(parent,"Frame",{Position=U(x,y),Size=U(d,d),BackgroundTransparency=1,Active=false})
+    circle(f,1,1,d-2,c,.33)
+    circle(f,4,4,d-8,c,.73)
+    for i=0,3 do
+        local a=i*math.pi/2
+        line(f,d*.5+math.cos(a)*(d*.35)-1,d*.5+math.sin(a)*(d*.35)-3,2,6,c,.12,i*90)
+    end
+    return f
+end
 return Art
