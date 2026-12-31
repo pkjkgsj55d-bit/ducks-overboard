@@ -93,6 +93,23 @@ local function makePet(id,nativeOnly)
     local function orb(color,pos,size,mat,tag)
         return add(color,size,C(pos),ball,mat,tag)
     end
+    -- Built-in Sphere SpecialMesh is freely resizable on every axis. A Ball
+    -- Part alone may constrain unequal dimensions on native clients. Keep the
+    -- full visual dimensions in its noncolliding Block parent for preview fit.
+    -- No FileMesh/asset URI or EditableMesh access is needed.
+    local function premiumOrb(color,pos,size,mat,tag)
+        if math.abs(size.X-size.Y)<1e-5 and math.abs(size.X-size.Z)<1e-5 then
+            return orb(color,pos,size,mat,tag)
+        end
+        local b=add(color,size,C(pos),Enum.PartType.Block,mat,tag)
+        local mesh=Instance.new("SpecialMesh")
+        mesh.Name="PremiumSphere"
+        mesh.MeshType=Enum.MeshType.Sphere
+        mesh.Scale=V(1,1,1)
+        mesh.Offset=Vector3.zero
+        mesh.Parent=b
+        return b
+    end
     local function wedge(color,pos,size,rotation,mat,tag)
         return add(color,size,C(pos)*rotation,"wedge",mat,tag)
     end
@@ -248,7 +265,7 @@ local function makePet(id,nativeOnly)
         -- Curved spiral ribs use connected finite rods; the six curled arms share
         -- their own joint with their tip and never manufacture Instances per frame.
         local bronze,gold,teal,light=hex("BB762E"),hex("FFE3A0"),hex("28444A"),hex("88F8E9")
-        local shell=orb(bronze,V(0,1.17,.12),V(1.22,1.48,1.42),metal)
+        local shell=premiumOrb(bronze,V(0,1.17,.12),V(1.22,1.48,1.42),metal)
         shell.Name="NautilusShell"
         -- Two-sided gold logarithmic spiral. Surface points follow the ellipsoid.
         for _,side in {-1,1} do
@@ -263,7 +280,7 @@ local function makePet(id,nativeOnly)
                     local rod=bar(gold,last-d,q+d,.070,nil,metal)
                     rod.Name="NautilusSpiral"
                 end
-                if j==0 then orb(light,q,V(.075,.15,.15),neon).Name="NautilusSpiralCore" end
+                if j==0 then premiumOrb(light,q,V(.075,.15,.15),neon).Name="NautilusSpiralCore" end
                 last=q
             end
         end
@@ -271,12 +288,12 @@ local function makePet(id,nativeOnly)
             wedge(gold,V(side*.37,1.91,.07),V(.18,.40,.24),A(0,0,-side*.18)*A(0,side*PI/2,0),metal).Name="NautilusCrown"
         end
         wedge(gold,V(0,2.03,.10),V(.19,.50,.25),A(0,PI/2,0),metal).Name="NautilusCrown"
-        orb(cream,V(.105,2.265,.10),V(.12,.12,.12),neon)
-        orb(gold,V(0,.83,-.54),V(1.03,.89,.23),metal).Name="NautilusLip"
-        orb(teal,V(0,.75,-.67),V(.87,.64,.54),metal).Name="NautilusFace"
+        premiumOrb(cream,V(.105,2.265,.10),V(.12,.12,.12),neon)
+        premiumOrb(gold,V(0,.83,-.54),V(1.03,.89,.23),metal).Name="NautilusLip"
+        premiumOrb(teal,V(0,.75,-.67),V(.87,.64,.54),metal).Name="NautilusFace"
         for _,side in {-1,1} do
-            orb(light,V(side*.23,.82,-.923),V(.22,.23,.10),neon).Name="NautilusEye"
-            orb(black,V(side*.23,.82,-.97),V(.09,.15,.043)).Name="NautilusPupil"
+            premiumOrb(light,V(side*.23,.82,-.923),V(.22,.23,.10),neon).Name="NautilusEye"
+            premiumOrb(black,V(side*.23,.82,-.97),V(.09,.15,.043)).Name="NautilusPupil"
             for j=1,3 do
                 local x=side*(.08+j*.09)
                 local tag=joint("tendril"..side.."_"..j,C(x,.60,-.72))
@@ -285,18 +302,18 @@ local function makePet(id,nativeOnly)
                 bar(color,a,b,.17,tag,metal).Name="NautilusTendril"
                 -- Rounded curved elbow joins the bent second section without a floating bead.
                 bar(color,b,d,.13,tag,metal).Name="NautilusTendrilTip"
-                if j==2 then orb(light,d,V(.105,.105,.105),neon,tag).Name="NautilusTendrilGlow" end
+                if j==2 then premiumOrb(light,d,V(.105,.105,.105),neon,tag).Name="NautilusTendrilGlow" end
             end
         end
     elseif id=="oracle" then
         -- Dark relic, one glowing eye, asymmetric orbit glints and articulated fins.
         local shell,plateColor,brass,pink=hex("382747"),hex("AF458B"),hex("B99268"),hex("FF80DB")
-        orb(shell,V(0,1.31,.04),V(.92,1.55,.70),metal).Name="OracleShell"
-        orb(brass,V(0,1.49,-.28),V(.87,.64,.18),metal).Name="OracleEyeRim"
-        orb(black,V(0,1.49,-.36),V(.77,.50,.14),metal)
-        orb(cream,V(0,1.49,-.44),V(.64,.37,.14),neon).Name="OracleEye"
-        orb(pink,V(0,1.49,-.505),V(.30,.31,.09),neon)
-        orb(black,V(0,1.49,-.555),V(.10,.24,.055)).Name="OraclePupil"
+        premiumOrb(shell,V(0,1.31,.04),V(.92,1.55,.70),metal).Name="OracleShell"
+        premiumOrb(brass,V(0,1.49,-.28),V(.87,.64,.18),metal).Name="OracleEyeRim"
+        premiumOrb(black,V(0,1.49,-.36),V(.77,.50,.14),metal)
+        premiumOrb(cream,V(0,1.49,-.44),V(.64,.37,.14),neon).Name="OracleEye"
+        premiumOrb(pink,V(0,1.49,-.505),V(.30,.31,.09),neon)
+        premiumOrb(black,V(0,1.49,-.555),V(.10,.24,.055)).Name="OraclePupil"
         for _,side in {-1,1} do
             wedge(plateColor,V(side*.27,1.93,.01),V(.18,.52,.30),A(0,0,-side*.22)*A(0,side*PI/2,0),metal).Name="OracleCrest"
             local tag=joint("oracleFin"..side,C(side*.34,1.40,.04))
@@ -319,9 +336,9 @@ local function makePet(id,nativeOnly)
             plate(pink,q,V(.12,.12,.10),A(0,0,a+PI/4),halo,neon).Name="OracleHaloGlint"
         end
         local tail=joint("oracleTail",C(0,.76,.05))
-        orb(shell,V(0,.66,.04),V(.36,.42,.33),metal,tail)
+        premiumOrb(shell,V(0,.66,.04),V(.36,.42,.33),metal,tail)
         wedge(plateColor,V(0,.43,.08),V(.27,.45,.22),A(0,PI/4,PI),metal,tail).Name="OraclePendant"
-        orb(pink,V(0,.25,.09),V(.13,.16,.13),neon,tail)
+        premiumOrb(pink,V(0,.25,.09),V(.13,.16,.13),neon,tail)
     else
         -- Rounder, friendlier collection silhouettes provide contrast to the mythic rigs.
         orb(p[1],V(0,.80,.12),V(1.38,.98,1.42))

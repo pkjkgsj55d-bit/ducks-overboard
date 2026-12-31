@@ -22,17 +22,29 @@ if NOCOMPACT then
  assert(M.get("leviathan"),"first loose owner absent")
 end
 local prior=live or 0
-local expected={oracle={count=31,markers={OracleEye=1,OracleFin=2,OracleHaloArc=8,OracleHaloGlint=4,OraclePendant=1}},nautilus={count=41,markers={NautilusShell=1,NautilusCrown=3,NautilusSpiral=14,NautilusEye=2,NautilusTendril=6,NautilusTendrilTip=6}}}
+local expected={oracle={count=31,spheres=8,markers={OracleEye=1,OracleFin=2,OracleHaloArc=8,OracleHaloGlint=4,OraclePendant=1}},nautilus={count=41,spheres=9,markers={NautilusShell=1,NautilusCrown=3,NautilusSpiral=14,NautilusEye=2,NautilusTendril=6,NautilusTendrilTip=6}}}
 local function validate(model,id)
- local count,markers=0,{}
+ local count,spheres,markers=0,0,{}
  for _,p in ipairs(model:GetDescendants()) do
   if p:IsA("BasePart") and not p.Name:find("Edition") and p.Name~="TierFacet" and p.Name~="EventGlint" then
    assert(not p:IsA("MeshPart"),"unexpected packed mesh")
    assert(p.Anchored and not p.CanCollide and not p.CanTouch and not p.CanQuery)
    count+=1;markers[p.Name]=(markers[p.Name] or 0)+1
+   local mesh=p:FindFirstChildOfClass("SpecialMesh")
+   local unequal=math.abs(p.Size.X-p.Size.Y)>1e-5 or math.abs(p.Size.X-p.Size.Z)>1e-5
+   if mesh then
+    spheres+=1
+    assert(mesh.Name=="PremiumSphere" and mesh.MeshType==Enum.MeshType.Sphere)
+    assert(p.Shape==Enum.PartType.Block and unequal)
+    assert(mesh.Scale==Vector3.new(1,1,1) and mesh.Offset==Vector3.zero)
+    assert(not mesh.MeshId or mesh.MeshId=="")
+   elseif p:IsA("Part") and p.Shape==Enum.PartType.Ball then
+    assert(not unequal,"nonuniform Ball fallback")
+   end
   end
  end
  assert(count==expected[id].count,id..":"..count)
+ assert(spheres==expected[id].spheres,id.." built-in spheres:"..spheres)
  for name,n in pairs(expected[id].markers) do assert(markers[name]==n,id..":"..name) end
 end
 -- Seed3: optional packed assets actually available, but remote LOD deliberately
