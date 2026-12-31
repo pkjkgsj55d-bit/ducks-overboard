@@ -44,6 +44,8 @@ local promptCount=0
 local market={PromptGamePassPurchaseFinished=signal()}
 function market:UserOwnsGamePassAsync(uid,id) assert(id==999999);return owners[uid] end
 function market:PromptGamePassPurchase(pl,id) assert(pl==B and id==999999);promptCount+=1 end
+-- Deliberately fake the published non-Studio platform in this test only.
+game.GameId=123;methods.IsStudio=function() return false end
 local oldGet=game.GetService
 game.GetService=function(self,n) if n=="MarketplaceService" then return market end return oldGet(self,n) end
 function S.bindFastTravelAuthorizer(f) auth=f end

@@ -202,7 +202,9 @@ for _,attr in ipairs({"MapTransitActive","PortalTransition"}) do
     end)
 end
 for _,attr in ipairs({"LocalRescueJournalOpen","LocalPetPanelOpen"}) do
-    player:GetAttributeChangedSignal(attr):Connect(normalVisibility)
+    player:GetAttributeChangedSignal(attr):Connect(function()
+        if panel.Visible and player:GetAttribute(attr)==true then hide() else normalVisibility() end
+    end)
 end
 Input.InputBegan:Connect(function(k,consumed)
     if not consumed and panel.Visible and (k.KeyCode==Enum.KeyCode.Escape or k.KeyCode==Enum.KeyCode.ButtonB) then hide() end

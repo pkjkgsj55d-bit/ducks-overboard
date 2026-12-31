@@ -35,7 +35,9 @@ function F.new(o)
     local configured=validId(o.productId)
     local practice=o.practiceOwners~=nil
     if practice then
-        assert(o.isStudio==true and o.gameId==0 and type(o.practiceOwners)=="function",
+        local runtime=getfenv().game
+        local unsaved=runtime==nil or (runtime.GameId==0 and runtime:GetService("RunService"):IsStudio())
+        assert(unsaved and o.isStudio==true and o.gameId==0 and type(o.practiceOwners)=="function",
             "practice entitlement only in a private unsaved Studio fixture")
     end
     local states={}

@@ -18,7 +18,9 @@ end
 local Action=remote("FastTravelAction")
 local State=remote("FastTravelState")
 -- No Marketplace calls or purchase prompts in the shipped zero-ID practice place.
-local market=if Product.GamePassId>0 then game:GetService("MarketplaceService") else nil
+local Run=game:GetService("RunService")
+local configuredId=if game.GameId>0 and not Run:IsStudio() then Product.GamePassId else 0
+local market=if configuredId>0 then game:GetService("MarketplaceService") else nil
 local function body(pl)
     local char=pl.Character
     local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -64,7 +66,7 @@ local function movement(pl,zone)
     end
     return {x=p.X,z=p.Z,feetY=feet,grounded=true},mover
 end
-local api=Service.new({session=S,market=market,productId=Product.GamePassId,movement=movement,
+local api=Service.new({session=S,market=market,productId=configuredId,movement=movement,
     clock=os.clock,send=function(pl,state) State:FireClient(pl,state) end})
 local function join(pl)
     api.join(pl)
