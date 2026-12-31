@@ -94,7 +94,7 @@ local function expeditionState(s)
   walletLifetime=s.data.lifetimeCreditedDucks}
 end
 local function send(pl,s,msg)
- if not pl.Parent then return end
+ if not pl.Parent or Profiles.shadowClosing(s.rescue) then return end
  if Profiles.isShadow(s.rescue) then
   s.data=Profiles.shadowData(s.rescue) or s.data
   if Profiles.shadowFailed(s.rescue) then s.failed=true;msg="Shadow QA unavailable - rejoin" end

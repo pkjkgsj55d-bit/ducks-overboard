@@ -770,11 +770,11 @@ local function join(player)
     local holdConnection=player.CharacterAdded:Connect(hold)
     if player.Character then task.spawn(hold,player.Character) end
     local loaded=Profiles.load(player,p)
-    if loaded~=false then Pet.join(player,p) end
+    local stillJoined=player.Parent~=nil and roster[player]==p
+    if loaded~=false and stillJoined then Pet.join(player,p) end
     holdConnection:Disconnect()
-    if held and held.Parent and loaded~=false then held.Anchored=false end
-    if loaded==false then return end
-    if not player.Parent or roster[player]~=p then return end
+    if held and held.Parent and loaded~=false and stillJoined then held.Anchored=false end
+    if loaded==false or not stillJoined then return end
     if not sync(player,p) then return end
     Mission.start(p)
     p.ready=true
@@ -789,6 +789,7 @@ Players.PlayerRemoving:Connect(function(player)
     if evidenceWriter then evidenceWriter.leave(player) end
     if hasMap then Transit.leave(player); Jump.leave(player) end
     if p then
+        Profiles.beginShadowClose(player,p)
         if crew.last and crew.last.p==p then crew.last=nil end
         if p.onPart then p.onPart:Disconnect() end
         if p.evidenceDeath then p.evidenceDeath:Disconnect() end
@@ -800,6 +801,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 game:BindToClose(function()
     for pl,p in pairs(roster) do
+        Profiles.beginShadowClose(pl,p)
         pending+=1
         task.spawn(function()
             Pet.leave(pl)
@@ -823,10 +825,14 @@ Run.Heartbeat:Connect(function(frameDt)
     last=t
     local spot,_,number=C.golden(t)
     crew.golden,crew.goldNumber=spot,number
-    for pl,p in pairs(roster) do
-        if p.ready and Profiles.shadowCanMove(p) and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
+    -- A strict injected service can yield while a player leaves/joins.
+    -- Iterate a stable snapshot only in that explicit QA mode; ordinary
+    -- practice retains the original allocation-free roster iteration.
+    local frameRoster=if Profiles.shadowConfigured() then table.clone(roster) else roster
+    for pl,p in pairs(frameRoster) do
+        if roster[pl]==p and p.ready and Profiles.shadowCanMove(p) and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
             local ok,why=pcall(update,pl,p,t,frameDt)
-            if not ok then
+            if not ok and roster[pl]==p then
                 -- Quarantine this character, not every other player; fail
                 -- closed without retrying a partially accepted pose.
                 p.faultCharacter=pl.Character
@@ -838,12 +844,12 @@ Run.Heartbeat:Connect(function(frameDt)
                 if hasMap then pcall(Jump.reset,pl) end
                 pcall(sync,pl,p)
                 warn("[Ducks] Player movement quarantined",why)
-            else p.faultCharacter=nil end
+            elseif roster[pl]==p then p.faultCharacter=nil end
         end
     end
     -- After every player has moved, so a shared bonus reaches both screens together.
-    for pl,p in pairs(roster) do
-        if p.ready and Profiles.shadowReconcile(pl,p) then
+    for pl,p in pairs(frameRoster) do
+        if roster[pl]==p and p.ready and Profiles.shadowReconcile(pl,p) and roster[pl]==p and p.ready then
             Mission.advance(p,C)
             tellNews(pl,p)
         end
