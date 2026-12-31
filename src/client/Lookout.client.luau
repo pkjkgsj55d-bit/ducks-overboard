@@ -8,10 +8,13 @@ local Select=game:GetService("GuiService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
+local hasHub,Hub=pcall(function() return require(Rep.Shared.MapExpansionPolicy) end)
+local hasHazard,Hazard=pcall(function() return require(Rep.Shared.Main1HazardRules) end)
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
 local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
 local FirstEgg=Catalog.Eggs[1]
 local Mission=require(Rep.Shared:WaitForChild("Mission"))
+local Layout=require(script.Parent:WaitForChild("HudLayout"))
 local Net=Rep:WaitForChild("Dock")
 local feedback=Net:WaitForChild("Feedback")
 local trimEvent=Net:WaitForChild("Trim")
@@ -22,7 +25,7 @@ local function now() return workspace:GetServerTimeNow()-epoch end
 
 -- Rescue navigation belongs to the same expedition visual system as PetLookout.
 local hex=Color3.fromHex
-local ink,mid,cream,gold,mint,red=hex("0A182A"),hex("142C43"),hex("F5F6F5"),hex("F3CC79"),hex("6DE9D9"),hex("FF777C")
+local ink,mid,cream,gold,mint,red=hex("091722"),hex("153442"),hex("FFF4D7"),hex("EBC27A"),hex("8CE8DA"),hex("FF8E81")
 local mutedText=hex("9CAFC1")
 local U=UDim2.fromOffset
 local function make(parent,cls,props)
@@ -64,10 +67,30 @@ local function glass(parent,x,y,w,h,r)
     local border=stroke(f,hex("6F9CB1"),.56,1)
     return f,border
 end
+-- A new transition replaces the old one; changing motion settings snaps the current state.
+local activeTweens=setmetatable({}, {__mode="k"})
 local function animate(object,time,props,kind)
-    if player:GetAttribute("LowFX") then for k,v in pairs(props) do object[k]=v end; return end
-    Tween:Create(object,TweenInfo.new(time,kind or Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+    local previous=activeTweens[object]
+    if previous and previous.tween.Cancel then previous.tween:Cancel() end
+    activeTweens[object]=nil
+    if time<=0 or player:GetAttribute("LowFX") then
+        for k,v in pairs(props) do object[k]=v end
+        return
+    end
+    local tw=Tween:Create(object,TweenInfo.new(time,kind or Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props)
+    local record={tween=tw,props=props}
+    activeTweens[object]=record
+    if tw.Completed then tw.Completed:Connect(function() if activeTweens[object]==record then activeTweens[object]=nil end end) end
+    tw:Play()
 end
+player:GetAttributeChangedSignal("LowFX"):Connect(function()
+    if not player:GetAttribute("LowFX") then return end
+    for object,data in pairs(activeTweens) do
+        if data.tween.Cancel then data.tween:Cancel() end
+        if object.Parent then for k,v in pairs(data.props) do object[k]=v end end
+    end
+    table.clear(activeTweens)
+end)
 local function scale(obj)
     return make(obj,"UIScale",{Scale=1})
 end
@@ -89,29 +112,60 @@ local function center(obj,y)
     obj.AnchorPoint=Vector2.new(.5,0)
     obj.Position=UDim2.new(.5,0,0,y)
 end
--- Single compact panel: route instruction, six rescue slots and the shared tally.
--- It does not grow to fill a large display; look ahead at the wave, not at the HUD.
-local top,topEdge=glass(gui,0,0,338,76,13)
+-- Nautical instrument plate: immediate directive, physical duck silhouettes and separate earned totals.
+-- Never turn the HUD into a dashboard; the harbor, flock and incoming wave are the hero.
+local top,topEdge=glass(gui,0,0,386,108,12)
 center(top,5)
 local ts=scale(top)
-local pulse=line(top,9,8,3,60,mint)
-local album=button(top,17,8,48,60,"",gold)
--- Original geometric rescue-log mark, kept small and distinct from the instruction.
-box(album,15,8,19,17,cream,9)
-box(album,11,17,26,9,cream,5)
-box(album,29,15,9,5,red,3)
-box(album,26,12,3,3,ink,2)
-txt(album,0,30,48,23,"LOG",12,ink,false,Enum.Font.GothamBlack)
-local status=txt(top,76,5,253,21,"Find a duck on any pier",15,cream,true,Enum.Font.GothamBlack)
-local hint=txt(top,76,26,253,17,"Save 3 to light the lighthouse",11,mint,true,Enum.Font.GothamMedium)
+local pulse=line(top,7,8,3,45,mint)
+local album=button(top,318,7,48,50,"",gold)
+album.Name="RescueJournalButton"
+box(album,13,6,21,15,cream,8)
+box(album,9,14,28,8,cream,4)
+box(album,31,12,8,5,red,3)
+box(album,28,9,3,3,ink,2)
+txt(album,0,24,48,24,"JOURNAL",10,ink,false,Enum.Font.GothamBlack)
+local status=txt(top,17,5,298,29,"Find a duckling",17,cream,true,Enum.Font.GothamBlack)
+local hint=txt(top,17,34,298,23,"Save 3 to light the lighthouse",12,mint,true,Enum.Font.GothamMedium)
+local flockPlate=box(top,8,59,370,22,hex("0B202F"),6)
+local held=txt(flockPlate,5,0,98,22,"WITH YOU  0/6",12,cream,true,Enum.Font.GothamBlack)
+local safe=txt(flockPlate,287,0,70,22,"SAFE  0/3",11,mint,false,Enum.Font.GothamBlack)
+safe.Name="RepairSafeCounter"
 local pips={}
-for i=1,C.Limit do pips[i]=line(top,76+42*(i-1),47,37,5,hex("294557")) end
-local tally=txt(top,76,57,253,14,"",10,mutedText,true,Enum.Font.GothamMedium)
-local toast=glass(gui,0,0,278,37,9)
+local pipCount=math.min(6,C.Limit)
+for i=1,pipCount do
+    local cell=box(flockPlate,106+24*(i-1),2,21,18,hex("19354A"),5)
+    cell.Name="CarryPip"..i
+    local rim=stroke(cell,hex("6F9CB1"),.7)
+    local body=box(cell,3,9,13,7,hex("39586A"),4)
+    local head=box(cell,10,3,8,10,hex("39586A"),5)
+    local beak=box(cell,17,7,4,3,hex("617180"),1)
+    pips[i]={cell,rim,body,head,beak}
+end
+-- More than six ducks cannot fit as individual icons on a small phone.
+-- The exact count/cap always remains visible; show a bounded progress meter
+-- instead of tiny misleading extra pips. Upgrades never imply pet capacity.
+local carryMeter=box(flockPlate,106,4,170,14,hex("19354A"),5)
+carryMeter.Name="CarryCapacityMeter"
+carryMeter.Visible=false
+local carryFill=box(carryMeter,0,0,0,14,hex("285666"),5)
+carryFill.Name="CarryCapacityFill"
+local carryBonus=txt(carryMeter,0,0,170,14,"",10,cream,false,Enum.Font.GothamBlack)
+carryBonus.Name="CarryPetBonus"
+held.Name="RescueCarryCount"
+local function capacity()
+    local v=player:GetAttribute("CarryLimit")
+    return if type(v)=="number" and v%1==0 and v>=C.Limit and v<=120 then v else C.Limit
+end
+local statRim=line(top,10,85,366,1,hex("507786"))
+local wallet=txt(top,10,86,115,19,"Tokens  0",12,gold,true,Enum.Font.GothamBlack)
+local stars=txt(top,136,86,110,19,"LV 1 • 0 XP",12,mutedText,false,Enum.Font.GothamBold)
+local crew=txt(top,250,86,126,19,"Crew  0/24",12,mint,false,Enum.Font.GothamBold)
+local toast=glass(gui,0,0,300,32,8)
 local zs=scale(toast)
-local toastRest=UDim2.new(.5,0,0,76)
-local toastStripe=line(toast,8,6,3,25,gold)
-local notice=txt(toast,18,0,251,37,"",13,cream,true)
+local toastRest=UDim2.new(.5,0,0,117)
+local toastStripe=line(toast,7,5,3,22,gold)
+local notice=txt(toast,18,0,276,32,"",13,cream,true)
 toast.Visible=false
 local shade=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=hex("05101A"),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,Active=false})
 local book=glass(gui,0,0,440,410,16)
@@ -123,66 +177,81 @@ book.ZIndex=10
 book.Active=true
 local bs=scale(book)
 local bookTarget=1
-line(book,21,15,30,3,gold)
-txt(book,21,21,298,16,"EXPEDITION   /   RESCUE",10,mint,true,Enum.Font.GothamMedium)
-txt(book,21,40,308,30,"Flock journal",23,cream,true,Enum.Font.GothamBlack)
+local bookPosition=UDim2.fromScale(.5,.5)
+local refreshJournal
+local chatBypass=false
+local bookMark=line(book,21,15,30,3,gold)
+local bookEyebrow=txt(book,21,21,298,16,"HARBOR  /  RESCUE",11,mint,true,Enum.Font.GothamMedium)
+local bookTitle=txt(book,21,40,308,30,"Rescue journal",24,cream,true,Enum.Font.GothamBlack)
 local close=button(book,354,20,65,48,"CLOSE",cream)
+local chatHint=txt(book,16,30,100,26,"Chat open",13,cream,true,Enum.Font.GothamMedium)
+chatHint.Name="JournalChatHint"
+chatHint.Visible=false
+local showAnyway=button(book,16,54,180,44,"SHOW LOG ANYWAY",mint)
+showAnyway.Name="JournalChatOverride"
+showAnyway.Visible=false
+showAnyway.Activated:Connect(function()
+    chatBypass=true
+    if refreshJournal then refreshJournal(true) end
+end)
 -- Keep the journal's controls comfortably sized; long contents scroll independently.
-local pageHeight=688
+local pageHeight=608
 local page=make(book,"ScrollingFrame",{
     Position=U(0,77),Size=UDim2.new(1,0,1,-87),CanvasSize=U(0,pageHeight),BackgroundTransparency=1,
     BorderSizePixel=0,ScrollBarThickness=5,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,
 })
-local infoPlate=box(page,20,0,400,28,hex("081B2A"),7)
+local infoPlate=box(page,16,0,400,46,hex("081B2A"),7)
 stroke(infoPlate,hex("5D8599"),.72)
-local info=txt(infoPlate,8,0,384,28,"",12,gold,true,Enum.Font.GothamBold)
-local rankInfo=txt(page,20,31,400,26,"",13,gold,true,Enum.Font.GothamMedium)
+local info=txt(infoPlate,8,0,384,23,"",13,cream,true,Enum.Font.GothamBold)
+local tokensInfo=txt(infoPlate,8,23,384,23,"",13,gold,true,Enum.Font.GothamBlack)
+local rankInfo=txt(page,16,47,400,30,"",13,gold,true,Enum.Font.GothamMedium)
 local orderCard=glass(page,20,62,400,86,10)
-line(orderCard,9,11,3,65,gold)
-txt(orderCard,20,6,265,17,"CURRENT ORDER",11,mint,true,Enum.Font.GothamMedium)
+local orderStripe=line(orderCard,9,11,3,65,gold)
+local orderLabel=txt(orderCard,20,6,265,17,"ACTIVE MISSION",12,mint,true,Enum.Font.GothamBold)
 local orderName=txt(orderCard,20,23,270,28,"",14,cream,true,Enum.Font.GothamBlack)
 local orderTip=txt(orderCard,20,53,270,28,"",11,mutedText,true,Enum.Font.GothamMedium)
-local swap=button(orderCard,303,20,85,47,"SWAP",cream)
+local swap=button(orderCard,303,20,85,48,"SWAP",cream)
 swap.Activated:Connect(function() swapEvent:FireServer() end)
--- The mission sits above the collection.
-local lightCard=glass(page,20,154,400,74,10)
-line(lightCard,9,11,3,53,mint)
-local lightStep=txt(lightCard,20,6,360,17,"",11,mint,true,Enum.Font.GothamMedium)
-local lightName=txt(lightCard,20,23,360,24,"",14,cream,true,Enum.Font.GothamBlack)
-line(lightCard,20,55,360,6,hex("294557"))
+-- Real canonical lighthouse objective, inserted as a responsive card above the archive.
+local lightCard=glass(page,16,182,400,74,10)
+local lightStripe=line(lightCard,9,11,3,53,mint)
+local lightStep=txt(lightCard,20,6,360,17,"",12,mint,true,Enum.Font.GothamBold)
+local lightName=txt(lightCard,20,23,360,26,"",14,cream,true,Enum.Font.GothamBlack)
+local lightTrack=line(lightCard,20,55,360,6,hex("294557"))
 local lightBar=line(lightCard,20,55,0,6,gold)
-local lower=make(page,"Frame",{Position=U(0,80),Size=U(440,608),BackgroundTransparency=1})
-txt(lower,20,154,400,22,"RESCUE COLLECTION   /   EIGHT SPECIES",11,mint,true,Enum.Font.GothamMedium)
+local collectionLabel=txt(page,16,154,400,22,"DUCKLINGS  /  EIGHT SPECIES",12,mint,true,Enum.Font.GothamBold)
 local icons={}
 for i,b in ipairs(C.Birds) do
     local x,y=20+(i-1)%4*102,178+math.floor((i-1)/4)*61
-    local tile=box(lower,x,y,94,55,hex("0E2639"),9)
+    local tile=box(page,x,y,94,55,hex("0E2639"),9)
     grad(tile,hex("284A5F"),hex("0B2233"),100)
     local trim=stroke(tile,hex("668A9B"),.7)
     local body=box(tile,31,15,26,13,mid,7)
     local head=box(tile,43,7,15,17,mid,8)
     local beak=box(tile,55,15,8,5,hex("AF7D53"),3)
     local eye=box(tile,52,11,3,3,ink,2)
-    icons[i]={body,txt(tile,4,31,86,19,"?",11,cream),head,beak,eye,trim}
+    icons[i]={body,txt(tile,4,31,86,23,"?",12,cream),head,beak,eye,trim,tile}
 end
-txt(lower,20,298,400,20,"Gold border = golden version rescued",11,gold,true,Enum.Font.GothamMedium)
-line(lower,21,329,30,3,gold)
-txt(lower,59,318,350,24,"DUCK HATS   /   unlocked by rescues",12,mutedText,true)
+local goldLabel=txt(page,16,298,400,24,"Gold border = golden duckling rescued",12,gold,true,Enum.Font.GothamMedium)
+local hatLabel=txt(page,16,318,350,24,"DUCK HATS  /  rescue milestones",12,mint,true,Enum.Font.GothamBold)
 local styles={}
 for i in ipairs(C.Hats) do
-    styles[i]=button(lower,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream)
+    styles[i]=button(page,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream)
     styles[i].Activated:Connect(function()
         if (player:GetAttribute("Saved") or 0)>=Unlocks[i] then trimEvent:FireServer(i) end
     end)
 end
-local sound=button(lower,20,458,195,46,"Audio • On",mint)
-local effects=button(lower,225,458,195,46,"Effects • Full",mint)
-local save=txt(lower,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
-line(lower,21,542,30,3,gold)
-txt(lower,59,533,345,22,"HOW XP WORKS",11,mint,true,Enum.Font.GothamMedium)
-txt(lower,20,555,400,16,"Longer lines pay more. Six ducks = 21 XP.",11,cream,true)
-txt(lower,20,571,400,16,"Jump a wave with ducks: +1 XP for each.",11,cream,true)
-txt(lower,20,587,400,16,"Golden duck +8. Home together, 3+ each: +3.",11,cream,true)
+local sound=button(page,20,458,195,46,"Audio • On",mint)
+local effects=button(page,225,458,195,46,"Effects • Full",mint)
+local save=txt(page,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
+local rulesLabel=txt(page,16,533,400,22,"RESCUE TOKENS / XP LEVELS",12,mint,true,Enum.Font.GothamBold)
+local rules={
+    txt(page,16,555,400,26,"Spend Rescue Tokens at the east Pet Egg Market.",12,cream,true),
+    txt(page,16,581,400,26,"XP unlocks levels and titles; it is not spent.",12,cream,true),
+    txt(page,16,607,400,26,"Six ducks = 21 XP; each extra duck adds 6 XP.",12,cream,true),
+    txt(page,16,581,400,26,"Jump a wave with ducklings: +1 XP for each.",12,cream,true),
+    txt(page,16,607,400,30,"Golden duck +8. Home together (3+ each): +3.",12,cream,true),
+}
 local muted=false
 sound.Activated:Connect(function()
     muted=not muted
@@ -200,17 +269,19 @@ end)
 local function setBook(open)
     if open==book.Visible then return end
     book.Visible=open
+    if open then toast.Visible=false end
     player:SetAttribute("LocalRescueJournalOpen",open)
     if open then
+        if refreshJournal then refreshJournal(true) end
         shade.Visible=true
         shade.BackgroundTransparency=1
         bs.Scale=bookTarget*.94
-        book.Position=UDim2.new(.5,0,.5,10)
+        book.Position=bookPosition
         animate(shade,.16,{BackgroundTransparency=.58})
         animate(bs,.18,{Scale=bookTarget},Enum.EasingStyle.Quart)
-        animate(book,.18,{Position=UDim2.fromScale(.5,.5)},Enum.EasingStyle.Quart)
         if Input.GamepadEnabled then Select.SelectedObject=close end
     else
+        chatBypass=false
         shade.Visible=false
         if Select.SelectedObject and Select.SelectedObject:IsDescendantOf(book) then Select.SelectedObject=nil end
     end
@@ -232,16 +303,150 @@ end)
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
-    local s=math.clamp(math.min((v.X-18)/338,v.Y/440),math.min(.60,(v.X-18)/338),.90)
-    ts.Scale,zs.Scale=s,s
-    -- Scroll the journal instead of reducing its controls to tiny phone targets.
-    bookTarget=math.clamp((v.X-18)/440,.47,if v.Y<430 then .94 else 1.02)
-    local h=math.clamp((v.Y-16)/bookTarget,260,570)
-    bookTarget=math.min(bookTarget,(v.Y-16)/h)
-    book.Size=U(440,h)
-    bs.Scale=bookTarget
-    center(toast,9+76*s)
-    toastRest=toast.Position
+    local a=Layout.top(v.X,v.Y,pipCount)
+    local w=a.width
+    top.Size=U(w,a.height)
+    ts.Scale,zs.Scale=a.scale,a.scale
+    status.Position=U(17,if a.compact then 2 else 5)
+    status.Size=U(a.titleW,if a.compact then 26 else 29)
+    status.TextSize=if a.compact then 16 else 17
+    hint.Position=U(17,if a.compact then 27 else 34)
+    hint.Size=U(a.titleW,if a.compact then 19 else 23)
+    hint.TextSize=if a.compact then 11 else 12
+    pulse.Size=U(3,a.slotY-11)
+    album.Position=U(w-57,if a.compact then 1 else 5)
+    album.Size=U(48,50)
+    flockPlate.Position=U(8,a.slotY)
+    flockPlate.Size=U(w-16,22)
+    safe.Position=U(a.safeX-8,0)
+    carryMeter.Position=U(a.slotsX+1,4)
+    carryMeter.Size=U(a.safeX-a.slotsX-13,14)
+    carryBonus.Size=U(a.safeX-a.slotsX-13,14)
+    for i,pip in ipairs(pips) do
+        local sw=a.slotW
+        pip[1].Position=U(a.slotsX-8+(i-1)*(sw+3),2)
+        pip[1].Size=U(sw,18)
+        local iconX=math.max(0,math.floor((sw-18)/2))
+        pip[3].Position=U(iconX,9)
+        pip[3].Size=U(math.min(13,sw-3),7)
+        pip[4].Position=U(iconX+math.min(9,sw-9),3)
+        pip[5].Position=U(iconX+math.min(16,sw-5),7)
+    end
+    statRim.Position=U(10,a.statsY-1); statRim.Size=U(w-20,1)
+    local col=math.floor((w-20)/3)
+    for i,label in ipairs({wallet,stars,crew}) do
+        label.Position=U(10+(i-1)*col,a.statsY)
+        label.Size=U(col,20)
+        label.TextSize=if w<325 then 11 else 12
+    end
+    toast.Size=U(a.toastWidth,32)
+    notice.Size=U(a.toastWidth-23,32)
+    center(toast,a.toastY); toastRest=toast.Position
+    animate(toast,0,{Position=toastRest})
+    if refreshJournal then refreshJournal(true) end
+end
+local chatService
+pcall(function() chatService=game:GetService("TextChatService") end)
+local function chatBounds(v)
+    -- Public TextChatService geometry only; never change chat or inspect messages.
+    local ok,bounds,ready=pcall(function()
+        if not chatService then return nil,false end
+        local rects={}
+        local available=false
+        for _,class in ipairs({"ChatWindowConfiguration","ChatInputBarConfiguration"}) do
+            local cfg=chatService:FindFirstChildOfClass(class)
+            if cfg then
+                available=true
+                if cfg.Enabled then
+                    local pos,size=cfg.AbsolutePosition,cfg.AbsoluteSize
+                    table.insert(rects,{x=pos.X,y=pos.Y,w=size.X,h=size.Y})
+                end
+            end
+        end
+        return Layout.chatBounds(v.X,v.Y,rects),available
+    end)
+    if ok and ready then return bounds end
+    return Layout.fallbackChat(v.X,v.Y)
+end
+local lastJournalLayout
+refreshJournal=function(force)
+    local v=gui.AbsoluteSize
+    if v.X<24 or v.Y<24 then return end
+    local j=Layout.journalPlacement(v.X,v.Y,if chatBypass then nil else chatBounds(v))
+    -- Only reflow on geometry changes, not every frame of gameplay.
+    local signature=string.format("%.1f:%.1f:%d:%d:%.3f:%s",j.x,j.y,j.width,j.height,j.scale,tostring(j.chatNotice))
+    if not force and signature==lastJournalLayout then return end
+    lastJournalLayout=signature
+    bookTarget=j.scale
+    bookPosition=U(j.x,j.y)
+    animate(bs,0,{Scale=bookTarget})
+    animate(book,0,{Position=bookPosition})
+    book.Size=U(j.width,j.height)
+    local paused=j.chatNotice==true
+    bookMark.Visible=not paused
+    bookEyebrow.Visible=not paused
+    page.Visible=not paused
+    chatHint.Visible=paused
+    showAnyway.Visible=paused
+    if paused then
+        bookTitle.Text="Rescue log"
+        bookTitle.TextSize=16
+        bookTitle.Position=U(16,8)
+        bookTitle.Size=U(j.width-96,22)
+        close.Position=U(j.width-74,8)
+        chatHint.Position=U(16,30)
+        chatHint.Size=U(j.width-96,24)
+        showAnyway.Position=U(16,j.height-48)
+        showAnyway.Size=U(j.width-32,44)
+        return
+    end
+    -- Journal uses real 2-column phone layout and a scrollable viewport rather than microscopic UIScale.
+    bookTitle.Text="Rescue journal"
+    bookTitle.TextSize=24
+    bookTitle.Position=U(21,40)
+    bookEyebrow.Size=U(j.width-110,16)
+    bookTitle.Size=U(j.width-109,30)
+    close.Position=U(j.width-74,19)
+    page.CanvasSize=U(0,j.canvasH)
+    infoPlate.Size=U(j.content,46)
+    info.Size=U(j.content-16,23); tokensInfo.Size=U(j.content-16,23)
+    rankInfo.Size=U(j.content,30)
+    orderCard.Position=U(j.pad,j.orderY); orderCard.Size=U(j.content,j.orderH)
+    orderStripe.Size=U(3,j.orderH-22)
+    orderLabel.Size=U(j.content-105,19)
+    orderName.Position=U(20,25); orderName.Size=U(j.content-105,if j.orderH>100 then 39 else 30)
+    orderTip.Position=U(20,if j.orderH>100 then 67 else 55)
+    orderTip.Size=U(j.content-105,if j.orderH>100 then 40 else 34)
+    swap.Position=U(j.content-78,math.floor((j.orderH-48)/2)); swap.Size=U(70,48)
+    lightCard.Position=U(j.pad,j.lightY); lightCard.Size=U(j.content,j.lightH)
+    lightStripe.Size=U(3,j.lightH-22)
+    lightStep.Size=U(j.content-32,17); lightName.Size=U(j.content-32,26)
+    lightTrack.Size=U(j.content-32,6)
+    collectionLabel.Position=U(j.pad,j.collectionY); collectionLabel.Size=U(j.content,24)
+    for i,icon in ipairs(icons) do
+        local x=j.pad+(i-1)%j.cols*(j.cellW+8)
+        local y=j.tilesY+math.floor((i-1)/j.cols)*65
+        icon[7].Position=U(x,y); icon[7].Size=U(j.cellW,58)
+        local shift=math.floor((j.cellW-94)/2)
+        icon[1].Position=U(31+shift,15)
+        icon[3].Position=U(43+shift,7)
+        icon[4].Position=U(55+shift,15)
+        icon[5].Position=U(52+shift,11)
+        icon[2].Position=U(4,31); icon[2].Size=U(j.cellW-8,23)
+    end
+    goldLabel.Position=U(j.pad,j.goldY); goldLabel.Size=U(j.content,24)
+    hatLabel.Position=U(j.pad,j.hatTitleY); hatLabel.Size=U(j.content,25)
+    for i,b in ipairs(styles) do
+        b.Position=U(j.pad+(i-1)%j.hatCols*(j.hatW+8),j.hatsY+math.floor((i-1)/j.hatCols)*54)
+        b.Size=U(j.hatW,48)
+    end
+    sound.Position=U(j.pad,j.settingsY); sound.Size=U(j.settingW,46)
+    effects.Position=U(j.pad+j.settingW+8,j.settingsY); effects.Size=U(j.settingW,46)
+    save.Position=U(j.pad,j.saveY); save.Size=U(j.content,37)
+    rulesLabel.Position=U(j.pad,j.rulesY); rulesLabel.Size=U(j.content,22)
+    for i,label in ipairs(rules) do
+        label.Position=U(j.pad,j.rulesY+23+(i-1)*28); label.Size=U(j.content,28)
+    end
 end
 resize()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -262,7 +467,7 @@ local function present(message,bg)
     notice.Text=message
     toastStripe.BackgroundColor3=bg
     notice.TextColor3=bg:Lerp(cream,.45)
-    toast.Visible=true
+    toast.Visible=not book.Visible and player:GetAttribute("LocalPetPanelOpen")~=true
     shownAt=now()
     expiry=shownAt+(if #waiting>0 then 1.2 else 1.65)
     if not player:GetAttribute("LowFX") then
@@ -286,11 +491,11 @@ local function pop(message,bg,priority)
 end
 local function confetti()
     if player:GetAttribute("LowFX") then return end
-    for i=1,18 do
+    for i=1,10 do
         local speck=box(gui,0,0,7,13,({gold,mint,red,cream})[i%4+1],2)
-        speck.Position=UDim2.fromScale(.5,.47)
+        speck.Position=UDim2.new(.5,0,0,toastRest.Y.Offset+12)
         Tween:Create(speck,TweenInfo.new(.65,Enum.EasingStyle.Quad),{
-            Position=UDim2.fromScale(.5+.225*math.cos(i*2.4),.42+.18*math.sin(i*2.4)),
+            Position=UDim2.new(.5,65*math.cos(i*2.4),0,toastRest.Y.Offset+12+18*math.sin(i*2.4)),
             Rotation=180+i*30,BackgroundTransparency=1,
         }):Play()
         Debris:AddItem(speck,.7)
@@ -304,22 +509,29 @@ feedback.OnClientEvent:Connect(function(event,n,score)
             pop("Golden "..bird.name.."! Get it home",gold)
             play("volume_slider.ogg",2.1,.45,true)
         else
-            pop(bird.name.." joined the flock!",hex(bird.color):Lerp(cream,.35),"quiet")
+            pop(bird.name.." is with you!",hex(bird.color):Lerp(cream,.35),"quiet")
             play("volume_slider.ogg",1.25+n*.08,.34,true)
         end
     elseif event=="Home" then
         banks+=1
-        pop(string.format("%d safe    +%d XP    +%d tokens",n,score,n*Catalog.RescueTokens),mint)
+        pop(string.format("%d duckling%s safe!  +%d XP",n,if n==1 then "" else "s",score),mint)
         play("volume_slider.ogg",1.85,.4,false)
         confetti()
+        if not player:GetAttribute("LowFX") then
+            wallet.TextColor3=cream
+            animate(wallet,.42,{TextColor3=gold})
+        end
     elseif event=="Shield" then
         pop("Sanctuary caught the wave! Flock safe",mint)
         play("volume_slider.ogg",.92,.34,true)
     elseif event=="Leap" then
-        pop(if n>0 then string.format("Clean jump!  +%d if you get home",n) else "Clean jump!",mint)
+        pop(if n>0 then string.format("Clean jump!  +%d XP if you get home",n) else "Clean jump!",mint)
         play("action_jump.mp3",1.5,.34,true)
+    elseif event=="CitadelKeeper" then
+        pop("Citadel Keeper!  +"..n.." XP",gold)
+        if not player:GetAttribute("LowFX") then confetti() end
     elseif event=="Order" then
-        pop("Order done!     +"..n.." XP",gold)
+        pop("Mission complete!  +"..n.." XP",gold)
         play("volume_slider.ogg",2.2,.4,false)
     elseif event=="Buddy" then
         pop("Home together!     +"..n.." XP",hex("FF8194"))
@@ -331,7 +543,7 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         pop("Level "..n.."!",mint)
         play("volume_slider.ogg",1.6,.4,false)
     elseif event=="Repair" then
-        pop(Mission.Stages[n].done,gold)
+        if Mission.Stages[n] then pop(Mission.Stages[n].done,gold) end
         play("volume_slider.ogg",1.3,.5,false)
         confetti()
     elseif event=="Soak" then
@@ -349,17 +561,18 @@ local function currentOrder()
 end
 local function refreshBook(total)
     local points=player:GetAttribute("Score") or 0
-    info.Text=string.format("%d rescued    /    %d XP    /    best trip %d",total,points,player:GetAttribute("Best") or 0)
+    info.Text=string.format("%d safe  /  best trip %d",total,player:GetAttribute("Best") or 0)
+    tokensInfo.Text=string.format("Tokens: %d  /  XP: %d",player:GetAttribute("PetTokens") or 0,points)
     local rank=C.rank(points)
     local level=Mission.level(points)
     rankInfo.TextColor3=hex(C.Ranks[rank].color)
-    rankInfo.Text=string.format("Level %d  %s    /    %d XP to level %d",level,C.Ranks[rank].name,Mission.need(level+1)-points,level+1)
+    rankInfo.Text=string.format("Level %d • %s  /  %d XP to next level",level,C.Ranks[rank].name,math.max(0,Mission.need(level+1)-points))
     local goal,left,share=Mission.goal(total)
     lightStep.Text="LIGHTHOUSE REPAIR   "..Mission.stage(total).."/"..#Mission.Stages
     lightName.Text=if goal then goal.name.."   /   "..left..(if left==1 then " more duck" else " more ducks") else "Fully restored. Thank you, Captain!"
-    lightBar.Size=U(360*(share or 1),6)
+    lightBar.Size=U(math.floor(lightTrack.Size.X.Offset*math.clamp(share or 1,0,1)),6)
     local words,o=currentOrder()
-    orderName.Text=words.."   +"..o.reward
+    orderName.Text=words.."  (+"..o.reward.." XP)"
     orderTip.Text=o.tip
     local mask=player:GetAttribute("Album") or ""
     local golden=player:GetAttribute("GoldAlbum") or ""
@@ -388,6 +601,7 @@ end
 local lastAlert=""
 local lastGold,wasBright=0,false
 local lastClose=0
+local nextChatLayout=0
 local function render()
     local t=now()
     if t>=expiry then
@@ -400,13 +614,52 @@ local function render()
         end
     end
     local total=player:GetAttribute("Saved") or 0
-    if book.Visible then refreshBook(total) end
+    local goal,left=Mission.goal(total)
+    local otherModal=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
+    top.Visible=not (otherModal or book.Visible)
+    if otherModal or book.Visible then toast.Visible=false end
+    if book.Visible then
+        if t>=nextChatLayout then
+            nextChatLayout=t+.25
+            refreshJournal(false)
+        end
+        refreshBook(total)
+    end
     local kinds={}
     for id in (player:GetAttribute("Flock") or ""):gmatch("%d+") do table.insert(kinds,tonumber(id)) end
-    for i,v in ipairs(pips) do v.BackgroundColor3=if kinds[i] then hex(C.Birds[kinds[i]].color) else hex("294557") end
+    local carryLimit=capacity()
+    local overflow=#kinds>carryLimit
+    local showMeter=C.Limit>6 or carryLimit>C.Limit or #kinds>C.Limit
+    carryMeter.Visible=showMeter
+    carryFill.Size=UDim2.new(math.min(#kinds/carryLimit,1),0,1,0)
+    carryFill.BackgroundColor3=if overflow then red else hex("285666")
+    local upgradeLevel=player:GetAttribute("LocalCarryUpgradeLevel")
+    carryBonus.Text=if overflow then "BANK FIRST" elseif type(upgradeLevel)=="number" and upgradeLevel%1==0 and upgradeLevel>=0 and upgradeLevel<=50 and carryLimit==30+math.floor(upgradeLevel*90/50) then "CARRY LV "..upgradeLevel else "CARRY"
+    for i,pip in ipairs(pips) do
+        pip[1].Visible=not showMeter
+        local bird=kinds[i] and C.Birds[kinds[i]]
+        local color=if bird then hex(bird.color) else hex("39586A")
+        pip[1].BackgroundColor3=if bird then hex("285666") else hex("19354A")
+        pip[2].Color=if bird then color else hex("6F9CB1")
+        pip[2].Transparency=if bird then .15 else .7
+        pip[3].BackgroundColor3=color; pip[4].BackgroundColor3=color
+        pip[5].BackgroundColor3=if bird then gold else hex("617180")
+    end
+    held.Text="WITH YOU  "..#kinds.."/"..carryLimit
+    held.TextColor3=if overflow then red else cream
+    held.TextSize=if showMeter then 11 else 12
+    safe.Text=if goal then "SAFE "..total.."/"..goal.need else "SAFE "..Layout.compact(total)
+    wallet.Text="Tokens  "..Layout.compact(player:GetAttribute("PetTokens"))
+    local points=player:GetAttribute("Score") or 0
+    stars.Text="Lv "..Mission.level(points).." • "..Layout.compact(points).." XP"
     -- Keep the golden arrival out of the first lesson.
     local goldSpot,goldLeft,goldNumber=C.golden(t)
-    local goldOpen=goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
+    local inOuter=player:GetAttribute("MapZone")=="outer"
+    local inStorm=player:GetAttribute("MapZone")=="stormglass"
+    local mapZone=player:GetAttribute("MapZone")
+    local inLater=mapZone=="embervault" or mapZone=="aurora"
+    local inRemote=inOuter or inStorm or inLater
+    local goldOpen=not inRemote and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
     local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
     if goldOpen and lastGold~=goldNumber then
         lastGold=goldNumber
@@ -416,7 +669,7 @@ local function render()
         end
     end
     local boost=(Net:GetAttribute("Bright") or 0)-t
-    local reward=if boost>0 then "2x XP  "..math.ceil(boost).."s" else "Crew  "..(Net:GetAttribute("Tally") or 0).."/"..C.Goal
+    local reward=if boost>0 then  "2x XP  "..math.ceil(boost).."s" else "Crew  "..(Net:GetAttribute("Tally") or 0).."/"..C.Goal
     if (boost>0)~=wasBright then
         wasBright=boost>0
         if wasBright then
@@ -424,44 +677,54 @@ local function render()
             confetti()
         end
     end
-    local goal,left=Mission.goal(total)
-    tally.Text=string.format("%s  •  Level %d  •  %s",if goal then "Lighthouse "..total.."/"..goal.need else total.." safe",Mission.level(player:GetAttribute("Score") or 0),reward)
+    crew.Text=reward
+    crew.TextColor3=if boost>0 then gold else mint
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    if not root then
+        if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
+        return
+    end
     local v=root.Position
     local lane,r=C.locate(v.X,v.Z)
     local dist,eta,num=C.wave(t,lane)
     local count=#kinds
-    local title,tip="Find a duck on any pier","Save "..(left or 3).." to light the lighthouse"
+    local title,tip="Find a duckling",if goal then "Save "..left.." "..goal.next else "Walk up to bring it along"
+    -- Canonical first goal copy is used by the first-session tutorial and simulator.
+    if total==0 and goal then tip="Save "..left.." to light the lighthouse" end
     local danger=false
+    local started=banks>0 or total>0
     if count>0 then
-        title=if count==C.Limit then "Full flock! Head home" else count.."/"..C.Limit.."   •   "
-            ..(if banks==0 then "Back to the ring" else (player:GetAttribute("Worth") or 0).." XP at risk")
-        tip=if banks==0 then "Turn around to rescue your flock" else "Go further for more XP"
-    elseif banks>0 then
-        title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" elseif goal then "Save "..left.." "..goal.next else "Choose your next pier"
-        tip=currentOrder()
+        title=if count>=carryLimit then "Full flock! Head home" else "Bring ducklings home"
+        tip=if overflow then "Bank before collecting more" elseif not started then "Return to the lighthouse ring" else "Return safely or collect more"
+    elseif started then
+        local words,order=currentOrder()
+        title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" elseif goal then "Save "..left.." "..goal.next else words
+        tip=order.tip
     end
-    -- One pointer to the first egg, as soon as the player has banked and can afford it.
-    if count==0 and banks>0 and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
-        title,tip="Hatch your first pet!",FirstEgg.name.." is under the lighthouse"
+    -- First hatch is a single suggested action, not a competing set of tutorials.
+    if count==0 and started and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
+        title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at Pet Egg Market"
     end
     local human=player.Character:FindFirstChildOfClass("Humanoid")
-    if human and C.feet(root,human)<C.WaterLine then
+    local inWater=human and C.feet(root,human)<C.WaterLine
+    if inWater then
         title,tip="Get out of the water!","Swim to a pier and jump up"
+        danger=true
     end
-    if r>C.Bank then
+    local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
+    local localCell=hasHub and not inRemote and Hub.starterCell(v.X,v.Z)
+    local localOuter=inOuter and hasHub and Hub.outerCell(v.X,v.Z)
+    local localTrunk=hasHub and not inRemote and not localCell and math.abs(v.X)>115 and Hub.RescueCells.starterDeck(v.X,v.Z)
+    local outerTrunk=inOuter and hasHub and not localOuter and Hub.RescueCells.outerDeck(v.X,v.Z)
+    if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
         if impact then
-            tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs"
+            if not inWater then tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs" end
             if impact<1.45 then
                 title=if impact<=.48 then "JUMP NOW!" else "Wave ahead • get ready"
-                if book.Visible and t-lastClose>1.5 then
-                    toggle()
-                    lastClose=t
-                end
+                tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs"
                 danger=true
                 local id=lane.."/"..num
                 if lastAlert~=id then
@@ -469,11 +732,92 @@ local function render()
                     play("impact_water.mp3",.88,.18,false)
                 end
             end
-        elseif count>0 and banks>0 then
+        elseif count>0 and started and not inWater then
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
     end
-    if player:GetAttribute("Storage")=="Loading" then
+    if localCell and not inWater then
+        title=localCell.title..(if count>0 then " / bank your flock" else " / rescue ducks")
+        tip=if count>0 then "Return to this island's golden bank ring" else "Follow the paths to waiting ducklings"
+    end
+    if localTrunk and not inWater then
+        title="Rescue bank causeway"
+        tip=if count>0 then "Bank at the next island's golden ring" else "Turn north or south into a rescue district"
+    end
+    if hub and not inWater then
+        local d=Hub.hubDistrict(v.X,v.Z)
+        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="vista" then "Grand Rescue Coast" elseif d=="rescue" then "Lighthouse Challenge Bridge" else "Grand Harbor Plaza"
+        tip=if count>0 then "Bank at the nearest golden ring" elseif d=="eggs" then "Hatch with earned Rescue Tokens"
+            elseif d=="portals" then "Stormglass: earn access before travel"
+            elseif d=="vista" then "Left: Bluebell coast / Right: Honey coast"
+            elseif d=="rescue" then "Original piers / waves / lighthouse bank"
+            else "Forward: Grand Rescue Coast / side bridges: eggs and maps"
+    end
+    if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
+        title="Outer Harbor boardwalk"
+        tip=if count>0 then "Bank your flock before crossing" else "Walk south to Outer Harbor - free"
+    end
+    if inOuter and not inWater then
+        title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
+        tip=if count>0 then "Return to the coral bank ring" else "Three calm routes; south challenge"
+        if localOuter then
+            title=localOuter.title..(if count>0 then " / bank your flock" else " / rescue ducks")
+            tip=if count>0 then "Return to this island's golden bank ring" else "Wide rescue grounds / local bank"
+        end
+        if outerTrunk then
+            title="Outer rescue causeway"
+            tip=if count>0 then "Bank at the next island's golden ring" else "Follow the bridge to the next rescue island"
+        end
+        local g=workspace:FindFirstChild("MapExpansionPreview")
+        if hasHazard and g and g:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
+            local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)
+            title=if count>0 then "South challenge: bank your flock" else "South challenge: six ducklings"
+            tip="North / east / west are calm"
+            if f and f.active and f.seconds<=1.8 then
+                danger=true
+                title=if f.canClear then (if f.jumpNow then "JUMP NOW!" else "Get ready: "..f.wave.." wave") else "DODGE: "..f.wave.." wave"
+                tip=if f.canClear then "Full crest clearance needed" else "Too high for your jump - retreat or dodge"
+            end
+        end
+    end
+    if inStorm and not inWater then
+        title=if count>0 then "Stormglass: bank your flock" else "Stormglass: rescue route"
+        local marks=player:GetAttribute("StormBeacons") or ""
+        local completed=0
+        for i=1,9 do if marks:sub(i,i)=="1" then completed+=1 end end
+        if completed==9 then
+            title=if count>0 then "Stormglass: bank your flock" else "Citadel Keeper"
+            tip=if count>0 then "All three beacons restored" else "3 beacons lit - session complete"
+        else
+            local names={"Thunder Observatory","Glass Reef","Eclipse Bastion"}
+            local nextRoute=""
+            for lane=1,3 do
+                if marks:sub((lane-1)*3+1,lane*3)~="111" then nextRoute=names[lane];break end
+            end
+            tip=if count>0 then "Bank distinct ducks: "..completed.."/9" else completed.."/9 banked - "..nextRoute
+        end
+    end
+    if inLater and not inWater then
+        local ember=mapZone=="embervault"
+        local name=if ember then "Embervault" else "Aurora"
+        local marks=player:GetAttribute(if ember then "EmberMarks" else "AuroraMarks") or ""
+        local completed=0
+        for i=1,9 do if marks:sub(i,i)=="1" then completed+=1 end end
+        title=name..(if count>0 then ": bank your flock" else ": rescue route")
+        tip=if completed==9 then (if ember then "9 sites banked - earn Aurora requirements" else "All 9 sanctuary sites banked")
+            else tostring(completed).."/9 distinct sites banked"
+    end
+    if danger then
+        local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
+        if closeJournal then setBook(false); lastClose=t end
+        top.Visible=showHud
+        toast.Visible=false
+    end
+    -- PetLookout is layer 4 and can cover the upper HUD on short screens.
+    -- Elevate only urgent physical warnings; never interrupt a hatch cinematic.
+    local order=if danger and gui.Enabled and not gui.Parent:FindFirstChild("HatchCinema") then 5 else 3
+    if gui.DisplayOrder~=order then gui.DisplayOrder=order end
+    if player:GetAttribute("Storage")=="Loading" and not danger then
         title,tip="Opening rescue log…","Your crew will be ready soon"
     end
     status.Text=title

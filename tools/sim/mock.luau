@@ -109,7 +109,37 @@ function methods.SetAttribute(s,k,v) assert(v==nil or type(v)=="number" or type(
 function methods.GetAttributeChangedSignal(s,k) local d=data[s] d.sig["attr"..k]=d.sig["attr"..k] or signal() return d.sig["attr"..k] end
 function methods.IsDescendantOf(s,a) local x=s while x do if x==a then return true end x=data[x].parent end return false end
 keys={} binds={} function methods.IsKeyDown(_,k) return keys[k.Name]==true end function methods.GetLastInputType() return LASTINPUT or Enum.UserInputType.Keyboard end function methods.BindToRenderStep(_,n,p,f) assert(type(p)=="number") binds[n]={f=f,ctx=context} end
+function methods.UnbindFromRenderStep(_,n) binds[n]=nil end
 function methods.GetFocusedTextBox() return nil end guid=0 function methods.GenerateGUID() guid+=1 return "g"..guid end
+-- Strict deterministic JSON for replicated metadata. Reject unsupported values.
+local function jsonString(s)
+ local clean=s:gsub('[%z\1-\31\\"]',function(c)
+  if c=='"' then return '\\"' elseif c=='\\' then return '\\\\' end
+  return string.format("\\u%04x",string.byte(c))
+ end)
+ return '"'..clean..'"'
+end
+local function json(value)
+ local kind=type(value)
+ if kind=="string" then return jsonString(value) end
+ if kind=="boolean" then return tostring(value) end
+ if kind=="number" then assert(value==value and math.abs(value)<math.huge,"nonfinite JSON"); return tostring(value) end
+ if value==nil then return "null" end
+ assert(kind=="table","unsupported JSON value")
+ local count,array=0,true
+ for k in pairs(value) do count+=1; if type(k)~="number" or k<1 or k%1~=0 then array=false end end
+ local out={}
+ if array then
+  for i=1,count do assert(value[i]~=nil,"sparse JSON array"); table.insert(out,json(value[i])) end
+  return "["..table.concat(out,",").."]"
+ end
+ local keys={}
+ for k in pairs(value) do assert(type(k)=="string","mixed JSON keys"); table.insert(keys,k) end
+ table.sort(keys)
+ for _,k in ipairs(keys) do table.insert(out,jsonString(k)..":"..json(value[k])) end
+ return "{"..table.concat(out,",").."}"
+end
+function methods.JSONEncode(_,value) return json(value) end
 function methods.FireAllClients(s,...) table.insert(effects,{...}) end effects={}
 function methods.GetAttribute(s,k) return data[s].attr[k] end
 function methods.GetPropertyChangedSignal(s,k) local d=data[s] d.sig["prop"..k]=d.sig["prop"..k] or signal() return d.sig["prop"..k] end
@@ -153,13 +183,48 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
 function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
 function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
 local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","Mission"} do local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end
+for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
 local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
  warn=function(...) print("WARN",...) end,
- require=function(h) local n=if data[h] then data[h].mod else rawget(h,"__mod") ctx.cache=ctx.cache or {} if ctx.cache[n]==nil then local f=assert(loadstring(SRC[n],n)) setfenv(f,envFor(ctx,n,scriptObj)) ctx.cache[n]=f() end return ctx.cache[n] end,
+ require=function(h)
+  assert(h~=nil,"missing ModuleScript handle")
+  local n=if data[h] then data[h].mod else rawget(h,"__mod")
+  assert(type(n)=="string" and SRC[n],"unknown ModuleScript "..tostring(n))
+  ctx.cache=ctx.cache or {}
+  if ctx.cache[n]==nil then
+   -- Roblox gives every ModuleScript its own script, never that of its caller.
+   local moduleScript=if data[h] then h else {Parent=assert(h.Parent,"missing module parent")}
+   local f=assert(loadstring(SRC[n],n))
+   setfenv(f,envFor(ctx,n,moduleScript)); ctx.cache[n]=f()
+  end
+  return ctx.cache[n]
+ end,
  debug={profilebegin=function() end,profileend=function() end}},{__index=getfenv(0)}) return env end
-function runScript(name,ctx) local parent={Profiles={__mod="Profiles"},PetService={__mod="PetService"},WaitForChild=function(_,n) return {__mod=n} end}
- local f=assert(loadstring(SRC[name],name)) setfenv(f,envFor(ctx,name,{Parent=parent})) resume(coroutine.create(f),ctx) end
+-- Some historical pure fixtures execute module source directly via
+-- loadstring, with no Roblox script object. Resolve their pure relative
+-- module dependencies to the same real module source, not filesystem fakes.
+local nativeRequire=require
+local rawModuleContext={}
+require=function(path)
+ local name=type(path)=="string" and path:match("^%./([%w_]+)$")
+ if name and SRC[name] then
+  local env=envFor(rawModuleContext,"raw module",nil)
+  local h=shared:FindFirstChild(name)
+  if not h then h=make("Folder");h.Name=name;h.Parent=shared;data[h].mod=name end
+  return env.require(h)
+ end
+ return nativeRequire(path)
+end
+function runScript(name,ctx)
+ local parent={}
+ local function get(_,n)
+  assert(SRC[n],"missing ModuleScript "..tostring(n))
+  return {__mod=n,Parent=parent}
+ end
+ parent.WaitForChild=get
+ if SRC.Profiles then parent.Profiles=get(parent,"Profiles") end
+ if SRC.PetService then parent.PetService=get(parent,"PetService") end
+ local f=assert(loadstring(SRC[name],name)) local obj={Parent=parent,Destroying=signal()} setfenv(f,envFor(ctx,name,obj)) resume(coroutine.create(f),ctx) return obj end
 function step(dt) clock+=dt
  local due={} for i=#queue,1,-1 do if queue[i].at<=clock then table.insert(due,1,table.remove(queue,i)) end end
  for _,q in ipairs(due) do resume(q.co,q.ctx) end

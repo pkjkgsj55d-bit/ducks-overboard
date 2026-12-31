@@ -1,6 +1,6 @@
 """Run real game scripts in a strict fake Roblox. Finds script errors and rule bugs, not looks or feel.
 
-    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse
+    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, obby_gate
     python tools/sim/run.py two_players --seed 3 --seconds 60
 
 Needs the luau command on PATH. Downloads Roblox's public API listing once to build/api.json.
@@ -12,11 +12,11 @@ a=argparse.ArgumentParser(); a.add_argument('scene'); a.add_argument('--seed',de
 api=root/'build'/'api.json'; api.parent.mkdir(exist_ok=True)
 if not api.exists():
     urllib.request.urlretrieve('https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json',api)
-driver=here/(a.scene+".luau")
+driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else a.scene)+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel".split()
+need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
 out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
 for n in need:
     props,ev,fn={}, [], []
@@ -36,10 +36,48 @@ out.append('}')
 out.append('ENUMS={'+','.join(f'[{q(e["Name"])}]={{'+','.join(f'[{q(i["Name"])}]=true' for i in e['Items'])+'}' for e in d['Enums'])+'}')
 out.append('SRC={')
 import pathlib
+script_aliases = {
+    "Landscape.server.luau": "LandscapeServer",
+    "WorldEvents.server.luau": "WorldEventsServer",
+    "WorldEvents.client.luau": "WorldEventsClient",
+    "FirstTrail.client.luau": "FirstTrailClient",
+    "PierDash.server.luau": "PierDashServer",
+    "PierDash.client.luau": "PierDashClient",
+    "LanternEcho.server.luau": "LanternEchoServer",
+    "LanternEcho.client.luau": "LanternEchoClient",
+    "SkyLanterns.client.luau": "SkyLanternsClient",
+}
 for p in pathlib.Path(root,'src').rglob('*.luau'):
-    out.append(f'[{q(p.name.split(".")[0]+("Server" if p.name=="Landscape.server.luau" else ""))}]=[=====[\n{p.read_text()}]=====],')
+    name=script_aliases.get(p.name,p.name.split(".")[0])
+    out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
+# Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse'):
+    def walk(node,owner):
+        for name,child in node.items():
+            if name.startswith('$') or not isinstance(child,dict): continue
+            g=child.get('$properties',{})
+            if child.get('$className') in ('Part','WedgePart','SpawnLocation'):
+                yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency']),*(str(g.get(k,True)).lower() for k in ('CanCollide','CanQuery','CanTouch','Anchored'))])+'}'
+            elif child.get('$className')=='Model': yield from walk(child,name)
+    out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
+# These historical isolated fixtures deliberately do not construct the real
+# map or run map-zone/support authority. Keep their original local egg
+# coordinate assumption only here, never in shipped source. Actual moved
+# catalog, physical route, hatching and artwork are checked unmodified by
+# main_spawn_hub and egg_map_art with the generated real static geometry.
+if a.scene in ('eggs','pet_inventory','expedition','two_players'):
+    out.append("""local a,b,n
+a,n=SRC.PetCatalog:gsub("Vector3%.new%(106,9,%-182%)","Vector3.new(8,9,8)");assert(n==1)
+b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
+SRC.PetCatalog=b""")
 out.append(open(here/'mock.luau').read())
+if a.scene == 'harbor_district_visual':
+    out.append(open(here/'linked_main1.luau').read())
+if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills'):
+    out.append(open(here/'main_spawn_hub_setup.luau').read())
+if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)
+

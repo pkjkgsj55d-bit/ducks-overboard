@@ -18,10 +18,11 @@
       "$className":"ReplicatedStorage","Shared":{"$path":"src/shared"},
       "Dock":{"$className":"Folder","Feedback":{"$className":"RemoteEvent"},"Trim":{"$className":"RemoteEvent"},"Swap":{"$className":"RemoteEvent"},"Sprint":{"$className":"RemoteEvent"},"PetAction":{"$className":"RemoteEvent"},"PetState":{"$className":"RemoteEvent"},"PetEffect":{"$className":"RemoteEvent"}}
     },
+    "ReplicatedFirst":{"$className":"ReplicatedFirst","$path":"src/loading"},
     "ServerScriptService":{"$className":"ServerScriptService","RescueService":{"$path":"src/server"}},
     "StarterPlayer":{
       "$className":"StarterPlayer",
-      "$properties":{"CameraMaxZoomDistance":44,"CameraMinZoomDistance":5,"EnableMouseLockOption":false},
+      "$properties":{"CameraMaxZoomDistance":76,"CameraMinZoomDistance":5,"EnableMouseLockOption":false},
       "StarterPlayerScripts":{"$className":"StarterPlayerScripts","RescueClient":{"$path":"src/client"}}
     }
   }

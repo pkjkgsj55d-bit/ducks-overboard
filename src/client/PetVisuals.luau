@@ -3,9 +3,13 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
+local Http=game:GetService("HttpService")
 local player=Players.LocalPlayer
 local Meshes=require(script.Parent:WaitForChild("PetMeshes"))
 local Cinema=require(script.Parent:WaitForChild("HatchCinema"))
+local FollowerPolicy=require(script.Parent:WaitForChild("PetFollowerPolicy"))
+local Framing=require(script.Parent:WaitForChild("PetPreviewFraming"))
+local releaseRibbons=require(script.Parent:WaitForChild("SkillRibbons"))
 local PetNames=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog")).Pets
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
@@ -13,7 +17,7 @@ local PI=math.pi
 local ball,disc=Enum.PartType.Ball,Enum.PartType.Cylinder
 local metal,neon=Enum.Material.Metal,Enum.Material.Neon
 local ink=hex("10283D")
-local commonColors={sproutling=hex("76C979"),lantern=hex("FFD36A"),comet=hex("72ADF7"),gull=hex("E5E9F1")}
+local commonColors={tidecrab=hex("55C9C1"),ray=hex("C179FF"),nautilus=hex("E6A653"),oracle=hex("DF7DCC"),sproutling=hex("76C979"),lantern=hex("FFD36A"),comet=hex("72ADF7"),gull=hex("E5E9F1")}
 local palettes={
     Leviathan={hex("17264F"),hex("3F6BCE"),hex("B8F9FF")},
     Jackal={hex("202630"),hex("A1203E"),hex("FF5167")},
@@ -55,10 +59,10 @@ local followers=folder("Followers",root)
 local fx=folder("Effects",root)
 -- Sculpted mechanical/mythic silhouettes, with rigid segments posed around local joints.
 -- Native geometry keeps this build playable offline without published mesh assets.
-local function makePet(id)
+local function makePet(id,nativeOnly)
     local k=kind(id)
-    Meshes.request(id)
-    local sculpted=Meshes.create(id)
+    if not nativeOnly then Meshes.request(id) end
+    local sculpted=if nativeOnly then nil else Meshes.create(id)
     if sculpted then return {model=sculpted.model,mesh=sculpted,k=k} end
     local p=palettes[k]
     if k=="Common" and commonColors[id] then p={commonColors[id]:Lerp(ink,.25),commonColors[id],hex("FFF7D9")} end
@@ -89,6 +93,23 @@ local function makePet(id)
     end
     local function orb(color,pos,size,mat,tag)
         return add(color,size,C(pos),ball,mat,tag)
+    end
+    -- Built-in Sphere SpecialMesh is freely resizable on every axis. A Ball
+    -- Part alone may constrain unequal dimensions on native clients. Keep the
+    -- full visual dimensions in its noncolliding Block parent for preview fit.
+    -- No FileMesh/asset URI or EditableMesh access is needed.
+    local function premiumOrb(color,pos,size,mat,tag)
+        if math.abs(size.X-size.Y)<1e-5 and math.abs(size.X-size.Z)<1e-5 then
+            return orb(color,pos,size,mat,tag)
+        end
+        local b=add(color,size,C(pos),Enum.PartType.Block,mat,tag)
+        local mesh=Instance.new("SpecialMesh")
+        mesh.Name="PremiumSphere"
+        mesh.MeshType=Enum.MeshType.Sphere
+        mesh.Scale=V(1,1,1)
+        mesh.Offset=Vector3.zero
+        mesh.Parent=b
+        return b
     end
     local function wedge(color,pos,size,rotation,mat,tag)
         return add(color,size,C(pos)*rotation,"wedge",mat,tag)
@@ -215,6 +236,110 @@ local function makePet(id)
         for _,s in {-1,1} do
             wedge(p[2],V(s*.70,1.02,.47),V(.38,.36,.65),A(0,s*.65,s*.22),metal)
         end
+    elseif id=="tidecrab" then
+        orb(p[1],V(0,.72,.1),V(1.45,.70,1.12))
+        orb(p[2],V(0,.96,.08),V(1.30,.49,.98))
+        for _,s in {-1,1} do
+            local tag=joint("wing"..s,C(s*.60,.70,-.08))
+            orb(p[2],V(s*.93,.76,-.39),V(.63,.50,.56),nil,tag)
+            wedge(p[3],V(s*1.03,.88,-.64),V(.22,.36,.35),A(0,0,s*.35),nil,tag)
+            orb(black,V(s*.31,1.19,-.36),V(.19,.27,.18))
+            orb(cream,V(s*.31,1.25,-.44),V(.065,.065,.035))
+            for j=1,3 do
+                wedge(p[1],V(s*.83,.26,.23+j*.20-.4),V(.60,.28,.26),A(0,s*.35,s*.19),metal)
+            end
+        end
+    elseif id=="ray" then
+        orb(p[1],V(0,1.18,0),V(.92,.48,1.4))
+        orb(p[2],V(0,1.34,-.28),V(.85,.28,.81))
+        for _,s in {-1,1} do
+            local tag=joint("wing"..s,C(s*.32,1.2,0))
+            wedge(p[2],V(s*.88,1.19,.10),V(1.36,.22,1.25),A(0,s*.65,s*.13),nil,tag)
+            wedge(p[3],V(s*1.29,1.20,.29),V(.67,.12,.52),A(0,s*.4,s*.13),neon,tag)
+            orb(black,V(s*.24,1.42,-.54),V(.14,.12,.12))
+        end
+        local tag=joint("tail",C(0,1.18,.63))
+        wedge(p[2],V(0,1.14,1.03),V(.19,.18,1.04),A(.12,0,0),nil,tag)
+        orb(p[3],V(0,1.14,1.47),V(.20,.16,.22),neon,tag)
+    elseif id=="nautilus" then
+        -- Original sculpt-inspired native tier, no EditableMesh dependency.
+        -- Curved spiral ribs use connected finite rods; the six curled arms share
+        -- their own joint with their tip and never manufacture Instances per frame.
+        local bronze,gold,teal,light=hex("BB762E"),hex("FFE3A0"),hex("28444A"),hex("88F8E9")
+        local shell=premiumOrb(bronze,V(0,1.17,.12),V(1.22,1.48,1.42),metal)
+        shell.Name="NautilusShell"
+        -- Two-sided gold logarithmic spiral. Surface points follow the ellipsoid.
+        for _,side in {-1,1} do
+            local last
+            for j=0,7 do
+                local t=j/7; local a=-.6+PI*2*1.10*t
+                local r=.08+.83*t^1.30
+                local x=side*(.61*math.sqrt(1-r*r)+.028)
+                local q=V(x,1.17+.74*r*math.sin(a),.12-.71*r*math.cos(a))
+                if last then
+                    local d=(q-last).Unit*.022
+                    local rod=bar(gold,last-d,q+d,.070,nil,metal)
+                    rod.Name="NautilusSpiral"
+                end
+                if j==0 then premiumOrb(light,q,V(.075,.15,.15),neon).Name="NautilusSpiralCore" end
+                last=q
+            end
+        end
+        for _,side in {-1,1} do
+            wedge(gold,V(side*.37,1.91,.07),V(.18,.40,.24),A(0,0,-side*.18)*A(0,side*PI/2,0),metal).Name="NautilusCrown"
+        end
+        wedge(gold,V(0,2.03,.10),V(.19,.50,.25),A(0,PI/2,0),metal).Name="NautilusCrown"
+        premiumOrb(cream,V(.105,2.265,.10),V(.12,.12,.12),neon)
+        premiumOrb(gold,V(0,.83,-.54),V(1.03,.89,.23),metal).Name="NautilusLip"
+        premiumOrb(teal,V(0,.75,-.67),V(.87,.64,.54),metal).Name="NautilusFace"
+        for _,side in {-1,1} do
+            premiumOrb(light,V(side*.23,.82,-.923),V(.22,.23,.10),neon).Name="NautilusEye"
+            premiumOrb(black,V(side*.23,.82,-.97),V(.09,.15,.043)).Name="NautilusPupil"
+            for j=1,3 do
+                local x=side*(.08+j*.09)
+                local tag=joint("tendril"..side.."_"..j,C(x,.60,-.72))
+                local a,b,d=V(x,.59,-.76),V(x+side*.058,.32,-.99),V(x+side*.13,.32+j*.032,-1.16)
+                local color=if j==2 then gold else teal
+                bar(color,a,b,.17,tag,metal).Name="NautilusTendril"
+                -- Rounded curved elbow joins the bent second section without a floating bead.
+                bar(color,b,d,.13,tag,metal).Name="NautilusTendrilTip"
+                if j==2 then premiumOrb(light,d,V(.105,.105,.105),neon,tag).Name="NautilusTendrilGlow" end
+            end
+        end
+    elseif id=="oracle" then
+        -- Dark relic, one glowing eye, asymmetric orbit glints and articulated fins.
+        local shell,plateColor,brass,pink=hex("382747"),hex("AF458B"),hex("B99268"),hex("FF80DB")
+        premiumOrb(shell,V(0,1.31,.04),V(.92,1.55,.70),metal).Name="OracleShell"
+        premiumOrb(brass,V(0,1.49,-.28),V(.87,.64,.18),metal).Name="OracleEyeRim"
+        premiumOrb(black,V(0,1.49,-.36),V(.77,.50,.14),metal)
+        premiumOrb(cream,V(0,1.49,-.44),V(.64,.37,.14),neon).Name="OracleEye"
+        premiumOrb(pink,V(0,1.49,-.505),V(.30,.31,.09),neon)
+        premiumOrb(black,V(0,1.49,-.555),V(.10,.24,.055)).Name="OraclePupil"
+        for _,side in {-1,1} do
+            wedge(plateColor,V(side*.27,1.93,.01),V(.18,.52,.30),A(0,0,-side*.22)*A(0,side*PI/2,0),metal).Name="OracleCrest"
+            local tag=joint("oracleFin"..side,C(side*.34,1.40,.04))
+            wedge(shell,V(side*.67,1.64,.08),V(.27,1.14,.85),A(0,0,-side*.27)*A(0,side*PI/2,0),metal,tag).Name="OracleFin"
+            wedge(plateColor,V(side*.72,1.60,-.055),V(.13,.88,.65),A(0,0,-side*.27)*A(0,side*PI/2,0),metal,tag).Name="OracleFinPanel"
+            bar(brass,V(side*.43,1.46,-.13),V(side*.91,2.04,-.12),.075,tag,metal).Name="OracleFinEdge"
+            wedge(plateColor,V(side*.61,.98,.08),V(.20,.56,.30),A(0,0,side*.32)*A(0,-side*PI/2,0),metal,tag)
+        end
+        local halo=joint("oracleHalo",C(0,1.38,.32))
+        for j=0,7 do
+            local a=j*PI/4+.07
+            local b=a+PI/4-.14
+            local start=V(.95*math.cos(a),1.38+.98*math.sin(a),.32)
+            local finish=V(.95*math.cos(b),1.38+.98*math.sin(b),.32)
+            bar(brass,start,finish,.060,halo,metal).Name="OracleHaloArc"
+        end
+        for j=0,3 do
+            local a=j*PI/2+PI/4
+            local q=V(.99*math.cos(a),1.38+1.01*math.sin(a),.29)
+            plate(pink,q,V(.12,.12,.10),A(0,0,a+PI/4),halo,neon).Name="OracleHaloGlint"
+        end
+        local tail=joint("oracleTail",C(0,.76,.05))
+        premiumOrb(shell,V(0,.66,.04),V(.36,.42,.33),metal,tail)
+        wedge(plateColor,V(0,.43,.08),V(.27,.45,.22),A(0,PI/4,PI),metal,tail).Name="OraclePendant"
+        premiumOrb(pink,V(0,.25,.09),V(.13,.16,.13),neon,tail)
     else
         -- Rounder, friendlier collection silhouettes provide contrast to the mythic rigs.
         orb(p[1],V(0,.80,.12),V(1.38,.98,1.42))
@@ -243,20 +368,63 @@ local function makePet(id)
             end
         end
     end
-    return {model=m,parts=pieces,joints=joints,k=k}
+    return {model=m,parts=pieces,joints=joints,k=k,premium=if id=="oracle" or id=="nautilus" then id else nil}
 end
+local HOLD,WINDUP,STRIKE=.44,.9,1.35
 local function pose(pet,cf,t,moving,action,gait)
     if pet.mesh then Meshes.pose(pet.mesh,cf,t,moving,action,gait) return end
     local k=pet.k
     local amplitude=if k=="Leviathan" then .18 elseif k=="Moth" then .30 elseif k=="Jackal" then .035 else .12
     local base=cf*C(0,amplitude*math.sin(t*(k=="Jackal" and 8 or 2.6)),0)
+    -- Procedural companions also anticipate, strike and settle if a sculpt
+    -- hasn't loaded. Keep the follower spring and gameplay position intact.
+    if action and action[1]=="Skill" and not player:GetAttribute("LowFX") then
+        local charge=math.min(1,action[2]/HOLD)
+        local release=math.max(0,(action[2]-HOLD)/(1-HOLD))
+        local lean=charge*math.max(0,1-release*5)
+        local strike=math.sin(PI*release)*(1-release)^2*2.4
+        if k=="Jackal" then
+            base=base*C(0,-.2*lean+.55*strike,.38*lean-1.9*strike)*A(-.18*lean+.21*strike,0,0)
+        elseif k=="Moth" then
+            base=base*C(0,.6*lean+1.35*strike,-.6*strike)*A(.23*lean-.38*strike,0,0)
+        elseif k=="Hydra" then
+            base=base*C(0,.3*lean,-.8*strike)*A(.18*lean-.45*strike,.3*strike*math.sin(release*PI*5),0)
+        elseif k=="Leviathan" then
+            base=base*C(0,.5*lean+.85*strike,-strike)*A(.16*lean-.34*strike,0,.6*strike)
+        else
+            base=base*C(0,.7*strike,.18*lean-.75*strike)*A(.24*lean-.42*strike,0,.21*strike)
+        end
+    end
     if k=="Jackal" and moving then
         base=base*C(0,.06*math.abs(math.sin(t*8)),0)*A(.04*math.cos(t*8),0,0)
+    end
+    -- Arc-shaped skill/hatch posture with bounded, reversible motion. Idle previews
+    -- and remote LOD use the same geometry. No reward/timing authority is changed.
+    local burst,hold=0,0
+    if pet.premium and action then
+        local u=math.clamp(action[2],0,1)
+        if action[1]=="Skill" then
+            hold=math.clamp(u/.28,0,1)*(1-math.clamp((u-.44)/.12,0,1))
+            burst=math.max(0,1-math.abs(u-.61)/.23)
+        elseif action[1]=="Hatch" then burst=math.sin(u*PI) end
+        base=base*C(0,.10*burst-.035*hold,0)*A(.10*burst-.07*hold,0,0)
     end
     local transforms={}
     for name,pivot in pet.joints do
         local delta=CFrame.identity
-        if name:sub(1,4)=="coil" then
+        if name=="oracleHalo" then
+            delta=A(0,0,t*.95+burst*.30)
+        elseif name:sub(1,9)=="oracleFin" then
+            local side=tonumber(name:sub(10)) or 1
+            delta=A(side*.025*math.sin(t*2.5),side*(.12+.15*math.sin(t*2.8)+.25*hold-.37*burst),side*(.09+.22*math.sin(t*2.8-.2)+.17*hold-.20*burst))
+        elseif name=="oracleTail" then
+            delta=A(.13*math.sin(t*3-.6)+.18*hold-.18*burst,0,.14*math.sin(t*2.5-.7))
+        elseif name:sub(1,7)=="tendril" then
+            local side,j=name:match("^tendril(-?%d+)_(%d+)$")
+            side,j=tonumber(side) or 1,tonumber(j) or 1
+            local q=t*(if moving then 5.2 else 2.5)-j*.69+side*.16
+            delta=A((if moving then .17 else .10)*math.sin(q)+.23*hold-.20*burst,side*(.08+.10*math.sin(q-.4)-.16*hold+.25*burst),side*.08*math.sin(q+.3))
+        elseif name:sub(1,4)=="coil" then
             local i=tonumber(name:sub(5)) or 1
             delta=C(.06*math.sin(t*2.6-i*.49),.12*math.sin(t*2.2-i*.46),.035*math.cos(t*3-i*.5))*A(.04*math.sin(t*2-i),.09*math.sin(t*2-i*.6),.08*math.cos(t*2-i*.4))
         elseif name:sub(1,4)=="wing" then
@@ -300,35 +468,90 @@ end
 local follow={}
 local clearOwner=function(_) end
 local visuals={}
-function visuals.mountPreview(viewport,id,animated)
+local function previewPoints(pet,right,up,back,animated)
+    local out={}
+    local function collect()
+        for _,p in ipairs(pet.model:GetDescendants()) do
+            if p:IsA("BasePart") and p.Transparency<.98 then
+                local half=p.Size*.5
+                for _,x in ipairs({-1,1}) do for _,y in ipairs({-1,1}) do for _,z in ipairs({-1,1}) do
+                    local v=(p.CFrame*C(half.X*x,half.Y*y,half.Z*z)).Position
+                    table.insert(out,V(v:Dot(right),v:Dot(up),v:Dot(back)))
+                end end end
+            end
+        end
+    end
+    -- Once per mounted model, not per frame. Capture four idle/yaw extremes for
+    -- animated hero portraits, and only the actual still pose for browse cards.
+    if animated then
+        -- Native premium halo/tendril cycles run independently. Capture a
+        -- longer set once, with margin; no camera updates in RenderStepped.
+        local duration=pet.mesh and pet.mesh.kit and pet.mesh.kit.clips.Idle[1] or (if pet.premium then 8 else 2.4)
+        local samples=if pet.premium then 16 else 4
+        for i=0,samples-1 do
+            pose(pet,A(0,if i%2==0 then -.2 else .2,0),duration*i/samples,false)
+            collect()
+        end
+    end
+    pose(pet,CFrame.identity,.4,false)
+    collect()
+    return out
+end
+function visuals.mountPreview(viewport,id,animated,aspectHint)
     local world=Instance.new("WorldModel")
     world.Name="PetPreviewWorld"
     world.Parent=viewport
     local pet=makePet(id)
     pet.model.Parent=world
-    viewport.Ambient=Color3.fromRGB(147,163,188)
-    viewport.LightColor=Color3.fromRGB(255,229,191)
-    viewport.LightDirection=V(-.6,-1,-.8)
     local cam=Instance.new("Camera")
     cam.Name="PetPreviewCamera"
     local eye,target,fov=previewCamera(pet.k)
-    cam.CFrame=CFrame.lookAt(eye,target)
+    local back=(eye-target).Unit
+    local right=V(0,1,0):Cross(back).Unit
+    local up=back:Cross(right)
+    -- Brighter cool ambient exposes dark sculpted faces. Warm near-white key
+    -- comes from the viewer's upper-left, not behind the visible face.
+    local dark=pet.k=="Leviathan" or pet.k=="Jackal" or pet.k=="Moth"
+    viewport.Ambient=if dark then Color3.fromRGB(207,218,231) else Color3.fromRGB(180,195,211)
+    viewport.LightColor=Color3.fromRGB(255,241,218)
+    viewport.LightDirection=(back*.84+up*.43-right*.32).Unit
     cam.FieldOfView=fov
     cam.Parent=viewport
     viewport.CurrentCamera=cam
-    pose(pet,CFrame.identity,.4,false)
-    local connection,ancestry
+    local connection,ancestry,sizeConnection
     local done=false
+    local points={}
+    local lastAspect=nil
+    local function reframe(force)
+        if done then return end
+        local size=viewport.AbsoluteSize
+        local offsets=viewport.Size
+        local fallback=if offsets then Framing.aspect(offsets.X.Offset,offsets.Y.Offset,aspectHint) else (aspectHint or 1)
+        local aspect=Framing.aspect(size.X,size.Y,fallback)
+        if not force and lastAspect and math.abs(aspect-lastAspect)<.015 then return end
+        lastAspect=aspect
+        if #points==0 then cam.CFrame=CFrame.lookAt(eye,target); return end
+        local fit=Framing.fit(points,aspect,fov,if animated then (if pet.premium then .82 else .90) else .94)
+        local center=right*fit.x+up*fit.y+back*fit.z
+        cam.CFrame=CFrame.lookAt(center+back*fit.distance,center)
+    end
+    local function prepare()
+        points=previewPoints(pet,right,up,back,animated)
+        reframe(true)
+    end
+    prepare()
+    sizeConnection=viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() reframe(false) end)
     local function cleanup()
         if done then return end
         done=true
         if connection then connection:Disconnect() end
         if ancestry then ancestry:Disconnect() end
+        if sizeConnection then sizeConnection:Disconnect() end
         if viewport.CurrentCamera==cam then viewport.CurrentCamera=nil end
         world:Destroy(); cam:Destroy()
     end
     -- Cards open with the native model and upgrade when the sculpted one has loaded.
-    if not pet.mesh and pet.k~="Common" then
+    if not pet.mesh and (pet.k~="Common" or id=="sproutling" or id=="lantern" or id=="comet" or id=="gull" or id=="oracle" or id=="nautilus") then
         task.spawn(function()
             for _=1,80 do
                 task.wait(.25)
@@ -337,7 +560,7 @@ function visuals.mountPreview(viewport,id,animated)
                     pet.model:Destroy()
                     pet=makePet(id)
                     pet.model.Parent=world
-                    pose(pet,CFrame.identity,.4,false)
+                    prepare()
                     return
                 end
             end
@@ -354,25 +577,136 @@ function visuals.mountPreview(viewport,id,animated)
     end
     return cleanup
 end
-function visuals.cleanup(plr)
-    clearOwner(plr)
-    local x=follow[plr]
-    if x then
-        x.pet.model:Destroy()
-        follow[plr]=nil
+-- Editions decorate rather than recolor the original pet silhouette. Three facet counts
+-- identify tiers even without color vision; split event glints stay distinct from them.
+local tierPaint={
+    Gold={hex("FFD36A")},
+    Diamond={hex("8FF1FF"),hex("C6FAFF")},
+    Prismatic={hex("FFC0F1"),hex("88ECCA"),hex("B4B1FF")},
+}
+local eventPaint={
+    crimson=hex("FF768C"),slime=hex("83EDAE"),meteor=hex("FFC889"),
+    celestial=hex("B8B8FF"),solar=hex("FFD97D"),eclipse=hex("C6D2FF"),
+}
+local layoutDirty=true
+local function destroySlot(x)
+    if x.pet then x.pet.model:Destroy(); x.pet=nil end
+    x.last=nil; x.hiddenAt=nil; x.marks=nil; x.badge=nil; x.badgeAnchor=nil
+end
+local function addEdition(x)
+    local model=x.pet.model
+    model.Name=string.format("Slot%d_%s_%s_%s",x.index,x.id,x.desc.tier,x.desc.variant)
+    local marks={}
+    local shades=tierPaint[x.desc.tier]
+    if shades then
+        for i,color in ipairs(shades) do
+            local shard=part(model,color,V(.24,.28,.24),CFrame.identity,nil,metal)
+            shard.Name="TierFacet"
+            table.insert(marks,{part=shard,offset=V((i-(#shades+1)/2)*.36,2.7,.68),facet=true})
+        end
+    end
+    local color=eventPaint[x.desc.variant]
+    if color then
+        for _,sign in ipairs({-1,1}) do
+            local glint=part(model,color,V(.24,.24,.24),CFrame.identity,ball,neon)
+            glint.Name="EventGlint"
+            table.insert(marks,{part=glint,offset=V(sign*.83,2.5,.7)})
+        end
+    end
+    x.marks=marks; x.badge=nil; x.badgeAnchor=nil
+    if shades or color then
+        local anchor=part(model,ink,V(.05,.05,.05),CFrame.identity,nil,nil,1)
+        anchor.Name="EditionBadgeAnchor"
+        local badge=Instance.new("BillboardGui")
+        badge.Name="CompanionEdition"; badge.Size=UDim2.fromOffset(156,20)
+        badge.StudsOffset=V(0,.24,0); badge.MaxDistance=31; badge.AlwaysOnTop=false
+        badge.Parent=anchor
+        local label=Instance.new("TextLabel")
+        label.Size=UDim2.fromScale(1,1); label.BackgroundTransparency=1
+        local tier=if shades then x.desc.tier:upper() else ""
+        local variant=if color then x.desc.variant:upper() else ""
+        label.Text=tier..(if #tier>0 and #variant>0 then "  /  " else "")..variant
+        label.TextSize=12; label.Font=Enum.Font.GothamBold
+        label.TextColor3=color or shades[1]
+        label.TextStrokeTransparency=.18; label.TextStrokeColor3=ink
+        label.Parent=badge
+        x.badge=badge; x.badgeAnchor=anchor
     end
 end
+local function buildSlot(x,allowMesh)
+    destroySlot(x)
+    x.pet=makePet(x.id,not allowMesh)
+    addEdition(x)
+    x.sync=-math.huge
+end
+local function markPose(x,cf,t,reduced,isLocal,distance)
+    for i,mark in ipairs(x.marks or {}) do
+        local float=if reduced then 0 else .07*math.sin(t*1.8+x.index*.9+i)
+        mark.part.CFrame=cf*C(mark.offset+V(0,float,0))*A(0,if reduced then PI/4 else t*.65+i*.7,if mark.facet then PI*.25 else 0)
+    end
+    if x.badgeAnchor then
+        x.badgeAnchor.CFrame=cf*C(0,3.01,.7)
+        x.badge.Enabled=isLocal or distance<27
+    end
+end
+local function refreshSlots(plr,state)
+    local raw=plr:GetAttribute("EquippedPetSlots")
+    local slots=FollowerPolicy.decode(raw,state.legacy,PetNames,function(str) return Http:JSONDecode(str) end)
+    local old=state.slots
+    local changed=not FollowerPolicy.same(old[1] and old[1].desc,slots[1])
+    if not old[1] and not slots[1] then changed=false end
+    if changed then
+        clearOwner(plr)
+        for _,x in ipairs(old) do x.action=nil end
+    end
+    local used,new={},{}
+    for i,desc in ipairs(slots) do
+        -- Match positions first, then a displaced owned copy; duplicates remain distinct.
+        local index
+        if old[i] and not used[i] and FollowerPolicy.same(old[i].desc,desc) then index=i
+        else
+            for j,x in ipairs(old) do
+                if not used[j] and FollowerPolicy.same(x.desc,desc) then index=j; break end
+            end
+        end
+        local x
+        if index then
+            used[index]=true; x=old[index]
+            if index~=i then x.action=nil end
+        else x={id=desc.species,last=nil,sync=-math.huge} end
+        x.index=i; x.desc=desc
+        if x.pet then x.pet.model.Name=string.format("Slot%d_%s_%s_%s",i,x.id,desc.tier,desc.variant) end
+        new[i]=x
+    end
+    for i,x in ipairs(old) do if not used[i] then destroySlot(x) end end
+    state.slots=new
+    layoutDirty=true
+end
+function visuals.cleanup(plr)
+    clearOwner(plr)
+    local state=follow[plr]
+    if not state then return end
+    if state.connection then state.connection:Disconnect() end
+    for _,x in ipairs(state.slots) do destroySlot(x) end
+    follow[plr]=nil
+    layoutDirty=true
+end
 function visuals.follow(plr,id,reduced)
-    if not id or id=="" then visuals.cleanup(plr) return end
-    local old=follow[plr]
-    if old and old.id==id then old.reduced=reduced return end
-    visuals.cleanup(plr)
-    local pet=makePet(id)
-    follow[plr]={id=id,pet=pet,reduced=reduced,last=nil,sync=0}
+    -- Keep watching even when there is no primary. Same-species additions/fusions and
+    -- clearing secondary slots do not change the legacy EquippedPet attribute.
+    local state=follow[plr]
+    if not state then
+        state={slots={},count=0,meshAllowed={}}
+        follow[plr]=state
+        state.connection=plr:GetAttributeChangedSignal("EquippedPetSlots"):Connect(function()
+            if follow[plr]==state then refreshSlots(plr,state) end
+        end)
+    end
+    state.legacy=id; state.reduced=reduced
+    refreshSlots(plr,state)
 end
 Players.PlayerRemoving:Connect(visuals.cleanup)
--- Skill clip: wind up and hold while the player aims, then strike on release.
-local HOLD,WINDUP,STRIKE=.44,.9,1.35
+-- Only the primary companion uses the existing skill animation and server skill contract.
 local function skillAction(x,t)
     local a=x.action
     if not a then return nil end
@@ -385,7 +719,8 @@ local function skillAction(x,t)
     return {"Skill",math.min((t-a.start)/WINDUP,1)*HOLD}
 end
 local function playSkill(owner,mode)
-    local x=owner and follow[owner]
+    local state=owner and follow[owner]
+    local x=state and state.slots[1]
     if not x then return end
     local t=os.clock()
     if mode=="start" then x.action={start=t}
@@ -394,52 +729,125 @@ local function playSkill(owner,mode)
         x.action={start=t,released=t,from=held}
     else x.action=nil end
 end
+local function rootFor(plr)
+    local char=plr.Character
+    local human=char and char:FindFirstChildOfClass("Humanoid")
+    if not human or human.Health<=0 then return nil end
+    return char:FindFirstChild("HumanoidRootPart")
+end
+local candidates={}
+local function choose(eye)
+    table.clear(candidates)
+    for plr,state in follow do
+        local hrp=rootFor(plr)
+        local distance=if hrp and eye then (hrp.Position-eye).Magnitude else math.huge
+        state.count,state.distance=0,distance
+        table.clear(state.meshAllowed)
+        if hrp and plr==player then
+            state.count=#state.slots
+            for i in ipairs(state.slots) do state.meshAllowed[i]=true end
+            state.distance=if eye then distance else 0
+        elseif distance<120 and #state.slots>0 then
+            table.insert(candidates,{plr=plr,state=state,distance=distance})
+        end
+    end
+    table.sort(candidates,function(a,b)
+        if a.distance~=b.distance then return a.distance<b.distance end
+        return a.plr.UserId<b.plr.UserId
+    end)
+    local visible,mesh=FollowerPolicy.RemoteVisibleBudget,FollowerPolicy.RemoteMeshBudget
+    for _,candidate in ipairs(candidates) do
+        local state=candidate.state
+        local n=FollowerPolicy.remoteCount(#state.slots,candidate.distance,visible)
+        state.count=n
+        visible-=n
+        local m=FollowerPolicy.remoteMeshes(n,candidate.distance,mesh)
+        for i=1,n do
+            if m>0 and kind(state.slots[i].id)~="Common" then
+                state.meshAllowed[i]=true; m-=1; mesh-=1
+            end
+        end
+    end
+end
+local viewTime,selectAt=0,0
 Run.RenderStepped:Connect(function(dt)
+    viewTime+=math.clamp(dt,0,.25)
     local eye=workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
     local t=os.clock()
-    for plr,x in follow do
-        local hrp=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-        local distance=if hrp and eye then (hrp.Position-eye).Magnitude else math.huge
-        local near=distance<120
-        if near then
-            local target=hrp.CFrame*C(3.6,-1.5,3.5)
-            if not x.last or (x.last.Position-target.Position).Magnitude>18 then
-                x.last,x.at,x.velocity,x.yaw,x.bank,x.pitch,x.gait=target,target.Position,Vector3.zero,nil,0,0,0
-            end
-            -- A damped spring gives each pet weight: it lags, catches up and settles.
-            local h=math.min(dt,.05)
-            local heavy=if x.pet.k=="Leviathan" then 9.5 elseif x.pet.k=="Jackal" then 15 else 12
-            x.velocity+=((target.Position-x.at)*heavy*heavy-x.velocity*2*heavy)*h
-            x.at+=x.velocity*h
-            local flat=x.velocity*V(1,0,1)
-            local pace=flat.Magnitude
-            local look=if pace>3 then flat.Unit else target.LookVector
-            local want=math.atan2(-look.X,-look.Z)
-            x.yaw=x.yaw or want
-            local turn=(want-x.yaw+PI)%(2*PI)-PI
-            local step=turn*(1-math.exp(-h*heavy*.8))
-            x.yaw+=step
-            -- Bank into turns and dip the nose when speeding up.
-            x.bank+=(math.clamp(step/math.max(h,1e-3)*.09,-.42,.42)-x.bank)*(1-math.exp(-h*8))
-            x.pitch+=(math.clamp(-pace*.007,-.18,0)-x.pitch)*(1-math.exp(-h*6))
-            x.gait+=pace*h/(if x.pet.k=="Jackal" then 7.5 elseif x.pet.k=="Moth" then 11 else 13)+(if x.pet.k=="Moth" then h*.7 else 0)
-            x.last=C(x.at)*A(0,x.yaw,0)*A(x.pitch,0,x.bank)
-            if x.pet.model.Parent~=followers then x.pet.model.Parent=followers end
-            local rate=if distance>70 then 12 elseif x.reduced or distance>34 then 24 else 60
-            if t-x.sync>=1/rate then
-                x.sync=t
-                -- Swap in the sculpted model once it has finished loading.
-                if not x.pet.mesh and Meshes.get(x.id) then
-                    x.pet.model:Destroy()
-                    x.pet=makePet(x.id)
-                    x.pet.model.Parent=followers
+    if layoutDirty or viewTime>=selectAt then
+        choose(eye); layoutDirty=false; selectAt=viewTime+.18
+    end
+    -- Hide and evict all old out-of-budget visuals before allocating any new ones.
+    -- This bounds visible models and mesh clones even when LOD priorities swap.
+    local cached=FollowerPolicy.RemoteCacheBudget
+    for plr,state in follow do
+        local hrp=rootFor(plr)
+        local me=plr==player
+        for i,x in ipairs(state.slots) do
+            if x.pet then
+                if x.pet.mesh and (not state.meshAllowed[i] or not hrp or i>state.count) then
+                    destroySlot(x)
+                elseif not hrp or i>state.count then
+                    x.pet.model.Parent=nil; x.last=nil
+                    x.hiddenAt=x.hiddenAt or viewTime
+                    -- Small bounded grace cache prevents remote LOD threshold thrashing.
+                    if me then
+                        if viewTime-x.hiddenAt>2 then destroySlot(x) end
+                    elseif cached>0 and viewTime-x.hiddenAt<1.5 then
+                        cached-=1
+                    else destroySlot(x) end
                 end
-                local ground=if x.pet.mesh and x.pet.k=="Jackal" then C(0,-1.45,0) else CFrame.identity
-                pose(x.pet,x.last*ground,t,x.velocity.Magnitude>2.5,skillAction(x,t),x.gait)
             end
-        else
-            x.pet.model.Parent=nil
-            x.last=nil
+        end
+    end
+    for plr,state in follow do
+        local hrp=rootFor(plr)
+        local me=plr==player
+        if hrp~=state.root then
+            state.root=hrp
+            for _,x in ipairs(state.slots) do x.last=nil; x.action=nil end
+            layoutDirty=true
+        end
+        local reduced=state.reduced or player:GetAttribute("LowFX")==true
+        for i,x in ipairs(state.slots) do
+            if hrp and i<=state.count then
+                local allowMesh=state.meshAllowed[i]==true
+                if not x.pet or (allowMesh and not x.pet.mesh and Meshes.get(x.id)) then
+                    buildSlot(x,allowMesh)
+                end
+                local sx,sy,sz=FollowerPolicy.offset(i)
+                local target=hrp.CFrame*C(sx,sy,sz)
+                local reset=not x.last or (x.last.Position-target.Position).Magnitude>18
+                if reset then
+                    x.last,x.at,x.velocity,x.yaw,x.bank,x.pitch,x.gait=target,target.Position,Vector3.zero,nil,0,0,0
+                end
+                -- Each lane has its own spring, gait and yaw. Never alias duplicate stacks.
+                local h=math.min(dt,.05)
+                local heavy=if x.pet.k=="Leviathan" then 9.5 elseif x.pet.k=="Jackal" then 15 else 12
+                x.velocity+=((target.Position-x.at)*heavy*heavy-x.velocity*2*heavy)*h
+                x.at+=x.velocity*h
+                local flat=x.velocity*V(1,0,1)
+                local pace=flat.Magnitude
+                local look=if pace>3 then flat.Unit else target.LookVector
+                local want=math.atan2(-look.X,-look.Z)
+                x.yaw=x.yaw or want
+                local turn=(want-x.yaw+PI)%(2*PI)-PI
+                local delta=turn*(1-math.exp(-h*heavy*.8))
+                x.yaw+=delta
+                x.bank+=(math.clamp(delta/math.max(h,1e-3)*.09,-.42,.42)-x.bank)*(1-math.exp(-h*8))
+                x.pitch+=(math.clamp(-pace*.007,-.18,0)-x.pitch)*(1-math.exp(-h*6))
+                x.gait+=pace*h/(if x.pet.k=="Jackal" then 7.5 elseif x.pet.k=="Moth" then 11 else 13)+(if x.pet.k=="Moth" then h*.7 else 0)
+                x.last=C(x.at)*A(0,x.yaw,0)*A(x.pitch,0,x.bank)
+                local rate=if not me and state.distance>70 then 12 elseif reduced or not me then 24 elseif i>1 then 40 else 60
+                if reset or viewTime-x.sync>=1/rate then
+                    x.sync=viewTime
+                    local ground=if x.pet.mesh and x.pet.k=="Jackal" then C(0,-1.45,0) else CFrame.identity
+                    pose(x.pet,x.last*ground,t+i*.13,x.velocity.Magnitude>2.5,if i==1 then skillAction(x,t) else nil,x.gait)
+                    markPose(x,x.last,t,reduced,me,state.distance)
+                end
+                if x.pet.model.Parent~=followers then x.pet.model.Parent=followers end
+                x.hiddenAt=nil
+            end
         end
     end
 end)
@@ -583,12 +991,20 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     reduced=lowFx(reduced)
     local k=kind(id)
     local p=palettes[k]
+    -- High-tier original native companions have their own short localized reveal,
+    -- not the four Mythic cinematic paths or extra camera movement.
+    local rank=({ray=1,nautilus=2,oracle=3})[id]
+    local newHigh=rank~=nil and not reduced
+    if rank then
+        local c=commonColors[id]
+        p={c:Lerp(ink,.62),c,c:Lerp(hex("FFF7D9"),.48)}
+    end
     if localOwner then visuals.skip() end
     local cam=workspace.CurrentCamera
     if not localOwner and cam and (cam.CFrame.Position-origin).Magnitude>100 then return function() end,0 end
     local rare=k~="Common"
-    local duration=if not rare then .90 elseif reduced then 1.3 else Cinema.Length
-    local f,kill=group("Hatch_"..k,duration+.5,owner or (localOwner and player or nil))
+    local duration=if newHigh then 1.22+.16*rank elseif not rare then .90 elseif reduced then 1.3 else Cinema.Length
+    local f,kill=group("Hatch_"..(if rank then id else k),duration+.5,owner or (localOwner and player or nil))
     if not f then return function() end,0 end
     local cancelled=false
     local conn,scene
@@ -770,14 +1186,20 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
                     outline.Parent=pet.model
                     tween(outline,.48,{FillTransparency=1,OutlineTransparency=.78})
                 end
-                burst(f,origin+V(0,1,0),p[3],reduced and 5 or 14,3.4)
+                if newHigh then
+                    -- Two thin stationary/short-lived beam rings and one bounded emission.
+                    -- No camera cut, postprocessing pulse, or new per-frame allocation.
+                    ring(f,origin+V(0,.07,0),2.75+.22*rank,p[2],12,.48)
+                    ring(f,origin+V(0,.11,0),1.55+.18*rank,p[3],12,.35)
+                end
+                burst(f,origin+V(0,1,0),p[3],if reduced then 5 elseif newHigh then 14+rank*3 else 14,3.4)
                 snd(f,origin,k,2)
             end
         else
             local rise=math.clamp((elapsed-revealAt)/.36,0,1)
             rise=1-(1-rise)^3
             -- The shell opens during the second half of the authored hatch clip.
-            local act=if pet.mesh then {"Hatch",.6+.4*math.clamp((elapsed-revealAt)/math.max(.6,duration-revealAt-.3),0,1)} else nil
+            local act=if pet.mesh or pet.premium then {"Hatch",.6+.4*math.clamp((elapsed-revealAt)/math.max(.6,duration-revealAt-.3),0,1)} else nil
             pose(pet,C(origin+V(0,.05+.22*rise,0))*A(0,-.28+.38*rise,0),elapsed,false,act)
         end
     end)
@@ -796,6 +1218,9 @@ function visuals.skill(id,phase,origin,aim,points,owner)
     if isStart then playSkill(owner,"start") elseif finish then playSkill(owner,"release") end
     local slot=if isStart then phaseFX else markFX
     local rec=owner and phaseData[owner]
+    -- Echo results arrive after Hydra's release. They are not a new cast:
+    -- replacing markFX here used to cut off the three replay heads.
+    if mode:find("mark") and (not rec or rec.k~=k or not rec.folder.Parent) then return end
     local priorPoints=rec and table.clone(rec.points)
     if owner and mode:find("mark") and rec and rec.k==k and rec.folder.Parent then
         -- Mutate persistent bounded marker geometry rather than spawn a group per sample.
@@ -863,6 +1288,10 @@ function visuals.skill(id,phase,origin,aim,points,owner)
     end
     if (target-origin).Magnitude>45 then target=origin+(target-origin).Unit*45 end
     snd(f,origin,k,finish and 2 or 1)
+    if mode=="skillrelease" then
+        local route=if k=="Jackal" then priorPoints or {} else points or {}
+        releaseRibbons(f,id,origin,target,route,owner)
+    end
     if k=="Leviathan" then
         ring(f,origin+V(0,.16,0),4.5,p[3],n,.25)
         for i=1,(reduced and 4 or 9) do
@@ -954,8 +1383,18 @@ function visuals.skill(id,phase,origin,aim,points,owner)
             end
         end
     else
-        ring(f,origin+V(0,.12,0),3,p[3],n,.45)
-        burst(f,origin+V(0,.6,0),p[3],reduced and 4 or 8,2.5)
+        -- Aimed scoops resolve at the aim point. Show the real catch radius
+        -- and mark only pickups confirmed in the server's release message.
+        local info=PetNames[id]
+        local radius=info and info.scoopRadius or 8
+        local tint=commonColors[id] or p[3]
+        ring(f,target+V(0,.12,0),radius,tint,n,.42)
+        burst(f,target+V(0,.6,0),tint,reduced and 4 or 8,2.5)
+        if not reduced then
+            for i=1,math.min(5,#(points or {})) do
+                burst(f,points[i]+V(0,1,0),p[3],5,1.3)
+            end
+        end
     end
 end
 -- Paint the hatch art once play has settled, long before a first egg.
