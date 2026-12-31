@@ -183,7 +183,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
 function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
 function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
 local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
 local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
  warn=function(...) print("WARN",...) end,
  require=function(h)
@@ -200,6 +200,21 @@ local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyo
   return ctx.cache[n]
  end,
  debug={profilebegin=function() end,profileend=function() end}},{__index=getfenv(0)}) return env end
+-- Some historical pure fixtures execute module source directly via
+-- loadstring, with no Roblox script object. Resolve their pure relative
+-- module dependencies to the same real module source, not filesystem fakes.
+local nativeRequire=require
+local rawModuleContext={}
+require=function(path)
+ local name=type(path)=="string" and path:match("^%./([%w_]+)$")
+ if name and SRC[name] then
+  local env=envFor(rawModuleContext,"raw module",nil)
+  local h=shared:FindFirstChild(name)
+  if not h then h=make("Folder");h.Name=name;h.Parent=shared;data[h].mod=name end
+  return env.require(h)
+ end
+ return nativeRequire(path)
+end
 function runScript(name,ctx)
  local parent={}
  local function get(_,n)

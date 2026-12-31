@@ -6,6 +6,7 @@ local E=if scriptRef then require(scriptRef.Parent.WorldEvents) else require("./
 local X=if scriptRef then require(scriptRef.Parent.ExpeditionEconomy) else require("./ExpeditionEconomy")
 local W=if scriptRef then require(scriptRef.Parent.ExpeditionWearables) else require("./ExpeditionWearables")
 local Q=if scriptRef then require(scriptRef.Parent.RoutePermitPolicy) else require("./RoutePermitPolicy")
+local K=if scriptRef then require(scriptRef.Parent.CarryCapacity) else require("./CarryCapacity")
 local M={}
 local function whole(n,min)
     return type(n)=="number" and n>=min and n<1e13 and n%1==0
@@ -148,6 +149,19 @@ function M.read(old,starter)
     assert(whole(d.creditedDucks,0))
     d.lifetimeCreditedDucks=if old.lifetimeCreditedDucks==nil then d.creditedDucks else old.lifetimeCreditedDucks
     assert(whole(d.lifetimeCreditedDucks,0) and d.lifetimeCreditedDucks>=d.creditedDucks,"Invalid lifetime earned credits")
+    d.carryLevel=if old.carryLevel==nil then 0 else old.carryLevel
+    assert(K.validLevel(d.carryLevel),"Invalid carry upgrade level")
+    assert(old.carryReceipts==nil or type(old.carryReceipts)=="table")
+    d.carryReceipts=table.clone(old.carryReceipts or {})
+    local carriedLevels,carryCount={},0
+    for id,level in pairs(d.carryReceipts) do
+        assert(identifier(id) and K.validLevel(level) and level>=1 and level<=d.carryLevel and not carriedLevels[level],"Invalid carry receipt")
+        carriedLevels[level]=true;carryCount+=1
+    end
+    assert(carryCount==d.carryLevel,"Missing carry upgrade receipt")
+    local carrySpent=0
+    for level=0,d.carryLevel-1 do carrySpent+=K.cost(level) end
+    assert(d.lifetimeCreditedDucks>=d.creditedDucks+carrySpent,"Invalid carry upgrade spending proof")
     d.expedition=X.read(old.expedition)
     d.wearables=W.read(old.wearables,d.expedition)
     return d
@@ -166,7 +180,12 @@ function M.variants(d)
     end
     return out
 end
-function M.stats(d) return E.equippedStats(M.variants(d)) end
+function M.stats(d)
+    local e=E.equippedStats(M.variants(d))
+    local species=K.loadoutBps(d.inventory)
+    local factor=if e.duckMultiplier==X.EventMultiplier then species*X.EventMultiplier else species*X.ordinaryMultiplierBps(d.expedition.prestige)/10000
+    return {duckMultiplier=factor/K.Scale,eventMultiplier=e.duckMultiplier,speciesMultiplier=species/K.Scale,speciesBps=species,luckMultiplier=e.luckMultiplier}
+end
 function M.earnedPool(pool,pets,d)
     local rarities={}
     for id,p in pairs(pets) do rarities[id]=p.rarity end
@@ -174,11 +193,12 @@ function M.earnedPool(pool,pets,d)
 end
 -- Snapshot equipped ownership at the accepted physical bank, not later in queue.
 function M.bankAward(d,n,tokenRate)
-    assert(whole(n,1) and n<=1000000 and whole(tokenRate,1))
-    local multiplier=M.stats(d).duckMultiplier
-    local delta,carry=X.creditAward(d.expedition,n,multiplier)
+    assert(whole(n,1) and n<=K.Max and whole(tokenRate,1))
+    local stats=M.stats(d)
+    local multiplier=stats.eventMultiplier
+    local delta,carry=X.creditAward(d.expedition,n,multiplier,stats.speciesBps)
     return {amount=n*tokenRate,physical=n,credited=delta,tokenRate=tokenRate,eventMultiplier=multiplier,
-        prestige=d.expedition.prestige,carryBefore=d.expedition.creditCarryBps,carryAfter=carry}
+        speciesBps=stats.speciesBps,prestige=d.expedition.prestige,carryBefore=d.expedition.creditCarryBps,carryAfter=carry}
 end
 local function legacySlots(d,pet)
     if pet=="" then return {} end
@@ -201,9 +221,13 @@ local function legacySlots(d,pet)
 end
 local function sig(op)
     if op.kind=="obbyCredit" then return "obbyCredit:350" end
+    if op.kind=="carryUpgrade" then return "carryUpgrade:"..tostring(op.expectedLevel) end
     if op.kind=="earn" then
         local old=table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":")
-        if op.eventMultiplier~=nil then return old..":"..table.concat({op.eventMultiplier,op.prestige,op.carryBefore,op.carryAfter},":") end
+        if op.eventMultiplier~=nil then
+            local snap=old..":"..table.concat({op.eventMultiplier,op.prestige,op.carryBefore,op.carryAfter},":")
+            return if op.speciesBps~=nil then snap..":species:"..tostring(op.speciesBps) else snap
+        end
         return old
     end
     if op.kind=="expedition" then
@@ -222,7 +246,11 @@ function M.apply(old,starter,op)
         assert(whole(op.amount,1))
         if op.physical~=nil or op.credited~=nil or op.tokenRate~=nil then
             assert(whole(op.physical,1) and whole(op.credited,1) and whole(op.tokenRate,1))
-            assert(op.amount==op.physical*op.tokenRate and op.credited>=op.physical and op.credited<=op.physical*E.MaxDuckMultiplier)
+            assert(op.amount==op.physical*op.tokenRate and op.credited>=op.physical)
+            if op.speciesBps~=nil then
+                assert(op.physical<=K.Max and whole(op.speciesBps,K.Scale) and op.speciesBps<=K.MaxSpeciesBps and op.speciesBps%500==0 and op.eventMultiplier~=nil)
+                assert(op.credited<=op.physical*K.MaxSpeciesBps/K.Scale*E.MaxDuckMultiplier)
+            else assert(op.credited<=op.physical*E.MaxDuckMultiplier) end
             if op.eventMultiplier~=nil then
                 assert((op.eventMultiplier==1 or op.eventMultiplier==X.EventMultiplier) and whole(op.prestige,0)
                     and op.prestige<=X.MaxPrestige and whole(op.carryBefore,0) and op.carryBefore<10000
@@ -232,8 +260,9 @@ function M.apply(old,starter,op)
                 assert(op.prestige==nil and op.carryBefore==nil and op.carryAfter==nil)
             end
         else
-            assert(op.eventMultiplier==nil and op.prestige==nil and op.carryBefore==nil and op.carryAfter==nil)
+            assert(op.eventMultiplier==nil and op.speciesBps==nil and op.prestige==nil and op.carryBefore==nil and op.carryAfter==nil)
         end
+    elseif op.kind=="carryUpgrade" then assert(K.validLevel(op.expectedLevel) and op.cost==nil and op.level==nil)
     elseif op.kind=="obbyCredit" then assert(op.credited==350)
     elseif op.kind=="expedition" then
         assert(type(op.evidence)=="table")
@@ -269,12 +298,24 @@ function M.apply(old,starter,op)
         assert(d.signatures[op.id]==nil or d.signatures[op.id]==signature,"Operation receipt mismatch")
         return d
     end
-    if op.kind=="earn" then
+    if d.carryReceipts[op.id] then
+        assert(op.kind=="carryUpgrade" and d.carryReceipts[op.id]==op.expectedLevel+1,"Carry receipt mismatch")
+        return d
+    end
+    if op.kind=="carryUpgrade" then
+        if op.expectedLevel~=d.carryLevel then return d,"STALE_CARRY_LEVEL" end
+        if d.carryLevel>=K.MaxLevel then return d,"MAX_CARRY_LEVEL" end
+        local cost=K.cost(d.carryLevel)
+        if d.creditedDucks<cost then return d,"INSUFFICIENT" end
+        d.creditedDucks-=cost
+        d.carryLevel+=1
+        d.carryReceipts[op.id]=d.carryLevel
+    elseif op.kind=="earn" then
         local delta=op.credited or 0
         if op.physical~=nil then
-            assert(op.eventMultiplier~=nil,"Missing authoritative credit snapshot")
+            assert(op.eventMultiplier~=nil and op.speciesBps~=nil,"Missing authoritative credit snapshot")
             assert(op.prestige==d.expedition.prestige and op.carryBefore==d.expedition.creditCarryBps,"Stale credit snapshot")
-            local expected,carry=X.creditAward(d.expedition,op.physical,op.eventMultiplier)
+            local expected,carry=X.creditAward(d.expedition,op.physical,op.eventMultiplier,op.speciesBps)
             assert(expected==delta and carry==op.carryAfter,"Invalid calculated credit snapshot")
             d.expedition.creditCarryBps=carry
         end

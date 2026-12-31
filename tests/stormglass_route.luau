@@ -3,7 +3,7 @@ local O=require("../src/shared/OuterRescueRoute")
 local S=require("../src/shared/StormglassRescueRoute")
 local R=require("../src/shared/Rescue")
 local M=require("../src/shared/MapExpansionPolicy")
-assert(#C.Spots==47 and #O.All.Spots==78 and S.StartId==78 and #S.Spots==9 and #S.All.Spots==87)
+assert(#C.Spots==423 and #O.All.Spots==702 and S.StartId==702 and #S.Spots==9 and #S.All.Spots==711)
 local seen={}
 for i,spot in ipairs(S.All.Spots) do
     local key=spot.x..":"..spot.z
@@ -24,8 +24,8 @@ assert(S.step(A,crew,0,a.x,a.z,true)=="Found")
 assert(S.step(A,crew,0,a.x,a.z,true)==nil)
 assert(S.step(B,crew,0,a.x,a.z,true)=="Found")
 for i=2,6 do local s=S.Spots[i];assert(S.step(A,crew,0,s.x,s.z,true)=="Found") end
-local q=S.Spots[7]
-assert(S.step(A,crew,0,q.x,q.z,true)==nil and #A.flock==6)
+-- Keep original six-bank and later distinct beacon progress untouched.
+assert(#A.flock==6 and not R.full(A,S.All))
 assert(S.step(A,crew,1,1680,1200,false)==nil and A.total==0)
 local event,n,score=S.step(A,crew,1,1680,1200,true)
 assert(event=="Home" and n==6 and score==21 and A.total==6 and crew.count==6)
@@ -49,4 +49,14 @@ assert(S.step(A,crew,30,a.x,a.z,true)=="Found")
 old=A.points
 event,n,score,finale=S.step(A,crew,31,1680,1200,true)
 assert(event=="Home" and n==1 and not finale and A.points==old+score)
-print("PASS Stormglass 9 unique physical pickups/three routes, separate IDs, personal six cap/refill, exact ordinary bank and no cross-zone/duplicate reward")
+-- All nine distinct remote pickups fit under the new 30 base carry cap.
+local big=R.new();local ownCrew={count=0,untilTime=0}
+for i,spot in ipairs(S.Spots) do
+    assert(S.step(big,ownCrew,0,spot.x,spot.z,true)=="Found")
+    assert(#big.flock==i and not R.full(big,S.All))
+end
+assert(R.capacity(big,S.All)==30)
+local event,n,score,finale=S.step(big,ownCrew,1,1680,1200,true)
+assert(event=="Home" and n==9 and score==39 and finale and big.total==9 and big.points==114)
+assert(S.beaconBits(big)=="111111111")
+print("PASS Stormglass 9 unique physical pickups/three routes, separate IDs, exact six-bank and all-nine trip under thirty cap, refill, no cross-zone/duplicate reward")

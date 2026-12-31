@@ -103,7 +103,7 @@ for i,spot in ipairs(outer.Spots) do
 end
 for _,b in ipairs({A,B,Cc,D}) do
     rate(b,3.5)
-    check(#b.p:GetAttribute("Taken")==47 and #b.p:GetAttribute("OuterTaken")==31 and #b.p:GetAttribute("StormTaken")==9,"actual visible supply bits")
+    check(#b.p:GetAttribute("Taken")==423 and #b.p:GetAttribute("OuterTaken")==279 and #b.p:GetAttribute("StormTaken")==9,"actual visible supply bits")
     check(petState[b.p.Name].tokens==40 and petState[b.p.Name].creditedDucks==0,"clean earned state")
 end
 walk({A,B,Cc,D},0,-29)
@@ -158,4 +158,56 @@ while clock-bank3<5.6 do step(1/30) end
 check(taken(A,extra)=="1","solo receipt remains unavailable until seven seconds")
 while clock-bank3<7.2 do step(1/30) end
 check(taken(A,extra)=="0" and saved(A)==3,"solo seven second refill without grant")
-print("PASS actual four-to-two-to-solo, appended dry site, independent capture, exact physical/credit/token bank and immutable refill deadlines; 16 actual Outer extra supported/clear")
+print("PASS actual four-to-two-to-solo, appended dry site, independent capture, exact physical/credit/token bank and immutable refill deadlines; 264 actual Outer extras supported/clear")
+
+-- Four real private captures and receipts inside a new rescue cell.
+local F,G,H=new("F"),new("G"),new("H")
+for _,b in ipairs({F,G,H}) do health(b) end
+wait(.3)
+local group={A,F,G,H}
+for _,b in ipairs(group) do rate(b,3.5) end
+local before={}
+for _,b in ipairs(group) do
+    before[b]={saved=saved(b),credit=petState[b.p.Name].creditedDucks,tokens=petState[b.p.Name].tokens}
+end
+-- Dry, pickup-free bypass along the old east pier, then the new safe
+-- horizontal connector and local bank axis. No forced transition/warp.
+local calm=false
+for _=1,1800 do
+    local front,eta=C.wave(clock,2)
+    if not front and eta>=9 then calm=true;break end
+    step(1/30)
+end
+check(calm,"actual east pier calm route available")
+for _,q in ipairs({{19,-5.7},{47,-5.7},{49,0},{61,0},{64,-5.7},
+    {102,-5.7},{126,0},{180,0},{180,58}}) do
+    walk(group,q[1],q[2])
+    for _,b in ipairs(group) do
+        check(held(b)==0 and saved(b)==before[b].saved,
+            "new cell arrival bypass has no pickup/receipt at "..q[1]..","..q[2])
+    end
+end
+local id
+for i,s in ipairs(C.Spots) do if s.x==166 and s.z==33.5 then id=i end end
+check(id and id>C.LegacySpotCount,"exact new site exists")
+walk(group,180,33.5);walk(group,166,33.5)
+for _,b in ipairs(group) do
+    check(held(b)==1 and taken(b,id)=="2" and saved(b)==before[b].saved,"four independently carry new local cell site")
+end
+walk(group,180,33.5);walk(group,180,58)
+local at=clock
+for _,b in ipairs(group) do
+    check(held(b)==0 and taken(b,id)=="1" and saved(b)==before[b].saved+1,"real new local bank receipt")
+    check(petState[b.p.Name].creditedDucks==before[b].credit+1 and petState[b.p.Name].tokens==before[b].tokens+8,
+        "new local bank exact one physical/credit/token payout")
+end
+leave(F);leave(G);wait(.1);rate(A,5);rate(H,5)
+while clock-at<2.3 do step(1/30) end
+check(taken(A,id)=="1" and taken(H,id)=="1","new local bank cooldown not retimed after departure")
+while clock-at<3.7 do step(1/30) end
+check(taken(A,id)=="0" and taken(H,id)=="0","new local bank exact four-player refill restored")
+walk({A,H},180,33.5);walk({A,H},166,33.5)
+check(held(A)==1 and held(H)==1,"two players independently collect replenished new cell site")
+walk({A,H},180,33.5);walk({A,H},180,58)
+check(saved(A)==before[A].saved+2 and saved(H)==before[H].saved+2,"two actual repeated local bank receipts")
+print("PASS four then two actual players walk connected expansion, safe no-pickup corridor, private new site, one physical/local receipt, cooldown preserved")

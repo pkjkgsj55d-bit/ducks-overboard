@@ -159,7 +159,7 @@ def beach(g,a,tint,title):
     disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'D5AA75')
     disc(g,'Beach',pos(a,94,5.15),17,1.7,'F0D4A4',solid=True,material='Sand')
     palm(g,pos(a,100,5.8,-11),a-1.27,1.03)
-    if title == 'Lilac':
+    if title in ('Lilac','Honey','Bluebell'):
         # Mainland approach is now continuous south of this beach. Keep the
         # full-size plaque ashore, angled toward arriving players, with every
         # visible component outside the 16-stud walking corridor.
@@ -238,7 +238,7 @@ def sailboat(g, a, r, tint):
 
 def sea(root):
     g = group(root,'OpenSea')
-    water=part(g,'Water',(0,0,0),(1800,6,1800),'19B7DF')
+    water=part(g,'Water',(0,0,700),(2550,6,2600),'19B7DF')
     water['$properties']['Reflectance']=.10
     disc(g,'DeepShoal',(0,3.004,0),36,.012,'1DC6D5')
     disc(g,'ShallowShoal',(0,3.013,0),31,.014,'4CDECA')
@@ -342,6 +342,69 @@ def main_hub(root):
     part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
 
 
+def rescue_expanse(root):
+    """Eight 100x100 real local-bank starter islands, warm docks preserved.
+    Match RescueCellLayout.luau exactly; use large continuous floors rather than
+    a dense part lattice. No pickups or terrain hidden beneath decoration."""
+    g=group(root,'StarterRescueExpanse')
+    titles=('Bluebell Cove','Bluebell Reach','Bluebell Landing','Bluebell Quay',
+            'Honey Cove','Honey Reach','Honey Landing','Honey Quay')
+    i=0
+    for x in (-300,-180,180,300):
+        for z in (-58,58):
+            i+=1
+            tint='38A9EC' if x<0 else 'FFC743'
+            label='RescueCell%d'%i
+            part(g,label+'Foundation',(x,3.4,z),(100,4.5,100),'196A82')
+            part(g,label+'Walkable',(x,5.5,z),(100,1,100),'E9CA91',solid=True,alpha=1)
+            part(g,label+'Sand',(x,6.025,z),(100,.05,100),'F2D5A0',material='Sand')
+            part(g,label+'Lawn',(x,6.065,z),(88,.03,88),'B5E0A1' if x<0 else 'DDE7A6',material='Grass')
+            # Crossed routes remain fully visible and free of pickup footprints.
+            part(g,label+'CrossX',(x,6.105,z),(96,.045,11),'E8C18A',material='WoodPlanks')
+            part(g,label+'CrossZ',(x,6.115,z),(11,.045,96),'E8C18A',material='WoodPlanks')
+            disc(g,label+'BankRim',(x,6.16,z),18,.045,'FFF4DF')
+            disc(g,label+'BankGold',(x,6.193,z),17.3,.022,'FFCC55')
+            disc(g,label+'BankCore',(x,6.217,z),15.8,.024,'21B7B0')
+            for n in range(8):
+                a=n*tau/8
+                rod(g,label+'BankMark',(x+sin(a)*8,6.25,z-cos(a)*8),
+                    (x+sin(a)*12,6.25,z-cos(a)*12),.045,'FFF4DF',.6)
+            # Raised landmark title, never a head-height barrier. Side axis is
+            # intentionally free of sites (pickup lattice requires both axes >=14).
+            az=1 if z<0 else -1
+            plaque(g,titles[i-1].upper(),(x,17,z+az*31),0 if z<0 else pi,tint,18)
+            plaque(g,'BANK RESCUED DUCKS',(x,15,z+az*31),0 if z<0 else pi,DEEP,18)
+            for side in (-1,1):
+                sx=x+side*9;sz=z+az*31
+                disc(g,label+'Column',(sx,10.25,sz),.72,8.4,INK,material='Metal')
+                disc(g,label+'Crown',(sx,14.65,sz),1.02,.6,tint,material='Neon')
+            # Small garden lamps off the axis walkway but inside the clear margin.
+            for side in (-1,1):
+                sx=x+side*8;sz=z-az*36
+                disc(g,label+'Planter',(sx,6.45,sz),1.4,.8,'D2AB72')
+                disc(g,label+'Leaf',(sx,6.99,sz),1.25,.34,'2CBF83')
+                disc(g,label+'LightPost',(sx,8.4,sz),.25,2.6,INK)
+                disc(g,label+'Light',(sx,9.95,sz),.54,.65,'FFE39B',material='Neon')
+    for side in (-1,1):
+        x=side*227
+        part(g,'RescueTrunkWalkable',(x,5.5,0),(246,1,24),BEAM,solid=True,alpha=1)
+        part(g,'RescueTrunkUnderdeck',(x,5.22,0),(246,.56,24),'9B603E',material='Wood')
+        part(g,'RescueTrunkBoards',(x,6.19,0),(246,.07,24),'EAC38D',material='WoodPlanks')
+        # Only rails between islands: no rail across an actual turn into a bank.
+        for a,b in ((104,128),(232,248)):
+            for rail in (-1,1):
+                part(g,'TrunkRail',(side*(a+b)/2,6.30,rail*11.4),(b-a,.13,1.0),'38A9EC' if side<0 else 'FFC743')
+                for r in (a+2,b-2):
+                    disc(g,'TrunkPost',(side*r,6.9,rail*11.4),.62,1.4,'FFF4DF')
+        for r in (150,210,270,330):
+            plaque(g,'RESCUE BANKS',(side*r,16,0),pi/2 if side>0 else -pi/2,
+                   '2290C1' if side<0 else 'BF8A26',20)
+    # Invisible real shallow floor for errors/falls, not a fake deck.
+    shore=group(root,'ExpanseShallows')
+    for side in (-1,1):
+        part(shore,'ExpanseSeabed',(side*227,1.1,0),(276,1,240),SAND,solid=True,alpha=1)
+
+
 def generate():
     root = {'$className':'Model'}
     sea(root)
@@ -349,6 +412,7 @@ def generate():
     part(group(root,'Shallows'),'Seabed',(0,1.1,0),(300,1,300),SAND,solid=True,alpha=1)
     home(root)
     main_hub(root)
+    rescue_expanse(root)
     for i,(name,tint) in enumerate(ROUTES):
         route(root,i,name,tint)
     return root

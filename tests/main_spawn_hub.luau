@@ -6,7 +6,9 @@ local H=M.Hub
 assert(math.pi*H.spawn.r^2/(math.pi*24^2)>4.6)
 assert(M.firstStarterSupport(H.spawn.x,H.spawn.z) and M.firstStarterSupport(0,0))
 assert(not M.firstStarterSupport(H.eggs.x,H.eggs.z) and not M.firstStarterSupport(H.portals.x,H.portals.z))
-assert(not M.starterEnvelope(126,0) and not M.starterEnvelope(0,126))
+assert(not M.starterEnvelope(366,0) and not M.starterEnvelope(0,126))
+assert(M.starterEnvelope(350,108) and not M.starterEnvelope(365,121))
+assert(not M.firstStarterSupport(180,58) and not M.firstStarterSupport(-300,-58))
 assert(M.starterEnvelope(134,-192) and M.starterEnvelope(0,-244))
 assert(not M.onStarter(0,-255) and not M.onStarter(106,-145) and not M.onStarter(0,-125))
 local count=0

@@ -8,10 +8,13 @@ local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
+local K=require(Rep.Shared.CarryCapacity)
 local EggMapArt=require(script.Parent:WaitForChild("EggMapArt"))
 local W=require(Rep.Shared.ExpeditionWearables)
 local Q=require(Rep.Shared.RoutePermitPolicy)
 local hasTransit,Transit=pcall(function() return require(script.Parent.MapExpansionSession) end)
+local hasSkillMap,SkillMap=pcall(function() return require(Rep.Shared.MapExpansionPolicy) end)
+local hasSkillEvidence,SkillEvidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
 local crew
 local Pet={}
 local Net=Rep.Dock
@@ -42,7 +45,7 @@ function Pet.zoneEvidence(pl)
  for _,key in ipairs(copy.slots) do copy.stacks[key]=table.freeze(table.clone(inv.stacks[key])) end
  table.freeze(copy.stacks);table.freeze(copy.slots);table.freeze(copy.receipts);table.freeze(copy)
  return table.freeze({ready=true,skillIdle=not(s.phase or s.preview or s.replayChar or s.targets),
-   lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap,expedition=s.expProof})
+   carryLevel=s.data.carryLevel,lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap,expedition=s.expProof})
 end
 -- V2 inventory migration must not write existing live saves until explicit migration QA/approval.
 local liveBlocked=C.SaveEnabled and game.GameId~=0 and not Run:IsStudio()
@@ -115,7 +118,9 @@ local function send(pl,s,msg)
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,
  lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
- duckMultiplier=stats.duckMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
+ carryLevel=s.data.carryLevel,carryCapacity=K.capacity(s.data.carryLevel),carryUpgradeCost=K.cost(s.data.carryLevel),carryUpgradeMax=K.MaxLevel,
+ carryNextCapacity=if s.data.carryLevel<K.MaxLevel then K.capacity(s.data.carryLevel+1) else 0,carryUpgradeAvailable=not s.failed and s.data.carryLevel<K.MaxLevel,
+ duckMultiplier=stats.duckMultiplier,eventMultiplier=stats.eventMultiplier,speciesMultiplier=stats.speciesMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
 end
 local function effect(event,pl,id,pos,aim,points,preview,award)
@@ -127,7 +132,7 @@ local function cancelEffect(pl,s,id)
  if origin then local key=id or s.preview or s.data.equipped; if P.Pets[key] then effect("SkillCancel",pl,key,origin) end end
 end
 local function clear(pl,s)
- s.phase=nil; s.expires=nil; s.marks={}; s.anchor=nil; s.shield=0
+ s.phase=nil; s.expires=nil; s.marks={}; s.anchor=nil; s.shield=0; s.expandedCell=nil
  s.castChar=nil; s.replayChar=nil; s.replayOrigin=nil; s.generation=(s.generation or 0)+1; s.recordNext=0
  if s.targets then s.targets:Destroy(); s.targets=nil end; s.practice=nil
 end
@@ -140,6 +145,7 @@ local function op(pl,s,kind,data,serverReceipt)
  if ok then s.data=d end
  s.busy=false
  if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
+ if kind=="carryUpgrade" then return d.receipts[data.id]~=nil,why end
  if kind=="expedition" then return d.receipts[data.id]~=nil,d.expedition.receipts[data.id],why,data.id end
  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
 end
@@ -205,27 +211,73 @@ local function pos(p,pl)
 end
 local function finite(v)
  return typeof(v)=="Vector3" and v.X==v.X and v.Y==v.Y and v.Z==v.Z
-  and math.abs(v.X)<150 and math.abs(v.Y)<100 and math.abs(v.Z)<150
+  and math.abs(v.X)<1000 and math.abs(v.Y)<100 and math.abs(v.Z)<1000
 end
-local function validAim(a,v)
+-- Expanded skills are limited to the same authored starter rescue cell, with
+-- fresh private accepted dry-deck movement. No hub, bridges, remote-zone, air,
+-- water, arbitrary root mirror or cross-cell grant. Legacy path stays intact.
+local function expandedTrusted(pl,p,v,cell,explicit)
+ if not (hasSkillMap and hasSkillEvidence and zoneOf and zoneOf(pl)=="starter" and cell) then return false end
+ if SkillMap.starterCell(v.X,v.Z)~=cell then return false end
+ local m=p.motion
+ local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+ local age=m and clock()-m.t
+ if not (m and m.accepted and m.character==pl.Character and m.zone=="starter"
+   and m.supported and m.supportKind=="deck" and age>=0 and age<=.16 and root
+   and math.abs(v.X-m.x)<=.25 and math.abs(v.Z-m.z)<=.25
+   and math.abs(root.Position.X-m.x)<=1.5 and math.abs(root.Position.Z-m.z)<=1.5
+   and math.abs(root.Position.Y-v.Y)<=1.5) then return false end
+ if explicit then
+  local e=SkillEvidence.read(pl)
+  if not (e and e.characterIdentity==pl.Character and e.zone=="starter" and e.supported and e.supportKind=="deck"
+      and math.abs(e.x-m.x)<=.25 and math.abs(e.z-m.z)<=.25) then return false end
+ end
+ return true
+end
+local skillCast=nil
+local function expandedAimSupported(ground)
+ local harbor=workspace:FindFirstChild("Harbor")
+ if not harbor then return false end
+ if not skillCast or skillCast.root~=harbor then
+  local params=RaycastParams.new()
+  params.FilterType=Enum.RaycastFilterType.Include
+  params.FilterDescendantsInstances={harbor}
+  skillCast={root=harbor,params=params}
+ end
+ local hit=workspace:Raycast(ground,Vector3.new(0,-4,0),skillCast.params)
+ return hit~=nil and hit.Instance.CanCollide and math.abs(hit.Position.Y-C.Floor)<=.15
+end
+local function validAim(a,v,pl,p)
  if not finite(a) then return nil end
  local ground=Vector3.new(a.X,9,a.Z)
  if (ground-Vector3.new(v.X,9,v.Z)).Magnitude>P.AimDistance then return nil end
  local _,along,side=C.locate(ground.X,ground.Z)
- if not (along<=23 or (along<=95 and side<=10) or (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)) then return nil end
- return ground
-end
-local function candidates(p,center,radius)
- local out={}
- for i,spot in ipairs(C.Spots) do
-   local v=Vector3.new(spot.x,9,spot.z)
-   local distance=(v-center).Magnitude
-   if R.canCapture(p,crew,i) and distance<=radius then table.insert(out,{id=i,pos=v,dist=distance}) end
+ if math.abs(a.X)<150 and math.abs(a.Z)<150 and
+   (along<=23 or (along<=95 and side<=10) or (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)) then
+  -- Newly reachable causeways/cells cannot use the legacy aim branch to
+  -- bypass same-cell proof. Players on the original geometry are unchanged.
+  if hasSkillMap and SkillMap.RescueCells and SkillMap.RescueCells.starterDeck(v.X,v.Z)
+      and not SkillMap.onLegacyStarter(v.X,v.Z) then return nil end
+  return ground,nil
  end
- table.sort(out,function(a,b) return a.dist<b.dist end)
+ local cell=hasSkillMap and SkillMap.starterCell and SkillMap.starterCell(ground.X,ground.Z)
+ if not cell or not expandedTrusted(pl,p,v,cell,true) or not expandedAimSupported(ground) then return nil end
+ return ground,cell
+end
+local function candidates(p,center,radius,cell)
+ local out={}
+ for _,i in ipairs(C.nearby(C.Spots,center.X,center.Z,radius)) do
+   local spot=C.Spots[i]
+   if (if cell then spot.cell==cell.id else spot.cell==nil) then
+     local v=Vector3.new(spot.x,9,spot.z)
+     local distance=(v-center).Magnitude
+     if R.canCapture(p,crew,i) and distance<=radius then table.insert(out,{id=i,pos=v,dist=distance}) end
+   end
+ end
+ table.sort(out,function(a,b) return a.dist<b.dist or (a.dist==b.dist and a.id<b.id) end)
  return out
 end
-local function capture(p,center,radius,max,points,practice)
+local function capture(p,center,radius,max,points,practice,cell)
  if practice then
    local n=0
    for _,part in ipairs(practice) do
@@ -237,7 +289,7 @@ local function capture(p,center,radius,max,points,practice)
    return n
  end
  local n=0
- for _,target in ipairs(candidates(p,center,radius)) do
+ for _,target in ipairs(candidates(p,center,radius,cell)) do
    if R.full(p,C) or n>=max then break end
    if R.capture(p,C,crew,target.id) then
      table.insert(points,target.pos); n+=1
@@ -258,20 +310,21 @@ local function finish(pl,p,s,id,v,aim,expired,sync)
  local anchor=s.anchor or v
  local points={}
  local practice=s.practice
+ local expandedCell=s.expandedCell
  local phase=s.phase
  local marks=s.marks or {}
  if phase=="orbit" then
    local elapsed=clock()-s.started
    local timed=not expired and math.abs(elapsed-2.8)<=.65
-   capture(p,anchor,if expired then 13 else 10,if timed then 3 else 2,points,practice)
-   if not expired then capture(p,aim or v,if timed then 10 else 6,math.min(P.Budgets.maxCapture-#points,if timed then 2 else 1),points,practice) end
+   capture(p,anchor,if expired then 13 else 10,if timed then 3 else 2,points,practice,expandedCell)
+   if not expired then capture(p,aim or v,if timed then 10 else 6,math.min(P.Budgets.maxCapture-#points,if timed then 2 else 1),points,practice,expandedCell) end
  elseif phase=="route" then
-   for _,mark in ipairs(marks) do capture(p,mark,6,1,points,practice) end
-   if #marks==0 then capture(p,aim or v,9,2,points,practice) end
+   for _,mark in ipairs(marks) do capture(p,mark,6,1,points,practice,expandedCell) end
+   if #marks==0 then capture(p,aim or v,9,2,points,practice,expandedCell) end
  elseif phase=="shelter" then
    if not expired then
      local endpoint=aim or v
-     for i=1,math.min(4,1+s.shield) do capture(p,anchor:Lerp(endpoint,i/math.min(4,1+s.shield)),7,1,points,practice) end
+     for i=1,math.min(4,1+s.shield) do capture(p,anchor:Lerp(endpoint,i/math.min(4,1+s.shield)),7,1,points,practice,expandedCell) end
    end
  elseif phase=="record" then
    -- Echoes replay only points sampled from the authoritative accepted movement.
@@ -286,9 +339,10 @@ local function finish(pl,p,s,id,v,aim,expired,sync)
      task.delay(echo*.42,function()
        if states[pl]~=s or s.generation~=generation or pl.Character~=s.replayChar then return end
        local current=pos(p,pl); if not current then return end
+       if expandedCell and not expandedTrusted(pl,p,current,expandedCell,false) then Pet.cancel(pl);return end
        local result={}
        for _,mark in ipairs(marks) do
-         if (mark-current).Magnitude<=40 then capture(p,mark,4,1,result,practice) end
+         if (mark-current).Magnitude<=40 then capture(p,mark,4,1,result,practice,expandedCell) end
          if #result>=2 then break end
        end
        sync(pl,p)
@@ -310,7 +364,7 @@ function Pet.tick(pl,p,sync)
  local s=states[pl]
  if not s or not s.phase then return end
  local v=pos(p,pl)
- if not v or s.castChar~=pl.Character then Pet.cancel(pl); return end
+ if not v or s.castChar~=pl.Character or (s.expandedCell and not expandedTrusted(pl,p,v,s.expandedCell,false)) then Pet.cancel(pl); return end
  local id=s.preview or s.data.equipped
  local t=clock()
  if s.phase=="record" and t>=s.recordNext and #s.marks<P.Budgets.maxReplaySamples then
@@ -395,7 +449,14 @@ function Pet.install(roster,sync,sharedCrew)
    local v=pos(p,pl)
    if not v then return end
    if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
-   if action=="EquipExpeditionItem" or action=="UnequipExpeditionItem" then
+   if action=="CarryUpgrade" then
+     if not K.validLevel(arg) or mode~=nil or s.failed or s.phase then return end
+     if arg~=s.data.carryLevel then send(pl,s,"Carry upgrade: quote changed; review again"); return end
+     local accepted,why=op(pl,s,"carryUpgrade",{expectedLevel=arg})
+     send(pl,s,if accepted then "Carry upgrade: capacity is now "..K.capacity(s.data.carryLevel).." ducks!"
+       elseif why=="INSUFFICIENT" then "Carry upgrade: not enough earned duck credits"
+       elseif why=="MAX_CARRY_LEVEL" then "Carry upgrades complete" else "Carry upgrade unavailable")
+   elseif action=="EquipExpeditionItem" or action=="UnequipExpeditionItem" then
      if s.failed or s.phase or type(arg)~="string" or #arg>128 or mode~=nil then return end
      local slot,id
      if action=="EquipExpeditionItem" then
@@ -501,13 +562,14 @@ function Pet.install(roster,sync,sharedCrew)
    elseif action=="Skill" or action=="Commit" then
      local id=s.preview or s.data.equipped
      if not P.Pets[id] or (not s.preview and not s.data.owned[id]) then return end
-     local aim=validAim(arg,v)
+     local aim,expandedCell=validAim(arg,v,pl,p)
      if not aim then send(pl,s,"Aim at the nearby harbor path"); return end
      if s.phase then
+       if s.expandedCell~=expandedCell then Pet.cancel(pl);return end
        if s.castChar~=pl.Character or (v-s.anchor).Magnitude>45 then Pet.cancel(pl); return end
        if s.phase=="route" and action=="Skill" then
          if #s.marks>=P.Budgets.maxMarks then send(pl,s,"Route full; commit"); return end
-         local list=candidates(p,aim,8)
+         local list=candidates(p,aim,8,expandedCell)
          local mark=if list[1] then list[1].pos else nil
          if s.preview then
            mark=nil; local distance=8
@@ -527,14 +589,14 @@ function Pet.install(roster,sync,sharedCrew)
      local duration={orbit=P.Budgets.orbitTime,route=P.Budgets.routeTime,shelter=P.Budgets.shelterTime,record=P.Budgets.recordTime}
      local phase=phases[id]
      if not phase then
-       local found={}; local info=P.Pets[id]; capture(p,aim,info.scoopRadius or 8,info.scoopCap or 2,found,s.practice); sync(pl,p)
+       local found={}; local info=P.Pets[id]; capture(p,aim,info.scoopRadius or 8,info.scoopCap or 2,found,s.practice,expandedCell); sync(pl,p)
        effect("SkillRelease",pl,id,v,aim,found); s.cooldown=if s.preview then 0 else clock()+P.Pets[id].cooldown; send(pl,s); return
      end
-     clear(pl,s); s.phase=phase; s.anchor=if phase=="orbit" or phase=="shelter" then aim else v
+     clear(pl,s); s.phase=phase; s.expandedCell=expandedCell; s.anchor=if phase=="orbit" or phase=="shelter" then aim else v
      s.castChar=pl.Character; s.started=clock(); s.expires=s.started+duration[phase]
      if s.preview then practiceTargets(pl,s,s.anchor) end
      if phase=="route" then
-       local list=candidates(p,aim,8)
+       local list=candidates(p,aim,8,expandedCell)
        if s.preview then local closest=nil; local distance=8; for _,part in ipairs(s.practice or {}) do if (part.Position-aim).Magnitude<=distance then closest=part.Position; distance=(part.Position-aim).Magnitude end end; if closest then table.insert(s.marks,closest) end elseif list[1] then table.insert(s.marks,list[1].pos) end
      end
      effect("SkillStart",pl,id,s.anchor,aim,s.marks)

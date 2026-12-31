@@ -15,7 +15,7 @@ local beaconColors={Color3.fromHex("88EFFF"),Color3.fromHex("5EF1BF"),Color3.fro
 local beaconDark=Color3.fromHex("637294")
 local lastMarks,lastLow=nil,nil
 local function cleanup()
-    for _,m in ipairs(ducks) do m:Destroy() end
+    for _,m in pairs(ducks) do m:Destroy() end
     if folder then folder:Destroy(); folder=nil end
     table.clear(ducks)
     table.clear(beacons)
@@ -63,7 +63,7 @@ local function build(current,route)
     local storm=current=="stormglass"
     local zone=M.Zones[current]
     folder=Instance.new("Folder");folder.Name=if storm then "LocalStormglassRescue" else "LocalOuterRescue";folder.Parent=workspace
-    for i,s in ipairs(route.Spots) do ducks[i]=model(s,storm) end
+    -- Waiting models are created only from nearby spatial candidates.
     -- Ring radius matches authoritative bank region exactly; no collision.
     local ringColor=Color3.fromHex(if storm then "A78BFA" else "EF9178")
     for i=1,24 do
@@ -115,14 +115,23 @@ local connection=Run.Heartbeat:Connect(function()
         end
     end
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    for i,s in ipairs(route.Spots) do
+    local selected={}
+    if root then
+        local ids=C.nearest(route.Spots,root.Position.X,root.Position.Z,if low then 65 else 110,
+            if low then 14 else 36,function(i) return bits:sub(i,i)=="0" end)
+        for _,i in ipairs(ids) do selected[i]=true end
+    end
+    for i,m in pairs(ducks) do
+        if not selected[i] then m:Destroy();ducks[i]=nil end
+    end
+    for i in pairs(selected) do
+        local s=route.Spots[i]
         local m=ducks[i]
-        local state=bits:sub(i,i)
-        local visible=state=="0" and root and (root.Position-Vector3.new(s.x,6,s.z)).Magnitude<110
-        if visible then
-            if not m.Parent then m.Parent=folder end
-            m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0))
-        elseif m.Parent then m.Parent=nil end
+        if not m then
+            m=model(s,current=="stormglass");ducks[i]=m;m.Parent=folder
+            m:SetAttribute("RescueVisualSite",i)
+        end
+        m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0))
     end
 end)
 script.Destroying:Connect(function() connection:Disconnect();cleanup() end)

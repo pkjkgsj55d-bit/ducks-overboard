@@ -15,28 +15,28 @@ function R.setTrim(p,n)
 end
 -- Only a server-installed synchronous callback may raise the ordinary limit.
 -- Re-read at capture time (including a skill callback between heartbeats):
--- stale equip proof or replicated attributes cannot grant capacity.
+-- private purchased carry level only; replicated attributes cannot grant capacity.
 function R.capacity(p,c)
     local base=c.Limit
     if type(p.readCarryLimit)=="function" then
         local ok,limit=pcall(p.readCarryLimit)
-        if ok and type(limit)=="number" and limit%1==0 and limit>=base and limit<=24 then return limit end
+        if ok and type(limit)=="number" and limit%1==0 and limit>=base and limit<=120 then return limit end
     end
     return base
 end
--- Base capacity never falls below six. Avoid recreating equip proof for
+-- Base capacity never falls below thirty. Avoid recreating profile proof for
 -- ordinary early-tier captures; above-base capture still re-reads it.
 function R.full(p,c)
     local held=#p.flock
     return held>=c.Limit and held>=R.capacity(p,c)
 end
--- Original triangular XP through the base limit, then a capped marginal
--- reward for additional actual ducks. Large pet flocks don't create synthetic XP.
+-- Original triangular XP through six actual ducks, then a capped marginal
+-- reward for additional actual ducks. Larger carry flocks don't change XP per duck.
 function R.worth(p,c)
     local n,gold=#p.flock,0
     for _ in pairs(p.carriedGold) do gold+=1 end
-    local normal=math.min(n,c.Limit)
-    return normal*(normal+1)/2+math.max(0,n-normal)*c.Limit+p.daring+gold*c.GoldBonus, gold
+    local normal=math.min(n,6)
+    return normal*(normal+1)/2+math.max(0,n-normal)*6+p.daring+gold*c.GoldBonus, gold
 end
 -- Personal refill supply; only server Dock supplies a ready/live same-zone
 -- population. Existing outstanding cooldown deadlines do not change when
@@ -142,12 +142,12 @@ function R.swim(p,c,t,x,z,wet,jump,previous,shield)
 end
 function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local lane,along,side=c.locate(x,z)
-    local r2=x*x+z*z
-    if y<4.8 or not c.onPath(along,side) then
+    local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
+    if y<4.8 or not c.onPath(along,side,x,z) then
         local lost=R.release(p,c,t,false)
         return "Splash",lost
     end
-    if r2<=c.Bank^2 then
+    if bank then
         if #p.flock>0 and y<15 then
             local worth,gold=R.worth(p,c)
             local lanes={}
@@ -171,10 +171,17 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
     if event then return event,value,extra end
     if y>13 or R.full(p,c) then return end
-    for i,s in ipairs(c.Spots) do
-        if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
+    if c.nearby then
+        for _,i in ipairs(c.nearby(c.Spots,x,z,c.Radius)) do
             local kind,shiny=R.capture(p,c,team,i)
             if kind then return "Found",kind,shiny end
+        end
+    else
+        for i,s in ipairs(c.Spots) do
+            if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
+                local kind,shiny=R.capture(p,c,team,i)
+                if kind then return "Found",kind,shiny end
+            end
         end
     end
     return

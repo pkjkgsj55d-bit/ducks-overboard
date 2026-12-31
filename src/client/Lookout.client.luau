@@ -132,8 +132,10 @@ local held=txt(flockPlate,5,0,98,22,"WITH YOU  0/6",12,cream,true,Enum.Font.Goth
 local safe=txt(flockPlate,287,0,70,22,"SAFE  0/3",11,mint,false,Enum.Font.GothamBlack)
 safe.Name="RepairSafeCounter"
 local pips={}
-for i=1,C.Limit do
+local pipCount=math.min(6,C.Limit)
+for i=1,pipCount do
     local cell=box(flockPlate,106+24*(i-1),2,21,18,hex("19354A"),5)
+    cell.Name="CarryPip"..i
     local rim=stroke(cell,hex("6F9CB1"),.7)
     local body=box(cell,3,9,13,7,hex("39586A"),4)
     local head=box(cell,10,3,8,10,hex("39586A"),5)
@@ -142,17 +144,18 @@ for i=1,C.Limit do
 end
 -- More than six ducks cannot fit as individual icons on a small phone.
 -- The exact count/cap always remains visible; show a bounded progress meter
--- and the pet's real equipped bonus instead of tiny misleading extra pips.
+-- instead of tiny misleading extra pips. Upgrades never imply pet capacity.
 local carryMeter=box(flockPlate,106,4,170,14,hex("19354A"),5)
 carryMeter.Name="CarryCapacityMeter"
 carryMeter.Visible=false
 local carryFill=box(carryMeter,0,0,0,14,hex("285666"),5)
+carryFill.Name="CarryCapacityFill"
 local carryBonus=txt(carryMeter,0,0,170,14,"",10,cream,false,Enum.Font.GothamBlack)
 carryBonus.Name="CarryPetBonus"
 held.Name="RescueCarryCount"
 local function capacity()
     local v=player:GetAttribute("CarryLimit")
-    return if type(v)=="number" and v%1==0 and v>=C.Limit and v<=24 then v else C.Limit
+    return if type(v)=="number" and v%1==0 and v>=C.Limit and v<=120 then v else C.Limit
 end
 local statRim=line(top,10,85,366,1,hex("507786"))
 local wallet=txt(top,10,86,115,19,"Tokens  0",12,gold,true,Enum.Font.GothamBlack)
@@ -300,7 +303,7 @@ end)
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
-    local a=Layout.top(v.X,v.Y,C.Limit)
+    local a=Layout.top(v.X,v.Y,pipCount)
     local w=a.width
     top.Size=U(w,a.height)
     ts.Scale,zs.Scale=a.scale,a.scale
@@ -612,7 +615,7 @@ local function render()
     end
     local total=player:GetAttribute("Saved") or 0
     local goal,left=Mission.goal(total)
-    local otherModal=player:GetAttribute("LocalPetPanelOpen")==true
+    local otherModal=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
     top.Visible=not (otherModal or book.Visible)
     if otherModal or book.Visible then toast.Visible=false end
     if book.Visible then
@@ -626,11 +629,12 @@ local function render()
     for id in (player:GetAttribute("Flock") or ""):gmatch("%d+") do table.insert(kinds,tonumber(id)) end
     local carryLimit=capacity()
     local overflow=#kinds>carryLimit
-    local showMeter=carryLimit>C.Limit or #kinds>C.Limit
+    local showMeter=C.Limit>6 or carryLimit>C.Limit or #kinds>C.Limit
     carryMeter.Visible=showMeter
     carryFill.Size=UDim2.new(math.min(#kinds/carryLimit,1),0,1,0)
     carryFill.BackgroundColor3=if overflow then red else hex("285666")
-    carryBonus.Text=if overflow then "BANK FIRST" else "PETS +"..(carryLimit-C.Limit)
+    local upgradeLevel=player:GetAttribute("LocalCarryUpgradeLevel")
+    carryBonus.Text=if overflow then "BANK FIRST" elseif type(upgradeLevel)=="number" and upgradeLevel%1==0 and upgradeLevel>=0 and upgradeLevel<=50 and carryLimit==30+math.floor(upgradeLevel*90/50) then "CARRY LV "..upgradeLevel else "CARRY"
     for i,pip in ipairs(pips) do
         pip[1].Visible=not showMeter
         local bird=kinds[i] and C.Birds[kinds[i]]
@@ -708,7 +712,11 @@ local function render()
         danger=true
     end
     local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
-    if r>C.Bank and not inRemote and not hub then
+    local localCell=hasHub and not inRemote and Hub.starterCell(v.X,v.Z)
+    local localOuter=inOuter and hasHub and Hub.outerCell(v.X,v.Z)
+    local localTrunk=hasHub and not inRemote and not localCell and math.abs(v.X)>115 and Hub.RescueCells.starterDeck(v.X,v.Z)
+    local outerTrunk=inOuter and hasHub and not localOuter and Hub.RescueCells.outerDeck(v.X,v.Z)
+    if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -728,6 +736,14 @@ local function render()
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
     end
+    if localCell and not inWater then
+        title=localCell.title..(if count>0 then " / bank your flock" else " / rescue ducks")
+        tip=if count>0 then "Return to this island's golden bank ring" else "Follow the paths to waiting ducklings"
+    end
+    if localTrunk and not inWater then
+        title="Rescue bank causeway"
+        tip=if count>0 then "Bank at the next island's golden ring" else "Turn north or south into a rescue district"
+    end
     if hub and not inWater then
         local d=Hub.hubDistrict(v.X,v.Z)
         title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="rescue" then "Duck Rescue Bridge" else "Grand Harbor Plaza"
@@ -735,11 +751,19 @@ local function render()
     end
     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
         title="Outer Harbor boardwalk"
-        tip=if count>0 then "Bank your flock before crossing" else "Walk south to four new districts - free"
+        tip=if count>0 then "Bank your flock before crossing" else "Walk south to Outer Harbor - free"
     end
     if inOuter and not inWater then
         title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
         tip=if count>0 then "Return to the coral bank ring" else "Three calm routes; south challenge"
+        if localOuter then
+            title=localOuter.title..(if count>0 then " / bank your flock" else " / rescue ducks")
+            tip=if count>0 then "Return to this island's golden bank ring" else "Wide rescue grounds / local bank"
+        end
+        if outerTrunk then
+            title="Outer rescue causeway"
+            tip=if count>0 then "Bank at the next island's golden ring" else "Follow the bridge to the next rescue island"
+        end
         local g=workspace:FindFirstChild("MapExpansionPreview")
         if hasHazard and g and g:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
             local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)

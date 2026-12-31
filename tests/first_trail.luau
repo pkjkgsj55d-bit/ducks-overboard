@@ -1,5 +1,6 @@
 local T=require("../src/shared/FirstTrail")
 local C=require("../src/shared/Config")
+local M=require("../src/shared/MapExpansionPolicy")
 local function check(name,ok) assert(ok,"FAIL "..name) print("PASS",name) end
 local all=string.rep("0",#C.Spots)
 -- Walks to a spot at normal speed and sees whether a wave crosses first.
@@ -18,12 +19,18 @@ check("a taken duckling is never picked",(function() local s=string.rep("1",#C.S
 local spot=C.Spots[T.pick(C,all,0,0,40)]
 check("out on a pier the trail stays on that pier",(C.locate(spot.x,spot.z))==3)
 -- Every path stays on walkable deck.
-local function onDeck(x,z) local _,along,side=C.locate(x,z) return x*x+z*z<=24*24 or (along<=92 and side<=9) or (along>=45 and along<=65 and side<=18) or (along-94)^2+side^2<=17^2 end
+local function onDeck(x,z) return M.onStarter(x,z) end
 local ok=true
 local function walk(p) for i=2,#p do for s=0,1,.02 do ok=ok and onDeck(p[i-1][1]+(p[i][1]-p[i-1][1])*s,p[i-1][2]+(p[i][2]-p[i-1][2])*s) end end end
 for _,a in ipairs({{0,0},{12,12},{-15,9},{0,-40},{55,14},{-8,70},{3,92}}) do
-    for _,s in ipairs(C.Spots) do walk(T.path(C,a[1],a[2],s.x,s.z)) end
-    walk(T.path(C,a[1],a[2],T.home(C,a[1],a[2]))) walk(T.path(C,a[1],a[2],8,8))
+    for _,s in ipairs(C.Spots) do walk(T.path(C,a[1],a[2],s.x,s.z,M)) end
+    local hx,hz=T.home(C,a[1],a[2],M);walk(T.path(C,a[1],a[2],hx,hz,M)) walk(T.path(C,a[1],a[2],8,8,M))
+end
+for _,cell in ipairs(M.RescueCells.StarterCells) do
+    for _,s in ipairs(M.RescueCells.starterSpots(cell)) do
+        walk(T.path(C,s.x,s.z,cell.x,cell.z,M))
+        walk(T.path(C,s.x,s.z,106,-182,M))
+    end
 end
 check("every trail stays on the deck",ok)
 local m=T.marks({{0,0},{10,0},{10,10}},3,4,1,9)

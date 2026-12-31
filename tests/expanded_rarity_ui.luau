@@ -15,3 +15,9 @@ local state={inventoryVersion=2,eggOdds={harbor={{id="a",weight=0},{id="b",weigh
 local odds,actual=I.odds(state,egg); assert(actual and odds[1].weight==0 and odds[2].weight==10000)
 state.eggOdds.harbor[1].weight=-1; local _,ok=I.odds(state,egg); assert(not ok)
 print("0% pity odds accepted; malformed negative odds rejected")
+
+assert(I.creditLabel(407500,false)=="40.75x credit")
+assert(I.creditLabel(299980000,true)=="29,998x")
+assert(I.creditLabel(10001,true)=="1.0001x")
+assert(I.creditLabel(10000,true)=="1x" and I.creditLabel(0,false)=="Credit pending")
+print("Exact species credit labels preserve four decimal BPS and grouped large values")

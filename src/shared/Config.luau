@@ -1,6 +1,9 @@
 -- All distances in studs, times in seconds relative to a replicated round epoch.
+--!nolint UnknownGlobal
+local scriptRef=getfenv().script
+local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
 local C = {
-    Bank = 18, Limit = 6, Refill = 7, Goal = 24, Boost = 12,
+    Bank = 18, Limit = 30, Refill = 7, Goal = 24, Boost = 12,
     Floor = 6, Radius = 4.7, Speed = 20, WaveSpeed = 14, JumpClearance = 2.8,
     -- Push-your-luck extras. A plain six-bird trip still pays exactly 21.
     GoldBonus = 8, DaringCap = 12, BuddyWindow = 4, BuddyStars = 3, BuddyFlock = 3,
@@ -64,6 +67,75 @@ for lane,dir in ipairs(C.Lanes) do
             x=dir.x*spec[1]-dir.z*spec[2],z=dir.z*spec[1]+dir.x*spec[2]})
     end
 end
+-- Append the new rescue cells only after the original 47 IDs.
+local L=Cells
+C.LegacySpotCount=#C.Spots
+for cellIndex,cell in ipairs(L.StarterCells) do
+    for j,spot in ipairs(L.starterSpots(cell)) do
+        table.insert(C.Spots,table.freeze({lane=cell.lane,kind=(cellIndex+j-2)%#C.Birds+1,
+            x=spot.x,z=spot.z,cell=cell.id}))
+    end
+end
+assert(#C.Spots==C.LegacySpotCount*9)
+-- Immutable-site spatial lookup. Built once per authored site table; queries
+-- inspect only local buckets and preserve original ID ordering. Use the same
+-- data for server contact/skills and client-only visibility selection.
+local grids=setmetatable({}, {__mode="k"})
+local cellSize=32
+function C.nearby(spots,x,z,radius)
+    if type(x)~="number" or type(z)~="number" or type(radius)~="number"
+        or not (math.abs(x)<1e7 and math.abs(z)<1e7 and radius>=0 and radius<=512) then return {} end
+    local grid=grids[spots]
+    if not grid then
+        grid={}
+        for i,s in ipairs(spots) do
+            local a,b=math.floor(s.x/cellSize),math.floor(s.z/cellSize)
+            local col=grid[a]
+            if not col then col={};grid[a]=col end
+            local bucket=col[b]
+            if not bucket then bucket={};col[b]=bucket end
+            table.insert(bucket,i)
+        end
+        grids[spots]=grid
+    end
+    local ids={}
+    local r2=radius*radius
+    for a=math.floor((x-radius)/cellSize),math.floor((x+radius)/cellSize) do
+        local col=grid[a]
+        if col then
+            for b=math.floor((z-radius)/cellSize),math.floor((z+radius)/cellSize) do
+                local bucket=col[b]
+                if bucket then
+                    for _,i in ipairs(bucket) do
+                        local s=spots[i]
+                        if (s.x-x)^2+(s.z-z)^2<=r2 then table.insert(ids,i) end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(ids)
+    return ids
+end
+-- Select only the nearest visible private sites after exact radius/state
+-- filtering. Caps are device presentation budgets, never pickup authority.
+function C.nearest(spots,x,z,radius,limit,available)
+    local ids=C.nearby(spots,x,z,radius)
+    local selected={}
+    for _,i in ipairs(ids) do
+        if available(i) then
+            local s=spots[i]
+            table.insert(selected,{id=i,d=(s.x-x)^2+(s.z-z)^2})
+        end
+    end
+    table.sort(selected,function(a,b)
+        return a.d<b.d or (a.d==b.d and a.id<b.id)
+    end)
+    local out={}
+    for i=1,math.min(#selected,limit) do table.insert(out,selected[i].id) end
+    return out
+end
+
 -- Staggered forecasts. The long calm after each third breaker is a full-route window.
 function C.wave(t, lane)
     local start = 10 + (lane-1)*3
@@ -104,7 +176,11 @@ function C.locate(x,z)
     return if z<0 then 1 else 3, math.abs(z),math.abs(x)
 end
 -- Everything a player can stand on, with a little edge tolerance.
-function C.onPath(along,side)
+function C.onBank(x,z)
+    return x*x+z*z<=C.Bank^2 or Cells.starterBank(x,z)
+end
+function C.onPath(along,side,x,z)
+    if x and z and Cells.starterDeck(x,z) then return true end
     return along<=23 or (along<=95 and side<=10) or
         (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)
 end

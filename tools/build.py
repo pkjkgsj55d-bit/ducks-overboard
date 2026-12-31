@@ -15,7 +15,7 @@ def parts(node):
 def main():
     harbor=generate()
     objs=list(parts(harbor))
-    assert len(objs)<1000
+    assert len(objs)<1350    # 8 wide districts; each uses a small fixed authored part set
     assert sum(obj['$className']=='SpawnLocation' for obj in objs)==1
     solids=[]
     for obj in objs:
@@ -25,10 +25,11 @@ def main():
             solids.append(p)
             x,y,z,*rot=p['CFrame']
             top=y+sum(abs(a*b) for a,b in zip(rot[3:6],p['Size']))/2
-            assert abs(top-(1.6 if p['Size'][0]==300 else 6))<.01, (x,top,z)
-    assert len(solids)==22     # 13 original + seven hub walkable, two seabeds
+            assert min(abs(top-1.6),abs(top-6))<.01, (x,top,z)
+    assert len(solids)==34     # 20 prior + ten new decks, four seabeds
+    assert sum(abs(p['CFrame'][1]+sum(abs(a*b) for a,b in zip(p['CFrame'][6:9],p['Size']))/2-1.6)<.01 for p in solids)==4
     Path('Harbor.project.json').write_text(json.dumps({'name':'Harbor','tree':harbor},separators=(',',':'))+'\n')
-    print(f'Harbor verified • {len(objs)} parts, {len(solids)-2} walkable, 2 seabeds',flush=True)
+    print(f'Harbor verified • {len(objs)} parts, {len(solids)-4} walkable, 4 seabeds',flush=True)
     Path('build').mkdir(exist_ok=True)
     subprocess.run(['rojo','build','default.project.json','-o','build/DucksOverboard.rbxl'],check=True)
 if __name__=='__main__':

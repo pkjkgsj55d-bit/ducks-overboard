@@ -116,3 +116,23 @@ for _=1,1800 do
 end
 assert(waveSeen,"actual moving-wave warning never reached dry pier")
 print("PASS real FastTravel + Lookout: dry modal, urgent water and wave auto-close, no re-open, hatch exclusion, dry recovery")
+-- Real Upgrade UI next to actual Lookout: close immediately when physical
+-- warning elevates, not just a synthetic state or timer.
+for _=1,1800 do
+    put(9,-36,6)
+    if gui.DisplayOrder==3 then break end
+end
+runScript("UpgradeClient",ctx)
+local upgrade=p.PlayerGui.UpgradeGui
+setSize(upgrade,844,332)
+local ul=upgrade:FindFirstChild("UpgradeButton")
+local um=upgrade:FindFirstChild("UpgradeModal")
+assert(ul.Visible and gui.DisplayOrder==3,"dry Upgrade launcher missing")
+ul.Activated:Fire()
+assert(um.Visible and p:GetAttribute("LocalUpgradeOpen")==true)
+for feet=6,1.6,-.6 do put(11.5,-36,feet) end
+for _=1,10 do put(12,-36,1.6) end
+assert(gui.DisplayOrder==5 and warning.Parent.Visible,"real water warning lost")
+assert(upgrade.DisplayOrder<5 and not um.Visible and not ul.Visible,"Upgrade obscured real urgent water warning")
+ul.Activated:Fire();assert(not um.Visible,"Upgrade reopened while urgent")
+print("PASS real Upgrade + Lookout hazard closure and priority")

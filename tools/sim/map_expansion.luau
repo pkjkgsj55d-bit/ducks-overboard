@@ -42,7 +42,7 @@ for _,p in ipairs(root:GetDescendants()) do
     end
 end
 check(parts==root:GetAttribute("GeometryParts") and parts<1400,"bounded part budget")
-check(walks==33 and solids==37,"17 islands, 13 bridges, two promenade spans, arrival plaza, four wade floors")
+check(walks==49 and solids==53,"25 islands (17 original + 8), 21 bridges (13 original + 8), two promenade spans, arrival plaza, four wade floors")
 -- Actual visible overlap correction, separate from the exact collision layer.
 -- Two boards meet at the exact seam rather than occupying the same footprint.
 local link=root.outer.LinkedHarborPromenade
@@ -94,7 +94,13 @@ local function textCount(scope,t)
     for _,d in ipairs(scope:GetDescendants()) do if d:IsA("TextLabel") and d.Text==t then n+=1 end end
     return n
 end
-check(textCount(root,"BANK RESCUED DUCKS")==4,"both actual bank hub signs")
+check(textCount(root,"BANK RESCUED DUCKS")==12,"four prior bank signs plus eight authentic new local banks")
+for _,cell in ipairs(P.RescueCells.OuterCells) do
+    local m=root.outer:FindFirstChild(cell.id)
+    check(m and textCount(m,cell.title)==1 and textCount(m,"BANK RESCUED DUCKS")==1,"exact new bank label")
+    local rim=m:FindFirstChild("Local bank rim")
+    check(rim and rim.Position.X==cell.x and rim.Position.Z==cell.z and rim.Size.Y==36 and rim.Size.Z==36 and not rim.CanCollide,"local bank visual receipt perimeter")
+end
 check(textCount(root,"Coastal landmark")==26 and textCount(root,"Rescue route / bank your flock")==13,"all island route/shelter signs")
 check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
 check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"400 physical / level 10 / jump 4 / 3 certificates / prestige 1")==1,"earned signage, no false locked title")

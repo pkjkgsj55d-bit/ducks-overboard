@@ -1,6 +1,22 @@
 -- Geometry topology and future server authority contract. Pure Luau.
 -- Prototype: portal transitions and huge-wave damage deliberately NOT wired.
+--!nolint UnknownGlobal
+local scriptRef=getfenv().script
+local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
 local M={}
+M.RescueCells=Cells
+function M.starterCell(x,z)
+    for _,p in ipairs(Cells.StarterCells) do
+        if math.abs(x-p.x)<=p.w/2 and math.abs(z-p.z)<=p.d/2 then return p end
+    end
+    return nil
+end
+function M.outerCell(x,z)
+    for _,p in ipairs(Cells.OuterCells) do
+        if (x-p.x)^2+(z-p.z)^2<=p.r*p.r then return p end
+    end
+    return nil
+end
 M.PortalsWired=false
 M.HazardsWired=false
 M.Floor=6
@@ -23,13 +39,14 @@ M.Hub=table.freeze({
     travelCorner=table.freeze({x=-32,z=-20}),
     travelMouth=table.freeze({x=-32,z=-162}),
 })
-M.StarterBounds=table.freeze({minX=-135,maxX=135,minZ=-244,maxZ=M.Link.seamZ})
-M.StarterMovementBounds=table.freeze({minX=-150,maxX=150,minZ=-265,maxZ=125})
+M.StarterBounds=table.freeze({minX=-350,maxX=350,minZ=-244,maxZ=M.Link.seamZ})
+M.StarterMovementBounds=table.freeze({minX=-365,maxX=365,minZ=-265,maxZ=125})
 function M.starterEnvelope(x,z)
     -- Preserve the entire old playable movement envelope and extend only
     -- northward for the connected spawn/pavilions. No widened south/outer bypass.
     return (math.abs(x)<=125 and z>=-125 and z<=125)
         or (math.abs(x)<=150 and z>=-265 and z<=-125)
+        or (math.abs(x)<=365 and math.abs(z)<=120)
 end
 local function disk(p,x,z) return (x-p.x)^2+(z-p.z)^2<=p.r*p.r end
 function M.hubDistrict(x,z)
@@ -99,8 +116,8 @@ local function bridge(id,cx,cz,dir,start,finish,w)
 end
 local outer={
     id="outer",title="Outer Harbor",x=0,z=420,
-    sea={minX=-360,maxX=360,minZ=120,maxZ=740},
-    bounds={minX=-257,maxX=257,minZ=M.Link.seamZ,maxZ=677},
+    sea={minX=-810,maxX=810,minZ=120,maxZ=1710},
+    bounds={minX=-775,maxX=775,minZ=M.Link.seamZ,maxZ=1675},
     spawn={x=0,z=420},islands={},bridges={},routes={},
 }
 table.insert(outer.islands,island("outer_hub","Harbor Exchange",outer.x,outer.z,52,"harbor",0))
@@ -111,6 +128,15 @@ for i,dir in ipairs(dirs) do
     table.insert(outer.islands,island("outer_"..dir.name,names[i],x,z,82,palettes[i],i))
     table.insert(outer.bridges,bridge("outer_bridge_"..i,outer.x,outer.z,dir,50,98,26))
     table.insert(outer.routes,table.freeze({dx=dir.dx,dz=dir.dz,span=104,start=270,finish=58}))
+end
+-- Append connected local-bank rescue districts; legacy hub, island and
+-- route indices remain identical. Their local banks use actual center discs.
+for i,p in ipairs(Cells.OuterCells) do
+    table.insert(outer.islands,island(p.id,p.title,p.x,p.z,p.r,if i<=4 then "coral" else "market",0))
+end
+for i,b in ipairs(Cells.OuterBridges) do
+    table.insert(outer.bridges,table.freeze({id="outer_rescue_link_"..i,x=b.x,z=b.z,w=b.w,d=b.d,
+        dx=if b.z==420 then 1 else 0,dz=if b.z==420 then 0 else 1}))
 end
 local storm={
     id="stormglass",title="Stormglass Citadel",x=1680,z=1200,
@@ -181,7 +207,7 @@ local function inBounds(bounds,x,z)
 end
 function M.onStarter(x,z)
     if not(finite(x) and finite(z)) then return false end
-    return M.onLegacyStarter(x,z) or M.hubDistrict(x,z)~=nil
+    return M.onLegacyStarter(x,z) or M.hubDistrict(x,z)~=nil or Cells.starterDeck(x,z)
 end
 function M.onWalkable(zoneId,x,z)
     if zoneId=="starter" then return M.onStarter(x,z) end

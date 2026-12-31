@@ -73,7 +73,12 @@ local function scatter(island,zone,spots,used,count,seed,gap,apart)
         local x,z=island.x+r*cos(a),island.z+r*sin(a)
         local ok=clear(island,zone,x,z,gap)
         for _,q in ipairs(used) do if ok and (q.x-x)^2+(q.z-z)^2<(apart+q.gap)^2 then ok=false end end
-        for _,s in ipairs(spots) do if ok and (s.x-x)^2+(s.z-z)^2<(6+gap)^2 then ok=false end end
+        if ok then
+            for _,id in ipairs(Config.nearby(spots,x,z,6+gap)) do
+                local s=spots[id]
+                if (s.x-x)^2+(s.z-z)^2<(6+gap)^2 then ok=false;break end
+            end
+        end
         if ok then
             table.insert(used,{x=x,z=z,gap=gap})
             table.insert(list,V(x,floor,z))

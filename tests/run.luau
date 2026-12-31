@@ -74,13 +74,14 @@ end
 test("map layout and first playable route in all four directions",function()
     equal(#C.Lanes,4)
     equal(C.CoreSpotCount,24)
-    equal(#C.Spots,47)
+    equal(C.LegacySpotCount,47)
+    equal(#C.Spots,423)
     local seen={}
     local extraCounts={0,0,0,0}
     for i,s in ipairs(C.Spots) do
         equal(C.locate(s.x,s.z),s.lane)
         if i<=C.CoreSpotCount then equal(s.lane,1+math.floor((i-1)/6))
-        else extraCounts[s.lane]+=1 end
+        elseif i<=C.LegacySpotCount then extraCounts[s.lane]+=1 end
         assert(C.Birds[s.kind])
         seen[s.kind]=true
     end
@@ -184,7 +185,7 @@ end)
 test("pickups are personal, capped, withheld while carried and replenished once",function()
     local a,b,team=R.new(),R.new(),crew()
     for i=1,C.Limit do equal(touch(a,team,i,0),"Found") end
-    equal(touch(a,team,7,0),nil)
+    equal(touch(a,team,C.Limit+1,0),nil)
     equal(R.refresh(a,1e5),false)
     equal(touch(b,team,1,0),"Found")
     equal(touch(b,team,1,0),nil)
@@ -231,7 +232,10 @@ test("miss, high jump, edge of bank, low water and unsupported areas",function()
     equal(R.step(p,C,team,0,0,16,0,7),nil)
     equal(R.step(p,C,team,0,C.Bank+0.01,rootY,0,0),nil)
     equal(R.step(p,C,team,0,C.Bank,rootY,0,0),"Home")
-    for _,v in ipairs({{20,4,0},{40,9,20},{120,9,0}}) do
+    -- Former x120,z0 is now a real supported connector; retain the
+    -- unsupported-area test in a genuine gap between the new banks.
+    equal(R.step(p,C,team,0,120,rootY,0,0),nil)
+    for _,v in ipairs({{20,4,0},{40,9,20},{120,9,30},{240,9,40},{360,9,30}}) do
         equal(touch(p,team,2,0),"Found")
         local kind,lost=R.step(p,C,team,1,v[1],v[2],v[3],0)
         equal(kind,"Splash")

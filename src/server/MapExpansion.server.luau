@@ -92,7 +92,14 @@ local function landmark(parent,p,pal,zone)
     if p.route==0 then
         disc(parent,"Exchange compass",x,6.12,z,20,.09,pal.trim,false)
         disc(parent,"Exchange compass center",x,6.18,z,16,.06,pal.inner,false)
-        sign(parent,x,12,z-17,zone.title,"BANK RESCUED DUCKS",pal.trim,110)
+        if p.id:match("^outer_rescue_") then
+            disc(parent,"Local bank rim",x,6.16,z,18,.06,"FFF4DF",false)
+            disc(parent,"Local bank inner",x,6.20,z,17.1,.025,pal.trim,false)
+            -- Low crossed paths from each bridge, visible without collision.
+            board(parent,"Rescue route east-west",x,6.095,z,p.r*1.85,.05,12,"EAC38D",false,Enum.Material.WoodPlanks)
+            board(parent,"Rescue route north-south",x,6.105,z,12,.05,p.r*1.85,"EAC38D",false,Enum.Material.WoodPlanks)
+        end
+        sign(parent,x,12,z-17,if p.id:match("^outer_rescue_") then p.title else zone.title,"BANK RESCUED DUCKS",pal.trim,110)
         return
     end
     local d=zone.routes[p.route]
