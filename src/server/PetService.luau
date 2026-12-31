@@ -8,6 +8,7 @@ local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
+local W=require(Rep.Shared.ExpeditionWearables)
 local crew
 local Pet={}
 local Net=Rep.Dock
@@ -36,9 +37,19 @@ local function expeditionState(s)
   table.insert(entitlements,{id=e.id,physical=e.physical,eligible=proof.physical>=e.physical and d.spun[e.id]==nil,
    spun=d.spun[e.id]~=nil})
  end
+ local catalog={}
+ for _,item in ipairs(X.Catalog) do
+  if W.canBuy(item.id) then
+   local owned=W.owned(d,item.id)
+   local unlocked=proof.physical>=item.physical and d.prestige>=item.prestige
+   local balance=if item.currency=="credits" then s.data.creditedDucks else d.gems
+   table.insert(catalog,{id=item.id,name=item.name,currency=item.currency,cost=item.cost,physical=item.physical,prestige=item.prestige,slot=W.Items[item.id].slot,owned=owned,unlocked=unlocked,affordable=balance>=item.cost,canBuy=not s.failed and not owned and unlocked and balance>=item.cost})
+  end
+ end
  return {version=1,gems=d.gems,prestige=d.prestige,voyage=X.voyage(d,proof),physical=proof.physical,xp=proof.xp,
   achievements=goals,wheelEntitlements=entitlements,wheelRewards=X.WheelRewards,accessories=table.clone(d.accessories),
-  lastReceipt=s.lastExpedition,purchasesEnabled=false,accessoryEffectsAvailable=false,crewPairsAvailable=false,
+  lastReceipt=s.lastExpedition,purchasesEnabled=not s.failed,accessoryEffectsAvailable=not s.failed,crewPairsAvailable=false,
+  catalog=catalog,wearables=table.clone(s.data.wearables),ownedItems=table.clone(d.owned),
   walletLifetime=s.data.lifetimeCreditedDucks}
 end
 local function send(pl,s,msg)
@@ -57,6 +68,7 @@ local function send(pl,s,msg)
  pl:SetAttribute("LifetimeCreditedDucks",s.data.lifetimeCreditedDucks)
  pl:SetAttribute("ExpeditionGems",s.data.expedition.gems)
  pl:SetAttribute("ExpeditionPrestige",s.data.expedition.prestige)
+ for _,slot in ipairs(W.Slots) do pl:SetAttribute("ExpeditionWearable_"..slot,s.data.wearables[slot] or "") end
  local eggOdds={}
  for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.earnedPool(egg.pool,P.Pets,s.data) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
@@ -336,11 +348,27 @@ function Pet.install(roster,sync,sharedCrew)
    local v=pos(p,pl)
    if not v then return end
    if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
-   if action=="ClaimAchievement" or action=="SpinMilestone" or action=="RechartVoyage" then
+   if action=="EquipExpeditionItem" or action=="UnequipExpeditionItem" then
+     if s.failed or s.phase or type(arg)~="string" or #arg>128 or mode~=nil then return end
+     local slot,id
+     if action=="EquipExpeditionItem" then
+       local item=W.Items[arg]; if not item then return end
+       slot,id=item.slot,arg
+     else
+       if not W.validSlot(arg) then return end; slot,id=arg,""
+     end
+     local nextData,ok=Rules.setWearable(s.data,P.StarterTokens,slot,id)
+     if not ok then send(pl,s,"Wearable not owned"); return end
+     s.data=nextData
+     send(pl,s,if id=="" then "Wearable removed" else "Wearable equipped")
+   elseif action=="ClaimAchievement" or action=="SpinMilestone" or action=="RechartVoyage" or action=="BuyExpeditionItem" then
      if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
      local proof=evidence(p)
      local request={evidence=proof}
-     if action=="ClaimAchievement" then
+     if action=="BuyExpeditionItem" then
+       if type(arg)~="string" or #arg>128 or mode~=nil or not W.canBuy(arg) then return end
+       request.action,request.key="buy",arg
+     elseif action=="ClaimAchievement" then
        if type(arg)~="string" or #arg>128 or mode~=nil then return end
        local known=false
        for _,goal in ipairs(X.Achievements) do if goal.id==arg and goal.field~="crewPairs" then known=true; break end end
@@ -360,14 +388,15 @@ function Pet.install(roster,sync,sharedCrew)
      local accepted,receipt,why,receiptId=op(pl,s,"expedition",request)
      if not accepted or not receipt then
        send(pl,s,if why=="NOT_EARNED" then "Milestone not earned yet" elseif why=="ALREADY_CLAIMED" then "Already claimed"
-        elseif why=="STALE_PRESTIGE" then "Voyage changed; review again" else "Expedition reward unavailable")
+        elseif why=="STALE_PRESTIGE" then "Voyage changed; review again" elseif why=="INSUFFICIENT" then "Not enough earned currency" elseif why=="LOCKED" then "Item not unlocked yet" elseif why=="ALREADY_OWNED" then "Already owned" else "Expedition reward unavailable")
        return
      end
      s.lastExpedition={id=receiptId,receipt=table.clone(receipt)}
      local message
-     if receipt.kind=="prestige" then message="Voyage recharted! +"..receipt.amount.." gems; all progress kept"
+     if receipt.kind=="buy" then message="Purchased! Equip from your wardrobe."
+     elseif receipt.kind=="prestige" then message="Voyage recharted! +"..receipt.amount.." gems; all progress kept"
      elseif receipt.currency=="pet" then message="Milestone reward: "..P.Pets[receipt.species].name
-     elseif receipt.currency=="accessory" then message="Beacon Charm collected (equipment not available yet)"
+     elseif receipt.currency=="accessory" then message="Beacon Charm collected; equip from your wardrobe"
      else message="+"..receipt.amount.." gems" end
      send(pl,s,message)
      if action=="SpinMilestone" then s.nextAction=clock()+1.2 end
