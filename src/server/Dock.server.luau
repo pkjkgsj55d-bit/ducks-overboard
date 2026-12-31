@@ -11,9 +11,9 @@ local Pet=require(script.Parent.PetService)
 -- Optional side course. Without its module the harbor simply runs as normal.
 local hasObby,Obby=pcall(function() return require(script.Parent.SecretObbySession) end)
 -- Optional only for old isolated sim fixtures that lack the map modules.
-local hasMap,Transit,Outer,Map,JPolicy,Jump=pcall(function()
+local hasMap,Transit,Outer,Map,JPolicy,Jump,Hazard=pcall(function()
     return require(script.Parent.MapExpansionSession),require(Rep.Shared.OuterRescueRoute),
-        require(Rep.Shared.MapExpansionPolicy),require(Rep.Shared.JumpProgressionPolicy),require(script.Parent.JumpProgressionService)
+        require(Rep.Shared.MapExpansionPolicy),require(Rep.Shared.JumpProgressionPolicy),require(script.Parent.JumpProgressionService),require(Rep.Shared.Main1HazardRules)
 end)
 local All=if hasMap then Outer.All else C
 local function zone(player) return if hasMap then Transit.zone(player) else "starter" end
@@ -158,6 +158,7 @@ local function prepare(player,p,model)
         p.last,p.inAirSince=nil,nil
         p.ground=nil
         p.motion=nil
+        p.challengeContact=nil
         if hasMap then
             if zone(player)~="starter" then Transit.reset(player,"new_character") end
             Jump.reset(player)
@@ -225,13 +226,14 @@ local function seedOuter(player,p,root,human,t)
     human.JumpPower=58
     p.last={x=arrival.x,y=root.Position.Y,z=arrival.z,time=t,credit=3}
     p.motion=nil
+    p.challengeContact=nil
     p.waitUntil=t+.1
     p.inAirSince,p.ground=nil,nil
     p.stamina,p.sprinted,p.pace=S.new(),nil,0
     Jump.reset(player)
     return true
 end
-local function outerFail(player,p,root,human,t)
+local function outerFail(player,p,root,human,t,reason)
     Pet.cancel(player)
     local lost=R.release(p,All,t,false)
     if not seedOuter(player,p,root,human,t) then
@@ -240,7 +242,9 @@ local function outerFail(player,p,root,human,t)
         human.JumpPower=58
     end
     sync(player,p)
-    Net.Feedback:FireClient(player,"Splash",lost)
+    local event=reason or "Splash"
+    if event=="Wave" then signal(player,p,event) end
+    Net.Feedback:FireClient(player,event,lost)
 end
 local function updateOuter(player,p,root,human,t)
     local at=root.Position
@@ -255,14 +259,43 @@ local function updateOuter(player,p,root,human,t)
     -- An unsupported sample only remains acceptable under the frozen
     -- per-flight envelope, never from arbitrary air/teleport location.
     local grounded,kind,y=support(root,human)
+    local priorMotion=p.motion
     p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=credit}
     p.motion={accepted=true,character=player.Character,zone="outer",x=at.X,z=at.Z,feetY=feet,
         t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=y}
-    local valid=Jump.step(player)
+    local valid,_,waveResult=Jump.step(player)
     if not valid then outerFail(player,p,root,human,t); return end
+    -- Every accepted sample, including grounded and water contact, is swept
+    -- through the same absolute-time crest geometry as the visible south lane.
+    -- Actual deck flight service supplies height proof and landing receipt.
+    if priorMotion then
+        local hits,good=Hazard.sweep(priorMotion,p.motion)
+        if not good then outerFail(player,p,root,human,t); return end
+        for _,hit in ipairs(hits) do
+            if not Hazard.clear(hit,waveResult.contacts) then
+                outerFail(player,p,root,human,t,"Wave");return
+            end
+            p.challengeContact=hit.cycle
+        end
+    end
+    for _,receipt in ipairs(waveResult.receipts) do
+        if receipt.zone=="outer" and receipt.lane==Hazard.Lane and receipt.cycle==p.challengeContact
+            and receipt.cycle>(p.challengeRewardCycle or -1) and grounded and kind=="deck" then
+            p.challengeRewardCycle=receipt.cycle
+            p.jumps+=1
+            -- Existing capped physical-bank XP bonus; no synthesized duck,
+            -- token, credit, hatch roll or repeatable direct wallet grant.
+            local gain=math.min(#p.flock,C.DaringCap-p.daring)
+            p.daring+=gain
+            R.progress(p,C,"Leap",#p.flock)
+            signal(player,p,"Leap")
+            sync(player,p)
+            Net.Feedback:FireClient(player,"Leap",gain,#p.flock)
+        end
+    end
+    if grounded then p.challengeContact=nil end
     exert(player,p,human,t,at.X,at.Z,previous)
-    -- Calm route only. Giant waves remain gated and visual preview hidden;
-    -- do not pay a giant crossing receipt or pretend hazards are active.
+    -- Three calm routes remain available. South only uses live wave proof.
     if feet<C.WaterLine and t>=(p.nextSoak or 0) then
         p.nextSoak=t+C.SoakEvery
         local left=human.Health-human.MaxHealth*C.SoakShare
@@ -292,7 +325,9 @@ if hasMap then
     Pet.bindZone(zone)
     local function ready()
         local g=workspace:FindFirstChild("MapExpansionPreview")
-        return g~=nil and type(g:GetAttribute("GeometryParts"))=="number"
+        local built=g~=nil and type(g:GetAttribute("GeometryParts"))=="number"
+        if built and g:GetAttribute("HazardsWired")~=true then g:SetAttribute("HazardsWired",true) end
+        return built
     end
     local function inspect(player)
         local p=roster[player]
@@ -329,6 +364,7 @@ if hasMap then
             if not p or #p.flock~=0 or (receipt.to~="starter" and receipt.to~="outer") then return false end
             Pet.cancel(player)
             p.motion=nil
+            p.challengeContact=nil
             Jump.reset(player)
             return true
         end,
@@ -344,6 +380,7 @@ if hasMap then
             if receipt.to~="starter" then return false end
             hum.JumpPower=58
             p.last,p.motion,p.ground,p.inAirSince=nil,nil,nil,nil
+            p.challengeContact=nil
             p.waitUntil=now()+.1
             return true
         end,
@@ -353,6 +390,7 @@ if hasMap then
             Pet.cancel(player)
             R.release(p,All,now(),false)
             p.last,p.motion,p.ground,p.inAirSince=nil,nil,nil,nil
+            p.challengeContact=nil
             p.waitUntil=now()+.1
             Jump.reset(player)
             local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid")

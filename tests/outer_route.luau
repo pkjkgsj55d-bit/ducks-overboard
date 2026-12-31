@@ -4,7 +4,7 @@ local C=require("../src/shared/Config")
 local M=require("../src/shared/MapExpansionPolicy")
 local A,B=R.new(),R.new()
 local crew={count=0,untilTime=0}
-assert(#C.Spots==24 and O.StartId==24 and #O.Spots==12 and #O.All.Spots==36)
+assert(#C.Spots==24 and O.StartId==24 and #O.Spots==15 and #O.All.Spots==39)
 for _,spot in ipairs(O.Spots) do
     assert(M.onWalkable("outer",spot.x,spot.z) and not O.home(spot.x,spot.z))
 end
@@ -29,4 +29,4 @@ assert(R.refresh(A,12))
 assert(O.step(A,crew,12,a.x,a.z,true)=="Found")
 assert(R.release(A,O.All,13,false)==1)
 assert(A.total==6 and A.points==21 and A.taken[25]==nil)
-print("PASS twelve Outer route spots, private captures, six limit, dry bank exact, no replay, refill, loss, no named starter order")
+print("PASS fifteen Outer route spots, private captures, six limit, dry bank exact, no replay, refill, loss, no named starter order")

@@ -8,6 +8,7 @@ local Select=game:GetService("GuiService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
+local hasHazard,Hazard=pcall(function() return require(Rep.Shared.Main1HazardRules) end)
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
 local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
 local FirstEgg=Catalog.Eggs[1]
@@ -693,7 +694,18 @@ local function render()
     end
     if inOuter and not inWater then
         title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
-        tip=if count>0 then "Return to the coral bank ring" else "Follow island paths - calm route"
+        tip=if count>0 then "Return to the coral bank ring" else "Three calm routes; south challenge"
+        local g=workspace:FindFirstChild("MapExpansionPreview")
+        if hasHazard and g and g:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
+            local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)
+            title=if count>0 then "South challenge: bank your flock" else "South challenge: six ducklings"
+            tip="North / east / west are calm"
+            if f and f.active and f.seconds<=1.8 then
+                danger=true
+                title=if f.canClear then (if f.jumpNow then "JUMP NOW!" else "Get ready: "..f.wave.." wave") else "DODGE: "..f.wave.." wave"
+                tip=if f.canClear then "Full crest clearance needed" else "Too high for your jump - retreat or dodge"
+            end
+        end
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
