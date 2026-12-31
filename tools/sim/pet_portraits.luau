@@ -57,20 +57,22 @@ local function compare(view,id,w,h,animated)
  print("FIT",id,w,h,meshes,if a then string.format("%.3f/%.3f",a.width,a.height) else "inside camera",string.format("%.3f/%.3f",b.width,b.height))
  return a,b,meshes
 end
+local sculpted={sproutling=true,lantern=true,comet=true,gull=true,leviathan=true,jackal=true,moth=true,hydra=true,oracle=true,nautilus=true}
 local ids={"sproutling","lantern","comet","gull","leviathan","jackal","moth","hydra","tidecrab","ray","nautilus","oracle"}
 for _,id in ipairs(ids) do
  local v=Instance.new("ViewportFrame"); v.Size=UDim2.fromOffset(100,100); v.Parent=gui; setSize(v,100,100)
  context=ctx; local cleanup=visuals.mountPreview(v,id,false,1); context=nil
  compare(v,id,100,100,false)
- if old[id] then
+ if sculpted[id] then
   -- Real export loader executes through strict editable-mesh API fixtures.
-  for _=1,240 do
+  for _=1,400 do
    advance(.1)
    local _,meshes=worldCorners(v)
    if meshes>0 then break end
   end
   local _,_,meshes=compare(v,id,100,100,false)
   assert(meshes>0,id.." never upgraded to actual exported mesh geometry")
+  if id=="oracle" then assert(meshes==22) elseif id=="nautilus" then assert(meshes==23) end
  end
  setSize(v,80,125); compare(v,id,80,125,false)
  setSize(v,88,43); compare(v,id,88,43,false)
@@ -80,7 +82,7 @@ end
 -- Real animated sculpted heroes for all chase species. Sample a full yaw cycle
 -- and multiple idle clips at two aspect ratios; verify no camera churn.
 os=table.clone(os); os.clock=function() return clock end
-for _,id in ipairs({"leviathan","jackal","moth","hydra"}) do
+for _,id in ipairs({"leviathan","jackal","moth","hydra","sproutling","lantern","comet","gull","oracle","nautilus"}) do
  local v=Instance.new("ViewportFrame"); v.Size=UDim2.fromOffset(216,218); v.Parent=gui; setSize(v,216,218)
  context=ctx; local cleanup=visuals.mountPreview(v,id,true,216/218); context=nil
  local camera=v.CurrentCamera
@@ -93,9 +95,11 @@ for _,id in ipairs({"leviathan","jackal","moth","hydra"}) do
   assert(math.max(math.abs(box.minX),math.abs(box.maxX),math.abs(box.minY),math.abs(box.maxY))<.995,id.." animated square cropped at "..i)
  end
  compare(v,id,216,218,true)
- assert((camera.CFrame.Position-initial).Magnitude<1e-6 and created==count)
+ assert((camera.CFrame.Position-initial).Magnitude<1e-6 and created==count,id.." animation churned camera or allocation")
  setSize(v,96,132)
- assert((camera.CFrame.Position-initial).Magnitude>.01)
+ if old[id] then assert((camera.CFrame.Position-initial).Magnitude>.01,id.." original hero failed aspect refit") end
+ -- A tall sculpt may already fit a narrower portrait without moving the camera.
+ assert(v.CurrentCamera==camera and created==count,id.." aspect resize churned camera or allocation")
  for i=1,90 do
   advance(.1)
   local points=worldCorners(v)
@@ -106,4 +110,4 @@ for _,id in ipairs({"leviathan","jackal","moth","hydra"}) do
  cleanup(); assert(not v.CurrentCamera and not v:FindFirstChild("PetPreviewWorld"))
  v:Destroy()
 end
-print("PASS actual procedural and exported geometry fit, viewer-side key, resize, upgrade, all four animated hero full yaw cycle and cleanup; no native render claim")
+print("PASS actual procedural and exported geometry fit, viewer-side key, resize, upgrade, all ten sculpted full yaw cycles and cleanup; no native render claim")

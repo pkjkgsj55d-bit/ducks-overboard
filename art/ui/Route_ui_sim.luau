@@ -42,7 +42,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)

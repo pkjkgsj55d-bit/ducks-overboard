@@ -37,7 +37,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -152,12 +152,12 @@ local function getFerry(b)
     error("failed to enter ferry")
 end
 local function fullTrip()
-    walk(A,0,1102)
+    walk(A,0,322)
     for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
-    walk(A,0,1102);walk(A,0,1160);walk(A,40,1200);walk(A,98,1200)
+    walk(A,0,322);walk(A,0,380);walk(A,40,420);walk(A,98,420)
     for i=4,6 do local s=O.Spots[i];walk(A,s.x,s.z) end
     check(A.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","full physical flock")
-    walk(A,98,1200);walk(A,0,1200)
+    walk(A,98,420);walk(A,0,420)
 end
 -- Every late physical rescue and every XP point is actually earned here:
 -- no imported profile, test wallet, fake permit, private method replacement,
@@ -170,7 +170,7 @@ for i=1,80 do
 end
 check(saved(A)>=400 and score(A)>=495,"earned all physical/XP thresholds")
 check(wallet(A)>=400,"actual earned wallet")
-walk(A,-22,1200);trigger(A,back);wait(.25)
+walk(A,-22,420);trigger(A,back);wait(.25)
 check(Transit.zone(A.p)=="starter" and Jump.snapshot(A.p).appliedStage>=3,"return to starter")
 -- No certificates yet. Missing chain rejects even with real physical progress.
 action(A,"BuyExpeditionItem","breakwater_permit");eq(exp(A).permitChainCount,0,"missing outer proof")

@@ -4,7 +4,7 @@ local J=require("../src/shared/JumpProgressionPolicy")
 local t=82+3 -- first giant cycle of lane3
 local w=M.waveAt("outer",3,t)
 assert(w.id=="giant" and w.cycle==1)
-local function p(t,x,along,y) return {t=t,x=x,z=1200+along,feetY=y or 6} end
+local function p(t,x,along,y) return {t=t,x=x,z=420+along,feetY=y or 6} end
 local function hit(a,b)
     local h,ok=H.sweep(a,b);assert(ok);return h
 end
@@ -24,11 +24,11 @@ assert(not H.clear(a,{}))
 assert(not H.clear(a,{{zone="outer",lane=3,cycle=1,wave="giant",heightClear=false}}))
 assert(H.clear(a,{{zone="outer",lane=3,cycle=1,wave="giant",heightClear=true}}))
 assert(not H.clear(a,{{zone="outer",lane=2,cycle=1,wave="giant",heightClear=true}}))
-local f=H.forecast(t,0,1200+w.front-20,58,20)
+local f=H.forecast(t,0,420+w.front-20,58,20)
 -- forecast accepts world coordinates; stage 1 cannot clear even sprinting.
 assert(f.active and not f.canClear)
-local g=H.forecast(t,0,1200+w.front-20,82,20)
+local g=H.forecast(t,0,420+w.front-20,82,20)
 assert(g.active and g.canClear)
-assert(H.forecast(t,0,1200-w.front,82,20)==nil)
+assert(H.forecast(t,0,420-w.front,82,20)==nil)
 assert(H.sweep(p(t,0,150),p(t+.3,0,150))==nil)
 print("PASS one live south lane: exact swept ground/skip/corner/phase, fail-closed receipt match, beginner vs earned forecast")

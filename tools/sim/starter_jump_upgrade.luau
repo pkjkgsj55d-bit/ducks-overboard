@@ -43,7 +43,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -252,12 +252,12 @@ end
 obby();obby()
 assertStage(1,58)
 local function fullTrip()
-    walk(A,0,1102)
+    walk(A,0,322)
     for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
-    walk(A,0,1102);walk(A,0,1160);walk(A,40,1200);walk(A,98,1200)
+    walk(A,0,322);walk(A,0,380);walk(A,40,420);walk(A,98,420)
     for i=4,6 do local s=O.Spots[i];walk(A,s.x,s.z) end
     check(A.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","full physical flock")
-    walk(A,98,1200);walk(A,0,1200)
+    walk(A,98,420);walk(A,0,420)
 end
 local function earn(stage,target,expected)
     getFerry(A)
@@ -268,7 +268,7 @@ local function earn(stage,target,expected)
     end
     check(score(A)>=target,"actual XP threshold")
     check(petState.A.lifetimeCreditedDucks>=({0,40,150,500})[stage],"actual lifetime threshold")
-    walk(A,-22,1200);trigger(A,back)
+    walk(A,-22,420);trigger(A,back)
     wait(.2)
     assertStage(stage,expected)
     starterLeap(expected)

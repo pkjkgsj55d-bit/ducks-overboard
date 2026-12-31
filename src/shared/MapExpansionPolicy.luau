@@ -5,7 +5,24 @@ M.PortalsWired=false
 M.HazardsWired=false
 M.Floor=6
 M.WaterTop=3
-M.StarterBounds=table.freeze({minX=-111,maxX=111,minZ=-111,maxZ=111})
+-- A continuous physical Main1. Optional ferry remains fast travel.
+M.Link=table.freeze({startZ=106,seamZ=124,endZ=180,halfWidth=8,plazaZ=150,plazaR=22})
+M.StarterBounds=table.freeze({minX=-111,maxX=111,minZ=-111,maxZ=M.Link.seamZ})
+function M.linkSide(x,z)
+    if type(x)~="number" or type(z)~="number" or x~=x or z~=z
+        or math.abs(x)>M.Link.halfWidth or z<M.Link.startZ or z>M.Link.endZ then return nil end
+    return if z<M.Link.seamZ then "starter" else "outer"
+end
+function M.onLink(zone,x,z)
+    if type(x)~="number" or type(z)~="number" or x~=x or z~=z then return false end
+    if zone=="starter" then
+        return math.abs(x)<=M.Link.halfWidth and z>=M.Link.startZ and z<=M.Link.seamZ
+    elseif zone=="outer" then
+        return (math.abs(x)<=M.Link.halfWidth and z>=M.Link.seamZ and z<=M.Link.endZ)
+            or x*x+(z-M.Link.plazaZ)^2<=M.Link.plazaR^2
+    end
+    return false
+end
 local function finite(x)
     return type(x)=="number" and x==x and math.abs(x)<1e7
 end
@@ -21,12 +38,12 @@ local function bridge(id,cx,cz,dir,start,finish,w)
         w=if dir.dx==0 then w else finish-start,d=if dir.dz==0 then w else finish-start,dx=dir.dx,dz=dir.dz})
 end
 local outer={
-    id="outer",title="Outer Harbor",x=0,z=1200,
-    sea={minX=-360,maxX=360,minZ=900,maxZ=1520},
-    bounds={minX=-257,maxX=257,minZ=943,maxZ=1457},
-    spawn={x=0,z=1200},islands={},bridges={},routes={},
+    id="outer",title="Outer Harbor",x=0,z=420,
+    sea={minX=-360,maxX=360,minZ=120,maxZ=740},
+    bounds={minX=-257,maxX=257,minZ=M.Link.seamZ,maxZ=677},
+    spawn={x=0,z=420},islands={},bridges={},routes={},
 }
-table.insert(outer.islands,island("outer_hub","Harbor Exchange",0,1200,52,"harbor",0))
+table.insert(outer.islands,island("outer_hub","Harbor Exchange",outer.x,outer.z,52,"harbor",0))
 local names={"Coral Watch","Sunken Market","Mangrove Reach","Moon Bay"}
 local palettes={"coral","market","mangrove","moon"}
 for i,dir in ipairs(dirs) do
@@ -61,7 +78,7 @@ M.Gates=table.freeze({
         width=24,height=28,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
     table.freeze({id="main1_ferry",from="starter",to="outer",x=-5,z=101,nx=0,nz=1,
         width=12,height=12,requiresEarnedUnlock=false,title="OUTER HARBOR FERRY"}),
-    table.freeze({id="outer_ferry_back",from="outer",to="starter",x=-22,z=1200,nx=-1,nz=0,
+    table.freeze({id="outer_ferry_back",from="outer",to="starter",x=-22,z=outer.z,nx=-1,nz=0,
         width=14,height=14,requiresEarnedUnlock=false,title="STARTER HARBOR FERRY"}),
     table.freeze({id="storm_return",from="stormglass",to="starter",x=1680,z=1228,nx=0,nz=1,
         width=36,height=34,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
@@ -80,13 +97,14 @@ end
 function M.onStarter(x,z)
     if not(finite(x) and finite(z)) then return false end
     local along,side=math.max(math.abs(x),math.abs(z)),math.min(math.abs(x),math.abs(z))
-    return x*x+z*z<=24*24 or (along>=21 and along<=92 and side<=9)
+    return M.onLink("starter",x,z) or x*x+z*z<=24*24 or (along>=21 and along<=92 and side<=9)
         or (along>=45 and along<=65 and side<=18) or (along-94)^2+side^2<=17^2
 end
 function M.onWalkable(zoneId,x,z)
     if zoneId=="starter" then return M.onStarter(x,z) end
     local zone=M.Zones[zoneId]
     if not zone or not(finite(x) and finite(z)) or not inBounds(zone.bounds,x,z) then return false end
+    if M.onLink(zoneId,x,z) then return true end
     for _,p in ipairs(zone.islands) do
         if (x-p.x)^2+(z-p.z)^2<=p.r*p.r then return true end
     end

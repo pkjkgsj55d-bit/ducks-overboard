@@ -697,6 +697,10 @@ local function render()
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
     end
+    if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
+        title="Outer Harbor boardwalk"
+        tip=if count>0 then "Bank your flock before crossing" else "Walk south to four new districts - free"
+    end
     if inOuter and not inWater then
         title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
         tip=if count>0 then "Return to the coral bank ring" else "Three calm routes; south challenge"

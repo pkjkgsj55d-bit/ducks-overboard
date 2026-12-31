@@ -4,20 +4,26 @@ local L = {Sea=3, Clear=150, Voxel=4, Floor=-8}
 -- deg is the compass angle (0 is Poppy pier, 90 Honey). wide runs around the horizon, deep runs outward.
 L.Islands = {
     -- Near islets, low and green
-    {deg=24,r=196,wide=36,deep=26,h=20}, {deg=66,r=204,wide=30,deep=24,h=15}, {deg=112,r=192,wide=38,deep=27,h=23},
-    {deg=151,r=206,wide=28,deep=24,h=14}, {deg=203,r=198,wide=36,deep=28,h=21}, {deg=246,r=204,wide=32,deep=24,h=16},
+    {deg=24,r=196,wide=36,deep=26,h=20}, {deg=66,r=204,wide=30,deep=24,h=15}, {deg=92,r=190,wide=38,deep=27,h=23},
+    {deg=124,r=520,wide=28,deep=24,h=14}, {deg=236,r=520,wide=36,deep=28,h=21}, {deg=268,r=194,wide=32,deep=24,h=16},
     {deg=293,r=194,wide=38,deep=28,h=24}, {deg=338,r=206,wide=30,deep=25,h=15},
     -- Middle islands, rolling hills with room for villages
     {deg=2,r=335,wide=104,deep=62,h=72,village=true}, {deg=48,r=322,wide=78,deep=54,h=52},
-    {deg=93,r=344,wide=110,deep=64,h=82,village=true}, {deg=139,r=326,wide=82,deep=56,h=56},
-    {deg=184,r=338,wide=106,deep=62,h=68,village=true}, {deg=231,r=322,wide=80,deep=54,h=54},
-    {deg=274,r=346,wide=112,deep=66,h=86,village=true}, {deg=318,r=324,wide=78,deep=54,h=50},
+    {deg=90,r=475,wide=110,deep=64,h=82,village=true}, {deg=132,r=680,wide=82,deep=56,h=56},
+    {deg=180,r=835,wide=106,deep=62,h=68,village=true}, {deg=228,r=680,wide=80,deep=54,h=54},
+    {deg=270,r=475,wide=112,deep=66,h=86,village=true}, {deg=318,r=324,wide=78,deep=54,h=50},
     -- Distant ridges, softened by haze. Gaps keep an open horizon.
-    {deg=26,r=520,wide=190,deep=72,h=128}, {deg=118,r=530,wide=205,deep=76,h=142},
-    {deg=208,r=525,wide=185,deep=72,h=118}, {deg=298,r=530,wide=200,deep=76,h=136},
+    {deg=26,r=520,wide=190,deep=72,h=128}, {deg=108,r=780,wide=205,deep=76,h=142},
+    {deg=242,r=820,wide=185,deep=72,h=118}, {deg=298,r=530,wide=200,deep=76,h=136},
 }
--- Open-water circles for drifting boats. Each lane has one direction, so boats never meet.
+-- Scenic boats drift in the northern gulf; the former full circles would
+-- send cosmetic boats through the new playable southern district.
 L.Lanes = {241,250,156}
+function L.boatAt(radius,phase)
+    local a=-math.pi/2+(math.pi/2-.12)*math.sin(phase)
+    local heading=a+math.pi/2+math.atan2(.08*math.sin(phase),math.cos(phase))
+    return radius*math.cos(a),radius*math.sin(a),math.cos(heading),math.sin(heading)
+end
 for i,s in ipairs(L.Islands) do
     local a = math.rad(s.deg)
     s.seed = i*17.31
