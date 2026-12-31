@@ -746,8 +746,12 @@ local function render()
     end
     if hub and not inWater then
         local d=Hub.hubDistrict(v.X,v.Z)
-        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="rescue" then "Duck Rescue Bridge" else "Grand Harbor Plaza"
-        tip=if count>0 then "Follow the safe rescue bridge to the bank" elseif d=="eggs" then "Hatch with earned Rescue Tokens" elseif d=="portals" then "Stormglass: earn access before travel" else "South: ducks  /  East: eggs  /  West: maps"
+        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="vista" then "Grand Rescue Coast" elseif d=="rescue" then "Lighthouse Challenge Bridge" else "Grand Harbor Plaza"
+        tip=if count>0 then "Bank at the nearest golden ring" elseif d=="eggs" then "Hatch with earned Rescue Tokens"
+            elseif d=="portals" then "Stormglass: earn access before travel"
+            elseif d=="vista" then "Left: Bluebell coast / Right: Honey coast"
+            elseif d=="rescue" then "Original piers / waves / lighthouse bank"
+            else "Forward: Grand Rescue Coast / side bridges: eggs and maps"
     end
     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
         title="Outer Harbor boardwalk"

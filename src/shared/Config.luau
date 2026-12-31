@@ -170,6 +170,15 @@ function C.order(index)
     return o, lane, string.format(o.text, C.Lanes[lane].name)
 end
 function C.locate(x,z)
+    -- The adjoining north coasts are Honey/Bluebell rescue lanes, even
+    -- where their world |z| exceeds |x|. All legacy points remain unchanged.
+    if math.abs(z)>=50 and math.abs(x)>=50 then
+        for _,cell in ipairs(Cells.StarterCells) do
+            if cell.near and math.abs(x-cell.x)<=cell.w/2 and math.abs(z-cell.z)<=cell.d/2 then
+                return cell.lane,math.abs(x),math.abs(z)
+            end
+        end
+    end
     if math.abs(x)>math.abs(z) then
         return if x>0 then 2 else 4, math.abs(x),math.abs(z)
     end

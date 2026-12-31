@@ -35,8 +35,8 @@ test("physical collectable union approximately ninefold, prior linked map retain
         end end
     end
     local starterRescue=0
-    for x=-349.5,350,1 do for z=-111.5,124,1 do
-        if M.onLegacyStarter(x,z) or M.RescueCells.starterDeck(x,z) then starterRescue+=1 end
+    for x=-349.5,350,1 do for z=-149.5,124,1 do
+        if M.onLegacyStarter(x,z) or (M.RescueCells.starterDeck(x,z) and not M.onVista(x,z)) then starterRescue+=1 end
     end end
     local added=area("outer",M.Zones.outer.bounds,1)
     local ratio=(starterRescue+added)/(legacy+beforeOuter)
@@ -44,6 +44,27 @@ test("physical collectable union approximately ninefold, prior linked map retain
     assert(ratio>=8.5 and ratio<=9.5)
     assert((M.Zones.outer.bounds.maxX-M.Zones.outer.bounds.minX)/514>=3)
     print("starter rescue union",starterRescue,"outer rescue union",added)
+    -- The near playable field is genuinely present, not a scaled camera or
+    -- a distant map count. Closest new cell corner is within 66 studs.
+    local nearBefore,nearAfter=0,0
+    for x=-140,140,1 do for z=-244,-52,1 do
+        if x*x+(z+192)^2<=140^2 then
+            -- Original prior 8-cell locations for matched same-radius comparison.
+            for _,xx in ipairs({-300,-180,180,300}) do
+                for _,zz in ipairs({-58,58}) do
+                    if math.abs(x-xx)<=50 and math.abs(z-zz)<=50 then nearBefore+=1 end
+                end
+            end
+            if M.starterCell(x,z) and not M.onVista(x,z) then nearAfter+=1 end
+        end
+    end end
+    print("near-spawn new collectable district area within radius140 before",nearBefore,"after",nearAfter)
+    assert(nearBefore==0 and nearAfter>=9000)
+    for x=-250,250,.25 do for _,z in ipairs({-180,-164,-148}) do assert(M.onVista(x,z) and M.onStarter(x,z)) end end
+    -- Original Poppy water gap remains water, not a paved-over hazard.
+    for z=-138,-25,1 do
+        assert(not M.onStarter(23,z) and not M.onStarter(29,z))
+    end
     for x=-106,106,.25 do assert(M.onWalkable("starter",x,M.Hub.spawn.z),"egg/portal bridge gap") end
     for z=-162,-20,.25 do assert(M.onWalkable("starter",-32,z),"dry rescue spine gap") end
     for x=-32,-8,.25 do assert(M.onWalkable("starter",x,-20),"bank elbow gap") end

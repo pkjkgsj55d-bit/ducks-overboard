@@ -22,7 +22,7 @@
     "ServerScriptService":{"$className":"ServerScriptService","RescueService":{"$path":"src/server"}},
     "StarterPlayer":{
       "$className":"StarterPlayer",
-      "$properties":{"CameraMaxZoomDistance":44,"CameraMinZoomDistance":5,"EnableMouseLockOption":false},
+      "$properties":{"CameraMaxZoomDistance":76,"CameraMinZoomDistance":5,"EnableMouseLockOption":false},
       "StarterPlayerScripts":{"$className":"StarterPlayerScripts","RescueClient":{"$path":"src/client"}}
     }
   }

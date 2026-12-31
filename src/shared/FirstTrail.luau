@@ -52,10 +52,60 @@ end
 -- bridge has a bank-side bend, not a crossing through live duckling sites.
 function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{number}}
     if not M then return legacyPath(C,x,z,tx,tz) end
-    -- From a satellite, use its centerline to the dry cross-connector before
-    -- returning to the original bank/hub. Same-cell targets stay on its deck.
     local cell,goal=M.starterCell(x,z),M.starterCell(tx,tz)
-    if cell and goal and cell.id==goal.id then return {{x,z},{tx,tz}} end
+    local fromVista,toVista=M.onVista(x,z),M.onVista(tx,tz)
+    local v=M.Vista.z
+    -- The north coasts are actual adjacent land. Route through their local
+    -- centerlines and the wide pickup-free vista, never the old water gap.
+    if cell and goal and cell.id==goal.id and not fromVista and not toVista then
+        return {{x,z},{tx,tz}}
+    end
+    if cell and cell.near and not fromVista then
+        local points={{x,z},{cell.x,z},{cell.x,v}}
+        for _,p in ipairs(T.path(C,cell.x,v,tx,tz,M)) do table.insert(points,p) end
+        return points
+    elseif goal and goal.near and not toVista then
+        if fromVista then
+            -- The actual broad deck is continuous. Once on it, advance toward
+            -- the cell's real entry, not back to the earlier centerline.
+            return {{x,z},{goal.x,z},{goal.x,tz},{tx,tz}}
+        end
+        local points=T.path(C,x,z,goal.x,v,M)
+        table.insert(points,{goal.x,tz});table.insert(points,{tx,tz})
+        return points
+    end
+    -- The vista is a real wide bridge joining spawn, both coasts and the
+    -- original safe lighthouse bridge. All endpoints land on actual deck.
+    if fromVista and toVista then return {{x,z},{tx,tz}} end
+    if fromVista then
+        local h=M.hubDistrict(tx,tz)
+        local points={{x,z},{x,v}}
+        local ex,ez=0,-192
+        if not h or h=="rescue" then ex,ez=-32,-113 end
+        table.insert(points,{ex,v});table.insert(points,{ex,ez})
+        for _,p in ipairs(T.path(C,ex,ez,tx,tz,M)) do table.insert(points,p) end
+        return points
+    elseif toVista then
+        local h=M.hubDistrict(x,z)
+        if h=="spawn" then
+            -- Any ordinary spawn-pad point reaches the actual new foreground
+            -- directly. Recomputing the animated guide must not pull back to
+            -- the spawn center on every step.
+            local px=math.clamp(x,-42,42)
+            return {{x,z},{px,z},{px,v},{tx,v},{tx,tz}}
+        elseif h=="rescue" and x*x+z*z>22^2 then
+            if z>=-30 and x>-30 then
+                return {{x,z},{x,-20},{-32,-20},{-32,v},{tx,v},{tx,tz}}
+            end
+            return {{x,z},{-32,z},{-32,v},{tx,v},{tx,tz}}
+        end
+        local ex,ez=0,-192
+        if not h or h=="rescue" then ex,ez=-32,-113 end
+        local points=T.path(C,x,z,ex,ez,M)
+        table.insert(points,{ex,v});table.insert(points,{tx,v});table.insert(points,{tx,tz})
+        return points
+    end
+    -- The original four southern satellites retain their old trunk access.
     if cell then
         local points={{x,z},{cell.x,z},{cell.x,0}}
         if goal then

@@ -76,12 +76,15 @@ end
 wait(15)
 local found=follow(40,function() return (a:GetAttribute("Flock") or "")~="" end)
 check(E.read(a) and E.read(a).supportKind=="deck","actual physical rescue from new spawn")
+local firstCell=M.starterCell(r.Position.X,r.Position.Z)
+check(firstCell and firstCell.near and found<12,"fresh default guide reaches new near coast in first 12 seconds")
 local home=follow(40,function() return a:GetAttribute("Saved")>0 end)
 local n=a:GetAttribute("Saved")
+check(M.starterCell(r.Position.X,r.Position.Z)==firstCell and home<4,"actual first near coast local bank")
 print("first bank",n,petState[a.Name].tokens,ev(A,"Found"));check(n>=1 and n<=C.Limit and ev(A,"Found")==n and petState[a.Name].tokens==init+8*n,"first bank exact physical and actual earned tokens")
 check(ev(A,"Wave")==0 and ev(A,"Splash")==0,"guide first rescue safe from new spawn")
 local hatch=follow(60,function() local p=r.Position;return (p.X-106)^2+(p.Z+182)^2<9 end)
-check((a:GetAttribute("Flock") or "")=="" and ev(A,"Found")==n and a:GetAttribute("Saved")==n,"bank to hub egg route never accidentally captures")
+check((a:GetAttribute("Flock") or "")=="" and ev(A,"Found")==n and a:GetAttribute("Saved")==n and hatch<9,"near bank to egg route never accidentally captures")
 local before=petState[a.Name].tokens
 context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
 wait(.8)

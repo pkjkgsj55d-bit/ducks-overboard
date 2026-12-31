@@ -50,11 +50,30 @@ local function goal(x,z,t)
         return hx,hz,mint,false
     end
     if saved==0 then
-        if hasHub and Map.hubDistrict(x,z) and x*x+z*z>22^2 then
+        local cell=hasHub and Map.starterCell(x,z)
+        local district=hasHub and Map.hubDistrict(x,z)
+        if hasHub and not cell and district and (district~="rescue" or Map.onVista(x,z)) then
+            -- Start at the new near bank, not the distant original small pier.
+            -- The existing lighthouse remains a separate signed challenge.
+            local choices={Map.RescueCells.StarterCells[3],Map.RescueCells.StarterCells[5]}
+            local chosen=choices[if x<0 then 1 else 2]
+            local picked=target and C.Spots[target]
+            if picked and (picked.cell==choices[1].id or picked.cell==choices[2].id) and string.sub(taken,target,target)=="0" then
+                return picked.x,picked.z,gold,true
+            end
+            local best,nearest=nil,math.huge
+            for i,s in ipairs(C.Spots) do
+                local d=(s.x-chosen.x)^2+(s.z-chosen.z)^2
+                if s.cell==chosen.id and d<nearest and string.sub(taken,i,i)=="0" then
+                    best,nearest=i,d
+                end
+            end
+            if best then target=best;local s=C.Spots[best];return s.x,s.z,gold,true end
+        end
+        if hasHub and district=="rescue" and not Map.onVista(x,z) and x*x+z*z>22^2 then
             target=nil
             return 0,0,gold,false
         end
-        local cell=hasHub and Map.starterCell(x,z)
         if cell then
             local picked=target and C.Spots[target]
             if picked and picked.cell==cell.id and string.sub(taken,target,target)=="0" then
