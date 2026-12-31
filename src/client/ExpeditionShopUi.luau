@@ -104,6 +104,17 @@ function M.render(c,card,label,action)
   label(intro,12,5,w-24,26,"Harbor shop / wardrobe",19,c.gold,true)
   label(intro,12,31,w-24,43,"Spend earned Credits or Gems. Buy once, then choose what to wear. One per slot; visible on your avatar.",12,c.cream,false)
  end
+ -- Fast Travel is a separate optional platform pass, never an earned-item grant.
+ local travel=card(154,c.mint); travel.Name="FastTravelStoreCard"
+ label(travel,12,5,w-24,26,"Fast Travel Pass",18,c.gold,true)
+ label(travel,12,32,w-24,64,"Optional game pass. Travel only to areas already earned through their portals. Review availability and actual price separately.",12,c.cream,false)
+ action(travel,12,103,w-24,44,"OPEN FAST TRAVEL PASS","FastTravelStoreOpen",true,function()
+  local players=game:GetService("Players")
+  local pg=players.LocalPlayer and players.LocalPlayer:FindFirstChild("PlayerGui")
+  local travelGui=pg and pg:FindFirstChild("FastTravelGui")
+  if travelGui then travelGui:SetAttribute("OpenStoreRequest",(travelGui:GetAttribute("OpenStoreRequest") or 0)+1) end
+ end)
+
  local focus=nil
  for _,r in ipairs(items) do
   local id=r.id; local item=supported[id]; local owned=M.owned(s,id); local equipped=M.equipped(s,id)
