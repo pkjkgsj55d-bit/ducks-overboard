@@ -7,9 +7,10 @@ local harbor=Instance.new("Model") harbor.Name="Harbor" harbor.Parent=workspace 
 for _,h in HARBOR do local g=groups[h[1]] if not g then g=Instance.new("Model") g.Name=h[1] g.Parent=harbor groups[h[1]]=g end
  local p=Instance.new(h[3]) p.Name=h[2] p.Size=Vector3.new(unpack(h[4])) p.CFrame=CFrame.fromMatrix(Vector3.new(h[5][1],h[5][2],h[5][3]),Vector3.new(h[5][4],h[5][7],h[5][10]),Vector3.new(h[5][5],h[5][8],h[5][11]),Vector3.new(h[5][6],h[5][9],h[5][12]))
  p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.Parent=g end
--- A stand-in course module with the same calls as the real one.
-COURSE={away={}} SRC.SecretObbySession="return {bindHarbor=function(f) COURSE.ready=f end,shouldSuspendHarbor=function(p) return COURSE.away[p]==true end}"
-SRC.Dock="script.Parent.SecretObbySession={__mod='SecretObbySession'}\n"..SRC.Dock
+-- A stand-in course module with the same calls as the real one. Trees with the real course test it in obby_gate instead.
+local standIn=SRC.SecretObbySession==nil
+COURSE={away={}} if standIn then SRC.SecretObbySession="return {bindHarbor=function(f) COURSE.ready=f end,shouldSuspendHarbor=function(p) return COURSE.away[p]==true end}"
+SRC.Dock="script.Parent.SecretObbySession={__mod='SecretObbySession'}\n"..SRC.Dock end
 runScript("Dock",{}) step(1/30)
 local p,r,hu=addPlayer("P",844,332,2) Players.PlayerAdded:Fire(p) for i=1,5 do step(1/30) end
 local ctx={player=p} for _,n in {"Lookout","Sky","Beacon","Cozy"} do runScript(n,ctx) end setSize(p.PlayerGui.Lookout,844,332)
@@ -28,10 +29,11 @@ do local heights,seen={},0 local last=0 while seen<6 do put(0,0) local d,_,n=C.w
  check(heights[1][2]>5.9 and heights[1][2]<=6.45,"wave body is "..heights[1][2].." deep, the server hit box is 6.4")
  print("wave top",heights[1][1],"needed jump",C.JumpClearance,"footprint",heights[1][2]) end
 -- The gate: closed with ducks, leaves the player alone while away, and comes back without a splash.
-r.CFrame=CFrame.new(0,9,0) for i=1,30 do step(1/30) end check(COURSE.ready(p),"ready at home") while true do local d,eta=C.wave(clock,1) if not d and eta>8 then break end put(0,0) end
+if standIn then r.CFrame=CFrame.new(0,9,0) for i=1,30 do step(1/30) end check(COURSE.ready(p),"ready at home") while true do local d,eta=C.wave(clock,1) if not d and eta>8 then break end put(0,0) end
 for z=0,-30,-.6 do put(0,z) end check(#p:GetAttribute("Flock")>0 and not COURSE.ready(p),"no course with ducks") for z=-30,0,.6 do put(0,z) end check(COURSE.ready(p),"ready after banking")
 events={} COURSE.away[p]=true for i=1,60 do put(740,0,60) end check(r.Position.X==740,"left alone on the course") r.CFrame=CFrame.new(0,9,0) step(1/30) COURSE.away[p]=nil for i=1,20 do put(0,0) end
-for _,e in ipairs(events) do check(e[1]~="Splash" and e[1]~="Wave","no splash on return") end print("course gate ok")
+for _,e in ipairs(events) do check(e[1]~="Splash" and e[1]~="Wave","no splash on return") end print("course gate ok") end
+r.CFrame=CFrame.new(0,9,0) for i=1,30 do step(1/30) end
 for z=0,-20,-.6 do put(0,z) end put(0,-60) for i=1,3 do step(1/30) end check(math.abs(r.Position.Z)<1,"harbor teleport check still works")
 if DUMP then VIEW=function(tag,at,look,t) while clock<t do step(1/30) end print("VIEW\t"..tag) end
  local function col(c) return string.format("[%.3f,%.3f,%.3f]",c.R,c.G,c.B) end
