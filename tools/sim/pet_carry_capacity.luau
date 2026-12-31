@@ -180,9 +180,12 @@ wait(8)
 -- B has no pets. Same physical trip produces no multiplier and keeps independent cap.
 local lane=collect(B,30);realBank(B,lane,false,30)
 ck(state(B).creditedDucks==30 and state(B).carryLevel==0,"independent other player")
--- Use a second genuine bank so even non-event 1.3x first bank45< upgrade cost.
-wait(8)
-local lane=collect(A,30);realBank(A,lane,true,30)
+-- Four genuine banks fund the first *and next* upgrade, ensuring stale
+-- replay denial is not explained by insufficient money for the next level.
+for _=1,3 do
+    wait(8)
+    local lane=collect(A,30);realBank(A,lane,true,30)
+end
 local c0,t0,l0=state(A).creditedDucks,state(A).tokens,state(A).lifetimeCreditedDucks
 ck(c0>=50,"earned wallet enough")
 action(A,"CarryUpgrade",0)
@@ -191,12 +194,16 @@ ck(state(A).creditedDucks==c0-50 and state(A).tokens==t0 and state(A).lifetimeCr
 ck(count(B)==30,"other capacity unchanged")
 -- Rapid duplicate calls: second arrives within existing .15 sec server throttle.
 local earlier,afterDebit=state(A).carryLevel,state(A).creditedDucks
+ck(afterDebit>=state(A).carryUpgradeCost,"stale-quote test can afford next tier")
 context={player=A.p};Rep.Dock.PetAction:FireServer("CarryUpgrade",0);Rep.Dock.PetAction:FireServer("CarryUpgrade",0);context=nil;wait(.2)
 ck(state(A).carryLevel==earlier and state(A).creditedDucks==afterDebit,"same-frame duplicate quote cannot buy next")
 wait(2.1);action(A,"CarryUpgrade",0)
 ck(state(A).carryLevel==earlier and state(A).creditedDucks==afterDebit,"delayed old quote cannot buy next")
 action(A,"CarryUpgrade",2)
 ck(state(A).carryLevel==earlier and state(A).creditedDucks==afterDebit,"future quote cannot buy next")
+ck(state(A).message=="Carry upgrade: quote changed; review again","explicit stale quote reason")
+action(A,"CarryUpgrade",1)
+ck(state(A).carryLevel==2 and count(A)==33 and state(A).creditedDucks==afterDebit-100,"fresh valid quote buys exactly one next tier")
 local purchased=count(A);ck(purchased>=31,"purchase retained")
 action(A,"Equip","")
 ck(count(A)==purchased and state(A).speciesMultiplier==1,"unequip neither reduces cap nor keeps pet credit multiplier")
