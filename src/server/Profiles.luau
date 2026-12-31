@@ -29,8 +29,12 @@ function Profiles.load(player,p)
         return
     end
     p.total,p.best,p.points=d.total,d.best,d.points
-    for i=1,#C.Birds do p.seen[i]=d.seen[tostring(i)] end
-    p.session={key=key,id=Http:GenerateGUID(false),total=p.total,points=p.points,written=p.total}
+    for i=1,#C.Birds do
+        p.seen[i]=d.seen[tostring(i)]
+        p.gold[i]=d.gold[tostring(i)]
+    end
+    p.rank=C.rank(p.points)
+    p.session={key=key,id=Http:GenerateGUID(false),total=p.total,points=p.points,written=p.total,writtenPoints=p.points}
     player:SetAttribute("Storage","Online")
 end
 function Profiles.flush(player,p)
@@ -38,14 +42,15 @@ function Profiles.flush(player,p)
     if not session then return end
     while session.busy do task.wait(.1) end
     local current=p.total
-    if current==session.written then return end
+    local points=p.points
+    if current==session.written and points==session.writtenPoints then return end
     session.busy=true
-    local s={id=session.id,total=current-session.total,points=p.points-session.points,
-        best=p.best,seen=table.clone(p.seen),time=os.time()}
+    local s={id=session.id,total=current-session.total,points=points-session.points,
+        best=p.best,seen=table.clone(p.seen),gold=table.clone(p.gold),time=os.time()}
     local ok=attempt(function()
         store:UpdateAsync(session.key,function(old) return Ledger.apply(old,s) end)
     end)
-    if ok then session.written=current end
+    if ok then session.written,session.writtenPoints=current,points end
     session.busy=false
     if player.Parent then player:SetAttribute("Storage", if ok then "Online" else "Save delayed") end
 end
