@@ -12,7 +12,7 @@ COURSE={away={}} SRC.SecretObbySession="return {bindHarbor=function(f) COURSE.re
 SRC.Dock="script.Parent.SecretObbySession={__mod='SecretObbySession'}\n"..SRC.Dock
 runScript("Dock",{}) step(1/30)
 local p,r,hu=addPlayer("P",844,332,2) Players.PlayerAdded:Fire(p) for i=1,5 do step(1/30) end
-local ctx={player=p} for _,n in {"Lookout","Sky","Beacon","Cozy","Music"} do runScript(n,ctx) end setSize(p.PlayerGui.Lookout,844,332)
+local ctx={player=p} for _,n in {"Lookout","Sky","Beacon","Cozy"} do runScript(n,ctx) end setSize(p.PlayerGui.Lookout,844,332)
 local C=loadstring(SRC.Config)()
 local function put(x,z,y) r.CFrame=CFrame.new(x,y or 9,z) step(1/30) end
 local cozy=workspace:FindFirstChild("CozyHarbor") local function count(m) local n=0 for _,x in ipairs(m:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(not x.CanCollide and x.Anchored,"detail collides") end end return n end

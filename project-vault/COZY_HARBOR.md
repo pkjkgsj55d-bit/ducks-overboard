@@ -5,7 +5,7 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 - **Waves** (`Ocean.luau`): a curling face, a foam lip, spray and trailing foam. They come as a clean one, a small one, then a bigger one. Only the look changes. The hit box, timing and jump height are the same.
 - **Ducks** (`Ocean.luau`): pale breast, layered wings, split bill, feet, and one signature item per species, such as Sunny's sunglasses. Waiting ducks ride over breakers.
 - **Sky** (`Sky.client.luau`): bright afternoon to golden hour to dusk and back every ten minutes, shared by everyone. Sets the local `Dusk` attribute from 0 to 1 for other scripts.
-- **Music** (`Music.client.luau`): four day tunes and three dusk tunes that fade into each other. The IDs come from Roblox's licensed library but were taken from public lists, so **check in Studio that each one plays and that its creator is Roblox**. A track that won't load is skipped. The journal's audio button mutes it.
+- **Music**: held back. The game owner asked for original or authorized audio only, so no track IDs ship here until the owner approves a source.
 - **Details** (`Cozy.client.luau`): lanterns and bulb strings that warm up at dusk, a campfire with log seats on each beach, sandcastles, shells, starfish, dune grass, fireflies and leaping fish. About 610 small parts and 28 lights without shadows. Light effects drops the small pieces, lights and movement.
 
 ## Side-course gate
@@ -14,10 +14,10 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 
 ## Checks
 
-`python tools/sim/run.py scenery` runs these scripts on the real built harbor. It checks for errors, that no detail collides, the full light cycle, and the gate. Previews were drawn from the same parts in an outside renderer, which shows shapes but not Roblox lighting.
+`python tools/sim/run.py scenery` runs these scripts on the real built harbor. It checks for errors, that no detail collides, the full light cycle, and the gate. `python tools/sim/run.py obby_gate` runs the harbor, pet service and real course together with two players: refused while carrying ducks, three laps in a row, both inside at once, a fall, and leaving mid-run. It needs the PR 27 and PR 30 sources and prints SKIPPED without them. Previews were drawn from the same parts in an outside renderer, which shows shapes but not Roblox lighting.
 
 ## Look at in Studio
 
 1. Is dusk bright enough to read waves and ducks?
-2. Is the music calm, and is it quieter than the wave roar?
+2. Does the center lighthouse stay solid when you stand under it?
 3. Frame rate on a phone, with Light effects on and off.

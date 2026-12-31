@@ -465,46 +465,13 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
     end
 end
 
--- Fade the entire tower, including the diagonal supports. LocalTransparencyModifier leaves the
--- creator's materials intact and does not affect another player's view.
-local function updateTower(cache, distance)
-    local harbor = workspace:FindFirstChild("Harbor")
-    local tower = harbor and harbor:FindFirstChild("Lighthouse")
-    if not tower then return end
-    if cache.tower ~= tower then
-        cache.tower = tower
-        if cache.added then cache.added:Disconnect() end
-        if cache.removed then cache.removed:Disconnect() end
-        local function dirty() cache.alpha = nil end
-        cache.added = tower.DescendantAdded:Connect(dirty)
-        cache.removed = tower.DescendantRemoving:Connect(dirty)
-        dirty()
-    end
-    if not cache.alpha then
-        table.clear(cache.parts)
-        table.clear(cache.signs)
-        for _, p in tower:GetDescendants() do
-            if p:IsA("BasePart") then
-                table.insert(cache.parts,p)
-            elseif p:IsA("SurfaceGui") then
-                table.insert(cache.signs,p)
-            end
-        end
-    end
-    local alpha = math.clamp((27-distance)/9,0,1)
-    if cache.alpha == alpha then return end
-    cache.alpha = alpha
-    for _, p in cache.parts do p.LocalTransparencyModifier = alpha end
-    for _, sign in cache.signs do sign.Enabled = alpha < 0.75 end
-end
-
+-- The central lighthouse stays visible. Its authored geometry/materials and the default camera remain untouched.
 function Ocean.start(config, player, epoch)
     floorY = config.Floor
     local folder = Instance.new("Folder")
     folder.Name = "LocalSurf"
     folder.Parent = workspace
     local spots, waves, trails = {}, {}, {}
-    local tower = {parts={}, signs={}}
     local gold = {beam=makeBeacon()}
     local lagoon = makeLagoon(config)
     local net = game:GetService("ReplicatedStorage"):WaitForChild("Dock")
@@ -531,7 +498,6 @@ function Ocean.start(config, player, epoch)
             elapsed %= interval
             local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
             local eye = if root then root.Position else Vector3.zero
-            updateTower(tower,math.sqrt(eye.X^2+eye.Z^2))
             local taken = player:GetAttribute("Taken") or ""
             local golden = moveGold(gold,config,spots,player,taken,folder,eye,t,low)
             moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
