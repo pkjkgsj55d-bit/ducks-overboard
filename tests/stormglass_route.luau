@@ -3,7 +3,7 @@ local O=require("../src/shared/OuterRescueRoute")
 local S=require("../src/shared/StormglassRescueRoute")
 local R=require("../src/shared/Rescue")
 local M=require("../src/shared/MapExpansionPolicy")
-assert(#C.Spots==48 and #O.All.Spots==79 and S.StartId==79 and #S.Spots==9 and #S.All.Spots==88)
+assert(#C.Spots==47 and #O.All.Spots==78 and S.StartId==78 and #S.Spots==9 and #S.All.Spots==87)
 local seen={}
 for i,spot in ipairs(S.All.Spots) do
     local key=spot.x..":"..spot.z

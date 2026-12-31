@@ -53,7 +53,7 @@ C.CoreSpotCount=#C.Spots
 local beachExtras={ -- distinct local decor leaves different free beach areas
     {{84.5,12},{94,11.5}},
     {{85.5,12},{95,11.5}},
-    {{84.5,12},{93.5,15}},
+    {{93.5,15}}, -- Lilac's inner beach is reserved for campfire/grass.
     {{84.5,12},{93.5,15}},
 }
 for lane,dir in ipairs(C.Lanes) do

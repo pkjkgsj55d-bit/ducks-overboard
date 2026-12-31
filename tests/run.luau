@@ -74,14 +74,17 @@ end
 test("map layout and first playable route in all four directions",function()
     equal(#C.Lanes,4)
     equal(C.CoreSpotCount,24)
-    equal(#C.Spots,48)
+    equal(#C.Spots,47)
     local seen={}
+    local extraCounts={0,0,0,0}
     for i,s in ipairs(C.Spots) do
         equal(C.locate(s.x,s.z),s.lane)
-        equal(s.lane,if i<=C.CoreSpotCount then 1+math.floor((i-1)/6) else 1+math.floor((i-C.CoreSpotCount-1)/6))
+        if i<=C.CoreSpotCount then equal(s.lane,1+math.floor((i-1)/6))
+        else extraCounts[s.lane]+=1 end
         assert(C.Birds[s.kind])
         seen[s.kind]=true
     end
+    equal(extraCounts[1],6);equal(extraCounts[2],6);equal(extraCounts[3],5);equal(extraCounts[4],6)
     for i in ipairs(C.Birds) do assert(seen[i],"unobtainable bird") end
     for lane=1,#C.Lanes do
         local result,n,score,p,seconds=route(lane,0,1,0.1,false)

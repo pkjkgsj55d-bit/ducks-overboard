@@ -4,7 +4,7 @@ local C=require("../src/shared/Config")
 local M=require("../src/shared/MapExpansionPolicy")
 local A,B=R.new(),R.new()
 local crew={count=0,untilTime=0}
-assert(#C.Spots==48 and O.StartId==48 and #O.Spots==31 and #O.All.Spots==79)
+assert(#C.Spots==47 and O.StartId==47 and #O.Spots==31 and #O.All.Spots==78)
 for _,spot in ipairs(O.Spots) do
     assert(M.onWalkable("outer",spot.x,spot.z) and not O.home(spot.x,spot.z))
 end

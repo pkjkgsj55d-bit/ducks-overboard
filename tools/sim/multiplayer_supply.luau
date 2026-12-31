@@ -103,7 +103,7 @@ for i,spot in ipairs(outer.Spots) do
 end
 for _,b in ipairs({A,B,Cc,D}) do
     rate(b,3.5)
-    check(#b.p:GetAttribute("Taken")==48 and #b.p:GetAttribute("OuterTaken")==31 and #b.p:GetAttribute("StormTaken")==9,"actual visible supply bits")
+    check(#b.p:GetAttribute("Taken")==47 and #b.p:GetAttribute("OuterTaken")==31 and #b.p:GetAttribute("StormTaken")==9,"actual visible supply bits")
     check(petState[b.p.Name].tokens==40 and petState[b.p.Name].creditedDucks==0,"clean earned state")
 end
 walk({A,B,Cc,D},0,-29)

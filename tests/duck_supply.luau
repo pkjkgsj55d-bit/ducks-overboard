@@ -4,8 +4,8 @@ local R=require("../src/shared/Rescue")
 local M=require("../src/shared/MapExpansionPolicy")
 local O=require("../src/shared/OuterRescueRoute")
 local S=require("../src/shared/StormglassRescueRoute")
-assert(C.CoreSpotCount==24 and #C.Spots==48 and #O.Spots==31 and #S.Spots==9)
-assert(O.StartId==48 and S.StartId==79)
+assert(C.CoreSpotCount==24 and #C.Spots==47 and #O.Spots==31 and #S.Spots==9)
+assert(O.StartId==47 and S.StartId==78)
 local legacy={{29,0,1},{43,0,2},{55,-10,0},{55,10,7},{73,0,1},{95,0,8}}
 for lane,dir in ipairs(C.Lanes) do
     for i,sp in ipairs(legacy) do
@@ -68,4 +68,4 @@ a.refillSeconds=7 -- future departures cannot extend or shorten this deadline
 assert(not R.refresh(a,23.49) and R.refresh(a,23.5) and b.taken[25]==25)
 assert(R.capture(a,C,team,25) and R.release(a,C,24,false)==1 and a.taken[25]==nil)
 assert(a.total==1 and b.total==1)
-print("PASS starter48/outer31/storm9; nearest starter",nearest,"personal supply7/5/3.5/3; stable cooldowns/no replay")
+print("PASS starter47/outer31/storm9; nearest starter",nearest,"personal supply7/5/3.5/3; stable cooldowns/no replay")

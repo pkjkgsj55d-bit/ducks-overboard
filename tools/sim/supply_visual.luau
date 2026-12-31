@@ -86,7 +86,7 @@ local function supported(x,z)
 end
 for lane,d in ipairs(C.Lanes) do
     r.CFrame=CFrame.new(d.x*94,9,d.z*94);wait(.6)
-    for sample=1,4 do
+    for sample=1,24 do
         for i,s in ipairs(C.Spots) do
             if i>C.CoreSpotCount and s.lane==lane then
                 check(supported(s.x,s.z),"authored dry center "..i)
@@ -111,4 +111,4 @@ for lane,d in ipairs(C.Lanes) do
         wait(.25)
     end
 end
-print("PASS actual authored 24 additional dry duck footprints + current four beaches/Cozy visual clearance; normal",visible,"LowFX",low,"portal 24+3, cleanup")
+print("PASS actual authored 23 additional dry duck footprints + current four beaches/Cozy visual clearance; normal",visible,"LowFX",low,"portal 24+3, cleanup")
