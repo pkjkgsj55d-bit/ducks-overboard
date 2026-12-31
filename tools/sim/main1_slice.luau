@@ -184,6 +184,7 @@ wait(1);check(credits(A)==c,"bank cannot replay")
 A.p:SetAttribute("MapZone","starter")
 context={player=A.p};Rep.Dock.PetAction.OnServerEvent:Fire(A.p,"Preview","jackal","Skill");context=nil
 check(Pet.zoneEvidence(A.p).skillIdle,"outer skills unavailable via private zone")
+check(petState[A.p.Name].message=="Pet skills are unavailable on this expedition route","truthful actual Outer skill error")
 -- Hostile teleport out of the authorized zone returns to hub without reward.
 A.r.CFrame=CFrame.new(0,9,0);wait(.3)
 check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and credits(A)==c,"outer hostile teleport recovery")

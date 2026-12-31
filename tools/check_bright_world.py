@@ -24,6 +24,9 @@ def main():
     ap.add_argument("--expansion-baseline", required=True)
     ap.add_argument("--terrain-baseline", required=True)
     ap.add_argument("--allow-practice-labels", action="store_true", help="verify only two exact display-label corrections; no geometry or authority")
+    ap.add_argument("--allow-earned-access-copy", action="store_true", help="verify six exact earned route display label substitutions only")
+    ap.add_argument("--transit-baseline", help="exact pre-copy MapTransit source")
+    ap.add_argument("--petservice-baseline", help="exact pre-copy PetService source")
     args=ap.parse_args()
     here=Path(__file__).resolve().parents[1]
     before=runpy.run_path(str(args.world_baseline))["generate"]()
@@ -51,6 +54,37 @@ def main():
             assert expansion_before.count(old)==1, "unexpected display label baseline"
             expansion_before=expansion_before.replace(old,new)
         print("PASS only two explicitly approved ferry/locked title copy corrections")
+    if args.allow_earned_access_copy:
+        assert args.allow_practice_labels, "earned copy is layered on earlier exact practice labels"
+        earned_changes=(
+            ('"MAP & WAVE SCALE PREVIEW"', '"BANK RESCUED DUCKS"'),
+            ('"Future wave bypass"', '"Coastal landmark"'),
+            ('"Route and rest preview"', '"Rescue route / bank your flock"'),
+            ('"Outer Harbor / bank first" else "Starter Harbor / bank first"', '"Outer Harbor / free / bank first" else "Starter Harbor / free / bank first"'),
+            ('"STORMGLASS / LOCKED"', '"STORMGLASS / EARNED ACCESS"'),
+            ('"Earned unlock - preview locked" else "Transit preview - not wired"', '"3 certificates + jump 4 / free gate" else "Free travel / bank first"'),
+        )
+        for old,new in earned_changes:
+            assert expansion_before.count(old)==1, "unexpected earned access display label baseline"
+            expansion_before=expansion_before.replace(old,new)
+        print("PASS only six exact earned route display copy substitutions")
+        assert args.transit_baseline and args.petservice_baseline, "earned route copy requires both exact server copy baselines"
+        transit_changes=(
+            ('"Stormglass needs the earned Tempest permit and prestige 1."', '"Stormglass needs all 3 earned certificates and prestige 1."'),
+            ('"400 rescues / Tempest permit"', '"400 rescues / 3 certificates"'),
+            ('"Earned Tempest permit / level 10 / jump 4" else "Bank flock first - travel"', '"3 certificates / level 10 / jump 4 / free" else "Free travel / bank first"'),
+            ('"Earned unlock - preview locked"', '"Transit temporarily unavailable"'),
+            ('"Transit preview - not wired"', '"Transit temporarily unavailable"'),
+        )
+        pet_changes=(('"Outer Harbor skills are not available yet"', '"Pet skills are unavailable on this expedition route"'),)
+        for baseline,target,changes in ((args.transit_baseline,"MapTransit.server.luau",transit_changes),(args.petservice_baseline,"PetService.luau",pet_changes)):
+            expected=Path(baseline).read_text(encoding="utf-8-sig")
+            for old,new in changes:
+                assert expected.count(old)==1, "unexpected server display copy baseline"
+                expected=expected.replace(old,new)
+            assert expected==(here/"src/server"/target).read_text(encoding="utf-8-sig"), "server authority changed beyond exact display copy"
+        print("PASS exact MapTransit and PetService source apart from approved display wording")
+
     assert expansion_before==without_hex(here/"src/server/MapExpansion.server.luau"),"expanded builder changed beyond colors and exact opt-in labels"
     assert without_hex(args.terrain_baseline)==without_hex(here/"src/server/Landscape.server.luau"),"Terrain changed beyond colors"
     print("PASS exact all 714 original part transforms/properties (except color), 13 walkables + seabed")

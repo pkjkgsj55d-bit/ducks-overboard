@@ -200,6 +200,9 @@ check(workspace:FindFirstChild("LocalStormglassRescue") and not workspace:FindFi
 check(hudText("Stormglass: rescue route"),"actual Stormglass HUD")
 check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"unwired Stormglass preview hidden")
 check(not server.cache.SecretObbySession.canEnter(A.p),"obby cannot borrow remote tenancy")
+context={player=A.p};Rep.Dock.PetAction.OnServerEvent:Fire(A.p,"Preview","jackal","Skill");context=nil
+check(Pet.zoneEvidence(A.p).skillIdle and petState[A.p.Name].message=="Pet skills are unavailable on this expedition route","truthful actual Stormglass skill error")
+
 -- Thunder Observatory route: real connected north bridge, three physical ducks.
 walk(A,1680,1088)
 for i=1,3 do local s=storm.Spots[i];walk(A,s.x,s.z) end

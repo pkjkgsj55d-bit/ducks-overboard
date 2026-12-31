@@ -385,7 +385,7 @@ function Pet.install(roster,sync,sharedCrew)
    s.nextAction=clock()+.15
    if action=="State" then send(pl,s); return end
    if zoneOf and zoneOf(pl)~="starter" and (action=="Skill" or action=="Commit" or action=="Undo" or action=="Preview") then
-     send(pl,s,"Outer Harbor skills are not available yet"); return
+     send(pl,s,"Pet skills are unavailable on this expedition route"); return
    end
    if s.busy then send(pl,s,"Please wait"); return end
    local v=pos(p,pl)

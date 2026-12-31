@@ -44,6 +44,18 @@ for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return"
     check(gate and gate:GetAttribute("GateEnabled")==false,"locked gate "..id)
     for _,p in ipairs(gate:GetDescendants()) do if p:IsA("BasePart") then check(not p.CanCollide and not p.CanQuery,"gate obstruction") end end
 end
+local function textCount(scope,t)
+    local n=0
+    for _,d in ipairs(scope:GetDescendants()) do if d:IsA("TextLabel") and d.Text==t then n+=1 end end
+    return n
+end
+check(textCount(root,"BANK RESCUED DUCKS")==2,"both actual bank hub signs")
+check(textCount(root,"Coastal landmark")==14 and textCount(root,"Rescue route / bank your flock")==7,"all island route/shelter signs")
+check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
+check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"3 certificates + jump 4 / free gate")==1,"earned signage, no false locked title")
+for _,d in ipairs(root:GetDescendants()) do
+    if d:IsA("TextLabel") then check(not string.find(string.lower(d.Text),"preview",1,true) and not string.find(string.lower(d.Text),"future wave bypass",1,true),"no stale preview or fake shelter protection") end
+end
 print("PASS actual builder",parts,"parts",walks,"walkable surfaces",solids,"total solids, four locked gates")
 local player=addPlayer("Preview",844,390,2)
 local camera=Instance.new("Camera")

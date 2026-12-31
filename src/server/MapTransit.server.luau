@@ -14,7 +14,7 @@ local reasons={
     ACTIVE_ACTIVITY="Finish your current activity first.",TOO_FAR_OR_NOT_SUPPORTED="Stand on solid ground near the gate.",
     WRONG_ZONE="This gate is not in your current map.",PHYSICAL_RESCUES="Stormglass needs 400 physical rescues and every lighthouse repair.",
     LEVEL="Stormglass needs level 10.",JUMP_UPGRADE="Stormglass needs the earned/applied stage 4 jump upgrade.",
-    ROUTE_PERMIT="Stormglass needs the earned Tempest permit and prestige 1.",INVALID_PROGRESS="Progress could not be verified.",
+    ROUTE_PERMIT="Stormglass needs all 3 earned certificates and prestige 1.",INVALID_PROGRESS="Progress could not be verified.",
     RECOVERY_REQUIRED="Transit failed. Reset character if not back in starter harbor.",
 }
 local function message(pl,text)
@@ -70,7 +70,7 @@ for _,gate in ipairs(M.Gates) do
     prompt.Name="VerifiedTransit"
     prompt.Enabled=false
     prompt.ActionText=if gate.id=="main2_gate" then "Travel to Stormglass" else "Travel"
-    prompt.ObjectText=if gate.requiresEarnedUnlock then "400 rescues / Tempest permit" else gate.title
+    prompt.ObjectText=if gate.requiresEarnedUnlock then "400 rescues / 3 certificates" else gate.title
     prompt.MaxActivationDistance=12
     prompt.RequiresLineOfSight=false
     prompt.HoldDuration=.3
@@ -114,8 +114,8 @@ while script.Parent do
             row.prompt.Enabled=ready
             row.model:SetAttribute("GateEnabled",ready)
             if row.status then
-                row.status.Text=if ready then (if row.gate.requiresEarnedUnlock then "Earned Tempest permit / level 10 / jump 4" else "Bank flock first - travel")
-                    elseif row.gate.requiresEarnedUnlock then "Earned unlock - preview locked" else "Transit preview - not wired"
+                row.status.Text=if ready then (if row.gate.requiresEarnedUnlock then "3 certificates / level 10 / jump 4 / free" else "Free travel / bank first")
+                    elseif row.gate.requiresEarnedUnlock then "Transit temporarily unavailable" else "Transit temporarily unavailable"
             end
         end
         -- If a trusted binding loses readiness after any player entered, do

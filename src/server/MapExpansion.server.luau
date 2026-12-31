@@ -90,7 +90,7 @@ local function landmark(parent,p,pal,zone)
     if p.route==0 then
         disc(parent,"Exchange compass",x,6.12,z,20,.09,pal.trim,false)
         disc(parent,"Exchange compass center",x,6.18,z,16,.06,pal.inner,false)
-        sign(parent,x,12,z-17,zone.title,"MAP & WAVE SCALE PREVIEW",pal.trim,110)
+        sign(parent,x,12,z-17,zone.title,"BANK RESCUED DUCKS",pal.trim,110)
         return
     end
     local d=zone.routes[p.route]
@@ -98,10 +98,10 @@ local function landmark(parent,p,pal,zone)
     for _,s in ipairs({-1,1}) do
         local sx,sz=x+sideX*s*(p.r-17),z+sideZ*s*(p.r-17)
         shelter(parent,sx,sz,pal.trim,p.palette=="storm")
-        sign(parent,sx,16,sz,"SHORE SHELTER","Future wave bypass",pal.trim,66)
+        sign(parent,sx,16,sz,"SHORE SHELTER","Coastal landmark",pal.trim,66)
     end
     local innerX,innerZ=x-d.dx*(p.r-13),z-d.dz*(p.r-13)
-    sign(parent,innerX,14,innerZ,string.upper(p.title),"Route and rest preview",pal.trim)
+    sign(parent,innerX,14,innerZ,string.upper(p.title),"Rescue route / bank your flock",pal.trim)
     local lx,lz=x+d.dx*(p.r*.57),z+d.dz*(p.r*.57)
     if p.palette=="coral" then
         disc(parent,"Coral watch base",lx,8.5,lz,8,5,pal.rock,false)
@@ -189,7 +189,7 @@ local function ferry(name,x,z)
         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
     end
     disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFCC55",false,Enum.Material.Neon)
-    sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / bank first" else "Starter Harbor / bank first", "FFCC55",72)
+    sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / bank first" else "Starter Harbor / free / bank first", "FFCC55",72)
 end
 ferry("Starter Outer Harbor Ferry Boat",-29,101)
 ferry("Outer Harbor Return Ferry Boat",-43,1162)
@@ -222,8 +222,8 @@ for _,gate in ipairs(M.Gates) do
         beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5)
         beam(g,"Arch accent",a+V(0,.8,0),b+V(0,.8,0),.28,tint,Enum.Material.Neon)
     end
-    sign(g,gate.x,6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / LOCKED" else gate.title,
-        if gate.requiresEarnedUnlock then "Earned unlock - preview locked" else "Transit preview - not wired",tint,100)
+    sign(g,gate.x,6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
+        if gate.requiresEarnedUnlock then "3 certificates + jump 4 / free gate" else "Free travel / bank first",tint,100)
 end
 root:SetAttribute("GeometryParts",pieces)
 print("[Ducks] Map expansion geometry ready",pieces,"portals and huge-wave hazards disabled")
