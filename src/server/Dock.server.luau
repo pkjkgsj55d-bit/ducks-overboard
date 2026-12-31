@@ -90,10 +90,10 @@ local function update(player,p,t)
     local ok,credit=R.validStep(p.last,x,y,z,t)
     if not ok or y>23 then
         Pet.cancel(player)
-        R.release(p,C,t,false)
+        local lost=R.release(p,C,t,false)
         dock(p,root,t)
         sync(player,p)
-        Net.Feedback:FireClient(player,"Splash",0)
+        Net.Feedback:FireClient(player,"Splash",lost)
         return
     end
     local previous=p.last
@@ -104,9 +104,10 @@ local function update(player,p,t)
         p.inAirSince=p.inAirSince or t
         if t-p.inAirSince>.95 then
             Pet.cancel(player)
-            R.release(p,C,t,false)
+            local lost=R.release(p,C,t,false)
             dock(p,root,t)
             sync(player,p)
+            Net.Feedback:FireClient(player,"Splash",lost)
             return
         end
     else p.inAirSince=nil end
