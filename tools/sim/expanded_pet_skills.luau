@@ -50,6 +50,16 @@ local target=M.RescueCells.starterSpots(cell)[1]
 local aim=Vector3.new(target.x,9,target.z)
 check((aim-A.r.Position).Magnitude<=30,"same cell aim in normal reach")
 local tokens,credits=state(A).tokens,state(A).creditedDucks
+-- New cell/bridge at (132,10) is within the old valid-aim beach range.
+-- No cross-boundary legacy target may evade the same-cell private fence.
+path(A,{{180,0},{132,0},{132,10}})
+check((A.r.Position-Vector3.new(107,9,0)).Magnitude<=30,"old beach reachable in aim radius")
+action(A,"Skill",Vector3.new(107,9,0))
+check(flock(A)==0 and state(A).phase=="" and state(A).cooldownUntil==0,"new cell to old beach aim denied")
+walk(A,132,0)
+action(A,"Skill",Vector3.new(107,9,0))
+check(flock(A)==0 and state(A).phase=="" and state(A).cooldownUntil==0,"new bridge to old beach aim denied")
+path(A,{{180,0},{180,36}})
 action(A,"Skill",Vector3.new(300,9,-58))
 check(flock(A)==0 and state(A).phase=="" and state(A).cooldownUntil==0,"remote cell aim rejected")
 action(A,"Skill",Vector3.new(180,9,0))

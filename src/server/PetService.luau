@@ -254,6 +254,10 @@ local function validAim(a,v,pl,p)
  local _,along,side=C.locate(ground.X,ground.Z)
  if math.abs(a.X)<150 and math.abs(a.Z)<150 and
    (along<=23 or (along<=95 and side<=10) or (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)) then
+  -- Newly reachable causeways/cells cannot use the legacy aim branch to
+  -- bypass same-cell proof. Players on the original geometry are unchanged.
+  if hasSkillMap and SkillMap.RescueCells and SkillMap.RescueCells.starterDeck(v.X,v.Z)
+      and not SkillMap.onLegacyStarter(v.X,v.Z) then return nil end
   return ground,nil
  end
  local cell=hasSkillMap and SkillMap.starterCell and SkillMap.starterCell(ground.X,ground.Z)
