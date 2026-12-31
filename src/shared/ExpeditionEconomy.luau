@@ -77,7 +77,7 @@ end
 local function validateEvidence(e)
  -- This evidence must be produced by the server from accepted physical rescues, not a remote payload.
  assert(type(e)=="table" and whole(e.physical,0,MAX-1) and whole(e.xp,0,MAX-1)
-  and whole(e.best,0,6) and whole(e.gold,0,8) and whole(e.crewPairs,0,MAX-1),"Invalid server evidence")
+  and whole(e.best,0,24) and whole(e.gold,0,8) and whole(e.crewPairs,0,MAX-1),"Invalid server evidence")
 end
 function M.read(old)
  if old==nil then return {version=1,prestige=0,baselinePhysical=0,gems=0,creditCarryBps=0,claimed={},owned={},accessories={},spun={},receipts={}} end

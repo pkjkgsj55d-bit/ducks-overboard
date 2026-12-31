@@ -8,6 +8,8 @@ local S=require(Rep.Shared.Stamina)
 local Mission=require(Rep.Shared.Mission)
 local Profiles=require(script.Parent.Profiles)
 local Pet=require(script.Parent.PetService)
+-- Old isolated harnesses without this module keep base-six behavior.
+local hasCarry,Carry=pcall(function() return require(Rep.Shared.CarryCapacity) end)
 -- Optional side course. Without its module the harbor simply runs as normal.
 local hasObby,Obby=pcall(function() return require(script.Parent.SecretObbySession) end)
 -- Optional only for old isolated sim fixtures that lack the map modules.
@@ -137,7 +139,12 @@ local function bits(data,count)
     for i=1,count do t[i]=if data[i] then "1" else "0" end
     return table.concat(t)
 end
+local function publishCarry(player,p)
+    local limit=R.capacity(p,C)
+    if player:GetAttribute("CarryLimit")~=limit then player:SetAttribute("CarryLimit",limit) end
+end
 local function sync(player,p)
+    publishCarry(player,p)
     local flock={}
     for i,id in ipairs(p.flock) do
         flock[i]=tostring(All.Spots[id].kind)..(if p.carriedGold[id] then "g" else "")
@@ -479,7 +486,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
         Pet.bank(player,value)
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
-        if value==C.Limit then signal(player,p,"FullFlock") end
+        if value>=R.capacity(p,C) then signal(player,p,"FullFlock") end
     end
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
@@ -691,6 +698,12 @@ local function linkedCross(player,p,root,human,t,current)
     return true
 end
 local function update(player,p,t,frameDt)
+    -- UI only: ordinary capture always checks current proof independently.
+    -- Poll lightly when equip changes without a rescue sync.
+    if not p.nextCarryUI or t>=p.nextCarryUI then
+        p.nextCarryUI=t+.1
+        publishCarry(player,p)
+    end
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then invalidateEvidence(player);Pet.cancel(player); return end
     if t<p.waitUntil then invalidateEvidence(player);return end
@@ -793,7 +806,7 @@ local function update(player,p,t,frameDt)
         Pet.bank(player,value)
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
-        if value==C.Limit then signal(player,p,"FullFlock") end
+        if value>=R.capacity(p,C) then signal(player,p,"FullFlock") end
     end
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
@@ -828,6 +841,11 @@ end)
 local function join(player)
     if roster[player] then return end
     local p=R.new()
+    if hasCarry then
+        -- Capacity derives from freshly verified private inventory, never
+        -- client attributes, previews or a persisted capacity number.
+        p.readCarryLimit=function() return Carry.limit(Pet.zoneEvidence(player),C.Limit) end
+    end
     p.waitUntil,p.nextTrim,p.nextSwap,p.trips,p.logged=0,0,0,0,{}
     roster[player]=p
     -- Hold a newly spawned character only for the duration of a live profile load.
