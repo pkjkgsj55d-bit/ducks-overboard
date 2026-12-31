@@ -19,10 +19,14 @@ for i,lane in ipairs(C.Lanes) do
  local m=root:GetChildren()[1] local flowers=m:FindFirstChild("Flowers") local all=solid(m)
  local before={} for _,x in ipairs(all) do before[x]=x.Position
   check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way")
-  local on,along,side=C.locate(x.Position.X,x.Position.Z) check(on==i and math.sqrt((along-94)^2+side^2)<17.2 and x.Position.Y>5.9,lane.name.." part off the sand "..along.." "..side) check(side>5,"blocks the path "..side)
+  local on,along,side=C.locate(x.Position.X,x.Position.Z) check(on==i and math.sqrt((along-94)^2+side^2)<17 and x.Position.Y>5.9,lane.name.." part off the sand "..along.." "..side) check(side>5,"blocks the path "..side)
   for _,s in ipairs(C.Spots) do check(math.sqrt((s.x-x.Position.X)^2+(s.z-x.Position.Z)^2)>5,"covers a duck spot") end end
  stay(lane.x*92,lane.z*92,1) local moved,far=0,0 for x,was in pairs(before) do local d=(x.Position-was).Magnitude if d>.001 then moved+=1 end if x:IsDescendantOf(flowers) and #solid(flowers)==60 then far=math.max(far,d) end end
  check(moved>=55 and far<.8,"flowers move "..moved.." by "..far) print(lane.name,"parts",#all,"moving",moved)
+ if lane.name=="Honey" then local bees={} for _,x in ipairs(all) do if math.abs(x.Size.Z-.42)<.001 then table.insert(bees,x) end end check(#bees==3,"bees "..#bees)
+  local bark={} for _,x in ipairs(groups.Honey:GetChildren()) do if x.Name:match("^Bark") then table.insert(bark,x) end end local close=9
+  for _=1,60*30 do r.CFrame=CFrame.new(92,9,0) step(1/30) for _,b in ipairs(bees) do for _,x in ipairs(bark) do if math.abs(b.Position.Y-x.Position.Y)<x.Size.X/2+.3 then close=math.min(close,math.sqrt((b.Position.X-x.Position.X)^2+(b.Position.Z-x.Position.Z)^2)-x.Size.Y/2) end end end end
+  check(close>.5,"a bee flies through the palm "..close) print("bees clear the palm by",close) end
  p:SetAttribute("LowFX",true) stay(lane.x*92,lane.z*92,1) check(flowers.Parent==nil and #solid(m)>5,"light effects") p:SetAttribute("LowFX",false) stay(lane.x*92,lane.z*92,1) check(flowers.Parent==m,"flowers did not return")
 end
 stay(0,0,1) check(#root:GetChildren()==0,"a beach stayed behind")

@@ -118,16 +118,16 @@ local function build(lane)
     -- Features face the middle of the beach. The telescope looks out to sea instead.
     local face=if lane.name=="Bluebell" then C(at)*A(0,math.atan2(-lane.x,-lane.z),0) else CFrame.lookAt(at,b.center)*A(0,pi,0)
     if features[lane.name] then features[lane.name](model,face) end
-    bed(b,lane.name,on(105.4,10.4),8)
-    bed(b,lane.name,on(106,-9.6),8)
-    bed(b,lane.name,on(97.2,-14.4),4)
+    bed(b,lane.name,on(105,10),8)
+    bed(b,lane.name,on(105.4,-9.2),8)
+    bed(b,lane.name,on(97.1,-14),4)
     if lane.name=="Honey" then
         for i=1,3 do
             local parts={}
             for _,q in ipairs({{hex("FFC12E"),V(.3,.28,.42),C(0,0,0)},{hex("33261C"),V(.31,.29,.12),C(0,0,.03)},{hex("F4FAFF"),V(.34,.04,.2),C(-.2,.17,0),-1},{hex("F4FAFF"),V(.34,.04,.2),C(.2,.17,0),1}}) do
                 table.insert(parts,{part=piece(flowers,q[1],q[2],C(at),ball),rel=q[3],wing=q[4]})
             end
-            table.insert(b.bees,{parts=parts,from=at+V(0,1.7,0),to=on(if i==2 then 97.2 else 106,if i==2 then -14.4 else -9.6)+V(0,1.7,0),phase=i*7.3})
+            table.insert(b.bees,{parts=parts,from=at+V(0,1.7,0),to=on(if i==2 then 97.1 else 105.4,if i==2 then -14 else -9.2)+V(0,1.7,0),bend=on(0,if i==2 then 0 else 3.6)*V(1,0,1),phase=i*7.3})
         end
     end
     flowers.Parent=model
@@ -149,7 +149,7 @@ local function move(b,t)
         local function where(s)
             local k=.5-.5*cos((s+bee.phase)*.32)
             k=math.clamp(k*1.3-.15,0,1)
-            local p=bee.from:Lerp(bee.to,k)
+            local p=bee.from:Lerp(bee.to,k)+bee.bend*sin(k*pi) -- around the palm, not through it
             return p+V(.5*sin(s*1.9+bee.phase),.9*sin(k*pi)+.18*sin(s*3.7+bee.phase),.5*cos(s*1.6+bee.phase))
         end
         local p,q=where(t),where(t+.08)
