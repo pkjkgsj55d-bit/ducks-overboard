@@ -35,3 +35,7 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 - **For new maps:** give any plant part or model under `Harbor` a number attribute `Sway` (1 is normal, up to 3) and it leans in the wind from its base. No code needed.
 
 Light effects turns off wildlife and plant movement. `python tools/sim/run.py living` checks all of this except the pets, which `pet_models` checks.
+
+## Beaches with their own character
+
+`src/client/Beaches.client.luau` gives each beach something of its own, taken from its pier's name: a picnic among poppies, beehives with bees and daisies, a painter's easel by lilacs, and a brass telescope by bluebells. It is local and never collidable, stays on the sand clear of the path and duck spots, and is only drawn for the beach you are near (72 to 88 parts). Light effects removes the flowers and bees. Scene: `tools/sim/beaches.luau`. Not seen in Roblox Studio.
