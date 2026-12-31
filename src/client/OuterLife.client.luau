@@ -67,7 +67,7 @@ local function clear(island,zone,x,z,gap)
 end
 local function scatter(island,zone,spots,used,count,seed,gap,apart)
     local list={}
-    for i=1,count*14 do
+    for i=1,count*80 do
         if #list>=count then break end
         local a,r=(i+hash(seed)*9)*2.39996,island.r*(.3+.47*math.sqrt(hash(seed+i*1.7)))
         local x,z=island.x+r*cos(a),island.z+r*sin(a)
@@ -185,7 +185,7 @@ for _,zone in pairs(M.Zones) do
             -- The firefly game needs its pad and its fireflies in plain sight.
             keep=table.clone(spots)
             table.insert(keep,glade.Pad)
-            for _,s in ipairs(glade.Spots) do table.insert(keep,{x=s.x,z=s.z,room=3}) end
+            for _,s in ipairs(glade.Spots) do table.insert(keep,{x=s.x,z=s.z,room=4}) end
         end
         table.insert(islands,{island=island,zone=zone,spots=keep})
     end
@@ -200,6 +200,11 @@ local function plantTrees(it)
         table.insert(it.treeRigs,tree(model,at,themeOf(p),p.palette,seed+i))
     end
 end
+-- Butterflies drift about three studs from their flower, so they need more room beside a firefly ring.
+local function open(it,at)
+    for _,s in ipairs(it.spots) do if s.room and (s.x-at.X)^2+(s.z-at.Z)^2<6.6^2 then return false end end
+    return true
+end
 local function fill(it)
     local model=Instance.new("Model")
     model.Name="Small"
@@ -211,7 +216,7 @@ local function fill(it)
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,3,seed+7,4.2,3)) do table.insert(it.animals,animal(model,at,look,seed+i*3)) end
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,if p.route==0 then 10 else 20,seed,1,1.5)) do
         table.insert(it.plants,clump(model,at,look,seed+i))
-        if i%4==0 then table.insert(it.flyers,flyer(model,at,look,seed+i)) end
+        if i%4==0 and open(it,at) then table.insert(it.flyers,flyer(model,at,look,seed+i)) end
     end
 end
 local parts,frames={},{}

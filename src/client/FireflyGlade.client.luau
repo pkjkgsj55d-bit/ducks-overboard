@@ -154,7 +154,7 @@ local function match(clock)
         end
     end
 end
-board:GetAttributeChangedSignal("Flies"):Connect(function() match(os.clock()) end)
+local listening=board:GetAttributeChangedSignal("Flies"):Connect(function() match(os.clock()) end)
 match(os.clock())
 local wasIn,level,count,overUntil=false,0,0,0
 local function heard()
@@ -171,7 +171,7 @@ local function heard()
     wasIn=now
 end
 local shown,nextWords=true,0
-Run.RenderStepped:Connect(function()
+local drawing=Run.RenderStepped:Connect(function()
     local clock=os.clock()
     local t=workspace:GetServerTimeNow()
     if t>=nextWords then
@@ -244,4 +244,10 @@ Run.RenderStepped:Connect(function()
             end
         end
     end
+end)
+script.Destroying:Connect(function()
+    listening:Disconnect()
+    drawing:Disconnect()
+    folder:Destroy()
+    gui:Destroy()
 end)
