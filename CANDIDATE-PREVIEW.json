@@ -1,34 +1,25 @@
 {
     "status":  "test-only",
-    "provenance":  "Noncanonical integrated Grand Harbor Worlds practice; no native Studio/FPS/live entitlement or publication claims.",
-    "source_branch":  "test/grand-harbor-worlds",
-    "source_sha":  "83915bb4772d2037e8deccf5f2b2a20a3ada9db3",
+    "provenance":  "Noncanonical Grand Harbor Island Life practice, direct scoped gameplay/visual correction. Native Studio and live entitlement not verified.",
+    "source_branch":  "test/grand-harbor-island-life",
+    "source_sha":  "3e96a7d9d935fb9fae87df210305801c87bba550",
     "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
+    "practice_parent":  "83915bb4772d2037e8deccf5f2b2a20a3ada9db3",
+    "previous_candidate":  "0baf4ef05d0ddaa37ce70ce974ce5dce85eb01df",
     "reviewed_parents":  {
-                             "sign":  "a0eda37e757475eaef57470d8b04b02b02b03052",
-                             "hub":  "aecb3302530f6b334d6b0b01bfc239bf2fc9a2bd",
-                             "carry":  "013146aff58312adb7406b82a201550db4de88f5",
-                             "supply":  "7d3ff10b77778f288f9afe07f9335580f328bdea",
-                             "loader":  "41e3ecf2c778d0af5899d8203fa8f6e4e6da28a0",
-                             "fast":  "b85b5b93692f59b980c48a1e00229b52297c219e",
-                             "portal":  "6945e6592f1c1e58be89378b4e3c37856cef1f2b",
-                             "skill_art":  "09608ffa9c16cd5e219e0cfe201d6fe45b465796",
-                             "premium_fallback":  "e9614b6f790321106ec0df696ffb0112144b2c87",
-                             "runtime_exact":  "801150d71702602dc74aefe50acd476c19beb8eb"
+                             "beaches":  "ce63ae417c2e9762f5c762f8ca78f8e57e5ecae8",
+                             "outer_life":  "cff9208a3d08ab62625f709bb4f6f7e7e1b6fb07"
                          },
-    "filename":  "DucksOverboard-Grand-Harbor-Worlds-test-candidate.rbxl",
-    "sha256":  "8ed7a361c9c545494f2ba62a5dacbcc37dcbaa971d257aae4f78f3a45eae6411",
-    "bytes":  2821581,
-    "previous_candidate":  "cce6d72f39a45cea75e03f1a98e5f97c9452cf59",
-    "practice_features":  "Actual grand radius52 spawn, safe connected hub/old piers, 127574 sq studs Main1 (11.81x original), 47+31 personal duck sites, population refill 7/5/3.5/3, actual equipped carry up to24, four sequential playable maps (Harbor, Stormglass, Embervault, Aurora), actual receipt-driven portal loader and local art cull, visited-only entitlement-bound fast travel adapter ID0 disabled in practice, approved Skill Tides client cast art and illustrated initial loader, improved premium native fallback. Earlier weather/rarity/obby/giant waves/certificate progression retained.",
+    "filename":  "DucksOverboard-Grand-Harbor-Island-Life-test-candidate.rbxl",
+    "sha256":  "39fb844b1cb6640e4ed3ee1e467ac5941aaae6e2192582034dca183a09850451",
+    "bytes":  2829887,
+    "practice_features":  "Grand Harbor Worlds features retained. Lantern Echo moved out of dry bank bridge, 40 art components supported, former center idle intentional new center triggers. Restored beach sign clearance and local scenery in all 17 actual districts with nearest arrival prioritization.",
     "validation":  {
-                       "runtime_union":  "44 changed runtime/world paths; 36 single-scope byte exact, 8 explicit shared unions, no extra runtime files",
-                       "author":  "Full checker, 5 actual integrated scenes and 12 old core actual scenes; genuine 402 physical/1400 XP/1802 lifetime/1770 debits and Citadel; carry real skill\u003e6, overflow and24 bank; four real sequential gate and expiry tests, actual FastTravelServer RemoteEvents with test-only configured platform ownership fixture and actual PortalLoading client; two deterministic Rojo builds; final four genuine deterministic hatch skill variants immediate and Leviathan charge/commit pass; production bytes unchanged.",
-                       "geometry":  "891 static parts,20 walkable,2 seabeds; 60 actual collision supports unchanged under visual scripts; real Lilac sign min0.902 corridor clearance; old pier geometry preserved",
-                       "native":  "No native device screenshots, Studio FPS, mobile/controller physics, live save, group publication or asset ownership verification. StreamingEnabled false, local culling is not network/memory guarantee.",
-                       "independent":  "Exact runtime801150d independent full checker, deterministic build, all20 legacy actual gameplay/visual scenes and 11 focused actual scenarios pass. Initial nondeterministic carry fixture assumed instant skill after unseeded hatch; final test-only83915bb corrected mock-only seeds and actual charged Commit, independent fresh exact seed1 sproutling and seed4 Leviathan both PASS real skill beyond6, overflow, 6/24 bank. No production source bytes changed."
+                       "author":  "Full checker, all current runnable driver scenes pass except pre-existing legacy first_trail old egg target; actual first_trail_earned and main_spawn_hub pass; two identical Rojo builds.",
+                       "independent":  "Fresh exact archive, old and new Lantern route/actual accepted motion, prior game suite, 40 safe parts (radius5.1), min8.240 guide route clearance, 17 districts and 51 cold arrival scenarios Pass; two identical builds SHA match; generated Harbor geometry unchanged.",
+                       "legacy":  "First_trail legacy fixture fails identically on exact prechange83915bb because it tests old egg position (8,8). Actual current earned guidance/hatch route passes. No weakening or claim of full all-driver pass.",
+                       "native":  "Native actual appearance, controller/mobile, FPS/streaming and live data/group verification pending. StreamingEnabled false."
                    },
-    "exclusions":  "Practice only, no live purchase or valid GamePassId, no live data or publication. Actual native Studio connector still unverified. No unreviewed Skill Tides passive/variant server changes imported. Current Harbor District Polished and teammate All-In-One remain preserved. No separate holiday map introduced; seasonal gate requires real destination. Live gamepass remains disabled until verified product ID and group publish authorization.",
-    "date_utc":  "2026-12-31T20:37:09Z",
-    "practice_parent":  "c78dab22747b0dad1c9be3ccd6c9b104a5f995aa"
+    "exclusions":  "No new owner 300% rescue scale, 702-site or revised capacity and reward economy yet; those are separate WIP. No paid purchase/live product, no canonical merge, no broad PR38, no published Roblox game.",
+    "date_utc":  "2026-12-31T21:50:19Z"
 }
