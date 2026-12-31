@@ -10,6 +10,9 @@ import base64, struct, sys
 from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+import math
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pets as B
 
@@ -23,14 +26,72 @@ LOOK = {"Star": ("Neon", 0), "Core": ("Neon", 0), "Red": ("Neon", 0), "Furnace":
 UNIT = 1000        # stored positions are thousandths of a stud
 
 
+GLOW = {"Star", "Core", "Red", "Furnace", "Cyan", "Magenta", "Acid"}
+RAYS = [Vector((math.cos(i*2.399963)*math.sqrt(1-z*z), math.sin(i*2.399963)*math.sqrt(1-z*z), z))
+        for i in range(20) for z in [(i+.5)/20]]
+
+
+def light(pet):
+    """Bake what a small scene cannot afford live: soft shadow, edge shine and glow spill, per vertex."""
+    verts, tris, glows = [], [], {}
+    for ob in pet.meshes:
+        key, base = ob.name.split("_", 1)[1], len(verts)
+        verts += [v.co.copy() for v in ob.data.vertices]
+        tris += [tuple(base+i for i in p.vertices) for p in ob.data.polygons]
+        if key in GLOW: glows.setdefault(key, []).extend(v.co.copy() for v in ob.data.vertices)
+    tree = BVHTree.FromPolygons(verts, tris)
+    spill = {}
+    for key, pts in glows.items():
+        kd = KDTree(len(pts))
+        for i, p in enumerate(pts): kd.insert(p, i)
+        kd.balance(); spill[key] = kd
+    out = {}
+    for ob in pet.meshes:
+        me, key, rows = ob.data, ob.name.split("_", 1)[1], []
+        sharp = [0.0]*len(me.vertices)      # how strongly each vertex sits on an outward crease
+        faces = {}
+        for p in me.polygons:
+            for e in p.edge_keys: faces.setdefault(e, []).append(p)
+        for (a, b), ps in faces.items():
+            if len(ps) == 2:
+                bend = ps[0].normal.angle(ps[1].normal, 0)
+                if bend > .5 and (ps[1].center-ps[0].center).dot(ps[0].normal) < 0:
+                    for v in (a, b): sharp[v] = max(sharp[v], min(1, bend/1.6))
+        for i, v in enumerate(me.vertices):
+            if key in GLOW: rows.append((1, 0, None)); continue
+            n = v.normal
+            t = n.orthogonal().normalized(); u = n.cross(t)
+            hits = 0
+            for r in RAYS:
+                d = t*r.x+u*r.y+n*r.z
+                if tree.ray_cast(v.co+n*.012, d, .55)[0] is not None: hits += 1
+            shade = 1-.62*hits/len(RAYS)
+            shade *= .86+.14*(n.z*.5+.5)                    # light from above
+            shade = min(1.0, shade*.86+.30*sharp[i])         # worn, bright edges
+            best, tint = 0, None
+            for g, kd in spill.items():
+                co, _, dist = kd.find(v.co)
+                facing = max(.15, n.dot((co-v.co).normalized())) if dist > 1e-4 else 1
+                w = math.exp(-dist/.16)*facing*.85
+                if w > best: best, tint = w, g
+            rows.append((shade, best, tint))
+        out[ob.name] = rows
+    return out
+
+
+def linear(h): return [int(h[i:i+2], 16)/255 for i in (0, 2, 4)]
+
+
 def pieces(pet, scale):
     out = []
+    baked = light(pet)
     for ob in pet.meshes:
         me = ob.data
         key = ob.name.split("_", 1)[1]
         names = [g.name for g in ob.vertex_groups]
         weights = [{names[g.group]: g.weight for g in v.groups} for v in me.vertices]
         me.calc_loop_triangles()
+        rows, own = baked[ob.name], linear(pet.mats[key][0])
         by_bone = {}
         for t in me.loop_triangles:
             total = {}
@@ -40,7 +101,7 @@ def pieces(pet, scale):
             for n, w in total.items():
                 if n == top or w >= .22: by_bone.setdefault(n, []).append(t)
         for bone, tris in by_bone.items():
-            index, pos, nor, faces = {}, [], [], []
+            index, pos, nor, col, faces = {}, [], [], [], []
             for t in tris:
                 f = []
                 for vi, li in zip(t.vertices, t.loops):
@@ -50,12 +111,18 @@ def pieces(pet, scale):
                     if k not in index:
                         index[k] = len(pos)
                         pos.append((AXES @ me.vertices[vi].co)*scale); nor.append(q)
+                        shade, w, tint = rows[vi]
+                        c = [o*shade*1.12 for o in own]
+                        if tint:
+                            g = linear(pet.mats[tint][0]); c = [x*(1-w)+y*w for x, y in zip(c, g)]
+                        # 32 levels a channel, packed in two bytes.
+                        col.append(tuple(round(max(0, min(1, x))*31) for x in c))
                     f.append(index[k])
                 faces.append(f)
             lo = Vector([min(p[i] for p in pos) for i in range(3)])
             hi = Vector([max(p[i] for p in pos) for i in range(3)])
             c = (lo+hi)/2     # center every piece so its pivot is unambiguous
-            out.append(dict(bone=bone, mat=key, center=c, size=hi-lo, pos=[p-c for p in pos], nor=nor, faces=faces))
+            out.append(dict(bone=bone, mat=key, center=c, size=hi-lo, pos=[p-c for p in pos], nor=nor, col=col, faces=faces))
     return out
 
 
@@ -101,6 +168,7 @@ def main():
             head.append((bones.index(p["bone"])+1, p["mat"], p["center"], p["size"], len(p["pos"]), len(p["faces"]), len(blob)))
             for v in p["pos"]: blob += struct.pack("<3h", *(round(c*UNIT) for c in v))
             for v in p["nor"]: blob += struct.pack("<3b", *v)
+            for v in p["col"]: blob += struct.pack("<H", v[0]*1024+v[1]*32+v[2])
             for f in p["faces"]: blob += struct.pack("<3H", *f)
         clips = []
         for name, seconds, n, data in tracks(pet, bones, scale):
@@ -113,7 +181,7 @@ def main():
                  f'name="{pet.name}",bones={len(bones)},unit={UNIT},', "looks={"]
         for k in {p["mat"]: 0 for p in parts}:
             m, r = LOOK.get(k, ("SmoothPlastic", .06 if k.startswith("Pane") else 0))
-            lines.append(f' {k}={{color="{colors[k]}",material="{m}",reflect={r}}},')
+            lines.append(f' {k}={{color="{colors[k] if k in GLOW else "FFFFFF"}",material="{m}",reflect={r}}},')
         lines.append("},\n-- bone, look, center, size, vertices, triangles, byte offset\npieces={")
         lines += [f' {{{b},"{m}",{f3(c)},{f3(s)},{nv},{nf},{o}}},' for b, m, c, s, nv, nf, o in head]
         lines.append("},\n-- seconds, frames, byte offset\nclips={")

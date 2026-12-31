@@ -5,6 +5,8 @@ local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local Meshes=require(script.Parent:WaitForChild("PetMeshes"))
+local Cinema=require(script.Parent:WaitForChild("HatchCinema"))
+local PetNames=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog")).Pets
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
 local PI=math.pi
@@ -243,8 +245,8 @@ local function makePet(id)
     end
     return {model=m,parts=pieces,joints=joints,k=k}
 end
-local function pose(pet,cf,t,moving,action)
-    if pet.mesh then Meshes.pose(pet.mesh,cf,t,moving,action) return end
+local function pose(pet,cf,t,moving,action,gait)
+    if pet.mesh then Meshes.pose(pet.mesh,cf,t,moving,action,gait) return end
     local k=pet.k
     local amplitude=if k=="Leviathan" then .18 elseif k=="Moth" then .30 elseif k=="Jackal" then .035 else .12
     local base=cf*C(0,amplitude*math.sin(t*(k=="Jackal" and 8 or 2.6)),0)
@@ -401,8 +403,27 @@ Run.RenderStepped:Connect(function(dt)
         local near=distance<120
         if near then
             local target=hrp.CFrame*C(3.6,-1.5,3.5)
-            if not x.last or (x.last.Position-target.Position).Magnitude>18 then x.last=target end
-            x.last=x.last:Lerp(target,1-math.exp(-math.min(dt,.15)*8))
+            if not x.last or (x.last.Position-target.Position).Magnitude>18 then
+                x.last,x.at,x.velocity,x.yaw,x.bank,x.pitch,x.gait=target,target.Position,Vector3.zero,nil,0,0,0
+            end
+            -- A damped spring gives each pet weight: it lags, catches up and settles.
+            local h=math.min(dt,.05)
+            local heavy=if x.pet.k=="Leviathan" then 6.5 elseif x.pet.k=="Jackal" then 12 else 9
+            x.velocity+=((target.Position-x.at)*heavy*heavy-x.velocity*2*heavy)*h
+            x.at+=x.velocity*h
+            local flat=x.velocity*V(1,0,1)
+            local pace=flat.Magnitude
+            local look=if pace>3 then flat.Unit else target.LookVector
+            local want=math.atan2(-look.X,-look.Z)
+            x.yaw=x.yaw or want
+            local turn=(want-x.yaw+PI)%(2*PI)-PI
+            local step=turn*(1-math.exp(-h*heavy*.8))
+            x.yaw+=step
+            -- Bank into turns and dip the nose when speeding up.
+            x.bank+=(math.clamp(step/math.max(h,1e-3)*.09,-.42,.42)-x.bank)*(1-math.exp(-h*8))
+            x.pitch+=(math.clamp(-pace*.007,-.18,0)-x.pitch)*(1-math.exp(-h*6))
+            x.gait+=pace*h/(if x.pet.k=="Jackal" then 7.5 elseif x.pet.k=="Moth" then 11 else 13)+(if x.pet.k=="Moth" then h*.7 else 0)
+            x.last=C(x.at)*A(0,x.yaw,0)*A(x.pitch,0,x.bank)
             if x.pet.model.Parent~=followers then x.pet.model.Parent=followers end
             local rate=if distance>70 then 12 elseif x.reduced or distance>34 then 24 else 60
             if t-x.sync>=1/rate then
@@ -414,7 +435,7 @@ Run.RenderStepped:Connect(function(dt)
                     x.pet.model.Parent=followers
                 end
                 local ground=if x.pet.mesh and x.pet.k=="Jackal" then C(0,-1.45,0) else CFrame.identity
-                pose(x.pet,x.last*ground,t,hrp.AssemblyLinearVelocity.Magnitude>2,skillAction(x,t))
+                pose(x.pet,x.last*ground,t,x.velocity.Magnitude>2.5,skillAction(x,t),x.gait)
             end
         else
             x.pet.model.Parent=nil
@@ -566,11 +587,11 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     local cam=workspace.CurrentCamera
     if not localOwner and cam and (cam.CFrame.Position-origin).Magnitude>100 then return function() end,0 end
     local rare=k~="Common"
-    local duration=if not rare then .90 elseif reduced then 1.3 else 4.6
+    local duration=if not rare then .90 elseif reduced then 1.3 else Cinema.Length
     local f,kill=group("Hatch_"..k,duration+.5,owner or (localOwner and player or nil))
     if not f then return function() end,0 end
     local cancelled=false
-    local conn
+    local conn,scene
     local oldType,oldCF,oldFOV
     local grade
     local hiddenEgg,oldTransparency,hiddenLabel,hiddenPrompt,oldPrompt
@@ -607,6 +628,7 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         if cancelled then return end
         cancelled=true
         if conn then conn:Disconnect() end
+        if scene then pcall(scene.stop); scene=nil end
         if grade then grade:Destroy() end
         if hiddenEgg and hiddenEgg.Parent then hiddenEgg.LocalTransparencyModifier=oldTransparency end
         if hiddenPrompt and hiddenPrompt.Parent and hiddenPrompt:IsA("ProximityPrompt") then hiddenPrompt.Enabled=oldPrompt end
@@ -628,7 +650,13 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     end
     ring(f,origin+V(0,.05,0),2.4,p[3],reduced and 8 or 18,.35)
     local start=os.clock()
-    local revealAt=duration*(rare and .59 or .50)
+    local revealAt=if rare and not reduced then Cinema.Reveal else duration*(rare and .59 or .50)
+    if localOwner and not reduced then
+        local info=PetNames[id]
+        local ok,result=pcall(Cinema.play,{id=id,name=info and info.name or id,rarity=info and info.rarity or "",colors=p,epic=rare,
+            mount=function(viewport) return visuals.mountPreview(viewport,id,true) end})
+        if ok then scene=result else warn("[Ducks] Hatch scene skipped:",result) end
+    end
     local keyLight=if rare and not reduced then localGlow(f,origin+V(0,2,0),p[3],0) else nil
     local extras={}
     local function item(size,offset,color,shape,mat,alpha)
@@ -667,6 +695,14 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         if cancelled or not f.Parent then cancel() return end
         if localOwner and not (player.Character and player.Character:FindFirstChild("HumanoidRootPart")) then cancel() return end
         local elapsed=os.clock()-start
+        if scene then
+            local ok,problem=pcall(scene.update,elapsed)
+            if not ok then
+                warn("[Ducks] Hatch scene stopped:",problem)
+                pcall(scene.stop)
+                scene=nil
+            end
+        end
         if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
             local eye,target,fov=previewCamera(k)
             local x=math.clamp(elapsed/duration,0,1)
@@ -922,4 +958,6 @@ function visuals.skill(id,phase,origin,aim,points,owner)
         burst(f,origin+V(0,.6,0),p[3],reduced and 4 or 8,2.5)
     end
 end
+-- Paint the hatch art once play has settled, long before a first egg.
+task.delay(4,Cinema.prepare)
 return visuals

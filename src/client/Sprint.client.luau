@@ -52,7 +52,7 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
 local stamina=S.new()
 local toggled,sent,locked,holding=false,false,false,false
-local stillFor,view,zoomed=0,70,false
+local stillFor,view,zoomed,speed=0,70,false,11
 local function lastInput() return Input:GetLastInputType() end
 local function busy()
     local camera=workspace.CurrentCamera
@@ -90,11 +90,11 @@ local function letGo(human)
     if not holding then return end
     holding=false
     dot.Visible=false
+    player:SetAttribute("ShiftLock",false)
     Input.MouseBehavior=Enum.MouseBehavior.Default
     Input.MouseIconEnabled=true
     if human then
         human.AutoRotate=true
-        human.CameraOffset=Vector3.zero
     end
 end
 -- After the default camera has moved, face the character where the camera looks.
@@ -106,7 +106,7 @@ Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function
     Input.MouseBehavior=Enum.MouseBehavior.LockCenter
     Input.MouseIconEnabled=false
     human.AutoRotate=false
-    human.CameraOffset=Vector3.new(1.75,.35,0)
+    if not dot.Visible then player:SetAttribute("ShiftLock",true) end -- BodyMotion moves the camera aside
     dot.Visible=true
     local look=camera.CFrame.LookVector
     local flat=Vector3.new(look.X,0,look.Z)
@@ -134,7 +134,10 @@ Run.Heartbeat:Connect(function(dt)
     local _,ducks=string.gsub(player:GetAttribute("Flock") or "","%d+","")
     local flat=root.Position
     local running=S.step(stamina,dt,wants and not wading,moving,ducks,flat.X^2+flat.Z^2<=C.Bank^2)
-    human.WalkSpeed=S.speed(stamina,wading,C.Wade)
+    -- Build up speed over a few steps instead of snapping to it. Slowing down stays instant.
+    local goal=S.speed(stamina,wading,C.Wade)
+    speed=if moving then speed+(goal-speed)*(1-math.exp(-dt*8)) else math.min(goal,11)
+    human.WalkSpeed=math.min(speed,goal)
     -- Fatigue bar: mint, then gold, then red until recovered.
     local share=stamina.value/S.Max
     board.Adornee=root
