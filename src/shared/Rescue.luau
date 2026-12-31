@@ -171,10 +171,17 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
     if event then return event,value,extra end
     if y>13 or R.full(p,c) then return end
-    for i,s in ipairs(c.Spots) do
-        if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
+    if c.nearby then
+        for _,i in ipairs(c.nearby(c.Spots,x,z,c.Radius)) do
             local kind,shiny=R.capture(p,c,team,i)
             if kind then return "Found",kind,shiny end
+        end
+    else
+        for i,s in ipairs(c.Spots) do
+            if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
+                local kind,shiny=R.capture(p,c,team,i)
+                if kind then return "Found",kind,shiny end
+            end
         end
     end
     return

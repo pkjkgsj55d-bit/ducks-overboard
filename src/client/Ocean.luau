@@ -388,24 +388,37 @@ end
 
 local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
     spots.pass = (spots.pass or 0)+1
-    for i, spot in ipairs(spots) do
-        local state = taken:sub(i,i)
-        local visible = i ~= golden and state ~= "1" and state ~= "2"
-        local away = (spot.base-eye).Magnitude
-        if spot.extra then
-            -- Additional sites render inside useful sight range; hysteresis
-            -- avoids churn on view edges, and distant models are destroyed.
-            visible=visible and away<(if low then 58 else 95)
-            if away>130 and spot.body then
-                drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
-                spot={base=spot.base,extra=true};spots[i]=spot
-            end
-            if visible and not spot.body then
-                spot=makeSpot(config,config.Spots[i]);spot.extra=true;spots[i]=spot
-                spot.body:SetAttribute("SupplyExtraSpot",i)
-            end
-            if not spot.body then continue end
+    local ids={}
+    local core=config.CoreSpotCount or #config.Spots
+    for i=1,core do table.insert(ids,i) end
+    local active=spots.active
+    local visibleIds=config.nearest(config.Spots,eye.X,eye.Z,if low then 58 else 95,
+        if low then 14 else 36,function(i)
+            local state=taken:sub(i,i)
+            return i>core and i~=golden and state~="1" and state~="2"
+        end)
+    local selected={}
+    for _,i in ipairs(visibleIds) do selected[i]=true;table.insert(ids,i) end
+    -- Bound complete models, not just visible ones. Departed/taken models are
+    -- reclaimed; never allocate descriptors or iterate all 423 per frame.
+    for i in pairs(active) do
+        if not selected[i] then
+            local spot=spots[i]
+            drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+            spots[i]=nil;active[i]=nil
         end
+    end
+    for _,i in ipairs(ids) do
+        local spot=spots[i]
+        if not spot then
+            spot=makeSpot(config,config.Spots[i]);spot.extra=true;spots[i]=spot
+            spot.body:SetAttribute("SupplyExtraSpot",i)
+            active[i]=true
+        end
+        local state=taken:sub(i,i)
+        local away=(spot.base-eye).Magnitude
+        local visible=i~=golden and state~="1" and state~="2" and away<130
+        if spot.extra then visible=visible and selected[i] end
         local close = visible and away < (if low then 42 else 80)
         if visible then
             local phase = t*3 + i*3.77
@@ -413,7 +426,7 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
             local hop = if close then 0.12+0.11*cos(phase*2) else 0.05
             -- Waiting ducks ride up and over a passing breaker.
             local lane, along = config.locate(spot.base.X,spot.base.Z)
-            local crest = waves[lane].distance
+            local crest = if config.Spots[i].cell then nil else waves[lane].distance
             local ride = if crest then math.max(0,1-((along-crest)/6)^2) else 0
             hop += ride*3.1
             tilt += ride*0.12*sin(phase*1.7)
@@ -539,19 +552,43 @@ local function clearTrail(trail)
     for _,m in trail.birds do drop(m) end
     table.clear(trail.birds)
     table.clear(trail.path)
+    if trail.summary then trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil end
+end
+
+local function flockSummary(trail,root,total,visible)
+    if total<=visible then
+        if trail.summary then trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil end
+        return
+    end
+    if trail.summary and trail.summary.Parent~=root then
+        trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil
+    end
+    if not trail.summary then
+        local gui=Instance.new("BillboardGui")
+        gui.Name="Flock overflow";gui.Size=UDim2.fromOffset(172,32);gui.StudsOffset=V(0,4.9,0);gui.MaxDistance=70
+        gui.AlwaysOnTop=true;gui.Parent=root
+        local text=Instance.new("TextLabel");text.Name="Actual flock count"
+        text.Size=UDim2.fromScale(1,1);text.BackgroundColor3=navy;text.BackgroundTransparency=.16
+        text.TextColor3=white;text.TextSize=14;text.Font=Enum.Font.GothamBold;text.Parent=gui
+        local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,8);corner.Parent=text
+        trail.summary=gui;trail.summaryText=text
+    end
+    local text=tostring(total).." ducks  /  +"..tostring(total-visible).." more"
+    if trail.summaryText.Text~=text then trail.summaryText.Text=text end
 end
 
 -- Keep samples at a fixed travel distance so retracing a corner is independent
 -- of frame rate. Reuse the same short history when a new duck joins the line.
-local function follow(config, trail, user, root, limit, t, folder, waves, map)
+local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal)
     local flock = user:GetAttribute("Flock") or ""
     local trim = user:GetAttribute("Trim") or 1
     local signature = flock..":"..trim..":"..limit
     local birds, path = trail.birds, trail.path
     if trail.signature ~= signature then
-        local index = 0
+        local index,total = 0,0
         for number, shine in flock:gmatch("(%d+)(g?)") do
             local kind = config.Birds[tonumber(number)]
+            if kind then total+=1 end
             if kind and index < limit then
                 index += 1
                 local name = kind.name..shine
@@ -566,8 +603,9 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map)
             drop(birds[i])
             birds[i] = nil
         end
-        trail.trim, trail.signature = trim, signature
+        trail.trim, trail.signature,trail.total = trim, signature,total
     end
+    if isLocal then flockSummary(trail,root,trail.total or 0,#birds) end
     local pos = root.Position
     local flat = V(pos.X, floorY+0.16, pos.Z)
     if not path[1] or (flat-path[1]).Magnitude > 12 or trail.root ~= root then
@@ -632,11 +670,11 @@ function Ocean.start(config, player, epoch)
     -- Optional for old scene fixtures; actual game has this shared policy.
     local hasMap,map=pcall(function() return require(rep.Shared.MapExpansionPolicy) end)
     if not hasMap then map=nil end
-    for i, spec in config.Spots do
-        -- Original route retains its existing models and golden lookup.
-        -- Extra sites are cheap descriptors until a player approaches.
-        spots[i]=if i<=(config.CoreSpotCount or #config.Spots) then makeSpot(config,spec)
-            else {base=V(spec.x,floorY+0.055,spec.z),extra=true}
+    spots.active={}
+    -- Original route retains its models and golden lookup. Additional
+    -- sites have no individual Instances until spatial selection is nearby.
+    for i=1,config.CoreSpotCount or #config.Spots do
+        spots[i]=makeSpot(config,config.Spots[i])
     end
     for i, lane in config.Lanes do waves[i] = makeWave(lane) end
 
@@ -651,13 +689,14 @@ function Ocean.start(config, player, epoch)
             show(w.body,nil);show(w.froth,nil);show(w.spray,nil);show(w.lights,nil)
             w.distance=nil
         end
-        for i,spot in ipairs(spots) do
-            if spot.body then
-                if spot.extra then
-                    drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
-                    spots[i]={base=spot.base,extra=true}
-                else show(spot.body,nil);show(spot.marker,nil);show(spot.glint,nil) end
-            end
+        for i=1,config.CoreSpotCount or #config.Spots do
+            local spot=spots[i]
+            show(spot.body,nil);show(spot.marker,nil);show(spot.glint,nil)
+        end
+        for i in pairs(spots.active) do
+            local spot=spots[i]
+            drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+            spots[i]=nil;spots.active[i]=nil
         end
         if gold.body then show(gold.body,nil) end
         show(gold.beam,nil)
@@ -697,11 +736,12 @@ function Ocean.start(config, player, epoch)
                 local other = user.Character and user.Character:FindFirstChild("HumanoidRootPart")
                 if other and (user == player or (other.Position-eye).Magnitude <= (if low then 38 else 74)) then
                     if not trails[user] then trails[user] = {birds={},path={},points={}} end
-                    -- Actual local Flock mirror can contain up to 24 ducks
-                    -- even just after down-equipping. Never visually truncate
-                    -- already held birds to the current capacity; peers stay LOD.
-                    local count = if user == player then 24 elseif low then 1 else 3
-                    follow(config,trails[user],user,other,count,t,folder,waves,map)
+                    -- A representative visible flock plus exact overflow count
+                    -- keeps up to 120 actual held ducks honest without 120 rigs.
+                    -- Peers remain inexpensive; capacity changes never drop held.
+                    local isLocal=user==player
+                    local count = if isLocal then (if low then 12 else 24) elseif low then 1 else 3
+                    follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal)
                 elseif trails[user] then
                     clearTrail(trails[user])
                     trails[user] = nil
