@@ -3,6 +3,7 @@
 local scriptRef=getfenv().script
 local I=if scriptRef then require(scriptRef.Parent.PetInventoryPolicy) else require("./PetInventoryPolicy")
 local E=if scriptRef then require(scriptRef.Parent.WorldEvents) else require("./WorldEvents")
+local X=if scriptRef then require(scriptRef.Parent.ExpeditionEconomy) else require("./ExpeditionEconomy")
 local M={}
 local function whole(n,min)
     return type(n)=="number" and n>=min and n<1e13 and n%1==0
@@ -104,6 +105,9 @@ function M.read(old,starter)
     for id,sig in pairs(d.signatures) do assert(d.receipts[id]~=nil and type(sig)=="string" and #sig<=3000) end
     d.creditedDucks=if old.creditedDucks==nil then 0 else old.creditedDucks
     assert(whole(d.creditedDucks,0))
+    d.lifetimeCreditedDucks=if old.lifetimeCreditedDucks==nil then d.creditedDucks else old.lifetimeCreditedDucks
+    assert(whole(d.lifetimeCreditedDucks,0) and d.lifetimeCreditedDucks>=d.creditedDucks,"Invalid lifetime earned credits")
+    d.expedition=X.read(old.expedition)
     return d
 end
 function M.variants(d)
@@ -123,7 +127,10 @@ end
 -- Snapshot equipped ownership at the accepted physical bank, not later in queue.
 function M.bankAward(d,n,tokenRate)
     assert(whole(n,1) and n<=1000000 and whole(tokenRate,1))
-    return {amount=n*tokenRate,physical=n,credited=E.duckCredits(n,M.variants(d)),tokenRate=tokenRate}
+    local multiplier=M.stats(d).duckMultiplier
+    local delta,carry=X.creditAward(d.expedition,n,multiplier)
+    return {amount=n*tokenRate,physical=n,credited=delta,tokenRate=tokenRate,eventMultiplier=multiplier,
+        prestige=d.expedition.prestige,carryBefore=d.expedition.creditCarryBps,carryAfter=carry}
 end
 local function legacySlots(d,pet)
     if pet=="" then return {} end
@@ -146,7 +153,14 @@ local function legacySlots(d,pet)
 end
 local function sig(op)
     if op.kind=="obbyCredit" then return "obbyCredit:350" end
-    if op.kind=="earn" then return table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":") end
+    if op.kind=="earn" then
+        local old=table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":")
+        if op.eventMultiplier~=nil then return old..":"..table.concat({op.eventMultiplier,op.prestige,op.carryBefore,op.carryAfter},":") end
+        return old
+    end
+    if op.kind=="expedition" then
+        return table.concat({"expedition",op.action,op.key or "",op.roll or 0,op.expectedPrestige or 0,if op.confirm then "yes" else "no"},":")
+    end
     if op.kind=="hatch" then return table.concat({"hatch",op.cost,op.pet or "",op.rarity or "",op.roll or 0,op.variantRoll or 0,op.eventTime or 0,op.eggId or ""},":") end
     if op.kind=="equip" then return "equip:"..op.pet end
     if op.kind=="fuse" then return "fuse:"..op.key end
@@ -161,9 +175,27 @@ function M.apply(old,starter,op)
         if op.physical~=nil or op.credited~=nil or op.tokenRate~=nil then
             assert(whole(op.physical,1) and whole(op.credited,1) and whole(op.tokenRate,1))
             assert(op.amount==op.physical*op.tokenRate and op.credited>=op.physical and op.credited<=op.physical*E.MaxDuckMultiplier)
-            assert((op.credited-op.physical)%(E.MaxDuckMultiplier-1)==0,"Invalid snapshot credits")
+            if op.eventMultiplier~=nil then
+                assert((op.eventMultiplier==1 or op.eventMultiplier==X.EventMultiplier) and whole(op.prestige,0)
+                    and op.prestige<=X.MaxPrestige and whole(op.carryBefore,0) and op.carryBefore<10000
+                    and whole(op.carryAfter,0) and op.carryAfter<10000,"Invalid credit snapshot")
+            else
+                -- Permit the historical signature only for an already applied receipt.
+                assert(op.prestige==nil and op.carryBefore==nil and op.carryAfter==nil)
+            end
+        else
+            assert(op.eventMultiplier==nil and op.prestige==nil and op.carryBefore==nil and op.carryAfter==nil)
         end
     elseif op.kind=="obbyCredit" then assert(op.credited==350)
+    elseif op.kind=="expedition" then
+        assert(type(op.evidence)=="table")
+        if op.action=="claim" then
+            assert(identifier(op.key) and op.roll==nil and op.expectedPrestige==nil and op.confirm==nil)
+        elseif op.action=="spin" then
+            assert(identifier(op.key) and whole(op.roll,1) and op.roll<=10000 and op.expectedPrestige==nil and op.confirm==nil and type(op.pets)=="table")
+        elseif op.action=="prestige" then
+            assert(op.key==nil and op.roll==nil and whole(op.expectedPrestige,0) and op.expectedPrestige<=X.MaxPrestige and op.confirm==true)
+        else error("Expedition operation not wired") end
     elseif op.kind=="hatch" then
         assert(whole(op.cost,1) and (identifier(op.pet) or (whole(op.roll,1) and op.roll<=10000)))
         if op.variantRoll~=nil then
@@ -190,11 +222,40 @@ function M.apply(old,starter,op)
         return d
     end
     if op.kind=="earn" then
-        assert(whole(d.tokens+op.amount,0) and whole(d.creditedDucks+(op.credited or 0),0))
+        local delta=op.credited or 0
+        if op.physical~=nil then
+            assert(op.eventMultiplier~=nil,"Missing authoritative credit snapshot")
+            assert(op.prestige==d.expedition.prestige and op.carryBefore==d.expedition.creditCarryBps,"Stale credit snapshot")
+            local expected,carry=X.creditAward(d.expedition,op.physical,op.eventMultiplier)
+            assert(expected==delta and carry==op.carryAfter,"Invalid calculated credit snapshot")
+            d.expedition.creditCarryBps=carry
+        end
+        assert(whole(d.tokens+op.amount,0) and whole(d.creditedDucks+delta,0) and whole(d.lifetimeCreditedDucks+delta,0))
         d.tokens+=op.amount
-        d.creditedDucks+=op.credited or 0
+        d.creditedDucks+=delta
+        d.lifetimeCreditedDucks+=delta
     elseif op.kind=="obbyCredit" then
-        assert(whole(d.creditedDucks+350,0)); d.creditedDucks+=350
+        assert(whole(d.creditedDucks+350,0) and whole(d.lifetimeCreditedDucks+350,0))
+        d.creditedDucks+=350; d.lifetimeCreditedDucks+=350
+    elseif op.kind=="expedition" then
+        -- The finite expedition receipt and any exact pet award commit in this
+        -- same copied profile. A failed grant throws before caller replaces state.
+        local nextExpedition,balance,receipt,reason,fresh=X.apply(d.expedition,d.creditedDucks,{
+            id=op.id,kind=op.action,key=op.key,roll=op.roll,expectedPrestige=op.expectedPrestige,confirm=op.confirm,
+        },op.evidence)
+        if not receipt then return d,reason end
+        assert(balance==d.creditedDucks,"Unexpected expedition wallet debit")
+        if fresh and receipt.currency=="pet" then
+            local info=op.pets[receipt.species]
+            assert(info and ((receipt.species=="comet" and info.rarity=="Rare") or (receipt.species=="jackal" and info.rarity=="Mythic"))
+                and receipt.variant==I.DefaultVariant and receipt.tier=="Normal" and receipt.amount==1,"Invalid wheel pet grant")
+            local key=I.key(receipt.species,receipt.variant,receipt.tier)
+            local entry=d.inventory.stacks[key]
+            local count=(if entry then entry.count else 0)+receipt.amount
+            assert(whole(count,1))
+            d.inventory.stacks[key]={species=receipt.species,variant=receipt.variant,tier=receipt.tier,count=count}
+        end
+        d.expedition=nextExpedition
     elseif op.kind=="hatch" then
         if d.tokens<op.cost then return d end
         local pet,rarity,variant=op.pet,op.rarity,I.DefaultVariant

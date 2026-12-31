@@ -6,6 +6,7 @@ local Players=game:GetService("Players")
 local C=require(Rep.Shared.Config)
 local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
+local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
 local crew
 local Pet={}
@@ -16,6 +17,30 @@ local liveBlocked=C.SaveEnabled and game.GameId~=0 and not Run:IsStudio()
 if liveBlocked then warn("[Ducks] Pet v2 migration blocked: live storage unavailable") end
 local rng=Random.new()
 local function clock() return workspace:GetServerTimeNow() end
+-- Read the server-owned rescue roster itself, never client proof or wallet.
+local function evidence(p)
+ local gold=0
+ for i=1,#C.Birds do if p.gold[i] then gold+=1 end end
+ return {physical=p.total,xp=p.points,best=p.best,gold=gold,crewPairs=0}
+end
+local function expeditionState(s)
+ local d=s.data.expedition
+ local proof=evidence(s.rescue)
+ local goals,entitlements={},{}
+ for _,a in ipairs(X.Achievements) do
+  local available=a.field~="crewPairs" -- no durable crew-pair counter yet
+  table.insert(goals,{id=a.id,field=a.field,need=a.need,gems=a.gems,progress=math.min(proof[a.field],a.need),
+   claimed=d.claimed[a.id]==true,available=available,claimable=available and not d.claimed[a.id] and proof[a.field]>=a.need})
+ end
+ for _,e in ipairs(X.WheelEntitlements) do
+  table.insert(entitlements,{id=e.id,physical=e.physical,eligible=proof.physical>=e.physical and d.spun[e.id]==nil,
+   spun=d.spun[e.id]~=nil})
+ end
+ return {version=1,gems=d.gems,prestige=d.prestige,voyage=X.voyage(d,proof),physical=proof.physical,xp=proof.xp,
+  achievements=goals,wheelEntitlements=entitlements,wheelRewards=X.WheelRewards,accessories=table.clone(d.accessories),
+  lastReceipt=s.lastExpedition,purchasesEnabled=false,accessoryEffectsAvailable=false,crewPairsAvailable=false,
+  walletLifetime=s.data.lifetimeCreditedDucks}
+end
 local function send(pl,s,msg)
  if not pl.Parent then return end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
@@ -29,10 +54,14 @@ local function send(pl,s,msg)
  pl:SetAttribute("EquippedPet",if P.Pets[s.data.equipped] then s.data.equipped else "")
  pl:SetAttribute("EquippedPetSlots",Http:JSONEncode(slots))
  pl:SetAttribute("CreditedDucks",s.data.creditedDucks)
+ pl:SetAttribute("LifetimeCreditedDucks",s.data.lifetimeCreditedDucks)
+ pl:SetAttribute("ExpeditionGems",s.data.expedition.gems)
+ pl:SetAttribute("ExpeditionPrestige",s.data.expedition.prestige)
  local eggOdds={}
  for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.earnedPool(egg.pool,P.Pets,s.data) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,
+ lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
  duckMultiplier=stats.duckMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
 end
@@ -54,14 +83,15 @@ local function op(pl,s,kind,data,serverReceipt)
  s.busy=true
  data.id=serverReceipt or Http:GenerateGUID(false); data.kind=kind; data.time=os.time()
  -- Same pure atomic transition used by a future UpdateAsync callback; practice only.
- local ok,d=pcall(Rules.apply,s.data,P.StarterTokens,data)
+ local ok,d,why=pcall(Rules.apply,s.data,P.StarterTokens,data)
  if ok then s.data=d end
  s.busy=false
  if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
+ if kind=="expedition" then return d.receipts[data.id]~=nil,d.expedition.receipts[data.id],why,data.id end
  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
 end
 function Pet.join(pl,p)
- local s={data=fresh(),ready=false,failed=liveBlocked,marks={},generation=0,cooldown=0,nextAction=0}
+ local s={data=fresh(),rescue=p,ready=false,failed=liveBlocked,marks={},generation=0,cooldown=0,nextAction=0}
  states[pl]=s
  if states[pl]~=s or not pl.Parent then return end
  s.ready=true
@@ -81,26 +111,13 @@ function Pet.bank(pl,n)
  if pl:GetAttribute("SecretObbyActive")==true then return end
  local s=states[pl]
  if not s or not s.ready or s.failed or s.leaving then return end
+ -- Practice transitions have no yielding storage callback. Capture one exact
+ -- loadout/prestige/carry snapshot and commit the same physical bank immediately.
+ -- Do not aggregate snapshots across equip/prestige changes.
  local award=Rules.bankAward(s.data,n,P.RescueTokens)
- s.pendingEarn=(s.pendingEarn or 0)+award.amount
- s.pendingPhysical=(s.pendingPhysical or 0)+award.physical
- s.pendingCredits=(s.pendingCredits or 0)+award.credited
- if s.draining then return end
- s.draining=true
- task.spawn(function()
-   while s.pendingEarn>0 and not s.failed and states[pl]==s do
-     while s.busy and states[pl]==s do task.wait(.05) end
-     if states[pl]~=s then break end
-     local amount,physical,credited=s.pendingEarn,s.pendingPhysical,s.pendingCredits
-     s.pendingEarn,s.pendingPhysical,s.pendingCredits=0,0,0
-     if op(pl,s,"earn",{amount=amount,physical=physical,credited=credited,tokenRate=P.RescueTokens}) then
-       send(pl,s,"+"..amount.." pet tokens / +"..credited.." duck credits")
-     else
-       s.pendingEarn+=amount; s.pendingPhysical+=physical; s.pendingCredits+=credited; break
-     end
-   end
-   s.draining=false
- end)
+ if op(pl,s,"earn",award) then
+  send(pl,s,"+"..award.amount.." pet tokens / +"..award.credited.." duck credits")
+ end
 end
 -- Server-only API. The obby owns run validation and server-generated IDs.
 function Pet.grantObbyCredits(pl,runId,amount)
@@ -319,7 +336,42 @@ function Pet.install(roster,sync,sharedCrew)
    local v=pos(p,pl)
    if not v then return end
    if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
-   if action=="Hatch" then
+   if action=="ClaimAchievement" or action=="SpinMilestone" or action=="RechartVoyage" then
+     if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
+     local proof=evidence(p)
+     local request={evidence=proof}
+     if action=="ClaimAchievement" then
+       if type(arg)~="string" or #arg>128 or mode~=nil then return end
+       local known=false
+       for _,goal in ipairs(X.Achievements) do if goal.id==arg and goal.field~="crewPairs" then known=true; break end end
+       if not known then return end
+       request.action,request.key="claim",arg
+     elseif action=="SpinMilestone" then
+       if type(arg)~="string" or #arg>128 or mode~=nil then return end
+       local milestone
+       for _,e in ipairs(X.WheelEntitlements) do if e.id==arg then milestone=e; break end end
+       if not milestone then return end
+       if proof.physical<milestone.physical or s.data.expedition.spun[arg] then send(pl,s,"Wheel milestone not available"); return end
+       request.action,request.key,request.roll,request.pets="spin",arg,rng:NextInteger(1,10000),P.Pets
+     else
+       if type(arg)~="number" or arg%1~=0 or arg<0 or arg>X.MaxPrestige or mode~=true then return end
+       request.action,request.expectedPrestige,request.confirm="prestige",arg,true
+     end
+     local accepted,receipt,why,receiptId=op(pl,s,"expedition",request)
+     if not accepted or not receipt then
+       send(pl,s,if why=="NOT_EARNED" then "Milestone not earned yet" elseif why=="ALREADY_CLAIMED" then "Already claimed"
+        elseif why=="STALE_PRESTIGE" then "Voyage changed; review again" else "Expedition reward unavailable")
+       return
+     end
+     s.lastExpedition={id=receiptId,receipt=table.clone(receipt)}
+     local message
+     if receipt.kind=="prestige" then message="Voyage recharted! +"..receipt.amount.." gems; all progress kept"
+     elseif receipt.currency=="pet" then message="Milestone reward: "..P.Pets[receipt.species].name
+     elseif receipt.currency=="accessory" then message="Beacon Charm collected (equipment not available yet)"
+     else message="+"..receipt.amount.." gems" end
+     send(pl,s,message)
+     if action=="SpinMilestone" then s.nextAction=clock()+1.2 end
+   elseif action=="Hatch" then
      local egg
      for _,e in ipairs(P.Eggs) do if e.id==arg then egg=e; break end end
      if not egg or (egg.position-v).Magnitude>P.EggDistance then send(pl,s,"Move closer to the egg"); return end
