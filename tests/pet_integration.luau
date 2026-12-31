@@ -1,5 +1,7 @@
 local R=require("../src/shared/PetRules")
 local I=require("../src/shared/PetInventoryPolicy")
+local E=require("../src/shared/WorldEvents")
+local expiredTime=E.at(0).endTime
 local checks=0
 local function eq(a,b) assert(a==b,tostring(a).." ~= "..tostring(b)) end
 local function test(n,f) f(); checks+=1; print("PASS "..n) end
@@ -27,7 +29,7 @@ test("independent event 20% boundary, expired and non-event hatch",function()
  local s=R.read(nil,5000)
  s=R.apply(s,40,hatch("yes",1,2000)); eq(s.awardDetails.yes.variant,"crimson")
  s=R.apply(s,40,hatch("no",1,2001)); eq(s.awardDetails.no.variant,"Normal")
- s=R.apply(s,40,hatch("expired",1,1,135)); eq(s.awardDetails.expired.variant,"Normal")
+ s=R.apply(s,40,hatch("expired",1,1,expiredTime)); eq(s.awardDetails.expired.variant,"Normal")
  eq(s.inventory.stacks[crimson].count,1); eq(s.inventory.stacks[normal].count,2); eq(s.owned.a,3)
  local replay=R.apply(s,40,hatch("yes",1,2000)); eq(replay.tokens,s.tokens); eq(replay.inventory.stacks[crimson].count,1)
  eq(pcall(R.apply,s,40,hatch("yes",1,2001)),false)
@@ -67,10 +69,10 @@ test("equipped event luck adjusts normalized pool, pity remains guaranteed",func
  for _,e in ipairs(adjusted) do sum+=e.weight end
  eq(sum,10000); assert(adjusted[2].weight>pool[2].weight)
  -- roll 3000 is common in base and rare in boosted pool.
- s=R.apply(s,40,hatch("luck",3000,2001,135))
+ s=R.apply(s,40,hatch("luck",3000,2001,expiredTime))
  eq(s.awards.luck,"b")
  s.dryChase=24
- s=R.apply(s,40,hatch("pity",1,2001,135))
+ s=R.apply(s,40,hatch("pity",1,2001,expiredTime))
  eq(s.awards.pity,"m"); eq(s.dryChase,0)
 end)
 test("bank snapshot credits once and keeps physical score, token amount unchanged",function()
