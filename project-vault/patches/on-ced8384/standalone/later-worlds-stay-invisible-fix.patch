@@ -1,0 +1,15 @@
+diff --git a/src/client/PortalZoneRender.client.luau b/src/client/PortalZoneRender.client.luau
+index dcac823..eb28be4 100644
+--- a/src/client/PortalZoneRender.client.luau
++++ b/src/client/PortalZoneRender.client.luau
+@@ -59,7 +59,9 @@ local function forget(group,e)
+     entries[group]=nil
+ end
+ local function hide(group)
+-    local e={original=setmetatable({},{__mode="k"})}
++    -- Keep real references. A weak table loses them while the parts are still in the world, and then the
++    -- world stays invisible when the player arrives. Removed parts are dropped below, so nothing piles up.
++    local e={original={}}
+     entries[group]=e
+     for _,object in ipairs(group:GetDescendants()) do conceal(e,object) end
+     e.added=group.DescendantAdded:Connect(function(object)
