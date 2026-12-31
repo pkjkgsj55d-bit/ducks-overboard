@@ -364,6 +364,15 @@ if hasMap then
     local function ready()
         local g=workspace:FindFirstChild("MapExpansionPreview")
         local built=g~=nil and type(g:GetAttribute("GeometryParts"))=="number"
+            and g:FindFirstChild("outer")~=nil and g:FindFirstChild("stormglass")~=nil
+        if built then
+            for _,id in ipairs({"main1_ferry","outer_ferry_back","main2_gate","storm_return"}) do
+                local gate=g:FindFirstChild(id)
+                local anchor=gate and gate:FindFirstChild("Server transit prompt anchor")
+                local prompt=anchor and anchor:FindFirstChild("VerifiedTransit")
+                if not prompt or not prompt:IsA("ProximityPrompt") then built=false;break end
+            end
+        end
         if built and g:GetAttribute("HazardsWired")~=true then g:SetAttribute("HazardsWired",true) end
         return built
     end
@@ -383,7 +392,7 @@ if hasMap then
             inventory=e.inventory,rarities=e.rarities,unlockedJumpStage=j.unlockedStage,
             appliedJumpStage=if freshDeck then j.appliedStage else 1,
             expedition=e.expedition}
-        -- Current actual PetService lacks this private imported permit proof.
+        -- Validated immutable private PetService proof; no client grant.
         -- MapTransitRules independently validates it; nil remains locked.
     end
     Jump.bind({ready=function() return workspace:FindFirstChild("Harbor")~=nil end,inspect=inspect,motion=function(player)

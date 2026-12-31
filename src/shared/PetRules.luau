@@ -5,6 +5,7 @@ local I=if scriptRef then require(scriptRef.Parent.PetInventoryPolicy) else requ
 local E=if scriptRef then require(scriptRef.Parent.WorldEvents) else require("./WorldEvents")
 local X=if scriptRef then require(scriptRef.Parent.ExpeditionEconomy) else require("./ExpeditionEconomy")
 local W=if scriptRef then require(scriptRef.Parent.ExpeditionWearables) else require("./ExpeditionWearables")
+local Q=if scriptRef then require(scriptRef.Parent.RoutePermitPolicy) else require("./RoutePermitPolicy")
 local M={}
 local function whole(n,min)
     return type(n)=="number" and n>=min and n<1e13 and n%1==0
@@ -248,13 +249,13 @@ function M.apply(old,starter,op)
     elseif op.kind=="expedition" then
         -- The finite expedition receipt and any exact pet award commit in this
         -- same copied profile. A failed grant throws before caller replaces state.
-        if op.action=="buy" and not W.canBuy(op.key) then return d,"UNAVAILABLE_ITEM" end
+        if op.action=="buy" and not (W.canBuy(op.key) or Q.canBuy(op.key)) then return d,"UNAVAILABLE_ITEM" end
         local nextExpedition,balance,receipt,reason,fresh=X.apply(d.expedition,d.creditedDucks,{
             id=op.id,kind=op.action,key=op.key,roll=op.roll,expectedPrestige=op.expectedPrestige,confirm=op.confirm,
         },op.evidence)
         if not receipt then return d,reason end
         if op.action=="buy" then
-            assert(receipt.kind=="buy" and receipt.key==op.key and W.canBuy(op.key))
+            assert(receipt.kind=="buy" and receipt.key==op.key and (W.canBuy(op.key) or Q.canBuy(op.key)))
             assert(balance==d.creditedDucks-(if fresh and receipt.currency=="credits" then receipt.amount else 0),"Invalid credit purchase debit")
         else assert(balance==d.creditedDucks,"Unexpected expedition wallet debit") end
         d.creditedDucks=balance
