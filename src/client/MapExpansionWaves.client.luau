@@ -1,9 +1,9 @@
--- Large local wave SCALE preview. Not server hazards or movement authority.
--- Visuals are scoped to an expanded camera region, never affect starter.
+-- Server-clock large wave depiction. Only the southern Outer lane is live.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local M=require(Rep.Shared.MapExpansionPolicy)
+local H=require(Rep.Shared.Main1HazardRules)
 local player=Players.LocalPlayer
 local folder=nil
 local shown=nil
@@ -23,20 +23,22 @@ local function block(name)
     p.Parent=folder
     return p
 end
-local function prepare(id)
+local function prepare(id,live)
     cleanup()
-    shown=id
+    shown=id..(if live then ":live" else ":preview")
     folder=Instance.new("Folder")
     folder.Name="LocalLargeWaveScalePreview"
     folder.Parent=workspace
-    for _=1,#M.Zones[id].routes do
-        table.insert(waves,{body=block("Swell body"),shoulder=block("Swell shoulder"),foam=block("Foam crest"),detail=block("Foam streak")})
+    for i=1,#M.Zones[id].routes do
+        if not live or i==H.Lane then
+            waves[i]={body=block("Swell body"),shoulder=block("Swell shoulder"),foam=block("Foam crest"),detail=block("Foam streak")}
+        end
     end
 end
 local function hide(parts)
     for _,p in pairs(parts) do p.Transparency=1 end
 end
-local function pose(parts,w)
+local function pose(parts,w,live,low)
     -- Actual preview top is deck + class clearance: 20,30,44 studs.
     local color=Color3.fromHex(w.color)
     local origin=Vector3.new(w.x,0,w.z)
@@ -62,6 +64,20 @@ local function pose(parts,w)
     parts.detail.CFrame=cf(3+lower+.2,2.45)
     parts.detail.Color=Color3.fromRGB(175,225,246)
     parts.detail.Transparency=.38
+    if live then
+        -- Exact live swept band and required height: upper silhouette spans
+        -- the full collision width, rather than a decorative narrower crest.
+        parts.shoulder.Size=Vector3.new(w.span,upper,w.width)
+        parts.shoulder.CFrame=cf(3+lower+upper/2,0)
+        parts.foam.Size=Vector3.new(w.span,.82,w.width)
+        parts.foam.CFrame=cf(6+w.height-.41,0)
+        if low then
+            parts.body.Size=Vector3.new(w.span,w.height+3,w.width)
+            parts.body.CFrame=cf(3+(w.height+3)/2,0)
+            parts.shoulder.Transparency=1
+            parts.detail.Transparency=1
+        end
+    end
 end
 local last=0
 local connection=Run.Heartbeat:Connect(function()
@@ -70,18 +86,19 @@ local connection=Run.Heartbeat:Connect(function()
     last=time
     local cam=workspace.CurrentCamera
     local p=cam and cam.CFrame.Position
-    local id=if p and cam.CameraType~=Enum.CameraType.Scriptable and player:GetAttribute("LowFX")~=true then M.visualZone(p.X,p.Z) else nil
-    -- The first playable outer route is calm. Do not depict unimplemented
-    -- giant hazards as live danger, and do not simulate any outside a preview.
-    if player:GetAttribute("MapZone")=="outer" then id=nil end
+    local low=player:GetAttribute("LowFX")==true
+    local root=workspace:FindFirstChild("MapExpansionPreview")
+    local inOuter=player:GetAttribute("MapZone")=="outer"
+    local live=inOuter and root and root:GetAttribute("HazardsWired")==true
+    local id=if live and cam then "outer" elseif not inOuter and p and cam.CameraType~=Enum.CameraType.Scriptable and not low then M.visualZone(p.X,p.Z) else nil
     if not id then
         if folder then cleanup() end
         return
     end
-    if id~=shown then prepare(id) end
-    for i,parts in ipairs(waves) do
+    if id..(if live then ":live" else ":preview")~=shown then prepare(id,live) end
+    for i,parts in pairs(waves) do
         local w=M.waveAt(id,i,time)
-        if w then pose(parts,w) else hide(parts) end
+        if w then pose(parts,w,live,low) else hide(parts) end
     end
 end)
 script.Destroying:Connect(function() connection:Disconnect(); cleanup() end)

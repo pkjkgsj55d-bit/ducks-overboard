@@ -1,7 +1,7 @@
 -- Actual Dock + PetService + transit prompt + generated geometry in the strict Roblox mock.
 assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
 VERBOSE=false
-for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","SecretObby"}) do
+for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","Main1HazardRules","SecretObby"}) do
     if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
 end
 local C=assert(loadstring(SRC.Config))()
@@ -57,6 +57,7 @@ local Pet=server.cache.PetService
 local O=server.cache.OuterRescueRoute
 check(Transit.ready() and Jump.ready(),"actual Dock bindings")
 local geometry=workspace.MapExpansionPreview
+check(geometry:GetAttribute("HazardsWired")==true,"actual live wave flag")
 local function prompt(id)
     local m=geometry:FindFirstChild(id)
     for _,d in ipairs(m:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end
@@ -83,6 +84,21 @@ local function walk(b,x,z,feet)
         if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
     end
     error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
+end
+local function eventCount(b,n)
+    local count=0
+    for _,e in ipairs(events) do if e.to==b.p.Name and e[1]==n then count+=1 end end
+    return count
+end
+local function giantAfter(delay)
+    local t=workspace:GetServerTimeNow()+delay
+    local cycle=math.ceil((t-18)/64)
+    while cycle%3~=1 do cycle+=1 end
+    return 18+64*cycle
+end
+local function untilTime(t)
+    local delta=t-workspace:GetServerTimeNow()
+    if delta>0 then wait(delta) end
 end
 local function credits(b)return petState[b.p.Name].creditedDucks end
 local function tokens(b)return petState[b.p.Name].tokens end
@@ -127,8 +143,28 @@ local function hudText(needle)
 end
 wait(.2)
 check(workspace:FindFirstChild("LocalOuterRescue")~=nil,"outer bank display created")
-check(hudText("Outer Harbor: rescue route") and hudText("Follow island paths - calm route"),"outer zone HUD not starter forecast")
+check(hudText("Outer Harbor: rescue route") and hudText("Three calm routes; south challenge"),"outer zone HUD not starter forecast")
 local baseline,baseXP,baseCredits,baseTokens=saved(A),score(A),credits(A),tokens(A)
+-- Stage1 actually walks into the south challenge, picks a physical duck during
+-- calm time, then a real giant crest hits the stationary avatar. Recovery pays zero.
+local waveBefore=eventCount(A,"Wave")
+local giant=giantAfter(14)
+untilTime(giant-10)
+walk(A,0,1298)
+local south=O.Spots[7]
+walk(A,south.x,south.z)
+check(#(A.p:GetAttribute("Flock") or "")>0,"beginner got south duck")
+untilTime(giant+6.5)
+check(hudText("DODGE: giant wave"),"truthful stage1 giant cue")
+A.p:SetAttribute("JumpAppliedPower",160)
+A.h.JumpPower=160
+wait(.13)
+check(A.h.JumpPower==58 and A.p:GetAttribute("JumpAppliedPower")==58,"forged power ignored")
+untilTime(giant+9)
+check(eventCount(A,"Wave")==waveBefore+1 and math.abs(A.r.Position.Z-1200)<1,"actual giant low contact causes recovery")
+check(saved(A)==baseline and score(A)==baseXP and credits(A)==baseCredits and tokens(A)==baseTokens and #(A.p:GetAttribute("Flock") or "")==0,"wave loss cannot mint")
+check(Transit.zone(B.p)=="starter" and saved(B)==0,"other player unaffected by wave")
+
 -- Independent second player cannot invoke remote return from starter.
 trigger(B,back);check(Transit.zone(B.p)=="starter","B cannot use remote return")
 -- Exact actual first route north: center bridge, then route spots; safe dry walk.
@@ -241,6 +277,38 @@ for i=1,math.ceil(2*power/196.2*30)+2 do
     step(1/30)
 end
 check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and A.h.JumpPower==power and not Jump.snapshot(A.p).flightActive,"actual entitled flight landed")
+-- Actual earned stage2 flight through a moving giant. Six south ducks can
+-- be banked legitimately; no reward before real landing/bank.
+local gstart=giantAfter(16)
+untilTime(gstart-12)
+walk(A,0,1298)
+for i=7,8 do local q=O.Spots[i];walk(A,q.x,q.z) end
+walk(A,0,1345)
+local beforeLeap=eventCount(A,"Leap")
+local beforeCredits,beforeSaved,beforeTokens=credits(A),saved(A),tokens(A)
+check(Jump.snapshot(A.p).power==82,"exact stage2 for giant")
+local launch=gstart+(270-145-(3.2+42*.33))/22
+untilTime(launch)
+local startZ=A.r.Position.Z
+for i=1,math.ceil(2*82/196.2*30)+2 do
+    local th=i/30
+    A.r.CFrame=CFrame.new(0,9+math.max(0,82*th-98.1*th*th),startZ+20*th)
+    A.r.AssemblyLinearVelocity=Vector3.new(0,0,20)
+    step(1/30)
+    if A.r.Position.Z<1300 then break end
+end
+check(eventCount(A,"Leap")==beforeLeap+1 and math.abs(A.r.Position.Z-(startZ+20*(math.ceil(2*82/196.2*30)+2)/30))<1,"actual full giant sweep landed")
+check(credits(A)==beforeCredits and saved(A)==beforeSaved and tokens(A)==beforeTokens,"clearance not instant physical cash")
+local worth=A.p:GetAttribute("Worth")
+wait(.3)
+check(eventCount(A,"Leap")==beforeLeap+1 and A.p:GetAttribute("Worth")==worth,"landing receipt cannot replay")
+-- Wait for the outgoing danger to finish before returning with the full flock.
+untilTime(gstart+11)
+for i=9,9 do local q=O.Spots[i];walk(A,q.x,q.z) end
+for i=13,15 do local q=O.Spots[i];walk(A,q.x,q.z) end
+check(#(A.p:GetAttribute("Flock") or "")==11,"actual six southern pickups")
+walk(A,0,1298);walk(A,0,1200)
+check(credits(A)==beforeCredits+6 and saved(A)==beforeSaved+6 and tokens(A)==beforeTokens+48,"full challenge normal physical bank exact")
 walk(A,-22,1200);trigger(A,back)
 check(Transit.zone(A.p)=="starter" and A.h.JumpPower==58,"starter legacy baseline restored")
 -- Cross-slice: B earned all credit from actual physical outer banks, no obby,
@@ -268,3 +336,4 @@ walk(B,-22,1200);trigger(B,back)
 check(Transit.zone(B.p)=="starter" and B.h.JumpPower==58 and lifetime(B)==before,"return restores starter baseline, keeps lifetime")
 print("PASS cross-slice actual outer physical bank -> spend 15: lifetime",before,"wallet",credits(B),"stage2 preserved, replay denied")
 print("PASS actual Main1 ferry -> two independent dry rescue routes -> exact bank -> return; hostile warp/fall, reset, skill and Main2 locked; actual obby 350; earned outer jump stage",power)
+print("PASS actual Main1 ferry + north/east routes + obby350 + stage2 power",power,"; actual south giant stage1 loss, earned full sweep/landing once, six physical pickups and +48 tokens; no instant wallet reward; return and Main2 locked")
