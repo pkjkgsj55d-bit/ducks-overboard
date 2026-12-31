@@ -48,3 +48,37 @@ assert(not close and not show,"normal modal hides HUD")
 close,show=H.hazardVisibility(false,true,false)
 assert(not close and not show,"normal pet modal hides HUD")
 print("Lookout HUD layout and hazard priority passed")
+-- Include both message window and input bar; the observed desktop overlap
+-- was approximately 818px across the left of a 1404px-wide Studio viewport.
+local function journalClear(w,h,rects,noticeExpected)
+    local chat=H.chatBounds(w,h,rects)
+    assert(chat,"bad chat fixture")
+    local j=H.journalPlacement(w,h,chat)
+    local jw,jh=j.width*j.scale,j.height*j.scale
+    local jr={j.x-jw/2,j.y-jh/2,jw,jh}
+    local cr={chat.left,chat.top,chat.right-chat.left,chat.bottom-chat.top}
+    assert(not intersects(jr,cr),"journal covers core chat")
+    assert(jr[1]>=0 and jr[2]>=0 and jr[1]+jw<=w+.01 and jr[2]+jh<=h+.01,"journal outside safe area")
+    assert((j.chatNotice==true)==noticeExpected,"unexpected compact notice")
+    if not noticeExpected then
+        assert(48*j.scale>=44,"journal touch targets too small")
+        assert(j.height-87>=57,"scroll viewport unusable")
+    else
+        assert(j.height>=100 and j.width>=176,"compact chat notice too small")
+    end
+    return j
+end
+local desktop=journalClear(1404,918,{{x=0,y=90,w=818,h=375},{x=0,y=465,w=818,h=42}},false)
+assert(desktop.x>818 and desktop.width==440,"desktop journal did not move right of chat")
+journalClear(844,390,{{x=0,y=0,w=365,h=190},{x=0,y=190,w=365,h=44}},false)
+journalClear(390,844,{{x=0,y=0,w=390,h=340},{x=0,y=340,w=390,h=42}},false)
+journalClear(800,300,{{x=0,y=0,w=600,h=245},{x=0,y=245,w=600,h=44}},true)
+journalClear(1024,768,{{x=660,y=20,w=364,h=430},{x=660,y=450,w=364,h=42}},false)
+local closed=H.chatBounds(844,390,{{x=0,y=0,w=0,h=0},{x=0,y=0,w=0,h=0}})
+local centered=H.journalPlacement(844,390,closed)
+assert(centered.x==422 and centered.y==195 and not centered.chatNotice,"no-chat layout changed")
+local invalid=H.chatBounds(320,480,{{x=0/0,y=0,w=90,h=90},{x=0,y=0,w=1e9,h=10}})
+assert(not invalid,"invalid native geometry accepted")
+local fallback=H.journalPlacement(280,300,H.fallbackChat(280,300))
+assert(not fallback.chatNotice,"unobservable legacy chat must not trap journal behind a pause")
+print("Chat-aware journal desktop, landscape, portrait, compact notice, right-side chat and fallback passed")
