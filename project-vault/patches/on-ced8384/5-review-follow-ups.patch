@@ -1,0 +1,35 @@
+diff --git a/src/client/MapExpansionWaves.client.luau b/src/client/MapExpansionWaves.client.luau
+index 221e5a7..203f9bc 100644
+--- a/src/client/MapExpansionWaves.client.luau
++++ b/src/client/MapExpansionWaves.client.luau
+@@ -66,7 +66,9 @@ local function pose(parts,w,live,low)
+     local top=6+w.height
+     local round=w.width
+     local wall=top-round/2
+-    set(parts.body,Vector3.new(w.span,wall-3,round),at(0,3+(wall-3)/2,0),color,.06)
++    -- The body stops just under the crest, so the wave's edges look nearly as tall as the server says they are.
++    local face=top-1.2
++    set(parts.body,Vector3.new(w.span,face-3,round),at(0,3+(face-3)/2,0),color,.06)
+     set(parts.shoulder,Vector3.new(w.span,round,round),at(0,wall,0),light,.04)
+     -- Foam rides on the front of the crest, level with the true top.
+     local lip=math.min(2.4,round*.34)
+@@ -74,7 +76,7 @@ local function pose(parts,w,live,low)
+     set(parts.detail,Vector3.new(w.span,1.7,1.7),at(0,6.2,round/2),white,.05)
+     for i=1,2 do
+         local s=if i==1 then -1 else 1
+-        set(parts["end"..i],Vector3.new(wall-3,round,round),at(s*w.span/2,3+(wall-3)/2,0)*CFrame.Angles(0,0,math.pi/2),color,if low then 1 else .06)
++        set(parts["end"..i],Vector3.new(face-3,round,round),at(s*w.span/2,3+(face-3)/2,0)*CFrame.Angles(0,0,math.pi/2),color,if low then 1 else .06)
+         set(parts["cap"..i],Vector3.new(round,round,round),at(s*w.span/2,wall,0),light,if low then 1 else .04)
+     end
+     -- Water drawn up the face: slow streaks that keep a big wall from looking flat.
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 9a30f6e..3e7c8c5 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -173,4 +173,5 @@ local had=flock() for _,s in ipairs(C.Spots) do r.CFrame=CFrame.new(s.x,9,s.z) s
+ walk(A,0,0) wait(.5) walk(A,45,0) waves=eventCount(A,"Wave") local dodged=false
+ for _=1,60*30 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local d=C.wave(t,2) if d and d<45+5 and d>45-5 then r.CFrame=CFrame.new(45,60,0) dodged=true end step(1/30) if dodged and (not d or d<30) then break end if eventCount(A,"Wave")>waves then break end end wait(.2)
+ expect(near(0,0,4) or eventCount(A,"Wave")>waves or near(45,0,4),"warping dodged a wave, now at "..at())
+-print(#bad==0 and "OK" or "SIM FAILED: "..#bad.." problems")
++assert(#bad==0,"SIM FAILED: "..#bad.." problems")
++print("OK")
