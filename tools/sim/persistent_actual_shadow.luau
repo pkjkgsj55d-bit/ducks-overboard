@@ -214,4 +214,42 @@ p,root=join("Corrupt",202)
 eq(p:GetAttribute("Storage"),"Shadow QA unavailable - rejoin");assert(root.Anchored)
 assert(not petState.Corrupt and p:GetAttribute("Saved")==nil)
 assert(records.p202.pets.creditedDucks==nil);leave()
+-- Separate fresh profile: a genuine 3-in-one first order is one bank
+-- transaction (normal physical bank XP6 + order XP5 = 11), even if the
+-- save response is lost. Choose a real calm phase; no movement or reward fixture.
+local elapsed=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch")
+local calm
+for candidate=math.ceil(elapsed)+1,math.ceil(elapsed)+300 do
+ local phase=(candidate-13)%48 -- lane2 starts at 13s
+ if phase==36 then
+  local noGold=true
+  for t=candidate,candidate+10,.2 do
+   local gold=C.golden(t)
+   if gold==7 or gold==8 or gold==9 then noGold=false;break end
+  end
+  if noGold then calm=candidate;break end
+ end
+end
+assert(calm,"no calm fixture window")
+clock+=calm-elapsed
+p,root=join("OrderAtomic",303)
+eq(p:GetAttribute("Saved"),0);eq(state().tokens,40)
+local bankBefore,xpBefore=store.bankWrites,store.xpWrites
+walk(29,0);walk(43,0);walk(55,-10)
+local held=p:GetAttribute("Flock") or ""
+local _,commas=held:gsub(",",",")
+assert(held~="" and commas==2,"actual three distinct ducklings must be carried")
+store.failBankAfter=3
+walk(0,0)
+eq(store.bankWrites,bankBefore+1);eq(store.xpWrites,xpBefore)
+eq(records.p303.dock.total,3);eq(records.p303.dock.points,11)
+eq(records.p303.pets.tokens,64);eq(records.p303.pets.creditedDucks,3)
+eq(records.p303.pets.lifetimeCreditedDucks,3)
+eq(p:GetAttribute("Saved"),3);eq(p:GetAttribute("Score"),11);eq(state().tokens,64)
+eq(homeEvents("OrderAtomic"),1)
+assert(string.find(records.p303.last.signature,"s2:xpn11;",1,true),"order XP not inside exact bank receipt")
+local orders=0
+for _,event in ipairs(events) do if event.to=="OrderAtomic" and event[1]=="Order" then orders+=1 end end
+eq(orders,1);leave()
+print("PASS actual three-in-one bank: normal XP6 + order XP5 = 11 in one lost-response receipt")
 print("PASS actual loaded shadow Dock movement bank, lost-response exact once, actual earned hatch/equip/spend/wardrobe/gem, rejoin, before/after ambiguity quarantine, stale session, raw corruption no fresh fallback; service not live")
