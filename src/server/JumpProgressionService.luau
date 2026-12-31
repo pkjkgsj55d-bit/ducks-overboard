@@ -1,0 +1,224 @@
+-- Server-private jump entitlement and flight lifecycle. No remotes or rewards.
+-- Dock must bind actual accepted motion and profile/zone evidence before use.
+local Rep=game:GetService("ReplicatedStorage")
+local Http=game:GetService("HttpService")
+local J=require(Rep.Shared.JumpProgressionPolicy)
+local W=require(Rep.Shared.JumpWaveRules)
+local M=require(Rep.Shared.MapExpansionPolicy)
+local Mission=require(Rep.Shared.Mission)
+local C=require(Rep.Shared.Config)
+local S={}
+local states={}
+local binding=nil
+local baseline=table.freeze({stage=1,basePower=58,petBoostBps=0,power=58})
+local function finite(n) return type(n)=="number" and n==n and math.abs(n)<1e13 end
+local function whole(n,lo,hi) return finite(n) and n%1==0 and n>=lo and n<=hi end
+local function call(fn,...)
+    local ok,result=pcall(fn,...)
+    if ok then return result end
+    warn("[Ducks] Jump authority callback unavailable")
+    return nil
+end
+function S.bind(callbacks)
+    assert(binding==nil,"jump authority already bound")
+    assert(type(callbacks)=="table")
+    for _,k in ipairs({"ready","inspect","motion"}) do assert(type(callbacks[k])=="function","missing jump callback "..k) end
+    binding=table.freeze(table.clone(callbacks))
+end
+function S.ready() return binding~=nil and call(binding.ready)==true end
+local function get(pl)
+    local s=states[pl]
+    if not s then
+        s={unlocked=1,lifetime=0,cleared={},character=nil,zone=nil,applied=nil,last=nil,flight=nil}
+        states[pl]=s
+    end
+    return s
+end
+local function mirror(pl,s)
+    if not pl.Parent then return end
+    -- Debug/UI only; never accept these values back from clients.
+    pl:SetAttribute("JumpUnlockedStage",s.unlocked)
+    pl:SetAttribute("JumpAppliedStage",if s.applied then s.applied.stage else 1)
+    pl:SetAttribute("JumpAppliedPower",if s.applied then s.applied.power else 58)
+    pl:SetAttribute("JumpFlightActive",s.flight~=nil)
+end
+local function clearMotion(s)
+    s.last,s.flight,s.applied=nil,nil,nil
+end
+function S.reset(pl)
+    local s=get(pl)
+    clearMotion(s)
+    s.character,s.zone=nil,nil
+    mirror(pl,s)
+end
+function S.leave(pl) states[pl]=nil end
+function S.snapshot(pl)
+    local s=get(pl)
+    return table.freeze({zone=s.zone,unlockedStage=s.unlocked,appliedStage=if s.applied then s.applied.stage else 1,
+        power=if s.applied then s.applied.power else 58,flightActive=s.flight~=nil,flightId=if s.flight then s.flight.id else nil})
+end
+local function reject(pl,s,why)
+    s.last,s.flight=nil,nil
+    mirror(pl,s)
+    return false,why,{contacts={},receipts={}}
+end
+local function desired(s,e)
+    if not whole(e.physical,0,1e12) or not whole(e.xp,0,1e12) or not whole(e.lifetimeCreditedDucks,0,1e13-1) then
+        return nil,"BAD_PROGRESS"
+    end
+    if e.lifetimeCreditedDucks<s.lifetime then return nil,"REGRESSING_LIFETIME" end
+    local level=Mission.level(e.xp)
+    local persist=e.persistedUnlockedStage
+    if persist~=nil and (not whole(persist,1,#J.Stage) or level<J.Stage[persist].level) then
+        return nil,"BAD_PERSISTED_STAGE"
+    end
+    -- Current spendable wallet is never read. Persisted earned unlock is
+    -- accepted only from trusted server profile; spending cannot downgrade.
+    local credits=math.min(e.lifetimeCreditedDucks,1e12)
+    if persist then credits=math.max(credits,J.Stage[persist].credits) end
+    local entitlement,why=J.entitlement(math.min(level,1e6),credits,e.inventory,e.rarities)
+    if not entitlement then return nil,why end
+    if entitlement.stage<s.unlocked then return nil,"REGRESSING_UNLOCK" end
+    s.unlocked,s.lifetime=entitlement.stage,e.lifetimeCreditedDucks
+    return entitlement
+end
+local function apply(hum,s,ent)
+    -- Only called for verified supported feet, never a client jump request.
+    if hum.UseJumpPower~=true then hum.UseJumpPower=true end
+    if hum.JumpPower~=ent.power then hum.JumpPower=ent.power end
+    s.applied=ent
+end
+local function validBody(pl,m,e)
+    if type(m)~="table" or type(e)~="table" or e.ready~=true or e.movementReady~=true or type(e.activeObby)~="boolean" or m.accepted~=true or m.zone~=e.zone then return nil,"AUTHORITY_NOT_READY" end
+    local char=pl.Character
+    local hum=char and char:FindFirstChildOfClass("Humanoid")
+    local root=char and char:FindFirstChild("HumanoidRootPart")
+    if not (char and m.character==char and hum and root and hum.Health>0 and not root.Anchored) then return nil,"BAD_CHARACTER" end
+    if not(finite(m.x) and finite(m.z) and finite(m.feetY) and finite(m.t) and type(m.supported)=="boolean") then return nil,"BAD_SAMPLE" end
+    local p=root.Position
+    local feet=C.feet(root,hum)
+    if math.abs(p.X-m.x)>.25 or math.abs(p.Z-m.z)>.25 or math.abs(feet-m.feetY)>.25 or math.abs(workspace:GetServerTimeNow()-m.t)>.25 then
+        return nil,"STALE_OR_FORGED_SAMPLE"
+    end
+    local zone=m.zone
+    local obby=e.activeObby==true
+    if obby~=(zone=="obby") or (pl:GetAttribute("SecretObbyActive")==true and not obby) then return nil,"WRONG_ZONE" end
+    if zone=="starter" then
+        if math.abs(m.x)>125 or math.abs(m.z)>125 or m.feetY< -2 or m.feetY>78 then return nil,"BAD_REGION" end
+    elseif M.Zones[zone] then
+        local b=M.Zones[zone].sea
+        if m.x<b.minX or m.x>b.maxX or m.z<b.minZ or m.z>b.maxZ or m.feetY< -2 or m.feetY>78 then return nil,"BAD_REGION" end
+    elseif zone~="obby" then return nil,"WRONG_ZONE" end
+    if m.supported then
+        if not finite(m.supportY) or math.abs(m.feetY-m.supportY)>.85 then return nil,"BAD_SUPPORT" end
+        if zone=="obby" then
+            if m.supportKind~="obby" then return nil,"BAD_SUPPORT" end
+        elseif m.supportKind=="deck" then
+            if math.abs(m.supportY-M.Floor)>.15 or not M.onWalkable(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
+        elseif m.supportKind=="water" then
+            if math.abs(m.supportY-1.6)>.4 then return nil,"BAD_SUPPORT" end
+        else return nil,"BAD_SUPPORT" end
+    elseif m.supportKind~="air" then return nil,"BAD_SUPPORT" end
+    return hum
+end
+local function copySample(m)
+    return {x=m.x,z=m.z,feetY=m.feetY,t=m.t,supported=m.supported,supportKind=m.supportKind,supportY=m.supportY}
+end
+local function flightSample(f,last,m)
+    if not last or m.t<=last.t or m.t-last.t>.25 then return false,"BAD_ORDER" end
+    local ok,why=J.sampleFlight(f.policy,m.feetY,m.t)
+    if not ok then return false,why end
+    local dy=m.feetY-last.feetY
+    local age=m.t-f.policy.earliest
+    local speed=math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15
+    if math.abs(dy)>speed*(m.t-last.t)+1.25 then return false,"VERTICAL_BURST" end
+    if not m.supported then
+        if math.abs(dy)<.035 then
+            f.stationarySince=f.stationarySince or last.t
+            if m.t-f.stationarySince>.35 then return false,"HOVER" end
+        else f.stationarySince=nil end
+        if dy<-.7 then f.descending=true end
+        if f.descending and dy>.7 then return false,"AIRBORNE_RELAUNCH" end
+    end
+    if m.supported and m.supportKind=="deck" and m.t-f.policy.earliest>J.airtime(f.policy.power)+.35 then
+        return false,"LATE_LANDING"
+    end
+    return true
+end
+local function collect(s,receipts)
+    local result={}
+    for _,r in ipairs(receipts) do
+        local key=r.zone..":"..r.lane
+        if r.cycle>(s.cleared[key] or -1) then
+            s.cleared[key]=r.cycle
+            table.insert(result,r)
+        end
+    end
+    return result
+end
+-- Called exactly once per verified accepted-motion sample by Dock. No
+-- self-running update loop and no RemoteEvent. Returns evidence only:
+-- {contacts, receipts}; owner decides actual hazard/reward/ledger separately.
+function S.step(pl)
+    local s=get(pl)
+    if not S.ready() then return reject(pl,s,"NOT_BOUND") end
+    local e=call(binding.inspect,pl)
+    local m=call(binding.motion,pl)
+    local hum,why=validBody(pl,m,e)
+    if not hum then return reject(pl,s,why) end
+    if s.character~=m.character or s.zone~=m.zone then
+        clearMotion(s)
+        s.character,s.zone=m.character,m.zone
+    end
+    if s.last and m.t<=s.last.t then return reject(pl,s,"BAD_ORDER") end
+    if m.zone=="obby" then
+        s.flight=nil
+        if m.supported then apply(hum,s,baseline) end
+        s.last=copySample(m); mirror(pl,s)
+        return true,"OBBY_BASELINE",{contacts={},receipts={}}
+    end
+    local contacts,receipts={},{}
+    if m.supported and not s.flight then
+        if m.supportKind=="deck" then
+            local ent,reason=desired(s,e)
+            if not ent then return reject(pl,s,reason) end
+            apply(hum,s,ent)
+        else apply(hum,s,baseline) end -- verified seabed recovery uses baseline, no giant receipt
+    else
+        if not s.flight then
+            if not s.last or s.last.supported~=true or (s.last.supportKind~="deck" and s.last.supportKind~="water") or not s.applied then
+                return reject(pl,s,"NO_VERIFIED_LAUNCH")
+            end
+            local policy,reason=J.beginFlight(s.applied.power,s.last.feetY,s.last.t,m.t)
+            if not policy then return reject(pl,s,reason) end
+            local id=Http:GenerateGUID(false)
+            s.flight={id=id,policy=policy,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+        end
+        local f=s.flight
+        local ok,reason=flightSample(f,s.last,m)
+        if not ok then return reject(pl,s,reason) end
+        -- Correct only to the already verified launch power; never calculate
+        -- or apply a new entitlement while airborne.
+        if hum.UseJumpPower~=true then hum.UseJumpPower=true end
+        if hum.JumpPower~=f.policy.power then hum.JumpPower=f.policy.power end
+        if f.tracker then
+            local valid
+            contacts,valid=W.observe(f.tracker,s.last,m,f.policy.power)
+            if not valid then return reject(pl,s,"BAD_SWEEP") end
+        end
+        if m.supported then
+            local deck=m.supportKind=="deck"
+            if deck then
+                local ent,reason=desired(s,e)
+                if not ent then return reject(pl,s,reason) end
+                apply(hum,s,ent)
+                receipts=collect(s,W.landed(f.tracker,true))
+            else apply(hum,s,baseline) end
+            s.flight=nil
+        end
+    end
+    s.last=copySample(m)
+    mirror(pl,s)
+    return true,"OK",{contacts=contacts,receipts=receipts}
+end
+return table.freeze(S)
