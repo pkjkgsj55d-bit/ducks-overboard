@@ -47,6 +47,28 @@ hatch()
 assert(state().inventoryVersion==2 and #state().equippedSlots==0)
 local key=next(state().inventory)
 assert(key and state().inventory[key].variant~="Normal")
+-- Actual persistent first-hatch controls, not a detached numeric mock.
+-- ScreenGui sizes are already CoreUISafeInsets coordinates in the client.
+local function revealTouch(w,h)
+ setSize(gui,w,h);advance(.25)
+ local add,later=button("ADD TO TEAM"),button("Later")
+ assert(add and later and add.Parent==later.Parent,"persistent reward choices")
+ local card=add.Parent
+ local scale=assert(card:FindFirstChildOfClass("UIScale")).Scale
+ local function effective(b)
+  local own=b:FindFirstChildOfClass("UIScale")
+  return b.Size.X.Offset*scale*(own and own.Scale or 1),b.Size.Y.Offset*scale*(own and own.Scale or 1)
+ end
+ local aw,ah=effective(add);local lw,lh=effective(later)
+ assert(aw>=44 and ah>=44 and lw>=44 and lh>=44,string.format("reveal touch target %dx%d Add %.1f Later %.1f",w,h,ah,lh))
+ assert(card.Size.X.Offset*scale<=w-24+.01 and card.Size.Y.Offset*scale<=h-24+.01,"reward card inside safe area")
+ assert(add.Position.X.Offset>=0 and add.Position.X.Offset+add.Size.X.Offset<=card.Size.X.Offset)
+ assert(later.Position.X.Offset>=0 and later.Position.X.Offset+later.Size.X.Offset<=card.Size.X.Offset)
+ assert(add.Position.Y.Offset+add.Size.Y.Offset<=later.Position.Y.Offset and later.Position.Y.Offset+later.Size.Y.Offset<=card.Size.Y.Offset)
+ print(string.format("REVEAL %dx%d Add %.1f Later %.1f",w,h,ah,lh))
+end
+for _,size in ipairs({{280,500},{296,544},{320,568},{360,640},{390,844},{750,330},{844,390},{1366,768}}) do revealTouch(size[1],size[2]) end
+setSize(gui,750,330);advance(.25)
 click(button("ADD TO TEAM"))
 assert(#state().equippedSlots==1 and state().equippedSlots[1]==key,"first reveal must equip exact awarded stack")
 for _=1,3 do hatch() end
