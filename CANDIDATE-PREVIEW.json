@@ -1,20 +1,20 @@
 {
     "status":  "test-only",
-    "provenance":  "Noncanonical Grand Rescue Coast, direct owner perceptual scale correction. Exact independently reviewed source and matched source-geometry projection; no native visual/FPS claim.",
-    "source_branch":  "draft/near-rescue-vista-ced8384",
-    "source_sha":  "ced8384c91052b0737256e71b0a39ab18bcf6ea4",
-    "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
-    "practice_parent":  "66ff2054727fb46197fd2a0bdd3ceec9ddac219d",
-    "previous_candidate":  "797d2ec9f13a01d39a8332095b7c51fe6fc5e684",
-    "filename":  "DucksOverboard-Grand-Rescue-Coast-test-candidate.rbxl",
-    "sha256":  "4041a42376c0357c8c6c6f97cef7a8dd8fd3199a9de05434fcbc05d3732e410c",
-    "bytes":  2860401,
-    "practice_features":  "Actual immediate playable coasts: four existing 47-site cells relocated into two 200x100 wings; 500x36 physical connected waterfront promenade; 9,038 collectable square studs within140 of spawn vs0 earlier; original giant guardian skyline, distinct wings/headland silhouettes, forward spawn facing, optional max zoom76 no forced default. Actual default first rescue leads directly into new playable coast then local bank and real egg. Total 702 personal sites, 50 carry upgrades, 1.3x to 10,000x pet credits and old four world/hazards retained.",
+    "provenance":  "Grand Rescue Coast scoped deck-edge, camera lifecycle and nearby rescue renderer candidate. Exact independent source review and deterministic local build; no native engine/FPS claim.",
+    "source_branch":  "draft/grand-rescue-coast-edge-stream-pool",
+    "source_sha":  "e0071a30b07211dca1685a7d175eb2d60dd21448",
+    "canonical_base":  "e17e8fb03b24008701f5e093dd965d2d11997138",
+    "practice_parent":  "e17e8fb03b24008701f5e093dd965d2d11997138",
+    "previous_candidate":  "4997e824cc0a9c69b5d8e0d07bdae5a033cd496f",
+    "filename":  "DucksOverboard-Grand-Rescue-Coast-Edge-Stream-Pool-test-candidate.rbxl",
+    "sha256":  "505f77882bf227a5ff1cd2de25c5c3199457e217f583a26e84572bdc61c5bc62",
+    "bytes":  2863123,
+    "practice_features":  "Bounded actual deck-edge foot support without inferred landings, retained full wave and bank authority; exact lighthouse plaque readability across partial/complete removal and rearrival; nearest-site rescue visual pool staged before visibility, correct LowFX floor and no stationary writes. Prior Grand Rescue Coast map, 702 Main1 sites, earned carry upgrades, four sequential worlds, weather and progression retained.",
     "validation":  {
-                       "author":  "Full checker, 361 guide route pairs, all376 generated footprint support/clearance, preserved old geometry/wave/egg/gate, actual first route and far local bank/multiplayer/702 budgets, true earned50 and120 bank after exact moved cells, repeat deterministic build.",
-                       "independent":  "Exact final full checker+matching repeat build, actual fresh near rescue8.4s of movement then bank0.93s and egg3.73s, no accidental pickup/gate bypass, old alternate guide, all376 site footprints, exact spatial member visual caps36/14 and actual120 overflow, earned Oracle four30 banks/all50/47+47+26/121st denied/real120 bank, exact four-map network and portal loader/no skip. Prior original giant stage3/4 and 402 certificate chain pass.",
-                       "visual":  "Independent matched source projection reviewed 3 views; corrected guardian framing (full face/head), low central sign no longer occludes original lighthouse, actual new coast entrance replaces water. Not actual Roblox pixels or native lighting; user Play visual acceptance pending. No native performance/engine streaming claim."
+                       "author":  "Full checker and 15 actual-script scenes: deck edge, hitch, giant wave, jump, starter upgrade, current authored camera lifecycle, nearest pool, supply visual, multiplayer supply, portal art/loading, actual four-map network, real earned 120 bank, Harbor visuals and new spawn. Deterministic repeat build.",
+                       "independent":  "Exact source scopes and combined candidate independently reviewed; full checker, nine strict combined scenes and matching build hash, actual outer renderer 368 parent-time observations over three circuits. All 11 changed paths byte-identical to their independently reviewed scopes.",
+                       "visual":  "Strict simulated instance lifecycle and actual authored geometry only. No native Studio FPS, engine streaming or visual acceptance claim; StreamingEnabled unchanged."
                    },
-    "exclusions":  "No real pass or live saves, no release, no main/canonical merge; previous candidate and All-In-One retained.",
-    "date_utc":  "2026-12-31T22:42:20Z"
+    "exclusions":  "Test only; no canonical/latest artifact replacement, no economic or live release or paid gamepass, no main merge. All previous artifacts and teammate All-In-One retained.",
+    "date_utc":  "2026-12-31T23:52:40Z"
 }
