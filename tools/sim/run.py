@@ -1,6 +1,6 @@
 """Run real game scripts in a strict fake Roblox. Finds script errors and rule bugs, not looks or feel.
 
-    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery, center_light, obby_gate, pet_models, living, lantern_echo, pier_dash
+    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery, center_light, obby_gate, pet_models, living, lantern_echo, pier_dash, first_trail
     python tools/sim/run.py two_players --seed 3 --seconds 60
 
 Needs the luau command on PATH. Downloads Roblox's public API listing once to build/api.json.
