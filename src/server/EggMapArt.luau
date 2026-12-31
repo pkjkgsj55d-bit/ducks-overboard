@@ -48,7 +48,7 @@ function Art.decorate(group: Model, shell: BasePart, id: string)
     accents.Parent=group
     local function vec(v) return Vector3.new(v[1],v[2],v[3]) end
     for _,item in ipairs(Art.plan(id)) do
-        local p=Instance.new("Part")
+        local p=Instance.new(if item.kind=="segment" then "Part" else "WedgePart")
         p.Name=item.name
         p.Anchored=true
         p.CanCollide=false
