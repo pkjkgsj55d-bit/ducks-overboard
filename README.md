@@ -2,7 +2,7 @@
 
 Can you bring six ducklings back before the wave catches you?
 
-Walk up to a duck on any pier. Lead it inside the turquoise ring under the lighthouse. Head farther out for a larger flock, jump the white crest, or race back early. Friends can rescue the same birds without stealing them. Together, save 24 for 12 seconds of double stars.
+Walk up to a duck on any pier. Lead it inside the turquoise ring under the lighthouse. Head farther out for a larger flock, jump the white crest, or race back early. Friends can rescue the same birds without stealing them. Together, save 24 for 12 seconds of double stars. Chase the golden duckling, jump waves with ducks in tow for extra stars, finish orders and climb from Paddler to Sea Legend.
 
 ## Play locally
 

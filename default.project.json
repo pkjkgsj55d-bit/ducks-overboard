@@ -10,7 +10,7 @@
     },
     "ReplicatedStorage":{
       "$className":"ReplicatedStorage","Shared":{"$path":"src/shared"},
-      "Dock":{"$className":"Folder","Feedback":{"$className":"RemoteEvent"},"Trim":{"$className":"RemoteEvent"}}
+      "Dock":{"$className":"Folder","Feedback":{"$className":"RemoteEvent"},"Trim":{"$className":"RemoteEvent"},"Swap":{"$className":"RemoteEvent"}}
     },
     "ServerScriptService":{"$className":"ServerScriptService","RescueService":{"$path":"src/server"}},
     "StarterPlayer":{
