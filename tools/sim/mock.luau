@@ -109,6 +109,7 @@ function methods.SetAttribute(s,k,v) assert(v==nil or type(v)=="number" or type(
 function methods.GetAttributeChangedSignal(s,k) local d=data[s] d.sig["attr"..k]=d.sig["attr"..k] or signal() return d.sig["attr"..k] end
 function methods.IsDescendantOf(s,a) local x=s while x do if x==a then return true end x=data[x].parent end return false end
 keys={} binds={} function methods.IsKeyDown(_,k) return keys[k.Name]==true end function methods.GetLastInputType() return LASTINPUT or Enum.UserInputType.Keyboard end function methods.BindToRenderStep(_,n,p,f) assert(type(p)=="number") binds[n]={f=f,ctx=context} end
+function methods.UnbindFromRenderStep(_,n) binds[n]=nil end
 function methods.GetFocusedTextBox() return nil end guid=0 function methods.GenerateGUID() guid+=1 return "g"..guid end
 -- Strict deterministic JSON for replicated metadata. Reject unsupported values.
 local function jsonString(s)
@@ -208,7 +209,7 @@ function runScript(name,ctx)
  parent.WaitForChild=get
  if SRC.Profiles then parent.Profiles=get(parent,"Profiles") end
  if SRC.PetService then parent.PetService=get(parent,"PetService") end
- local f=assert(loadstring(SRC[name],name)) setfenv(f,envFor(ctx,name,{Parent=parent})) resume(coroutine.create(f),ctx) end
+ local f=assert(loadstring(SRC[name],name)) local obj={Parent=parent,Destroying=signal()} setfenv(f,envFor(ctx,name,obj)) resume(coroutine.create(f),ctx) return obj end
 function step(dt) clock+=dt
  local due={} for i=#queue,1,-1 do if queue[i].at<=clock then table.insert(due,1,table.remove(queue,i)) end end
  for _,q in ipairs(due) do resume(q.co,q.ctx) end
