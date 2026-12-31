@@ -1,6 +1,6 @@
 """Run real game scripts in a strict fake Roblox. Finds script errors and rule bugs, not looks or feel.
 
-    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery, center_light, obby_gate, pet_models, living, lantern_echo, pier_dash, first_trail
+    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery, center_light, obby_gate, pet_models, living, slow_join, lantern_echo, pier_dash, first_trail
     python tools/sim/run.py two_players --seed 3 --seconds 60
 
 Needs the luau command on PATH. Downloads Roblox's public API listing once to build/api.json.
@@ -45,7 +45,7 @@ for p in files:
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # The built harbor, for scenes that need real parts: {model, name, class, size, cframe, color, material, shape, transparency}
-if a.scene in ('scenery','living'):
+if a.scene in ('scenery','living','slow_join'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -55,6 +55,8 @@ if a.scene in ('scenery','living'):
             elif child.get('$className')=='Model': yield from walk(child,name)
     out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
 out.append(open(here/'mock.luau').read())
+# The map has normally finished loading. slow_join turns this off.
+out.append('if not game.IsLoaded then MAPREADY=true game.IsLoaded=function() return MAPREADY end game.Loaded={Wait=function() while not MAPREADY do task.wait() end end} end')
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)
