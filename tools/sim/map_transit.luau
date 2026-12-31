@@ -22,6 +22,8 @@ end
 local states={[p1]=evidence("starter"),[p2]=evidence("starter")}
 local positions={main1_ferry={x=-5,z=101,feetY=6,grounded=true},outer_ferry_back={x=-22,z=420,feetY=6,grounded=true},
     main2_gate={x=12.6,z=-12.6,feetY=6,grounded=true},storm_return={x=1680,z=1228,feetY=6,grounded=true}}
+local M=assert(loadstring(SRC.MapExpansionPolicy))()
+for _,g in ipairs(M.Gates) do positions[g.id]={x=g.x,z=g.z,feetY=6,grounded=true} end
 local moved,commits,recovered=0,0,0
 local function mover(p)
     return function(at)

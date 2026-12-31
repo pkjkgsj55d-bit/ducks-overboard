@@ -17,8 +17,8 @@ P.Pets={
  oracle={name="Abyss Oracle",rarity="Secret",color=Color3.fromRGB(241,109,195),skill="Abyss Sweep",cooldown=12,scoopRadius=16,scoopCap=5},
 }
 P.Eggs={
- {id="harbor",name="Harbor Egg",cost=40,position=Vector3.new(8,9,8),pool={{id="sproutling",weight=1500},{id="lantern",weight=1500},{id="comet",weight=1000},{id="gull",weight=1000},{id="tidecrab",weight=3000},{id="ray",weight=1000},{id="nautilus",weight=500},{id="leviathan",weight=200},{id="jackal",weight=200},{id="oracle",weight=100}}},
- {id="rift",name="Rift Egg",cost=90,position=Vector3.new(-8,9,8),pool={{id="lantern",weight=1500},{id="sproutling",weight=1500},{id="comet",weight=1000},{id="gull",weight=1000},{id="tidecrab",weight=3000},{id="ray",weight=1000},{id="nautilus",weight=500},{id="moth",weight=200},{id="hydra",weight=200},{id="oracle",weight=100}}},
+ {id="harbor",name="Harbor Egg",cost=40,position=Vector3.new(106,9,-182),pool={{id="sproutling",weight=1500},{id="lantern",weight=1500},{id="comet",weight=1000},{id="gull",weight=1000},{id="tidecrab",weight=3000},{id="ray",weight=1000},{id="nautilus",weight=500},{id="leviathan",weight=200},{id="jackal",weight=200},{id="oracle",weight=100}}},
+ {id="rift",name="Rift Egg",cost=90,position=Vector3.new(106,9,-202),pool={{id="lantern",weight=1500},{id="sproutling",weight=1500},{id="comet",weight=1000},{id="gull",weight=1000},{id="tidecrab",weight=3000},{id="ray",weight=1000},{id="nautilus",weight=500},{id="moth",weight=200},{id="hydra",weight=200},{id="oracle",weight=100}}},
 }
 -- Hatches without a win are counted and saved. The guarantee is shown next to the odds.
 -- 25 Harbor hatches is about 125 rescues, a good first session instead of a thousand.

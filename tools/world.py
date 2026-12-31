@@ -106,9 +106,6 @@ def home(root):
         a = i*pi/2
         for side in (-1,1):
             rod(g,'ReturnArrow',pos(a,11,6.13),pos(a,13.5,6.13,side*3.1),.06,WHITE,.98)
-    spawn = part(g,'RescueSpawn',(0,5.82,0),(9,.36,9),WHITE,alpha=1,cls='SpawnLocation')
-    spawn['$properties'].update(Neutral=True,Duration=0,Enabled=True)
-
     g = group(root, 'Lighthouse')
     # Keep the whole floor accessible, even at the four diagonal legs.
     for i in range(4):
@@ -162,11 +159,23 @@ def beach(g,a,tint,title):
     disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'D5AA75')
     disc(g,'Beach',pos(a,94,5.15),17,1.7,'F0D4A4',solid=True,material='Sand')
     palm(g,pos(a,100,5.8,-11),a-1.27,1.03)
-    for s in (-1,1):
-        disc(g,'Signpost',pos(a,108,9.4,s*4),.45,7.2,BEAM)
-        disc(g,'Cap',pos(a,108,13,s*4),.57,.8,tint)
-    plaque(g,title.upper(),pos(a,107.45,11),a+pi,INK,10.5)
-    part(g,'RouteTrim',pos(a,107.45,9.15),(10.9,.52,.64),tint,yaw(a))
+    if title == 'Lilac':
+        # Mainland approach is now continuous south of this beach. Keep the
+        # full-size plaque ashore, angled toward arriving players, with every
+        # visible component outside the 16-stud walking corridor.
+        sign_base = pos(a,94,0,-12.65)
+        sign_a = a + pi - 50*pi/180
+        for s in (-1,1):
+            disc(g,'Signpost',add(sign_base,pos(sign_a,0,9.4,s*4)),.45,7.2,BEAM)
+            disc(g,'Cap',add(sign_base,pos(sign_a,0,13,s*4)),.57,.8,tint)
+        plaque(g,title.upper(),add(sign_base,(0,11,0)),sign_a,INK,10.5)
+        part(g,'RouteTrim',add(sign_base,(0,9.15,0)),(10.9,.52,.64),tint,yaw(sign_a))
+    else:
+        for s in (-1,1):
+            disc(g,'Signpost',pos(a,108,9.4,s*4),.45,7.2,BEAM)
+            disc(g,'Cap',pos(a,108,13,s*4),.57,.8,tint)
+        plaque(g,title.upper(),pos(a,107.45,11),a+pi,INK,10.5)
+        part(g,'RouteTrim',pos(a,107.45,9.15),(10.9,.52,.64),tint,yaw(a))
     disc(g,'ParasolPole',pos(a,100,9.3,11),.2,6.8,WHITE)
     for i in range(3):
         disc(g,'Parasol',pos(a,100,12.6+i*.64,11),5-i*1.6,.76,
@@ -251,12 +260,95 @@ def sea(root):
         disc(g,'Light',pos(a,65,8.18),.61,.74,GOLD,material='Neon')
 
 
+def main_hub(root):
+    """Actual central spawn plaza + two wings + three physical branch bridges.
+
+    Invisible supports use the exact same top=6 as the rescue harbor.
+    Colored render layers sit above them without coplanar overlap; all trims,
+    lamps, signs and architecture are non-collidable and out of lane centers.
+    """
+    g = group(root,'MainSpawnHub')
+    for label,x,z,r,tint in [('Grand',0,-192,52,'23BDB1'),
+                              ('EggMarket',106,-192,29,'E6A940'),
+                              ('PortalCourt',-106,-192,29,'8E83E8')]:
+        disc(g,label+'Foundation',(x,3.4,z),r,4.6,DEEP)
+        disc(g,label+'Waterline',(x,5.15,z),r,.4,WHITE)
+        disc(g,label+'Walkable',(x,5.7,z),r,.6,tint,solid=True,alpha=1)
+        disc(g,label+'Deck',(x,6.025,z),r,.05,'B5E3D3' if x==0 else 'F3DDB0',material='Marble')
+        disc(g,label+'Edge',(x,6.063,z),r-.8,.025,tint)
+        disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'FFF4DF')
+        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'65D6CA' if x==0 else 'E7D5B9')
+        # Small mosaic panels, not extra collision.
+        for i in range(12):
+            a=i*tau/12
+            part(g,label+'Paver',(x+sin(a)*(r-8),6.15,z-cos(a)*(r-8)),(4,.045,1.4),
+                 tint,yaw(a),material='Marble')
+    spawn=part(g,'GrandSpawn',(0,5.82,-192),(12,.36,12),WHITE,alpha=1,cls='SpawnLocation')
+    spawn['$properties'].update(Neutral=True,Duration=0,Enabled=True)
+
+    # Functional districts have distinctive colors but a single accessible y6 deck.
+    for name,x,z,w,d,tint in [('EggBridge',63,-192,34,20,GOLD),
+                             ('PortalBridge',-63,-192,34,20,'AC7CF0'),
+                             ('GameBridge',-32,-91,20,142,'F56D77'),
+                             ('GameElbow',-25,-20,34,20,'F56D77')]:
+        part(g,name+'Walkable',(x,5.5,z),(w,1,d),BEAM,solid=True,alpha=1)
+        part(g,name+'Underdeck',(x,5.19,z),(w,.60,d),'9B603E',material='Wood')
+        # Continuous wood walking surface, above older beach top at the short overlap.
+        part(g,name+'Boards',(x,6.20 if name=='GameElbow' else 6.18,z),(w,.09,d),'EAC38D',material='WoodPlanks')
+        if w>d:
+            for side in (-1,1):
+                part(g,name+'Rail',(x,6.30,z+side*(d/2-.65)),(w,.13,1.15),tint)
+                for t in (-1,0,1):
+                    disc(g,name+'Post',(x+t*(w/2-3),6.85,z+side*(d/2-.9)),.62,1.35,'FFF4DF')
+        else:
+            for side in (-1,1):
+                part(g,name+'Rail',(x+side*(w/2-.65),6.30,z),(1.15,.13,d),tint)
+                for t in ((-1,-.5,0,.5) if name=='GameBridge' else (-1,0,1)):
+                    disc(g,name+'Post',(x+side*(w/2-.9),6.85,z+t*(d/2-3)),.62,1.35,'FFF4DF')
+    # Compass mosaic and welcoming raised landmark behind the spawn. No head-height sign.
+    for i in range(8):
+        a=i*tau/8
+        rod(g,'CompassRay',(sin(a)*6,6.15,-192-cos(a)*6),
+            (sin(a)*15,6.15,-192-cos(a)*15),.06,WHITE,.7)
+    disc(g,'WelcomePlinth',(0,6.26,-222),8,.46,'148F9F')
+    disc(g,'WelcomeRim',(0,6.57,-222),7,.14,GOLD)
+    disc(g,'WelcomeColumn',(0,12.5,-222),1.35,11.8,INK,material='Metal')
+    disc(g,'WelcomeCrown',(0,19,-222),3.6,1.6,GOLD)
+    part(g,'CompassGem',(0,23,-222),(5,5,5),'72FFF4',yaw(pi/4),material='Neon')
+    plaque(g,'DUCKS OVERBOARD',(0,17,-221),pi,DEEP,22)
+    # Raised route placards at 30 studs from the actual spawn, readable from ordinary camera.
+    for title,px,pz,a,tint in [
+            ('PET EGG MARKET',31,-192,pi/2,'C68F31'),
+            ('MAP PORTALS',-31,-192,-pi/2,'7561C8'),
+            ('DUCK RESCUE',-32,-169,0,'BF665F')]:
+        for side in (-1,1):
+            post=add((px,10.6,pz),pos(a,0,0,side*11))
+            part(g,'WayfindingPost',post,(1.15,9.2,1.15),INK,yaw(a),material='Metal')
+            disc(g,'WayfindingLamp',add(post,(0,4.9,0)),.70,.8,'FFF4DF',material='Neon')
+        plaque(g,title,(px,17,pz),a,tint,20)
+    for label,x,z,a,tint in [
+            ('PET EGGS / RESCUE TOKENS',92,-192,pi/2,'C68F31'),
+            ('WORLD TRAVEL / BANK FIRST',-92,-192,-pi/2,'7561C8'),
+            ('SAFE RESCUE BANK BRIDGE',-32,-100,pi,'BF665F')]:
+        plaque(g,label,(x,17,z),a,tint,23)
+    plaque(g,'PLAZA / EGGS / MAPS',(-25,17,-20),pi/2,'BF665F',22)
+    # Island-edge garden lamps away from the actual bridge and egg/gate centerlines.
+    for x,z in ((-31,-222),(31,-222),(-12,-151),(28,-157),(115,-215),(115,-169),(-115,-215),(-115,-169)):
+        disc(g,'Planter',(x,6.55,z),3.0,1.0,'D2AB72')
+        disc(g,'PlanterGreen',(x,7.1,z),2.7,.42,'38B77A')
+        disc(g,'GardenLamp',(x,9.1,z),.28,4.1,INK)
+        disc(g,'GardenLight',(x,11.4,z),.85,1.15,'FFE39B',material='Neon')
+    # Wading floor below the new district; invisible and never authorizes deck support.
+    part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
+
+
 def generate():
     root = {'$className':'Model'}
     sea(root)
     # Hidden floor under the water, so a player who falls in can wade and jump back up.
     part(group(root,'Shallows'),'Seabed',(0,1.1,0),(300,1,300),SAND,solid=True,alpha=1)
     home(root)
+    main_hub(root)
     for i,(name,tint) in enumerate(ROUTES):
         route(root,i,name,tint)
     return root

@@ -41,8 +41,8 @@ for _,p in ipairs(root:GetDescendants()) do
         else check(not p.CanQuery,"decorative query disabled") end
     end
 end
-check(parts==root:GetAttribute("GeometryParts") and parts<650,"bounded part budget")
-check(walks==19 and solids==21,"nine islands, seven bridges, two promenade spans, arrival plaza, two wade floors")
+check(parts==root:GetAttribute("GeometryParts") and parts<1400,"bounded part budget")
+check(walks==33 and solids==37,"17 islands, 13 bridges, two promenade spans, arrival plaza, four wade floors")
 -- Actual visible overlap correction, separate from the exact collision layer.
 -- Two boards meet at the exact seam rather than occupying the same footprint.
 local link=root.outer.LinkedHarborPromenade
@@ -84,7 +84,7 @@ for _,name in ipairs({"Coral watch tower","Coral watch band","Watch light"}) do
     check(part and near(part.Position.X,tower.Position.X) and near(part.Position.Z,tower.Position.Z),"entire decorative tower shifted together")
 end
 print("PASS linked render heights 6.03/6.06/6.08, no board overlap, actual Y6 support, relocated tower clear of route/pickups")
-for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return"}) do
+for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return","ember_gate","ember_return","aurora_gate","aurora_return"}) do
     local gate=root:FindFirstChild(id)
     check(gate and gate:GetAttribute("GateEnabled")==false,"locked gate "..id)
     for _,p in ipairs(gate:GetDescendants()) do if p:IsA("BasePart") then check(not p.CanCollide and not p.CanQuery,"gate obstruction") end end
@@ -94,14 +94,14 @@ local function textCount(scope,t)
     for _,d in ipairs(scope:GetDescendants()) do if d:IsA("TextLabel") and d.Text==t then n+=1 end end
     return n
 end
-check(textCount(root,"BANK RESCUED DUCKS")==2,"both actual bank hub signs")
-check(textCount(root,"Coastal landmark")==14 and textCount(root,"Rescue route / bank your flock")==7,"all island route/shelter signs")
+check(textCount(root,"BANK RESCUED DUCKS")==4,"both actual bank hub signs")
+check(textCount(root,"Coastal landmark")==26 and textCount(root,"Rescue route / bank your flock")==13,"all island route/shelter signs")
 check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
-check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"3 certificates + jump 4 / free gate")==1,"earned signage, no false locked title")
+check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"400 physical / level 10 / jump 4 / 3 certificates / prestige 1")==1,"earned signage, no false locked title")
 for _,d in ipairs(root:GetDescendants()) do
     if d:IsA("TextLabel") then check(not string.find(string.lower(d.Text),"preview",1,true) and not string.find(string.lower(d.Text),"future wave bypass",1,true),"no stale preview or fake shelter protection") end
 end
-print("PASS actual builder",parts,"parts",walks,"walkable surfaces",solids,"total solids, four locked gates")
+print("PASS actual builder",parts,"parts",walks,"walkable surfaces",solids,"total solids, eight initially locked gates")
 local player=addPlayer("Preview",844,390,2)
 local camera=Instance.new("Camera")
 camera.CameraType=Enum.CameraType.Custom

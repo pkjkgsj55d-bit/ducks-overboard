@@ -392,6 +392,20 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
         local state = taken:sub(i,i)
         local visible = i ~= golden and state ~= "1" and state ~= "2"
         local away = (spot.base-eye).Magnitude
+        if spot.extra then
+            -- Additional sites render inside useful sight range; hysteresis
+            -- avoids churn on view edges, and distant models are destroyed.
+            visible=visible and away<(if low then 58 else 95)
+            if away>130 and spot.body then
+                drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+                spot={base=spot.base,extra=true};spots[i]=spot
+            end
+            if visible and not spot.body then
+                spot=makeSpot(config,config.Spots[i]);spot.extra=true;spots[i]=spot
+                spot.body:SetAttribute("SupplyExtraSpot",i)
+            end
+            if not spot.body then continue end
+        end
         local close = visible and away < (if low then 42 else 80)
         if visible then
             local phase = t*3 + i*3.77
@@ -529,7 +543,7 @@ end
 
 -- Keep samples at a fixed travel distance so retracing a corner is independent
 -- of frame rate. Reuse the same short history when a new duck joins the line.
-local function follow(config, trail, user, root, limit, t, folder, waves)
+local function follow(config, trail, user, root, limit, t, folder, waves, map)
     local flock = user:GetAttribute("Flock") or ""
     local trim = user:GetAttribute("Trim") or 1
     local signature = flock..":"..trim..":"..limit
@@ -562,7 +576,8 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
         table.insert(path,flat)
     elseif (flat-path[1]).Magnitude >= 0.42 then
         table.insert(path,1,flat)
-        path[40] = nil
+        local maxPath=if #birds>6 then 116 else 40
+        for i=maxPath,#path do path[i]=nil end
     end
     if #birds == 0 then return end
     local look = root.CFrame.LookVector
@@ -583,9 +598,13 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
         local point = cursor-forward*(target-traveled)
         -- Float over the crest in sequence even if the player has already landed.
         local lane,along,side = config.locate(point.X,point.Z)
-        local crest = waves[lane].distance
-        -- Ducks float beside a player who fell in.
-        local lift = if config.onPath(along,side) then 0 else config.Sea-floorY-0.1
+        local userZone=user:GetAttribute("MapZone") or "starter"
+        local crest = if userZone=="starter" then waves[lane].distance else nil
+        -- Expanded-zone followers must use their physical island support, not
+        -- the old starter pier envelope. Client presentation only.
+        local onDeck=if map then map.onWalkable(userZone,point.X,point.Z)
+            elseif userZone=="starter" then config.onPath(along,side) else true
+        local lift = if onDeck then 0 else config.Sea-floorY-0.1
         if crest and side <= 19 then
             lift += math.max(0, 1-((along-crest)/7)^2)*3.82
         end
@@ -608,8 +627,17 @@ function Ocean.start(config, player, epoch)
     local spots, waves, trails = {}, {}, {}
     local gold = {beam=makeBeacon()}
     local lagoon = makeLagoon(config)
-    local net = game:GetService("ReplicatedStorage"):WaitForChild("Dock")
-    for i, spec in config.Spots do spots[i] = makeSpot(config,spec) end
+    local rep=game:GetService("ReplicatedStorage")
+    local net = rep:WaitForChild("Dock")
+    -- Optional for old scene fixtures; actual game has this shared policy.
+    local hasMap,map=pcall(function() return require(rep.Shared.MapExpansionPolicy) end)
+    if not hasMap then map=nil end
+    for i, spec in config.Spots do
+        -- Original route retains its existing models and golden lookup.
+        -- Extra sites are cheap descriptors until a player approaches.
+        spots[i]=if i<=(config.CoreSpotCount or #config.Spots) then makeSpot(config,spec)
+            else {base=V(spec.x,floorY+0.055,spec.z),extra=true}
+    end
     for i, lane in config.Lanes do waves[i] = makeWave(lane) end
 
     Players.PlayerRemoving:Connect(function(user)
@@ -617,33 +645,63 @@ function Ocean.start(config, player, epoch)
         trails[user] = nil
     end)
     local elapsed = 0
+    local main1WasVisible=nil
+    local function hideStarter()
+        for _,w in ipairs(waves) do
+            show(w.body,nil);show(w.froth,nil);show(w.spray,nil);show(w.lights,nil)
+            w.distance=nil
+        end
+        for i,spot in ipairs(spots) do
+            if spot.body then
+                if spot.extra then
+                    drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+                    spots[i]={base=spot.base,extra=true}
+                else show(spot.body,nil);show(spot.marker,nil);show(spot.glint,nil) end
+            end
+        end
+        if gold.body then show(gold.body,nil) end
+        show(gold.beam,nil)
+        for _,bird in ipairs(lagoon) do show(bird,nil) end
+    end
     RunService.RenderStepped:Connect(function(dt)
         debug.profilebegin("Ocean")
         local t = workspace:GetServerTimeNow()-epoch
         local low = player:GetAttribute("LowFX") == true
         local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local near = if body then body.Position else Vector3.zero
-        for i, w in waves do
-            local distance, eta, number = config.wave(t,i)
-            moveWave(w,distance,eta,number,t,folder,low,near)
+        local current=player:GetAttribute("MapZone") or "starter"
+        local main1=current=="starter" or current=="outer"
+        if main1 then
+            for i, w in waves do
+                local distance, eta, number = config.wave(t,i)
+                moveWave(w,distance,eta,number,t,folder,low,near)
+            end
+        elseif main1WasVisible~=false then
+            hideStarter()
         end
-        -- Wave position always runs at display cadence. Cap decorative work.
+        main1WasVisible=main1
+        -- Wave position always runs at display cadence in Main1 only. Cap decorative work.
         elapsed += dt
         local interval = if low then 1/15 else 1/30
         if elapsed >= interval then
             elapsed %= interval
             local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
             local eye = if root then root.Position else Vector3.zero
-            local taken = player:GetAttribute("Taken") or ""
-            local golden = moveGold(gold,config,spots,player,taken,folder,eye,t,low)
-            moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
-            moveLagoon(lagoon, net:GetAttribute("Tally") or 0, (net:GetAttribute("Bright") or 0) > t, t, folder, eye, low)
+            if main1 then
+                local taken = player:GetAttribute("Taken") or ""
+                local golden = moveGold(gold,config,spots,player,taken,folder,eye,t,low)
+                moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
+                moveLagoon(lagoon, net:GetAttribute("Tally") or 0, (net:GetAttribute("Bright") or 0) > t, t, folder, eye, low)
+            end
             for _, user in Players:GetPlayers() do
                 local other = user.Character and user.Character:FindFirstChild("HumanoidRootPart")
                 if other and (user == player or (other.Position-eye).Magnitude <= (if low then 38 else 74)) then
                     if not trails[user] then trails[user] = {birds={},path={},points={}} end
-                    local count = if user == player then config.Limit elseif low then 1 else 3
-                    follow(config,trails[user],user,other,count,t,folder,waves)
+                    -- Actual local Flock mirror can contain up to 24 ducks
+                    -- even just after down-equipping. Never visually truncate
+                    -- already held birds to the current capacity; peers stay LOD.
+                    local count = if user == player then 24 elseif low then 1 else 3
+                    follow(config,trails[user],user,other,count,t,folder,waves,map)
                 elseif trails[user] then
                     clearTrail(trails[user])
                     trails[user] = nil

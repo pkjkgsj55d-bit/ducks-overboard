@@ -13,16 +13,46 @@ function R.setTrim(p,n)
     end
     return false
 end
--- Stars this trip pays before the crew multiplier.
+-- Only a server-installed synchronous callback may raise the ordinary limit.
+-- Re-read at capture time (including a skill callback between heartbeats):
+-- stale equip proof or replicated attributes cannot grant capacity.
+function R.capacity(p,c)
+    local base=c.Limit
+    if type(p.readCarryLimit)=="function" then
+        local ok,limit=pcall(p.readCarryLimit)
+        if ok and type(limit)=="number" and limit%1==0 and limit>=base and limit<=24 then return limit end
+    end
+    return base
+end
+-- Base capacity never falls below six. Avoid recreating equip proof for
+-- ordinary early-tier captures; above-base capture still re-reads it.
+function R.full(p,c)
+    local held=#p.flock
+    return held>=c.Limit and held>=R.capacity(p,c)
+end
+-- Original triangular XP through the base limit, then a capped marginal
+-- reward for additional actual ducks. Large pet flocks don't create synthetic XP.
 function R.worth(p,c)
     local n,gold=#p.flock,0
     for _ in pairs(p.carriedGold) do gold+=1 end
-    return n*(n+1)/2+p.daring+gold*c.GoldBonus, gold
+    local normal=math.min(n,c.Limit)
+    return normal*(normal+1)/2+math.max(0,n-normal)*c.Limit+p.daring+gold*c.GoldBonus, gold
+end
+-- Personal refill supply; only server Dock supplies a ready/live same-zone
+-- population. Existing outstanding cooldown deadlines do not change when
+-- someone arrives or leaves. Pure callers default to the solo rate.
+function R.refillFor(c,active)
+    if type(active)~="number" or active~=active or math.abs(active)==math.huge then active=1 end
+    active=math.clamp(math.floor(active),1,5)
+    local reduction=if active==1 then 0 elseif active==2 then 2 elseif active<=4 then 3.5 else 4
+    return math.max(3,c.Refill-reduction)
 end
 function R.release(p,c,t,success)
     local n=#p.flock
+    local refill=p.refillSeconds
+    if type(refill)~="number" or refill~=refill or refill<3 or refill>c.Refill then refill=c.Refill end
     for _,id in ipairs(p.flock) do
-        p.taken[id]=if success then t+c.Refill else nil
+        p.taken[id]=if success then t+refill else nil
         if success then
             p.seen[c.Spots[id].kind]=true
             if p.carriedGold[id] then p.gold[c.Spots[id].kind]=true end
@@ -62,7 +92,7 @@ function R.canCapture(p,team,i)
 end
 function R.capture(p,c,team,i)
     local spot=c.Spots[i]
-    if not spot or #p.flock>=c.Limit then return nil end
+    if not spot or R.full(p,c) then return nil end
     local available,shiny=R.canCapture(p,team,i)
     if not available then return nil end
     p.taken[i]=math.huge
@@ -140,7 +170,7 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     end
     local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
     if event then return event,value,extra end
-    if #p.flock>=c.Limit or y>13 then return end
+    if y>13 or R.full(p,c) then return end
     for i,s in ipairs(c.Spots) do
         if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
             local kind,shiny=R.capture(p,c,team,i)

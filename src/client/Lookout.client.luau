@@ -8,6 +8,7 @@ local Select=game:GetService("GuiService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
+local hasHub,Hub=pcall(function() return require(Rep.Shared.MapExpansionPolicy) end)
 local hasHazard,Hazard=pcall(function() return require(Rep.Shared.Main1HazardRules) end)
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
 local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
@@ -139,6 +140,20 @@ for i=1,C.Limit do
     local beak=box(cell,17,7,4,3,hex("617180"),1)
     pips[i]={cell,rim,body,head,beak}
 end
+-- More than six ducks cannot fit as individual icons on a small phone.
+-- The exact count/cap always remains visible; show a bounded progress meter
+-- and the pet's real equipped bonus instead of tiny misleading extra pips.
+local carryMeter=box(flockPlate,106,4,170,14,hex("19354A"),5)
+carryMeter.Name="CarryCapacityMeter"
+carryMeter.Visible=false
+local carryFill=box(carryMeter,0,0,0,14,hex("285666"),5)
+local carryBonus=txt(carryMeter,0,0,170,14,"",10,cream,false,Enum.Font.GothamBlack)
+carryBonus.Name="CarryPetBonus"
+held.Name="RescueCarryCount"
+local function capacity()
+    local v=player:GetAttribute("CarryLimit")
+    return if type(v)=="number" and v%1==0 and v>=C.Limit and v<=24 then v else C.Limit
+end
 local statRim=line(top,10,85,366,1,hex("507786"))
 local wallet=txt(top,10,86,115,19,"Tokens  0",12,gold,true,Enum.Font.GothamBlack)
 local stars=txt(top,136,86,110,19,"LV 1 • 0 XP",12,mutedText,false,Enum.Font.GothamBold)
@@ -228,9 +243,9 @@ local effects=button(page,225,458,195,46,"Effects • Full",mint)
 local save=txt(page,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
 local rulesLabel=txt(page,16,533,400,22,"RESCUE TOKENS / XP LEVELS",12,mint,true,Enum.Font.GothamBold)
 local rules={
-    txt(page,16,555,400,26,"Spend Rescue Tokens on companion eggs at the lighthouse.",12,cream,true),
+    txt(page,16,555,400,26,"Spend Rescue Tokens at the east Pet Egg Market.",12,cream,true),
     txt(page,16,581,400,26,"XP unlocks levels and titles; it is not spent.",12,cream,true),
-    txt(page,16,607,400,26,"Longer flocks earn more XP: six ducks = 21.",12,cream,true),
+    txt(page,16,607,400,26,"Six ducks = 21 XP; each extra duck adds 6 XP.",12,cream,true),
     txt(page,16,581,400,26,"Jump a wave with ducklings: +1 XP for each.",12,cream,true),
     txt(page,16,607,400,30,"Golden duck +8. Home together (3+ each): +3.",12,cream,true),
 }
@@ -301,6 +316,9 @@ local function resize()
     flockPlate.Position=U(8,a.slotY)
     flockPlate.Size=U(w-16,22)
     safe.Position=U(a.safeX-8,0)
+    carryMeter.Position=U(a.slotsX+1,4)
+    carryMeter.Size=U(a.safeX-a.slotsX-13,14)
+    carryBonus.Size=U(a.safeX-a.slotsX-13,14)
     for i,pip in ipairs(pips) do
         local sw=a.slotW
         pip[1].Position=U(a.slotsX-8+(i-1)*(sw+3),2)
@@ -606,7 +624,15 @@ local function render()
     end
     local kinds={}
     for id in (player:GetAttribute("Flock") or ""):gmatch("%d+") do table.insert(kinds,tonumber(id)) end
+    local carryLimit=capacity()
+    local overflow=#kinds>carryLimit
+    local showMeter=carryLimit>C.Limit or #kinds>C.Limit
+    carryMeter.Visible=showMeter
+    carryFill.Size=UDim2.new(math.min(#kinds/carryLimit,1),0,1,0)
+    carryFill.BackgroundColor3=if overflow then red else hex("285666")
+    carryBonus.Text=if overflow then "BANK FIRST" else "PETS +"..(carryLimit-C.Limit)
     for i,pip in ipairs(pips) do
+        pip[1].Visible=not showMeter
         local bird=kinds[i] and C.Birds[kinds[i]]
         local color=if bird then hex(bird.color) else hex("39586A")
         pip[1].BackgroundColor3=if bird then hex("285666") else hex("19354A")
@@ -615,7 +641,9 @@ local function render()
         pip[3].BackgroundColor3=color; pip[4].BackgroundColor3=color
         pip[5].BackgroundColor3=if bird then gold else hex("617180")
     end
-    held.Text="WITH YOU  "..#kinds.."/"..C.Limit
+    held.Text="WITH YOU  "..#kinds.."/"..carryLimit
+    held.TextColor3=if overflow then red else cream
+    held.TextSize=if showMeter then 11 else 12
     safe.Text=if goal then "SAFE "..total.."/"..goal.need else "SAFE "..Layout.compact(total)
     wallet.Text="Tokens  "..Layout.compact(player:GetAttribute("PetTokens"))
     local points=player:GetAttribute("Score") or 0
@@ -624,7 +652,9 @@ local function render()
     local goldSpot,goldLeft,goldNumber=C.golden(t)
     local inOuter=player:GetAttribute("MapZone")=="outer"
     local inStorm=player:GetAttribute("MapZone")=="stormglass"
-    local inRemote=inOuter or inStorm
+    local mapZone=player:GetAttribute("MapZone")
+    local inLater=mapZone=="embervault" or mapZone=="aurora"
+    local inRemote=inOuter or inStorm or inLater
     local goldOpen=not inRemote and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
     local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
     if goldOpen and lastGold~=goldNumber then
@@ -660,8 +690,8 @@ local function render()
     local danger=false
     local started=banks>0 or total>0
     if count>0 then
-        title=if count==C.Limit then "Full flock! Head home" else "Bring ducklings home"
-        tip=if not started then "Return to the lighthouse ring" else "Return safely or collect more"
+        title=if count>=carryLimit then "Full flock! Head home" else "Bring ducklings home"
+        tip=if overflow then "Bank before collecting more" elseif not started then "Return to the lighthouse ring" else "Return safely or collect more"
     elseif started then
         local words,order=currentOrder()
         title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" elseif goal then "Save "..left.." "..goal.next else words
@@ -669,7 +699,7 @@ local function render()
     end
     -- First hatch is a single suggested action, not a competing set of tutorials.
     if count==0 and started and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
-        title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at lighthouse"
+        title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at Pet Egg Market"
     end
     local human=player.Character:FindFirstChildOfClass("Humanoid")
     local inWater=human and C.feet(root,human)<C.WaterLine
@@ -677,7 +707,8 @@ local function render()
         title,tip="Get out of the water!","Swim to a pier and jump up"
         danger=true
     end
-    if r>C.Bank and not inRemote then
+    local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
+    if r>C.Bank and not inRemote and not hub then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -696,6 +727,11 @@ local function render()
         elseif count>0 and started and not inWater then
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
+    end
+    if hub and not inWater then
+        local d=Hub.hubDistrict(v.X,v.Z)
+        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="rescue" then "Duck Rescue Bridge" else "Grand Harbor Plaza"
+        tip=if count>0 then "Follow the safe rescue bridge to the bank" elseif d=="eggs" then "Hatch with earned Rescue Tokens" elseif d=="portals" then "Stormglass: earn access before travel" else "South: ducks  /  East: eggs  /  West: maps"
     end
     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
         title="Outer Harbor boardwalk"
@@ -732,6 +768,16 @@ local function render()
             end
             tip=if count>0 then "Bank distinct ducks: "..completed.."/9" else completed.."/9 banked - "..nextRoute
         end
+    end
+    if inLater and not inWater then
+        local ember=mapZone=="embervault"
+        local name=if ember then "Embervault" else "Aurora"
+        local marks=player:GetAttribute(if ember then "EmberMarks" else "AuroraMarks") or ""
+        local completed=0
+        for i=1,9 do if marks:sub(i,i)=="1" then completed+=1 end end
+        title=name..(if count>0 then ": bank your flock" else ": rescue route")
+        tip=if completed==9 then (if ember then "9 sites banked - earn Aurora requirements" else "All 9 sanctuary sites banked")
+            else tostring(completed).."/9 distinct sites banked"
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)

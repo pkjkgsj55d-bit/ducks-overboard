@@ -1,4 +1,4 @@
--- Fresh runtime, simulated denied/unavailable EditableMesh API. A remains intact.
+-- Fresh runtime, simulated denied/unavailable EditableMesh API. Premium native B is visible.
 VERBOSE=false
 FAIL=true
 local me=addPlayer("NautilusFallback",1366,768,2)
@@ -14,6 +14,7 @@ local stop=visual.mountPreview(v,"nautilus",false,1)
 for _=1,660 do step(1/30) end
 assert(not ctx.cache.PetMeshes.get("nautilus"))
 local count=0;for _,p in ipairs(v.PetPreviewWorld:GetDescendants()) do if p:IsA("BasePart") then assert(not p:IsA("MeshPart"));count+=1 end end
-assert(count==19,"original source A should survive")
+assert(count==41,"premium native Nautilus survives without mesh API")
+assert(v.PetPreviewWorld.nautilus:FindFirstChild("NautilusSpiral"))
 stop();assert(not v:FindFirstChild("PetPreviewWorld") and v.CurrentCamera==nil)
-print("PASS actual denied mesh API keeps original 19-part Nautilus portrait and cleanup")
+print("PASS actual denied mesh API keeps premium 41-part Nautilus portrait and cleanup")

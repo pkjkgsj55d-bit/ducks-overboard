@@ -181,7 +181,12 @@ splash.Transparency=1
 local drops=emitter(splash,{Texture="rbxasset://textures/particles/smoke_main.dds",Rate=0,Color=ColorSequence.new(hex("FFFFFF"),hex("D7EDEE")),
     Size=NumberSequence.new(.35,.9),Transparency=NumberSequence.new(.4,1),Lifetime=NumberRange.new(.3,.6),Speed=NumberRange.new(3,6),Acceleration=V(0,-14,0)})
 -- Wind runs across the dune grass in waves. Only the tufts near you move.
+local function inMain()
+    local zone=player:GetAttribute("MapZone")
+    return not zone or zone=="starter" or zone=="outer"
+end
 local function breeze()
+    if not inMain() then return end
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root or not small.Parent then return end
     local t=os.clock()
@@ -206,6 +211,7 @@ task.spawn(function()
 end)
 local random=Random.new()
 local function leap()
+    if not inMain() then return end
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root then return end
     local lane,along=Config.locate(root.Position.X,root.Position.Z)
@@ -219,6 +225,7 @@ local function leap()
     drops:Emit(7)
     fish.Parent=folder
     for i=0,24 do
+        if not inMain() then fish.Parent=nil; return end
         local k=i/24
         fish:PivotTo(CFrame.lookAt(a+away*k+V(0,3.6*4*k*(1-k),0),a+away*(k+.05)+V(0,3.6*4*(k+.05)*(.95-k),0)))
         task.wait(1/30)
@@ -235,6 +242,13 @@ task.spawn(function()
 end)
 local shown=-1
 while true do
+    if not inMain() then
+        if folder.Parent then folder.Parent=nil end
+        if fish.Parent then fish.Parent=nil end
+        task.wait(.25)
+        continue
+    end
+    if not folder.Parent then folder.Parent=workspace end
     local low=player:GetAttribute("LowFX")==true
     local dusk=math.clamp(((player:GetAttribute("Dusk") or 0)-.45)/.4,0,1)
     small.Parent=if low then nil else folder

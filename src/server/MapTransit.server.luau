@@ -1,10 +1,11 @@
--- Server-only live prompt adapter. In this candidate all prompts stay OFF:
--- actual Dock callbacks are intentionally not bound in this branch.
+-- Server-only accessibility prompts and accepted-motion aperture consumer.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local C=require(Rep.Shared.Config)
 local M=require(Rep.Shared.MapExpansionPolicy)
 local S=require(script.Parent.MapExpansionSession)
+local T=require(Rep.Shared.MapTransitRules)
+local hasEvidence,E=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
 local root=workspace:WaitForChild("MapExpansionPreview")
 while root:GetAttribute("GeometryParts")==nil do task.wait(.1) end
 local prompts={}
@@ -16,6 +17,8 @@ local reasons={
     LEVEL="Stormglass needs level 10.",JUMP_UPGRADE="Stormglass needs the earned/applied stage 4 jump upgrade.",
     ROUTE_PERMIT="Stormglass needs all 3 earned certificates and prestige 1.",INVALID_PROGRESS="Progress could not be verified.",
     RECOVERY_REQUIRED="Transit failed. Reset character if not back in starter harbor.",
+    LATER_PHYSICAL="More physical rescues required for this portal.",LATER_LEVEL="Earn the required player level first.",
+    LATER_SITES="Bank ducks from all nine sites in this district first.",
 }
 local function message(pl,text)
     if not pl.Parent then return end
@@ -51,7 +54,8 @@ local function evidence(pl,gate)
     local depth=math.max(.2,p.Y-feet+1.2)
     local cast=RaycastParams.new()
     cast.FilterType=Enum.RaycastFilterType.Include
-    cast.FilterDescendantsInstances={zone}
+    local linked=if gate.from=="starter" then root:FindFirstChild("StarterLink") else nil
+    cast.FilterDescendantsInstances=if linked then {zone,linked} else {zone}
     local hit=workspace:Raycast(p,Vector3.new(0,-depth,0),cast)
     local supported=hit~=nil and hit.Instance.CanCollide==true and math.abs(hit.Position.Y-M.Floor)<=.12
     return {x=p.X,z=p.Z,feetY=feet,grounded=supported},char
@@ -69,8 +73,8 @@ for _,gate in ipairs(M.Gates) do
     local prompt=Instance.new("ProximityPrompt")
     prompt.Name="VerifiedTransit"
     prompt.Enabled=false
-    prompt.ActionText=if gate.id=="main2_gate" then "Travel to Stormglass" else "Travel"
-    prompt.ObjectText=if gate.requiresEarnedUnlock then "400 rescues / 3 certificates" else gate.title
+    prompt.ActionText=if gate.walkthrough then "Travel (or walk through)" else "Travel"
+    prompt.ObjectText=if gate.id=="main2_gate" then "400 rescues / 3 certificates" else gate.title
     prompt.MaxActivationDistance=12
     prompt.RequiresLineOfSight=false
     prompt.HoldDuration=.3
@@ -86,11 +90,11 @@ for _,gate in ipairs(M.Gates) do
         if not S.ready() then return end
         local p,char=evidence(pl,gate)
         if not p then message(pl,"Stand on the gate platform."); return end
-        local ok,why=S.tryTransit(pl,gate.id,p,mover(pl,char))
+        local ok,why=S.tryTransit(pl,gate.id,p,mover(pl,char),true)
         if ok then
-            message(pl,if gate.to=="starter" then "Returned to starter harbor." elseif gate.to=="outer" then "Welcome to Outer Harbor." else "Welcome to Stormglass Citadel.")
+            message(pl,if gate.to=="starter" then "Returned to starter harbor." else "Welcome to "..M.Zones[gate.to].title..".")
         else
-            message(pl,reasons[why] or "Transit unavailable.")
+            message(pl,if gate.requiresEarnedUnlock and (why=="LATER_PHYSICAL" or why=="LATER_LEVEL" or why=="LATER_SITES") then T.gateRequirement(gate) else reasons[why] or "Transit unavailable.")
         end
     end)
 end
@@ -105,6 +109,8 @@ end
 Players.PlayerAdded:Connect(join)
 for _,pl in ipairs(Players:GetPlayers()) do join(pl) end
 Players.PlayerRemoving:Connect(function(pl) S.leave(pl) end)
+local previous,walking,lastNotice={},{},{}
+Players.PlayerRemoving:Connect(function(pl) previous[pl]=nil;walking[pl]=nil;lastNotice[pl]=nil end)
 local wasReady=nil
 while script.Parent do
     local ready=S.ready()
@@ -114,8 +120,7 @@ while script.Parent do
             row.prompt.Enabled=ready
             row.model:SetAttribute("GateEnabled",ready)
             if row.status then
-                row.status.Text=if ready then (if row.gate.requiresEarnedUnlock then "3 certificates / level 10 / jump 4 / free" else "Free travel / bank first")
-                    elseif row.gate.requiresEarnedUnlock then "Transit temporarily unavailable" else "Transit temporarily unavailable"
+                row.status.Text=if ready then T.gateRequirement(row.gate) else "Transit temporarily unavailable"
             end
         end
         -- If a trusted binding loses readiness after any player entered, do
@@ -138,5 +143,40 @@ while script.Parent do
             message(pl,if recovered then "Transit timed out. Returned to starter harbor." else "Transit timed out. Reset character to return to starter harbor.")
         end
     end
-    task.wait(.5)
+    -- Poll the immutable accepted sequence, never raw root motion or client
+    -- Touched. Same sequence is ignored, continuity protects skipped frames.
+    if hasEvidence and ready then
+        for _,pl in ipairs(Players:GetPlayers()) do
+            local sample=E.read(pl)
+            local old=previous[pl]
+            if not sample or walking[pl] or S.snapshot(pl).phase~="idle" then previous[pl]=nil
+            elseif not old or sample.sequence~=old.sequence then
+                previous[pl]=sample
+                if old and E.continues(old,sample) then
+                    for _,row in ipairs(prompts) do
+                        local gate=row.gate
+                        if T.crossesAperture(gate,old,sample) then
+                            local p,char=evidence(pl,gate)
+                            if p then
+                                walking[pl]=true
+                                previous[pl]=nil
+                                task.spawn(function()
+                                    local ok,why=S.tryTransit(pl,gate.id,p,mover(pl,char),true)
+                                    walking[pl]=nil
+                                    previous[pl]=nil
+                                    if ok then message(pl,if gate.to=="starter" then "Returned to starter harbor." else "Welcome to "..M.Zones[gate.to].title..".")
+                                    elseif os.clock()-(lastNotice[pl] or -10)>=1.5 then
+                                        lastNotice[pl]=os.clock()
+                                        message(pl,if gate.requiresEarnedUnlock and (why=="LATER_PHYSICAL" or why=="LATER_LEVEL" or why=="LATER_SITES") then T.gateRequirement(gate) else reasons[why] or "Transit unavailable.")
+                                    end
+                                end)
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+    task.wait(.05)
 end

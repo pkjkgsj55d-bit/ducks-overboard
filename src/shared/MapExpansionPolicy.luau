@@ -7,7 +7,67 @@ M.Floor=6
 M.WaterTop=3
 -- A continuous physical Main1. Optional ferry remains fast travel.
 M.Link=table.freeze({startZ=106,seamZ=124,endZ=180,halfWidth=8,plazaZ=150,plazaR=22})
-M.StarterBounds=table.freeze({minX=-111,maxX=111,minZ=-111,maxZ=M.Link.seamZ})
+-- Safe main-spawn district, physically part of starter tenancy. The old
+-- lighthouse bank / rescue routes remain the game district, not the spawn.
+M.Hub=table.freeze({
+    spawn=table.freeze({x=0,z=-192,r=52}),
+    eggs=table.freeze({x=106,z=-192,r=29}),
+    portals=table.freeze({x=-106,z=-192,r=29}),
+    bridges=table.freeze({
+        table.freeze({x=63,z=-192,w=34,d=20}),
+        table.freeze({x=-63,z=-192,w=34,d=20}),
+        table.freeze({x=-32,z=-91,w=20,d=142}),
+        table.freeze({x=-25,z=-20,w=34,d=20}),
+    }),
+    rescueEntry=table.freeze({x=-8,z=-20}),
+    travelCorner=table.freeze({x=-32,z=-20}),
+    travelMouth=table.freeze({x=-32,z=-162}),
+})
+M.StarterBounds=table.freeze({minX=-135,maxX=135,minZ=-244,maxZ=M.Link.seamZ})
+M.StarterMovementBounds=table.freeze({minX=-150,maxX=150,minZ=-265,maxZ=125})
+function M.starterEnvelope(x,z)
+    -- Preserve the entire old playable movement envelope and extend only
+    -- northward for the connected spawn/pavilions. No widened south/outer bypass.
+    return (math.abs(x)<=125 and z>=-125 and z<=125)
+        or (math.abs(x)<=150 and z>=-265 and z<=-125)
+end
+local function disk(p,x,z) return (x-p.x)^2+(z-p.z)^2<=p.r*p.r end
+function M.hubDistrict(x,z)
+    if type(x)~="number" or type(z)~="number" or x~=x or z~=z or math.abs(x)>1e6 or math.abs(z)>1e6 then return nil end
+    local H=M.Hub
+    -- Travel spine must retain identity where its mouth overlaps the plaza.
+    for i=3,4 do
+        local b=H.bridges[i]
+        if math.abs(x-b.x)<=b.w/2 and math.abs(z-b.z)<=b.d/2 then return "rescue" end
+    end
+    if disk(H.spawn,x,z) then return "spawn" end
+    if disk(H.eggs,x,z) then return "eggs" end
+    if disk(H.portals,x,z) then return "portals" end
+    for i,b in ipairs(H.bridges) do
+        if math.abs(x-b.x)<=b.w/2 and math.abs(z-b.z)<=b.d/2 then
+            return ({"eggs","portals","rescue","rescue"})[i]
+        end
+    end
+    return nil
+end
+function M.onLegacyStarter(x,z)
+    local along,side=math.max(math.abs(x),math.abs(z)),math.min(math.abs(x),math.abs(z))
+    return M.onLink("starter",x,z) or x*x+z*z<=24*24 or (along>=21 and along<=92 and side<=9)
+        or (along>=45 and along<=65 and side<=18) or (along-94)^2+side^2<=17^2
+end
+-- Overlapping shore still receives the original wave/capture logic.
+function M.onHubSafe(x,z)
+    local d=M.hubDistrict(x,z)
+    -- Separate dry transit spine is safe even at the intentional bank-side
+    -- overlap. The original bank itself always retains banking semantics.
+    if d=="rescue" and x*x+z*z>18^2 then return true end
+    return d~=nil and not M.onLegacyStarter(x,z)
+end
+function M.firstStarterSupport(x,z)
+    -- Fresh Roblox spawn, or existing authoritative bank/transit recovery.
+    -- Never an entire wing/portal or arbitrary expanded region.
+    return x*x+z*z<=24^2 or x*x+(z-M.Hub.spawn.z)^2<=12^2
+end
 function M.linkSide(x,z)
     if type(x)~="number" or type(z)~="number" or x~=x or z~=z
         or math.abs(x)>M.Link.halfWidth or z<M.Link.startZ or z>M.Link.endZ then return nil end
@@ -68,20 +128,45 @@ for i,index in ipairs({1,2,4}) do
     table.insert(storm.bridges,bridge("storm_bridge_"..i,storm.x,storm.z,d,93,distance-r+5,32))
     table.insert(storm.routes,table.freeze({dx=d.dx,dz=d.dz,span=80,start=255,finish=103}))
 end
-for _,zone in ipairs({outer,storm}) do
+-- Later districts are physically separate with three supported rescue lanes.
+local function later(id,title,x,z,palette,hubTitle,routeTitles,spacing,radius)
+    local zone={id=id,title=title,x=x,z=z,
+        sea={minX=x-380,maxX=x+380,minZ=z-340,maxZ=z+340},
+        bounds={minX=x-spacing-radius,maxX=x+spacing+radius,minZ=z-spacing-radius,maxZ=z+98},
+        spawn={x=x,z=z},islands={},bridges={},routes={}}
+    table.insert(zone.islands,island(id.."_hub",hubTitle,x,z,96,palette,0))
+    for i,index in ipairs({1,2,4}) do
+        local d=dirs[index]
+        table.insert(zone.islands,island(id.."_"..d.name,routeTitles[i],x+d.dx*spacing,z+d.dz*spacing,radius,palette,i))
+        table.insert(zone.bridges,bridge(id.."_bridge_"..i,x,z,d,93,spacing-radius+6,32))
+        table.insert(zone.routes,table.freeze({dx=d.dx,dz=d.dz,span=80,start=spacing+radius,finish=103}))
+    end
+    return zone
+end
+local ember=later("embervault","Embervault Foundry",4800,1200,"ember","Sunforge Exchange",
+    {"Crimson Crucible","Cinder Crown","Molten Monolith"},186,72)
+local aurora=later("aurora","Aurora Sanctuary",7900,1200,"aurora","Prismatic Exchange",
+    {"Northlight Garden","Starfall Spire","Glacier Grove"},205,78)
+M.ZoneOrder=table.freeze({"outer","stormglass","embervault","aurora"})
+M.StageOrder=table.freeze({"starter","stormglass","embervault","aurora"})
+for _,zone in ipairs({outer,storm,ember,aurora}) do
     table.freeze(zone.islands); table.freeze(zone.bridges); table.freeze(zone.routes)
     table.freeze(zone.sea); table.freeze(zone.bounds); table.freeze(zone.spawn); table.freeze(zone)
 end
-M.Zones=table.freeze({outer=outer,stormglass=storm})
+M.Zones=table.freeze({outer=outer,stormglass=storm,embervault=ember,aurora=aurora})
 M.Gates=table.freeze({
-    table.freeze({id="main2_gate",from="starter",to="stormglass",x=12.6,z=-12.6,nx=.7071,nz=-.7071,
-        width=24,height=28,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
+    table.freeze({id="main2_gate",from="starter",to="stormglass",x=-110,z=-192,nx=1,nz=0,
+        width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
     table.freeze({id="main1_ferry",from="starter",to="outer",x=-5,z=101,nx=0,nz=1,
         width=12,height=12,requiresEarnedUnlock=false,title="OUTER HARBOR FERRY"}),
     table.freeze({id="outer_ferry_back",from="outer",to="starter",x=-22,z=outer.z,nx=-1,nz=0,
         width=14,height=14,requiresEarnedUnlock=false,title="STARTER HARBOR FERRY"}),
     table.freeze({id="storm_return",from="stormglass",to="starter",x=1680,z=1228,nx=0,nz=1,
-        width=36,height=34,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
+        width=36,height=34,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
+    table.freeze({id="ember_gate",from="stormglass",to="embervault",x=1718,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="EMBERVAULT GATE"}),
+    table.freeze({id="ember_return",from="embervault",to="stormglass",x=4762,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO STORMGLASS"}),
+    table.freeze({id="aurora_gate",from="embervault",to="aurora",x=4838,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="AURORA GATE"}),
+    table.freeze({id="aurora_return",from="aurora",to="embervault",x=7862,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO EMBERVAULT"}),
 })
 M.StarterArrival=table.freeze({x=0,z=0})
 M.WaveClasses=table.freeze({
@@ -96,9 +181,7 @@ local function inBounds(bounds,x,z)
 end
 function M.onStarter(x,z)
     if not(finite(x) and finite(z)) then return false end
-    local along,side=math.max(math.abs(x),math.abs(z)),math.min(math.abs(x),math.abs(z))
-    return M.onLink("starter",x,z) or x*x+z*z<=24*24 or (along>=21 and along<=92 and side<=9)
-        or (along>=45 and along<=65 and side<=18) or (along-94)^2+side^2<=17^2
+    return M.onLegacyStarter(x,z) or M.hubDistrict(x,z)~=nil
 end
 function M.onWalkable(zoneId,x,z)
     if zoneId=="starter" then return M.onStarter(x,z) end

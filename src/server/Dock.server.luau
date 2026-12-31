@@ -8,6 +8,8 @@ local S=require(Rep.Shared.Stamina)
 local Mission=require(Rep.Shared.Mission)
 local Profiles=require(script.Parent.Profiles)
 local Pet=require(script.Parent.PetService)
+-- Old isolated harnesses without this module keep base-six behavior.
+local hasCarry,Carry=pcall(function() return require(Rep.Shared.CarryCapacity) end)
 -- Optional side course. Without its module the harbor simply runs as normal.
 local hasObby,Obby=pcall(function() return require(script.Parent.SecretObbySession) end)
 -- Optional only for old isolated sim fixtures that lack the map modules.
@@ -18,11 +20,11 @@ end)
 -- Optional for historical strict fixtures; actual Rojo server has the module.
 local hasEvidence,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
 local evidenceWriter=nil
-local All=if hasMap then Storm.All else C
-local StarterMovementBounds=table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
+local All=if hasMap then (Storm.AllMaps or Storm.All) else C
+local StarterMovementBounds=if hasMap then Map.StarterMovementBounds else table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
 local function zone(player) return if hasMap then Transit.zone(player) else "starter" end
 local function remoteRoute(current)
-    return if current=="outer" then Outer elseif current=="stormglass" then Storm else nil
+    return if current=="outer" then Outer elseif current=="stormglass" then Storm else Storm and Storm.Extras and Storm.Extras[current]
 end
 local Net=Rep.Dock
 local epoch=workspace:GetServerTimeNow()
@@ -31,7 +33,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isTransitioning(player))
+        return p~=nil and p.ready==true and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -48,7 +50,7 @@ if hasMap and hasEvidence then
         local char=player.Character
         if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last
             or not char or p.character~=char or now()<p.waitUntil
-            or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isTransitioning(player) then return nil end
+            or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isPending(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
         local root=char:FindFirstChild("HumanoidRootPart")
         if not hum or not root or hum.Health<=0 or root.Anchored then return nil end
@@ -137,7 +139,12 @@ local function bits(data,count)
     for i=1,count do t[i]=if data[i] then "1" else "0" end
     return table.concat(t)
 end
+local function publishCarry(player,p)
+    local limit=R.capacity(p,C)
+    if player:GetAttribute("CarryLimit")~=limit then player:SetAttribute("CarryLimit",limit) end
+end
 local function sync(player,p)
+    publishCarry(player,p)
     local flock={}
     for i,id in ipairs(p.flock) do
         flock[i]=tostring(All.Spots[id].kind)..(if p.carriedGold[id] then "g" else "")
@@ -161,6 +168,19 @@ local function sync(player,p)
         end
         player:SetAttribute("StormTaken",table.concat(storm))
         player:SetAttribute("StormBeacons",Storm.beaconBits(p))
+        if Storm.Extras then
+            for _,id in ipairs({"embervault","aurora"}) do
+                local route=Storm.Extras[id]
+                local extra={}
+                for i=1,#route.Spots do
+                    local spot=route.StartId+i
+                    extra[i]=if p.taken[spot]==math.huge then "2" elseif p.taken[spot] then "1" else "0"
+                end
+                local prefix=if id=="embervault" then "Ember" else "Aurora"
+                player:SetAttribute(prefix.."Taken",table.concat(extra))
+                player:SetAttribute(prefix.."Marks",route.markBits(p))
+            end
+        end
     end
     player:SetAttribute("Album",bits(p.seen,#C.Birds))
     player:SetAttribute("Saved",p.total)
@@ -299,7 +319,7 @@ end
 -- pose on ordinary Heartbeats is deliberately NOT a server hitch.
 -- Bound every possible intervening path, not just the claimed endpoints.
 local function hitchHazardFree(current,previous,safe,gap)
-    if current=="stormglass" then return true end -- currently calm
+    if current=="stormglass" or (Storm.Extras and Storm.Extras[current]) then return true end -- currently calm
     local radius=11+S.Allowance*gap+math.sqrt((safe.x-previous.x)^2+(safe.z-previous.z)^2)
     local steps=math.ceil((gap+.1)/.04)
     for i=0,steps do
@@ -479,7 +499,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
         Pet.bank(player,value)
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
-        if value==C.Limit then signal(player,p,"FullFlock") end
+        if value>=R.capacity(p,C) then signal(player,p,"FullFlock") end
     end
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
@@ -498,9 +518,12 @@ if hasMap then
         local built=g~=nil and type(g:GetAttribute("GeometryParts"))=="number"
             and g:FindFirstChild("outer")~=nil and g:FindFirstChild("stormglass")~=nil
             and g:FindFirstChild("StarterLink")~=nil
+        if built and Storm.Extras then
+            for id in pairs(Storm.Extras) do if not g:FindFirstChild(id) then built=false;break end end
+        end
         if built then
-            for _,id in ipairs({"main1_ferry","outer_ferry_back","main2_gate","storm_return"}) do
-                local gate=g:FindFirstChild(id)
+            for _,spec in ipairs(Map.Gates) do
+                local gate=g:FindFirstChild(spec.id)
                 local anchor=gate and gate:FindFirstChild("Server transit prompt anchor")
                 local prompt=anchor and anchor:FindFirstChild("VerifiedTransit")
                 if not prompt or not prompt:IsA("ProximityPrompt") then built=false;break end
@@ -524,7 +547,8 @@ if hasMap then
             skillIdle=e.skillIdle,physical=p.total,xp=p.points,lifetimeCreditedDucks=e.lifetimeCreditedDucks,
             inventory=e.inventory,rarities=e.rarities,unlockedJumpStage=j.unlockedStage,
             appliedJumpStage=if freshDeck then j.appliedStage else 1,
-            expedition=e.expedition}
+            expedition=e.expedition,routeMarks={stormglass=Storm.beaconCount(Storm.beaconBits(p)),
+                embervault=if Storm.Extras then Storm.Extras.embervault.markCount(p) else 0}}
         -- Validated immutable private PetService proof; no client grant.
         -- MapTransitRules independently validates it; nil remains locked.
     end
@@ -540,7 +564,11 @@ if hasMap then
             local char=player.Character
             local r=char and char:FindFirstChild("HumanoidRootPart")
             local hum=char and char:FindFirstChildOfClass("Humanoid")
-            if not r or not hum or char~=p.character or hum.Health<=0 then return false end
+            if not r or not hum or char~=p.character or hum.Health<=0 or r.Anchored then return false end
+            local grounded,kind=support(r,hum,source)
+            local m=p.motion
+            if not grounded or kind~="deck" or not m or m.character~=char or m.zone~=source
+                or m.supported~=true or m.supportKind~="deck" or math.abs(workspace:GetServerTimeNow()-m.t)>.16 then return false end
             return math.abs(e.x-r.Position.X)<=.25 and math.abs(e.z-r.Position.Z)<=.25
                 and math.abs(e.feetY-C.feet(r,hum))<=.25 and math.abs(e.x-p.last.x)<=1.5
                 and math.abs(e.z-p.last.z)<=1.5 and math.abs(r.Position.Y-p.last.y)<=1.5
@@ -548,7 +576,13 @@ if hasMap then
         prepare=function(player,receipt)
             local p=roster[player]
             if not p or #p.flock~=0 or (receipt.to~="starter" and not remoteRoute(receipt.to)) then return false end
-            if receipt.to=="stormglass" and (receipt.gateId~="main2_gate" or receipt.from~="starter") then return false end
+            if receipt.mode~="fast_travel" then
+                local known=false
+                for _,gate in ipairs(Map.Gates) do
+                    if gate.id==receipt.gateId and gate.from==receipt.from and gate.to==receipt.to then known=true;break end
+                end
+                if not known then return false end
+            end
             -- The receipt is generated only inside private MapExpansionSession
             -- after T.main2Eligible and actual support/proximity proof. No
             -- separate debug teleport, permit grant, or client request here.
@@ -566,8 +600,12 @@ if hasMap then
             local r=char and char:FindFirstChild("HumanoidRootPart")
             local hum=char and char:FindFirstChildOfClass("Humanoid")
             if not p or not r or not hum or p.character~=char or hum.Health<=0 or #p.flock~=0 then return false end
+            local e=Pet.zoneEvidence(player)
+            if not e or not e.skillIdle or (hasObby and Obby.shouldSuspendHarbor(player)) then return false end
             if math.abs(r.Position.X-receipt.arrival.x)>.25 or math.abs(r.Position.Z-receipt.arrival.z)>.25
                 or math.abs(C.feet(r,hum)-Map.Floor)>.5 then return false end
+            local supported,kind=support(r,hum,receipt.to)
+            if not supported or kind~="deck" then return false end
             if remoteRoute(receipt.to) then return seedRemote(player,p,r,hum,now(),receipt.to) end
             if receipt.to~="starter" then return false end
             hum.JumpPower=58
@@ -691,6 +729,12 @@ local function linkedCross(player,p,root,human,t,current)
     return true
 end
 local function update(player,p,t,frameDt)
+    -- UI only: ordinary capture always checks current proof independently.
+    -- Poll lightly when equip changes without a rescue sync.
+    if not p.nextCarryUI or t>=p.nextCarryUI then
+        p.nextCarryUI=t+.1
+        publishCarry(player,p)
+    end
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then invalidateEvidence(player);Pet.cancel(player); return end
     if t<p.waitUntil then invalidateEvidence(player);return end
@@ -711,7 +755,7 @@ local function update(player,p,t,frameDt)
     end
     if p.wasObby then p.wasObby=nil end
     if hasMap then
-        if Transit.isTransitioning(player) then invalidateEvidence(player);return end
+        if Transit.isPending(player) then invalidateEvidence(player);return end
         local current=zone(player)
         if linkedCross(player,p,root,human,t,current) then return end
         if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end
@@ -728,17 +772,17 @@ local function update(player,p,t,frameDt)
     local ok,credit
     local grounded,kind,supportY
     if hasMap then
-        -- Keep exact starter +-125 envelope, original 11-stud burst budget
-        -- and spawn radius24. Vertical authority is the frozen supported
-        -- JumpService flight envelope, not an arbitrary global raised Y cap.
-        if not (math.abs(x)<=125 and math.abs(z)<=125 and math.abs(y)<1e4 and feet==feet and feet>=-2 and feet<=78) then
+        -- New authoritative footprint extends north to the actual spawn plaza.
+        -- Horizontal burst, raycast, jump envelope and finite checks unchanged.
+        if not (Map.starterEnvelope(x,z)
+            and math.abs(y)<1e4 and feet==feet and feet>=-2 and feet<=78) then
             starterFail(player,p,root,human,t);return
         end
         grounded,kind,supportY=support(root,human,"starter")
         if previous then
             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
         else
-            ok=x==x and z==z and x*x+z*z<=24^2 and grounded and kind=="deck"
+            ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
             credit=11
         end
         ok=ok and feet==feet and feet>=-2 and feet<=78
@@ -770,6 +814,12 @@ local function update(player,p,t,frameDt)
     local shield=function() return Pet.shield(player,p) end
     local _,along,side=C.locate(x,z)
     local event,value,score
+    -- A player on the exact new safe deck (or valid jump directly above it)
+    -- is only traversing to another district. Never run capture, bank or
+    -- breaker receipts there. Older overlap remains original rescue logic.
+    if hasMap and feet>=C.WaterLine and Map.onHubSafe(x,z) then
+        publishEvidence(player,p,root,human);return
+    end
     if feet<C.WaterLine or not C.onPath(along,side) then
         event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield)
         if event=="Soak" then
@@ -793,7 +843,7 @@ local function update(player,p,t,frameDt)
         Pet.bank(player,value)
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
-        if value==C.Limit then signal(player,p,"FullFlock") end
+        if value>=R.capacity(p,C) then signal(player,p,"FullFlock") end
     end
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
@@ -828,6 +878,11 @@ end)
 local function join(player)
     if roster[player] then return end
     local p=R.new()
+    if hasCarry then
+        -- Capacity derives from freshly verified private inventory, never
+        -- client attributes, previews or a persisted capacity number.
+        p.readCarryLimit=function() return Carry.limit(Pet.zoneEvidence(player),C.Limit) end
+    end
     p.waitUntil,p.nextTrim,p.nextSwap,p.trips,p.logged=0,0,0,0,{}
     roster[player]=p
     -- Hold a newly spawned character only for the duration of a live profile load.
@@ -894,6 +949,31 @@ Run.Heartbeat:Connect(function(frameDt)
     last=t
     local spot,_,number=C.golden(t)
     crew.golden,crew.goldNumber=spot,number
+    -- A personal duck is never stolen by another player. Speed subsequent
+    -- successful-bank refills only, based on authoritative living ready crew
+    -- in this zone. Snapshot before any player moves for this heartbeat:
+    -- departure/order/iteration cannot re-time an already-banked duck.
+    local counts={}
+    local eligible={}
+    for pl,p in pairs(roster) do
+        local char=pl.Character
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if pl.Parent and p.ready and hum and root and hum.Health>0 and not root.Anchored
+            and p.faultCharacter~=char and (not hasObby or not Obby.shouldSuspendHarbor(pl))
+            and (not hasMap or not Transit.isPending(pl)) then
+            local current=zone(pl)
+            if type(current)=="string" and current~="" then eligible[pl]=current;counts[current]=(counts[current] or 0)+1 end
+        end
+    end
+    for pl,p in pairs(roster) do
+        local active=eligible[pl] and counts[eligible[pl]] or 1
+        local refill=R.refillFor(C,active)
+        if p.refillSeconds~=refill then
+            p.refillSeconds=refill
+            pl:SetAttribute("DuckRefillSeconds",refill)
+        end
+    end
     for pl,p in pairs(roster) do
         if p.ready and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
             local ok,why=pcall(update,pl,p,t,frameDt)

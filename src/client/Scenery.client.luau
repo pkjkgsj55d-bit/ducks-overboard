@@ -198,11 +198,18 @@ local function animate(t)
     end
 end
 build()
-local function lowEffects() detail.Parent=if player:GetAttribute("LowFX")==true then nil else root end
+local function lowEffects()
+    local zone=player:GetAttribute("MapZone")
+    local on=not zone or zone=="starter" or zone=="outer"
+    root.Parent=if on then workspace else nil
+    detail.Parent=if not on or player:GetAttribute("LowFX")==true then nil else root
+end
 lowEffects()
 player:GetAttributeChangedSignal("LowFX"):Connect(lowEffects)
+player:GetAttributeChangedSignal("MapZone"):Connect(lowEffects)
 local elapsed=0
 Run.Heartbeat:Connect(function(dt)
+    if not root.Parent then elapsed=0;return end
     elapsed+=dt
     local interval=if player:GetAttribute("LowFX")==true then 1/12 else 1/30
     if elapsed<interval then return end

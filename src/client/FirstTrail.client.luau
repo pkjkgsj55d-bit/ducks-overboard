@@ -7,6 +7,7 @@ local player=Players.LocalPlayer
 local Shared=Rep:WaitForChild("Shared")
 local C=require(Shared:WaitForChild("Config"))
 local T=require(Shared:WaitForChild("FirstTrail"))
+local hasHub,Map=pcall(function() return require(Shared:WaitForChild("MapExpansionPolicy")) end)
 local Egg=require(Shared:WaitForChild("PetCatalog")).Eggs[1]
 local Net=Rep:WaitForChild("Dock")
 local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
@@ -49,6 +50,10 @@ local function goal(x,z,t)
         return hx,hz,mint,false
     end
     if saved==0 then
+        if hasHub and Map.hubDistrict(x,z) and x*x+z*z>22^2 then
+            target=nil
+            return 0,0,gold,false
+        end
         local lane,along=C.locate(x,z)
         if target then
             local spot=C.Spots[target]
@@ -96,7 +101,7 @@ connection=Run.RenderStepped:Connect(function()
     local tx,tz,color,point=goal(x,z,clock-epoch)
     if not tx then hide() return end
     local slide=if low then 0 else clock*3.2
-    local marks=T.marks(T.path(C,x,z,tx,tz),3,Gap,slide,Count)
+    local marks=T.marks(T.path(C,x,z,tx,tz,if hasHub then Map else nil),3,Gap,slide,Count)
     shown=true
     for i,a in ipairs(arrows) do
         local m=marks[i]

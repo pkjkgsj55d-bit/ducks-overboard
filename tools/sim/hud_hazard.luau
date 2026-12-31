@@ -69,3 +69,50 @@ p:SetAttribute("LocalPetPanelOpen",false)
 for _=1,4 do put(9,-36,6) end
 assert(gui.DisplayOrder==3 and warning.Parent.Visible,"normal HUD did not restore after modal close")
 print("PASS real Lookout journal auto-close, pet-modal hazard layering, cinematic exclusion and dry recovery")
+-- Mount the actual fast-travel UI beside real Lookout, not a synthetic hazard
+-- attribute. This is the precise modal collision found in review.
+local travelAction=Instance.new("RemoteEvent");travelAction.Name="FastTravelAction";travelAction.Parent=net
+local travelState=Instance.new("RemoteEvent");travelState.Name="FastTravelState";travelState.Parent=net
+runScript("FastTravelClient",ctx)
+local travel=p.PlayerGui.FastTravelGui
+setSize(travel,844,332)
+local launcher=travel:FindFirstChild("FastTravelButton")
+local modal=travel:FindFirstChild("FastTravelModal")
+local function openTravel()
+    assert(gui.DisplayOrder==3 and launcher.Visible,"dry launcher is not visible")
+    launcher.Activated:Fire()
+    assert(modal.Visible,"actual fast travel modal did not open")
+end
+openTravel()
+for feet=6,1.6,-.6 do put(11.5,-36,feet) end
+for _=1,10 do put(12,-36,1.6) end
+assert(gui.DisplayOrder==5 and warning.Parent.Visible,"real water warning lost")
+assert(travel.DisplayOrder<gui.DisplayOrder and not modal.Visible and not launcher.Visible,"travel modal obscures urgent water warning")
+launcher.Activated:Fire()
+travel:SetAttribute("OpenStoreRequest",1)
+assert(not modal.Visible,"travel modal reopened during urgent water warning")
+for feet=1.6,6,.6 do put(10,-36,feet) end
+for _=1,10 do put(9,-36,6) end
+assert(gui.DisplayOrder==3 and launcher.Visible and not modal.Visible,"dry recovery did not restore locked launcher")
+-- Hatch cinematic is never interrupted, even when its own Lookout is disabled.
+openTravel()
+local hatch=Instance.new("ScreenGui");hatch.Name="HatchCinema";hatch.Parent=p.PlayerGui
+gui.Enabled=false
+assert(not modal.Visible and not launcher.Visible and travel.DisplayOrder<5,"travel overdraws hatch cinematic")
+hatch:Destroy();gui.Enabled=true
+for _=1,4 do put(9,-36,6) end
+assert(gui.DisplayOrder==3 and launcher.Visible and not modal.Visible,"dry post-cinematic launcher not restored")
+-- Now wait on a dry real pier for the genuine moving wave forecast. The
+-- modal must close when Lookout raises the jump-warning display layer.
+openTravel()
+local waveSeen=false
+for _=1,1800 do
+    put(9,-36,6)
+    if gui.DisplayOrder==5 then
+        waveSeen=true
+        assert(travel.DisplayOrder<5 and not modal.Visible and not launcher.Visible,"travel modal conceals actual wave warning")
+        break
+    end
+end
+assert(waveSeen,"actual moving-wave warning never reached dry pier")
+print("PASS real FastTravel + Lookout: dry modal, urgent water and wave auto-close, no re-open, hatch exclusion, dry recovery")

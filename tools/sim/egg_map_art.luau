@@ -1,6 +1,6 @@
 -- Exercise the actual server map egg install under the strict Roblox API mock.
 VERBOSE=false
-runScript("Dock",{}); step(1/30)
+-- The harness now runs actual generated map/Dock/Jump/Transit from main_spawn_hub_setup.
 local holder=assert(workspace:FindFirstChild("PetEggs"))
 local p=loadstring(SRC.PetCatalog)()
 assert(#holder:GetChildren()==4,"two models and two direct shell Parts")
@@ -28,8 +28,24 @@ for _,egg in ipairs(p.Eggs) do
  end
  if egg.id=="harbor" then assert(count==26 and wedges==8) else assert(count==42 and wedges==6) end
 end
-local pl,root=addPlayer("EggArt",844,390,2); Players.PlayerAdded:Fire(pl)
-for _=1,15 do step(1/30) end
+local actor=once("EggArt")
+local pl,root=actor.p,actor.r
+for _=1,30 do step(1/30) end
+local function walk(x,z)
+ for _=1,1200 do
+   local p=root.Position;local dx,dz=x-p.X,z-p.Z;local d=math.sqrt(dx*dx+dz*dz)
+   if d<.05 then for _=1,5 do step(1/30) end;return end
+   local g=math.min(d,18/30)
+   root.CFrame=CFrame.new(p.X+dx/d*g,9,p.Z+dz/d*g)
+   root.AssemblyLinearVelocity=Vector3.new(dx/d*18,0,dz/d*18)
+   step(1/30)
+ end
+ error("never reached real egg")
+end
+walk(106,-192);walk(106,-182)
+local E=server.cache.AcceptedMovementEvidence
+assert(E.read(pl) and E.read(pl).supported,"actual generated egg district accepted")
+assert((pl:GetAttribute("Flock") or "")=="")
 -- Enter the genuine server-authoritative hatch path with original starter balance.
 local ctx={player=pl}
 local before=assert(petState.EggArt).tokens

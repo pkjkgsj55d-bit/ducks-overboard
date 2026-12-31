@@ -36,7 +36,7 @@ function T.pick(C,taken,t,x,z)
     return best
 end
 -- Points to walk through, in order, ending at the target.
-function T.path(C,x,z,tx,tz)
+local function legacyPath(C,x,z,tx,tz)
     local lane,along,side=C.locate(x,z)
     local toLane,toAlong,toSide=C.locate(tx,tz)
     local d,to=C.Lanes[lane],C.Lanes[toLane]
@@ -47,6 +47,70 @@ function T.path(C,x,z,tx,tz)
     if toAlong>T.Mouth and toSide>7 then table.insert(points,{to.x*toAlong,to.z*toAlong}) end
     table.insert(points,{tx,tz})
     return points
+end
+-- Route through the actual district bridge graph. The long safe rescue
+-- bridge has a bank-side bend, not a crossing through live duckling sites.
+function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{number}}
+    if not M then return legacyPath(C,x,z,tx,tz) end
+    local from,to=M.hubDistrict(x,z),M.hubDistrict(tx,tz)
+    if not from and not to then return legacyPath(C,x,z,tx,tz) end
+    if from=="rescue" and not to and x*x+z*z<=24^2 then return legacyPath(C,x,z,tx,tz) end
+    local H=M.Hub
+    local points={{x,z}}
+    local function add(a: number,b: number)
+        local q=points[#points]
+        if (a-q[1])^2+(b-q[2])^2>.0001 then table.insert(points,{a,b}) end
+    end
+    local function legacy(a: number,b: number,c: number,d: number)
+        for _,q in ipairs(legacyPath(C,a,b,c,d)) do add(q[1],q[2]) end
+    end
+    local function onIsland(p: any,a: number,b: number)
+        return (a-p.x)^2+(b-p.z)^2<=p.r*p.r
+    end
+    local function toPlaza()
+        if from=="eggs" or from=="portals" then add(x,H.spawn.z);add(0,H.spawn.z)
+        elseif from=="rescue" then
+            if z>=-30 and x>-30 then add(x,-20);add(-32,-20) else add(-32,z) end
+            add(-32,-162);add(0,H.spawn.z)
+        elseif not from then
+            if x*x+z*z>24^2 then legacy(x,z,0,0) end;add(-8,-20);add(-32,-20);add(-32,-162);add(0,H.spawn.z)
+        end
+    end
+    local function towardBank()
+        if from=="rescue" then
+            if z>=-24 then add(x,-20) else add(-32,z);add(-32,-20) end
+        elseif from=="spawn" then
+            add(-32,-162);add(-32,-20)
+        else
+            toPlaza();add(-32,-162);add(-32,-20)
+        end
+        add(-8,-20);add(0,0)
+    end
+    if not to then
+        towardBank();legacy(0,0,tx,tz);return points
+    end
+    if from==to and from=="spawn" then return {{x,z},{tx,tz}} end
+    if from==to and (from=="eggs" or from=="portals") then
+        if onIsland(H[from],x,z) and onIsland(H[from],tx,tz) then return {{x,z},{tx,tz}} end
+        return {{x,z},{x,H.spawn.z},{tx,H.spawn.z},{tx,tz}}
+    end
+    if to=="rescue" then
+        -- No current first-trail target lies on the bridge, but preserve
+        -- arbitrary path requests with real elbow/spine waypoints.
+        if from=="rescue" then
+            if z>=-30 and x>-30 then add(x,-20);add(-32,-20) else add(-32,z) end
+        elseif from=="spawn" then add(-32,-162)
+        elseif not from then if x*x+z*z>24^2 then legacy(x,z,0,0) end;add(-8,-20);add(-32,-20)
+        else toPlaza();add(-32,-162) end
+        if tz>=-30 and tx>-32 then add(-32,-20);add(tx,-20) else add(-32,tz) end
+        add(tx,tz);return points
+    end
+    if from=="spawn" then
+        if to=="eggs" then add(math.max(48,x),H.spawn.z)
+        elseif to=="portals" then add(math.min(-48,x),H.spawn.z) end
+    else toPlaza() end
+    if to=="eggs" or to=="portals" then add(tx,H.spawn.z) end
+    add(tx,tz);return points
 end
 -- Closest point on the bank ring, for the way home.
 function T.home(C,x,z)
