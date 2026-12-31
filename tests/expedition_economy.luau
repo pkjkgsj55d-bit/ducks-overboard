@@ -105,17 +105,44 @@ test("ordinary fractional boost carries; 250x remains exact and does not stack",
  local actual,unchanged=M.creditAward(s,6,250); eq(actual,1500); eq(unchanged,carry)
  eq(pcall(M.creditAward,s,1,251),false)
 end)
-test("earned-only transparent wheel: exact 10k odds, one per threshold, replay fixed",function()
+test("earned-only transparent wheel: exact 10k odds, fixed normal-tier pets and replay",function()
  local counts={}
- for roll=1,10000 do local reward=M.wheelPrize(roll); counts[reward]=(counts[reward] or 0)+1 end
- for _,x in ipairs(M.WheelRewards) do eq(counts[x.gems],x.weight) end
+ for roll=1,10000 do
+  local reward=M.wheelPrize(roll)
+  counts[reward]=(counts[reward] or 0)+1
+ end
+ for _,x in ipairs(M.WheelRewards) do eq(counts[x],x.weight) end
+ eq(M.wheelPrize(4000).gems,1); eq(M.wheelPrize(4001).gems,2)
+ eq(M.wheelPrize(7001).item,"beacon_charm")
+ eq(M.wheelPrize(9001).species,"comet"); eq(M.wheelPrize(9801).species,"jackal")
  local op={id="spin",kind="spin",key="voyage_30",roll=10000}
  local s,c,r,why=M.apply(nil,999,op,evidence(29)); eq(r,nil); eq(why,"NOT_EARNED"); eq(c,999)
- s,c,r=M.apply(s,c,op,evidence(30)); eq(s.gems,10); eq(c,999); eq(r.amount,10)
- local replay,_,same=M.apply(s,c,op,evidence(30)); eq(replay.gems,10); eq(same.roll,10000)
+ local applied
+ s,c,r,why,applied=M.apply(s,c,op,evidence(30)); eq(s.gems,0); eq(c,999); eq(applied,true)
+ eq(r.currency,"pet"); eq(r.species,"jackal"); eq(r.variant,"Normal"); eq(r.tier,"Normal"); eq(r.amount,1)
+ local replay,_,same,_,fresh=M.apply(s,c,op,evidence(30)); eq(replay.gems,0); eq(same.roll,10000); eq(fresh,false)
  local _,_,no,wrong=M.apply(s,c,{id="spin",kind="spin",key="voyage_30",roll=1},evidence(30)); eq(no,nil); eq(wrong,"RECEIPT_MISMATCH")
  local _,_,no2,twice=M.apply(s,c,{id="spin2",kind="spin",key="voyage_30",roll=1},evidence(1000)); eq(no2,nil); eq(twice,"ALREADY_SPUN")
  eq(pcall(M.wheelPrize,0),false); eq(pcall(M.wheelPrize,10001),false)
+end)
+test("wheel accessory unique, exact disclosed 3-gem fallback and pet duplicates remain useful",function()
+ local e=evidence(800)
+ local s,c,r=M.apply(nil,99,{id="acc",kind="spin",key="voyage_30",roll=7001},e)
+ eq(r.currency,"accessory"); eq(r.amount,1); eq(r.item,"beacon_charm"); eq(s.accessories.beacon_charm,true); eq(s.gems,0)
+ local applied
+ s,c,r,_,applied=M.apply(s,c,{id="fallback",kind="spin",key="voyage_100",roll=9000},e)
+ eq(r.currency,"gems"); eq(r.fallback,true); eq(applied,true); eq(r.amount,3); eq(s.gems,3)
+ local replay,_,same,_,fresh=M.apply(s,c,{id="fallback",kind="spin",key="voyage_100",roll=9000},e)
+ eq(replay.gems,3); eq(same.amount,3); eq(fresh,false)
+ s,c,r,_,applied=M.apply(s,c,{id="pet1",kind="spin",key="voyage_300",roll=9001},e)
+ eq(r.species,"comet"); eq(r.currency,"pet"); eq(r.amount,1); eq(applied,true)
+ s,c,r,_,applied=M.apply(s,c,{id="pet2",kind="spin",key="voyage_800",roll=9800},e)
+ eq(r.species,"comet"); eq(r.currency,"pet"); eq(r.amount,1); eq(r.variant,"Normal"); eq(r.tier,"Normal"); eq(applied,true); eq(s.gems,3); eq(c,99)
+ -- Future atomic adapter may add both independent intents as two copies of the same stack.
+ local broken=M.read(s); broken.receipts.pet2.species="jackal"; eq(pcall(M.read,broken),false)
+ broken=M.read(s); broken.receipts.fallback.amount=100; eq(pcall(M.read,broken),false)
+ broken=M.read(s); broken.accessories.beacon_charm=nil; eq(pcall(M.read,broken),false)
+ local reborn=M.apply(s,c,rebirth("p",0,true),e); eq(reborn.accessories.beacon_charm,true)
 end)
 test("invalid proof, purchases, corrupted receipts and wallet fail closed",function()
  local s=M.read(nil)
