@@ -42,10 +42,10 @@ def main():
     args = ap.parse_args()
     world = generate()
     objs = list(parts(world))
-    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows")}
+    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows")}
     assert len(list(parts(old_geo)))==713   # old spawn moved, all rescue art retained
     assert len(solids(old_geo))==14
-    assert len(objs)<1000 and len(solids(world))==22
+    assert len(objs)<1350 and len(solids(world))==34
     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
     for lane in LANES:
         group = world[lane]
@@ -69,21 +69,23 @@ def main():
     sea=world["OpenSea"]
     assert len(named(sea,"Ripple"))==64
     water=named(sea,"Water")[0]["$properties"]
-    assert water["Size"]==[1800,6,1800] and water["CFrame"][:3]==[0,0,0]
+    assert water["Size"]==[2550,6,2600] and water["CFrame"][:3]==[0,0,700]
     assert not water["CanCollide"] and not water["CanTouch"] and not water["CanQuery"]
     assert len(named(world["Shallows"],"Seabed"))==1
     if args.baseline:
         old=runpy.run_path(str(args.baseline))["generate"]()
-        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows")}
+        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows")}
         assert solids(old_geo)==solids(old_geo2),"legacy rescue collision geometry differs"
-        for label in ("Water","DeepShoal","ShallowShoal","Reef","Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light"):
+        for label in ("DeepShoal","ShallowShoal","Reef","Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light"):
             for before,after in paired(named(old["OpenSea"],label),named(sea,label)):
                 assert physics(before)==physics(after),(label,"sea geometry differs")
         for lane in LANES:
             for label in ("Board","LaneMark","Dock","Landing","Beach","Signpost","Stone","Coral","Frond","Leaf"):
+                # Honey/Bluebell signs are re-angled away from the real east/west bridge.
+                if label=="Signpost" and lane in ("Honey","Bluebell"):continue
                 for before,after in paired(named(old[lane],label),named(world[lane],label)):
                     assert physics(before)==physics(after),(lane,label,"geometry differs")
-        print("PASS exact old/new collision signatures and water/boat/cue/shore geometry")
+        print("PASS exact old/new rescue collision signatures and original boat/cue/shore geometry; water enlarged, two signs relocated")
     print("PASS preserved original rescue geometry, 13 exact walkable surfaces + seabed, 8 noncollidable braces, 64 ripples, every lane detail")
 
 if __name__=="__main__":

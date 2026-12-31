@@ -68,8 +68,7 @@ for lane,dir in ipairs(C.Lanes) do
     end
 end
 -- Append the new rescue cells only after the original 47 IDs.
-local scriptRef=getfenv().script
-local L=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
+local L=Cells
 C.LegacySpotCount=#C.Spots
 for cellIndex,cell in ipairs(L.StarterCells) do
     for j,spot in ipairs(L.starterSpots(cell)) do
