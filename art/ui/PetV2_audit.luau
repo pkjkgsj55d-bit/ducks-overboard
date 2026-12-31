@@ -36,9 +36,11 @@ assert(not select(2,I.odds(bad,egg)))
 assert(I.sameOdds(s,s,{egg}) and not I.sameOdds(s,bad,{egg}))
 assert(not I.changed(s,s) and I.changed(s,legacy))
 -- Real server rules retain independent 20% only on eligible active earned variant rolls.
-assert(Weather.at(1200).event and Weather.at(1200).event.variantBps==2000)
-assert(not Weather.at(1500).event)
-assert(Weather.rollVariant(false,1200,1)==nil and Weather.rollVariant(true,1200,2000)~=nil and Weather.rollVariant(true,1200,2001)==nil)
+local expiry=Weather.at(0).endTime
+assert(expiry==480 and Weather.CycleSeconds==1800)
+assert(Weather.at(expiry-1).event and Weather.at(expiry-1).event.variantBps==2000)
+assert(not Weather.at(expiry).event)
+assert(Weather.rollVariant(false,expiry-1,1)==nil and Weather.rollVariant(true,expiry-1,2000)~=nil and Weather.rollVariant(true,expiry-1,2001)==nil)
 for _,d in ipairs({{750,330},{844,390},{390,844},{360,640},{320,568},{1024,768},{1366,768},{1920,1080}}) do
  local w,h=d[1],d[2]
  local landscape,portrait,pw,ph,scale=Layout.measure(w,h)

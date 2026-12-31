@@ -1,6 +1,6 @@
 -- Actual PetClient event handlers against actual Dock/PetService. Only rendering is stubbed.
 VERBOSE=false
-clock=200
+clock=800 -- strict mock UTC clock is 1000 + clock, so starts at 1800
 os=table.clone(os) os.clock=function() return clock end
 SRC.PetVisuals=[=[
 return {mountPreview=function(view,id,animated) return function() end end,follow=function() end,cleanup=function() end,hatch=function() return nil,.75 end,skip=function() end,skill=function() end,cancelSkill=function() end}
@@ -86,7 +86,11 @@ local expected=string.format("%.2f%%",state().eggOdds.harbor[3].weight/100)
 local precise=false
 for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text==expected then precise=true end end
 assert(precise,"exact basis-point odds label missing")
-clock=500; step(.1)
+local now=workspace:GetServerTimeNow()
+local E=assert(server.cache.WorldEvents)
+local expiry=E.at(now).endTime
+assert(expiry-E.at(now).startTime==480 and now<expiry and E.at(now).event)
+clock+=expiry-now; step(.1)
 for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") then assert(not x.Text:find("separate earned roll",1,true),"expired variant label persisted") end end
 setSize(gui,390,844) advance(.25)
 click(button("TEAM"))
