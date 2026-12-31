@@ -80,7 +80,7 @@ for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find
 assert(selectedGold,"fusion output stack not selected")
 click(button("EGGS"))
 local label,variant=false,false
-for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") then if x.Text:find("Luck-adjusted odds ? active guarantees included",1,true) then label=true end; if x.Text:find("20%",1,true) and x.Text:find("separate earned roll",1,true) then variant=true end end end
+for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") then if x.Text:find("Luck-adjusted odds / active guarantees included",1,true) then label=true end; if x.Text:find("20%",1,true) and x.Text:find("separate earned roll",1,true) then variant=true end end end
 assert(label and variant,"actual adjusted odds or separate active 20% variant label missing")
 local expected=string.format("%.2f%%",state().eggOdds.harbor[3].weight/100)
 local precise=false
