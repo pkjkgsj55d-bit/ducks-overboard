@@ -4,9 +4,9 @@ local L = {Sea=3, Clear=150, Voxel=4, Floor=-8}
 -- deg is the compass angle (0 is Poppy pier, 90 Honey). wide runs around the horizon, deep runs outward.
 L.Islands = {
     -- Near islets, low and green
-    {deg=24,r=196,wide=36,deep=26,h=20}, {deg=66,r=204,wide=30,deep=24,h=15}, {deg=92,r=190,wide=38,deep=27,h=23},
+    {deg=54,r=236,wide=36,deep=26,h=20}, {deg=66,r=204,wide=30,deep=24,h=15}, {deg=92,r=190,wide=38,deep=27,h=23},
     {deg=124,r=520,wide=28,deep=24,h=14}, {deg=236,r=520,wide=36,deep=28,h=21}, {deg=268,r=194,wide=32,deep=24,h=16},
-    {deg=293,r=194,wide=38,deep=28,h=24}, {deg=338,r=206,wide=30,deep=25,h=15},
+    {deg=293,r=194,wide=38,deep=28,h=24}, {deg=306,r=236,wide=30,deep=25,h=15},
     -- Middle islands, rolling hills with room for villages
     {deg=2,r=335,wide=104,deep=62,h=72,village=true}, {deg=48,r=322,wide=78,deep=54,h=52},
     {deg=90,r=475,wide=110,deep=64,h=82,village=true}, {deg=132,r=680,wide=82,deep=56,h=56},
@@ -18,11 +18,12 @@ L.Islands = {
 }
 -- Scenic boats drift in the northern gulf; the former full circles would
 -- send cosmetic boats through the new playable southern district.
-L.Lanes = {241,250,156}
+L.Lanes = {245,265,285}
 function L.boatAt(radius,phase)
-    local a=-math.pi/2+(math.pi/2-.12)*math.sin(phase)
-    local heading=a+math.pi/2+math.atan2(.08*math.sin(phase),math.cos(phase))
-    return radius*math.cos(a),radius*math.sin(a),math.cos(heading),math.sin(heading)
+    -- Clear east/west channels outside the expanded north plaza and old piers.
+    local side=if radius>=255 and radius<=275 then -1 else 1
+    local x,z=side*radius,-10+75*math.sin(phase)
+    return x,z,0,if math.cos(phase)>=0 then 1 else -1
 end
 for i,s in ipairs(L.Islands) do
     local a = math.rad(s.deg)

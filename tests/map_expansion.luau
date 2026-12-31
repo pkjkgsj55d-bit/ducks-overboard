@@ -17,11 +17,20 @@ test("physical walkable union is approximately 10x, not 10x each axis",function(
     local added=area("outer",M.Zones.outer.bounds,.5)
     local ratio=(starter+added)/starter
     print("area sq studs starter",starter,"outer",added,"main map total",starter+added,"ratio",ratio)
-    assert(starter>10800.5 and starter<11250)
+    local legacy=0
+    for x=-111.0+.125,111,.25 do for z=-111.0+.125,M.Link.seamZ,.25 do
+        if M.onLegacyStarter(x,z) then legacy+=.25*.25 end
+    end end
+    assert(legacy>10800.5 and legacy<11250)
     local original=10800.5
+    assert((legacy+added)/original>=9.5 and (legacy+added)/original<=10.5,"prior linked map retained")
     local originalRatio=(starter+added)/original
-    print("physical linked union versus original",originalRatio)
-    assert(originalRatio>=9.5 and originalRatio<=10.5)
+    print("physical linked union plus grand hub versus original",originalRatio)
+    assert(starter>26000 and originalRatio>11.5)
+    for x=-106,106,.25 do assert(M.onWalkable("starter",x,M.Hub.spawn.z),"egg/portal bridge gap") end
+    for z=-162,-20,.25 do assert(M.onWalkable("starter",-32,z),"dry rescue spine gap") end
+    for x=-32,-8,.25 do assert(M.onWalkable("starter",x,-20),"bank elbow gap") end
+    for i=0,120 do local t=i/120;assert(M.onWalkable("starter",-32*t,-192+30*t),"plaza to spine gap") end
     for z=0,M.Zones.outer.z,.25 do
         local id=if z<M.Link.seamZ then "starter" else "outer"
         assert(M.onWalkable(id,0,z),"physical centerline gap z="..z)
@@ -82,8 +91,10 @@ test("all gates physically in source zone and fail closed, main spawn gate exact
     end
     assert(main2 and main2.from=="starter" and main2.to=="stormglass" and main2.requiresEarnedUnlock)
     assert(main2.width>=24 and main2.height>=28)
-    local radial=math.sqrt(main2.x^2+main2.z^2)
-    assert(radial>16 and math.sqrt(radial^2+(main2.width/2+1)^2)<24)
+    assert(M.hubDistrict(main2.x,main2.z)=="portals")
+    local H=M.Hub.portals
+    local radial=math.sqrt((main2.x-H.x)^2+(main2.z-H.z)^2)
+    assert(radial+main2.width/2+2<H.r,"actual gate and aperture on portal pavilion")
     eq(M.PortalsWired,false); eq(M.HazardsWired,false)
     eq(M.gateDecision("unknown",nil),false)
 end)

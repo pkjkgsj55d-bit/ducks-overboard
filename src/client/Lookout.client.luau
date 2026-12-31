@@ -8,6 +8,7 @@ local Select=game:GetService("GuiService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
+local hasHub,Hub=pcall(function() return require(Rep.Shared.MapExpansionPolicy) end)
 local hasHazard,Hazard=pcall(function() return require(Rep.Shared.Main1HazardRules) end)
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
 local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
@@ -228,7 +229,7 @@ local effects=button(page,225,458,195,46,"Effects • Full",mint)
 local save=txt(page,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
 local rulesLabel=txt(page,16,533,400,22,"RESCUE TOKENS / XP LEVELS",12,mint,true,Enum.Font.GothamBold)
 local rules={
-    txt(page,16,555,400,26,"Spend Rescue Tokens on companion eggs at the lighthouse.",12,cream,true),
+    txt(page,16,555,400,26,"Spend Rescue Tokens at the east Pet Egg Market.",12,cream,true),
     txt(page,16,581,400,26,"XP unlocks levels and titles; it is not spent.",12,cream,true),
     txt(page,16,607,400,26,"Longer flocks earn more XP: six ducks = 21.",12,cream,true),
     txt(page,16,581,400,26,"Jump a wave with ducklings: +1 XP for each.",12,cream,true),
@@ -669,7 +670,7 @@ local function render()
     end
     -- First hatch is a single suggested action, not a competing set of tutorials.
     if count==0 and started and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
-        title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at lighthouse"
+        title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at Pet Egg Market"
     end
     local human=player.Character:FindFirstChildOfClass("Humanoid")
     local inWater=human and C.feet(root,human)<C.WaterLine
@@ -677,7 +678,8 @@ local function render()
         title,tip="Get out of the water!","Swim to a pier and jump up"
         danger=true
     end
-    if r>C.Bank and not inRemote then
+    local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
+    if r>C.Bank and not inRemote and not hub then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -696,6 +698,11 @@ local function render()
         elseif count>0 and started and not inWater then
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
+    end
+    if hub and not inWater then
+        local d=Hub.hubDistrict(v.X,v.Z)
+        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="rescue" then "Duck Rescue Bridge" else "Grand Harbor Plaza"
+        tip=if count>0 then "Follow the safe rescue bridge to the bank" elseif d=="eggs" then "Hatch with earned Rescue Tokens" elseif d=="portals" then "Stormglass: earn access before travel" else "South: ducks  /  East: eggs  /  West: maps"
     end
     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
         title="Outer Harbor boardwalk"

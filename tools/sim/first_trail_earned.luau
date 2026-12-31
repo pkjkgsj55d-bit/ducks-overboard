@@ -146,8 +146,9 @@ local physical=p:GetAttribute("Saved")
 check(physical==1 and petState[p.Name].tokens==initial+physical*8,"first bank exact earned tokens")
 wait(.1)
 local tokenBefore=petState[p.Name].tokens
-follow(20,function() local q=r.Position;return (q.X-8)^2+(q.Z-8)^2<4 end)
+follow(60,function() local q=r.Position;return (q.X-106)^2+(q.Z+182)^2<4 end)
 check(E.read(p) and E.read(p).supported and E.read(p).zone=="starter","actual accepted egg arrival")
+check((p:GetAttribute("Flock") or "")=="","safe return bridge avoids accidental recollection")
 context={player=p};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
 wait(.7)
 check(p:GetAttribute("HasPet")==true and petState[p.Name].tokens==tokenBefore-40,"actual first hatch debit and pet ownership")

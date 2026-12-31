@@ -104,7 +104,7 @@ local function validBody(pl,m,e)
     local obby=e.activeObby==true
     if obby~=(zone=="obby") or (pl:GetAttribute("SecretObbyActive")==true and not obby) then return nil,"WRONG_ZONE" end
     if zone=="starter" then
-        if math.abs(m.x)>125 or math.abs(m.z)>125 or m.feetY< -2 or m.feetY>78 then return nil,"BAD_REGION" end
+        if not M.starterEnvelope(m.x,m.z) or m.feetY< -2 or m.feetY>78 then return nil,"BAD_REGION" end
     elseif M.Zones[zone] then
         local b=M.Zones[zone].sea
         if m.x<b.minX or m.x>b.maxX or m.z<b.minZ or m.z>b.maxZ or m.feetY< -2 or m.feetY>78 then return nil,"BAD_REGION" end

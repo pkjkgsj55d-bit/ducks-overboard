@@ -42,8 +42,10 @@ def main():
     args = ap.parse_args()
     world = generate()
     objs = list(parts(world))
-    assert len(objs) == 714
-    assert len(solids(world)) == 14
+    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows")}
+    assert len(list(parts(old_geo)))==713   # old spawn moved, all rescue art retained
+    assert len(solids(old_geo))==14
+    assert len(objs)<1000 and len(solids(world))==22
     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
     for lane in LANES:
         group = world[lane]
@@ -72,7 +74,8 @@ def main():
     assert len(named(world["Shallows"],"Seabed"))==1
     if args.baseline:
         old=runpy.run_path(str(args.baseline))["generate"]()
-        assert solids(world)==solids(old),"old and new collision geometry differs"
+        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows")}
+        assert solids(old_geo)==solids(old_geo2),"legacy rescue collision geometry differs"
         for label in ("Water","DeepShoal","ShallowShoal","Reef","Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light"):
             for before,after in paired(named(old["OpenSea"],label),named(sea,label)):
                 assert physics(before)==physics(after),(label,"sea geometry differs")
@@ -81,7 +84,7 @@ def main():
                 for before,after in paired(named(old[lane],label),named(world[lane],label)):
                     assert physics(before)==physics(after),(lane,label,"geometry differs")
         print("PASS exact old/new collision signatures and water/boat/cue/shore geometry")
-    print("PASS 714 parts, 13 exact walkable surfaces + seabed, 8 noncollidable braces, 64 ripples, every lane detail")
+    print("PASS preserved original rescue geometry, 13 exact walkable surfaces + seabed, 8 noncollidable braces, 64 ripples, every lane detail")
 
 if __name__=="__main__":
     main()
