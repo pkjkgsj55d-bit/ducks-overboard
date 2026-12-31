@@ -1,7 +1,8 @@
 -- Lantern Echo: lanterns light up in a pattern, the player walks it back, and the pattern grows by one.
 -- Pure rules. Positions come from the server, never from a client.
 local E={}
-E.Center=table.freeze({x=-12.5,z=-12.5})
+-- Preserve the safe bank-to-grand-hub travel spine on the west side.
+E.Center=table.freeze({x=12.5,z=-12.5})
 E.Reach=2.9          -- middle to each tile
 E.Tile=1.1           -- how close counts as standing on a tile
 E.Middle=.95
