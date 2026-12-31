@@ -19,6 +19,13 @@ local cozy=workspace:FindFirstChild("CozyHarbor") local function count(m) local 
 for i=1,40 do put(0,0) end print("cozy parts",count(cozy),"lights",(function() local n=0 for _,x in ipairs(cozy:GetDescendants()) do if x.ClassName=="PointLight" then n+=1 end end return n end)())
 p:SetAttribute("LowFX",true) for i=1,60 do put(0,0) end print("with light effects",count(cozy)) p:SetAttribute("LowFX",false)
 local dark={} while clock<620 do step(.5) local u=p:GetAttribute("Dusk") dark.lo=math.min(dark.lo or 1,u) dark.hi=math.max(dark.hi or 0,u) end check(dark.lo==0 and dark.hi==1,"full light cycle") print("dusk range",dark.lo,dark.hi)
+-- Every breaker keeps the server's size, whatever its foam looks like.
+do local heights,seen={},0 local last=0 while seen<6 do put(0,0) local d,_,n=C.wave(clock-1/30,1)
+ if d and d>30 and d<60 and n~=last then last=n seen+=1 for _,m in ipairs(workspace.LocalSurf:GetChildren()) do if m.Name=="Breaker" and math.abs(m:GetChildren()[1].CFrame.X)<1 and m:GetChildren()[1].CFrame.Z<0 then local lo,hi,top=math.huge,-math.huge,0
+  for _,x in ipairs(m:GetChildren()) do local c,s=x.CFrame,x.Size local hz=(math.abs(c.r[7])*s.X+math.abs(c.r[8])*s.Y+math.abs(c.r[9])*s.Z)/2 local hy=(math.abs(c.r[4])*s.X+math.abs(c.r[5])*s.Y+math.abs(c.r[6])*s.Z)/2 lo,hi,top=math.min(lo,c.Z-hz),math.max(hi,c.Z+hz),math.max(top,c.Y+hy-C.Floor) end
+  table.insert(heights,{top,hi-lo}) end end end end
+ check(#heights>=5,"saw too few waves") for _,h in ipairs(heights) do check(math.abs(h[1]-heights[1][1])<.01 and math.abs(h[2]-heights[1][2])<.01,"wave size changed between waves") check(h[1]>C.JumpClearance and h[1]<C.JumpClearance+.6,"wave top "..h[1].." does not match the jump height") end
+ print("wave top",heights[1][1],"needed jump",C.JumpClearance,"footprint",heights[1][2]) end
 -- The gate: closed with ducks, leaves the player alone while away, and comes back without a splash.
 r.CFrame=CFrame.new(0,9,0) for i=1,30 do step(1/30) end check(COURSE.ready(p),"ready at home") while true do local d,eta=C.wave(clock,1) if not d and eta>8 then break end put(0,0) end
 for z=0,-30,-.6 do put(0,z) end check(#p:GetAttribute("Flock")>0 and not COURSE.ready(p),"no course with ducks") for z=-30,0,.6 do put(0,z) end check(COURSE.ready(p),"ready after banking")

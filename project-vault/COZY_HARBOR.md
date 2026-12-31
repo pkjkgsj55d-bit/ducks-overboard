@@ -2,7 +2,7 @@
 
 Goal from Brandtonian333: a calm, beautiful place that feels like home, with music, light and scenery that match. **Not yet seen or heard in Roblox Studio.**
 
-- **Waves** (`Ocean.luau`): a curling face, a foam lip, spray and trailing foam. They come as a clean one, a small one, then a bigger one. Only the look changes. The hit box, timing and jump height are the same.
+- **Waves** (`Ocean.luau`): a curling face, a foam lip, spray and trailing foam. Every wave has the same solid shape, which matches the server hit box and jump height. Only the foam and spray change between a clean, a calm and a foamy wave.
 - **Ducks** (`Ocean.luau`): pale breast, layered wings, split bill, feet, and one signature item per species, such as Sunny's sunglasses. Waiting ducks ride over breakers.
 - **Sky** (`Sky.client.luau`): bright afternoon to golden hour to dusk and back every ten minutes, shared by everyone. Sets the local `Dusk` attribute from 0 to 1 for other scripts.
 - **Music**: held back. The game owner asked for original or authorized audio only, so no track IDs ship here until the owner approves a source.
@@ -21,3 +21,7 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 1. Is dusk bright enough to read waves and ducks?
 2. Does the center lighthouse stay solid when you stand under it?
 3. Frame rate on a phone, with Light effects on and off.
+
+## Cost
+
+`two_players` moves about 21,600 parts a second, against 18,500 before this work and 40,000 in the first draft. Distant waves and ducks update less often. This counts simulator work, not frame rate.

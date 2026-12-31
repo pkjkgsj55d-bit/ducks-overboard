@@ -272,10 +272,12 @@ local function moveLagoon(birds, count, party, t, folder, eye, low)
 end
 
 local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
-    for i, spot in spots do
+    spots.pass = (spots.pass or 0)+1
+    for i, spot in ipairs(spots) do
         local state = taken:sub(i,i)
         local visible = i ~= golden and state ~= "1" and state ~= "2"
-        local close = visible and (spot.base-eye).Magnitude < (if low then 42 else 80)
+        local away = (spot.base-eye).Magnitude
+        local close = visible and away < (if low then 42 else 80)
         if visible then
             local phase = t*3 + i*3.77
             local tilt = if close then 0.09*sin(phase) else 0
@@ -286,7 +288,10 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
             local ride = if crest then math.max(0,1-((along-crest)/6)^2) else 0
             hop += ride*3.1
             tilt += ride*0.12*sin(phase*1.7)
-            if close or ride > 0 or not spot.body.Parent or spot.wasClose then
+            -- Ducks near you bob every pass. The rest take turns, and settle once out of range.
+            local turn = if away < 30 then 1 elseif ride > 0 then 2 else 4
+            if not spot.body.Parent or spot.wasClose ~= close or ((close or ride > 0 or spot.riding) and (spots.pass+i)%turn == 0) then
+                spot.riding = ride > 0
                 spot.body:PivotTo(spot.face*C(0,hop,0)*A(tilt*0.3,sin(phase*0.37)*0.4,tilt))
             end
             if close and not low then
@@ -324,14 +329,14 @@ local function makeWave(lane)
             slab.Reflectance = .06
         end
     end
-    for i = -17,17 do
+    for i = -13,13 do
         -- Broken whitewater: small uneven clumps along the lip, with a few scraps spilling down the face.
-        local x, n, k = i*1.09, math.noise(i*.73,4.2), math.noise(i*1.91,8.6)
+        local x, n, k = i*1.42, math.noise(i*.73,4.2), math.noise(i*1.91,8.6)
         local z, y = .14*(x/7.6)^2, 2.86-.010*(x/2)^2
-        piece(froth, if i%3 == 0 then foam else crest, V(1.45+1.5*math.abs(k),.42+.7*math.abs(n),.75+.7*math.abs(k)),
+        piece(froth, if i%3 == 0 then foam else crest, V(1.85+1.7*math.abs(k),.42+.7*math.abs(n),.75+.7*math.abs(k)),
             C(x,y+.2*n,z-2.42+.55*k)*A(.3*n,.5*k,.25*n), ball)
         if i%2 == 0 then
-            piece(froth, crest, V(.8+math.abs(n),.34+.4*math.abs(k),.6), C(x+k,y-.02-.3*math.abs(n),z-1.55+.5*n), ball)
+            piece(froth, crest, V(1+math.abs(n),.34+.4*math.abs(k),.6), C(x+k,y-.02-.3*math.abs(n),z-1.55+.5*n), ball)
             piece(froth, foam, V(.22+.3*math.abs(k),.5+1.1*math.abs(n),.16), C(x+n,2.15+.7*k,z-2.44), ball, nil, .35)
         end
         if i%4 == 0 then
@@ -359,24 +364,31 @@ local function makeWave(lane)
     end
     local dir = V(lane.x,0,lane.z)
     local origin = V(0,floorY,0)
-    return {body=body, froth=froth, spray=spray, lights=lights,
+    return {body=body, froth=froth, spray=spray, fly=fly, lights=lights, moved=0,
         cf=CFrame.lookAt(origin, origin-dir)}
 end
 
--- Breakers come in sets: a clean one, a small one, then the big one. The hit box and jump height never change.
-local sizes = {1,.92,1.1}
-local function moveWave(w, distance, eta, number, t, folder, low)
+-- Breakers come in sets: a clean one, a calm one, then a foamy one. Only foam and spray vary. The water itself
+-- always matches the server's hit box and jump height, so what looks dangerous is dangerous.
+local sets = {{lift=0,spray=42},{lift=-.12,spray=16},{lift=.24,spray=80}}
+local function moveWave(w, distance, eta, number, t, folder, low, eye)
+    local appeared = distance and not w.distance
     w.distance = distance
     if distance then
+        local set = sets[number%3+1]
         if w.number ~= number then
             w.number = number
-            for _, m in {w.body,w.froth,w.spray} do m:ScaleTo(sizes[number%3+1]) end
+            w.fly.Rate = set.spray
         end
         local cf = w.cf * C(0,0,distance)
-        w.body:PivotTo(cf)
-        if not low then
-            w.froth:PivotTo(cf*C(0.22*sin(3.1*t),0.07*cos(4.3*t),0.10*sin(2.3*t)))
-            w.spray:PivotTo(cf)
+        -- Nearby waves move every frame. Distant ones need far fewer updates to look smooth.
+        if appeared or t-w.moved >= 1/20 or t < w.moved or (cf.Position-eye).Magnitude < 60 then
+            w.moved = t
+            w.body:PivotTo(cf)
+            if not low then
+                w.froth:PivotTo(cf*C(0.22*sin(3.1*t),set.lift+0.07*cos(4.3*t),0.10*sin(2.3*t)))
+                w.spray:PivotTo(cf)
+            end
         end
     end
     local imminent = not distance and eta > 0 and eta <= 3
@@ -487,9 +499,11 @@ function Ocean.start(config, player, epoch)
         debug.profilebegin("Ocean")
         local t = workspace:GetServerTimeNow()-epoch
         local low = player:GetAttribute("LowFX") == true
+        local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local near = if body then body.Position else Vector3.zero
         for i, w in waves do
             local distance, eta, number = config.wave(t,i)
-            moveWave(w,distance,eta,number,t,folder,low)
+            moveWave(w,distance,eta,number,t,folder,low,near)
         end
         -- Wave position always runs at display cadence. Cap decorative work.
         elapsed += dt
