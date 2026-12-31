@@ -1,20 +1,31 @@
 {
     "status":  "test-only",
-    "source_branch":  "feature/crew-goals-pet-integration",
-    "source_sha":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
-    "filename":  "DucksOverboard-Lighthouse-PR25-test-candidate.rbxl",
-    "sha256":  "dc342e3e8afe019aa8c66868fb6618efaef4c6131e5a846e9749804de84958bb",
-    "bytes":  1174184,
+    "provenance":  "noncanonical integrated visual A/B candidate; not a production or public Roblox place release",
+    "source_branch":  "test/combined-waterfront-gallery",
+    "source_sha":  "64c9b4eafda47e3ff67b9d09a92b38687b7dd36e",
+    "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
+    "reviewed_parents":  {
+                             "pet_gallery":  "f723186e6e1586f9d15233b83aa0c351bd618d7d",
+                             "center_light":  "5640053b807693b93b5dd4e4a5400a2a0c562bf5",
+                             "waterfront":  "87dd779ae1915a40f42a9f743ff0cfb7ac81509d",
+                             "hud_safety":  "57d3f2b85ea1610cb500c6febfcc0c664bbd1703"
+                         },
+    "filename":  "DucksOverboard-Harbor-Polish-test-candidate.rbxl",
+    "sha256":  "c0ebc6be7cb0d8d16e1e8bf2b6c23cd943980fc631c3b159becba044c569cd74",
+    "bytes":  1183800,
     "validation":  {
                        "gameplay_groups":  48,
-                       "ux_groups":  7,
                        "world_event_groups":  5,
-                       "passed":  60,
+                       "original_ux_groups":  7,
+                       "pet_gallery_groups":  9,
+                       "hud_layout":  "8 viewport layouts and hazard priority assertions passed",
+                       "geometry":  "exact 714 parts, 13 walkables and seabed signatures, water/boat/cue/shore transforms",
                        "compile":  "pass",
+                       "analyze":  "pass",
                        "rojo":  "pass",
-                       "simulator":  "lighthouse all five repairs, water and two-player pass",
-                       "studio":  "unverified exact candidate; terrain proven in earlier PR16 only; full lighthouse, hatch, mesh, mobile and input pending"
+                       "strict_simulator":  "hud_hazard, center_light, lighthouse five repairs in 299 simulated seconds and two_players passed; no native physics/render claims",
+                       "studio":  "unverified exact candidate; active older PR22 Studio session untouched. Native mobile/graphics/FPS and side-by-side art pending"
                    },
-    "world_events":  "weather visual foundation only; no rewards or variants live",
-    "date_utc":  "2026-12-31T08:33:08Z"
+    "exclusions":  "weather visual foundation only; no event variants, 250x rewards, four-pet progression, obby payouts, Robux prompts or live save enabled",
+    "date_utc":  "2026-12-31T08:49:44Z"
 }
