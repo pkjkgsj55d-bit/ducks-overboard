@@ -97,7 +97,7 @@ end
 local function normalVisibility()
     gui.DisplayOrder=if blockedByHud() then 4 else 5
     open.Visible=not panel.Visible and not travelling() and not blockedByHud() and player:GetAttribute("LocalPetPanelOpen")~=true
-        and player:GetAttribute("LocalRescueJournalOpen")~=true
+        and player:GetAttribute("LocalRescueJournalOpen")~=true and player:GetAttribute("LocalUpgradeOpen")~=true
     open.Text=if state.owned then "FAST TRAVEL" else "FAST TRAVEL\nLOCKED"
     open.BackgroundColor3=if state.owned then mint else mid
     open.TextColor3=if state.owned then ink else cream
@@ -192,7 +192,7 @@ local function layout()
     if panel.Visible then render() end
 end
 local function show()
-    if travelling() or blockedByHud() then return end
+    if travelling() or blockedByHud() or player:GetAttribute("LocalUpgradeOpen")==true then return end
     if not panel.Visible then lastFocus=GuiService.SelectedObject end
     panel.Visible=true;dim.Visible=true
     player:SetAttribute("LocalFastTravelOpen",true)
@@ -236,7 +236,7 @@ for _,attr in ipairs({"MapTransitActive","PortalTransition"}) do
         if travelling() or phase()=="arrived" then hide() else normalVisibility() end
     end)
 end
-for _,attr in ipairs({"LocalRescueJournalOpen","LocalPetPanelOpen"}) do
+for _,attr in ipairs({"LocalRescueJournalOpen","LocalPetPanelOpen","LocalUpgradeOpen"}) do
     player:GetAttributeChangedSignal(attr):Connect(function()
         if panel.Visible and player:GetAttribute(attr)==true then hide() else normalVisibility() end
     end)

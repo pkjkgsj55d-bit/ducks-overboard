@@ -152,7 +152,7 @@ local connection=Run.RenderStepped:Connect(function(dt)
     local cam=workspace.CurrentCamera
     local hrp=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     local showCard,showFX=Presentation.visibility(cam~=nil,cam~=nil and cam.CameraType==Enum.CameraType.Scriptable,
-        player:GetAttribute("LocalPetPanelOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
+        player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
         gui.Parent:FindFirstChild("HatchCinema")~=nil,player:GetAttribute("SecretObbyActive")==true,
         danger(now,hrp),fits,player:GetAttribute("LowFX")==true)
     card.Visible=showCard

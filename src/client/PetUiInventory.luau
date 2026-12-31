@@ -2,6 +2,17 @@
 local M={}
 local rank={Normal=1,Gold=2,Diamond=3,Prismatic=4}
 local nextTier={Normal="Gold",Gold="Diamond",Diamond="Prismatic"}
+-- Basis points are exact integer server-policy units. Never round large
+-- credit factors or emit scientific notation in visible pet statistics.
+function M.creditLabel(bps,compact)
+    if type(bps)~="number" or bps~=bps or bps%1~=0 or bps<10000 or bps>1e13 then
+        return if compact then "-" else "Credit pending"
+    end
+    local whole=string.format("%d",math.floor(bps/10000))
+    whole=whole:reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
+    local frac=string.format("%04d",bps%10000):gsub("0+$","")
+    return whole..(if frac~="" then "."..frac else "")..(if compact then "x" else "x credit")
+end
 function M.v2(s) return type(s)=="table" and s.inventoryVersion==2 end
 function M.inventory(s) return if M.v2(s) and type(s.inventory)=="table" then s.inventory else {} end
 function M.slots(s) return if M.v2(s) and type(s.equippedSlots)=="table" then s.equippedSlots else {} end
