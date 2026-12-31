@@ -3,7 +3,7 @@
 -- its native model. Published games need Allow Mesh / Image APIs switched on.
 local AssetService=game:GetService("AssetService")
 local folder=script.Parent:WaitForChild("PetData")
-local sources={leviathan="Leviathan",jackal="Jackal",moth="Moth",hydra="Hydra"}
+local sources={leviathan="Leviathan",jackal="Jackal",moth="Moth",hydra="Hydra",nautilus="Nautilus"}
 local ready,state={},{}
 local queue,working={},false
 local looseOwner -- At most one pet may keep full-size editable meshes if compaction is unavailable.
