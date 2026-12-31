@@ -81,3 +81,27 @@ Every new owner request: append a new stable ID or clearly update the matching i
 
 ### Native verification attempt — 2026-12-31
 Native Studio playtest blocked. The local Stormglass practice file matched SHA-256 `B3EE20E253C604AD055F9A042DBC9B89171DD0DC56F84878F31C3821CEEB3727` (source `67fc3619`). Studio was running and the official MCP launcher was present, but this session had no `list_roblox_studios` tool. Studio’s enable setting is unconfirmed. No Play session, screenshots, input, device, frame-time or memory observations. Owner action: enable Studio as MCP server, use Quick Connect for Codex, and reload the connection before a disposable-copy test.
+
+### Owner report — Oracle B looks small / features missing (2026-12-31)
+
+Owner reports Oracle B open. Official Studio instance-list tool unavailable in this session. Open document identity, view and edits could not be inspected. No native input, screenshots, frame times or memory samples. Older Harbor Polish desktop observations and current simulator tests are separate evidence. Artifact identities below are from immutable manifests.
+
+| Ledger priorities | Pier Adventure / Oracle B coverage and remaining acceptance |
+|---|---|
+| R01–R07 | R01 release blocked; R02 repository and R05 review workflow established; R03 shared files available; R04 matched screens unverified; R06 handoff active; R07 existing research complete. |
+| G01–G03 | Lighthouse stages, earned Stormglass routes, nine-site Citadel finale, levels and rebirth have practice evidence. Stormglass requires earned access; a spawn view cannot demonstrate it. Further ranks/harder island hazards remain open. |
+| G04–G06 | Earned economy, wheel, wardrobe, repeatable hidden seven-pad obby (+350) and center-light visibility work have source evidence. Discovery, light-post legibility and ordinary camera behavior unresolved. |
+| G07–G09 | Starter shoreline/docks, expanded Main1, ferry and calm routes present. Reported 10.01384× measures playable footprint. It cannot establish apparent size, travel interest or whether a new player finds an exit. Later PR38 beach neighborhoods/scenery excluded. Historical warm-dock desktop evidence applies to Harbor Polish. |
+| G10–G12 | Southern Main1 giant waves and earned jump progression present; starter and Stormglass routes can be calm. Second island lies behind three certificates and a free gate. Bright world direction exists; whole-world enclosure, framing and owner visual acceptance unverified. |
+| P01–P02 | Pet art and hatch/equip flow present. Oracle B changes Secret Oracle presentation only; fresh unowned portrait is dim/static and may show procedural fallback. Other sculpt variants remain separate. |
+| P03–P04 | Timed weather/events and earned event variants present. Short visits can miss the event window; variant bonuses require qualifying hatches/equips. Native transition and readability open. |
+| P05–P07 | Four equipped slots, fusion, credited earnings and expanded Harbor/Rift eggs (ten pets each, seven tiers) evidenced in practice. A fresh inventory cannot demonstrate the full system. |
+| P08 | Practice state only. Separate fake persistence work does not establish reconnect/migration or live multiplayer durability. |
+| U01–U04 | UI research skill exists; HUD, pet gallery, shop and upgrade surfaces implemented to varying degrees. Native touch layouts, hierarchy, input and consistency remain open. |
+| U05–U06 | Current native graphics/animation/performance and chat/journal overlap unresolved. Earlier desktop obstruction and simulated layout corrections do not settle these builds. |
+| U07–U08 | Startup loader present; fresh join needed to see it. Production artwork delivery/display unresolved. Alternate physical egg art omitted; earlier preferred geometry not recovered. Physical egg, hatch cinematic and Oracle portrait are distinct. |
+| U09–U10 | Art studies/variants exist. Matched native art, character framing, water and DROP OFF occlusion still need comparison. |
+
+Next bounded check: with owner-enabled official MCP, identify already-open instance read-only. With a safe disposable session, record spawn at ordinary camera, first route cue and bank, then an uninterrupted walk to an outer landmark with elapsed time and a matching return view. Record visible gate requirements. This distinguishes missing geography from weak wayfinding before any map edit. Keep all variants separate.
+
+Pier source `ef07467e8db3b868f51fb9d25381cf606ceb91b5`, artifact `a736818430da5e58ee2b053aa51a8997b2680f81`; Oracle source `591be37397ebb69714a95006de6fa02af27557d1`, artifact `db1690a3c0b1043d310af9006fb27380940f7254`. Independent comparison: B two commits ahead, zero behind; seven Oracle visual/data/test/doc paths, no map changes. Prior simulator first bank +1 duck/+8 tokens, hatch −40; no new simulation run.
