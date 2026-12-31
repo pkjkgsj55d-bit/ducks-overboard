@@ -65,7 +65,50 @@ p.Character=nil step(1/30) assertState(nil)
 p.Character=avatar step(1/30) assertState(1)
 client.Destroying:Fire() step(1/30) assertState(nil)
 check(binds.DucksRescuePlaqueReadability==nil,"render callback not removed")
-runScript("CameraReadability",{player=p}) step(1/30) assertState(1)
-tower.Parent=nil step(1/30) assertState(nil)
-check(binds.DucksRescuePlaqueReadability==nil,"tower removal did not unbind")
-print("Camera plaque readability regression OK; all four sides; no near fade, center lamp retained, cleanup")
+-- Same running script must survive complete or partial stream-out. Fixture
+-- removes actual instances, not a fake readiness attribute.
+local rebound=runScript("CameraReadability",{player=p})
+step(1/30) assertState(1)
+local binding=binds.DucksRescuePlaqueReadability
+local function bound() check(binds.DucksRescuePlaqueReadability==binding,"render callback replaced or removed") end
+local oldFrame=plaques[1][1]
+oldFrame.Parent=nil; step(1/30); assertState(nil); bound()
+oldFrame.Parent=tower; step(1/30); assertState(1); bound()
+local oldPaint=plaques[1][4]
+oldPaint.Parent=nil; step(1/30); assertState(nil); bound()
+oldPaint.Parent=plaques[1][2]; step(1/30); assertState(1); bound()
+-- Replaced member restores authored nonzero baseline rather than dimmed alpha.
+local oldWord=plaques[1][3]
+oldWord.Parent=nil; step(1/30); assertState(nil); bound()
+local replacement=Instance.new("TextLabel")
+replacement.Name="Word"; replacement.Text="DROP OFF"; replacement.TextTransparency=.2
+replacement.Parent=oldPaint; step(1/30)
+check(replacement.TextTransparency==.8,"new label not dimmed")
+look(0,10,-9,0,9,0)
+check(replacement.TextTransparency==.2,"new label baseline lost")
+replacement.Parent=nil; oldWord.Parent=oldPaint
+look(0,23,-10,0,9,0); assertState(1); bound()
+-- Whole Harbor disappears (tower still parented to detached Harbor).
+harbor.Parent=nil; step(1/30); assertState(nil); bound()
+harbor.Parent=workspace; step(1/30); assertState(1); bound()
+tower.Parent=nil; step(1/30); assertState(nil); bound()
+-- New tower instance with no plaques yet: then exact authored members arrive.
+local oldTower=tower
+check(#oldTower.DescendantAdded.list==0 and #oldTower.DescendantRemoving.list==0,"detached tower signals retained")
+tower=Instance.new("Model");tower.Name="Lighthouse";tower.Parent=harbor
+step(1/30);assertState(nil);bound()
+for _,q in ipairs(plaques) do q[1].Parent=tower;q[2].Parent=tower end
+step(1/30);assertState(1);bound()
+check(#tower.DescendantAdded.list==1 and #tower.DescendantRemoving.list==1,"replacement duplicated lifecycle subscriptions")
+-- Old tree cannot trigger changes; teardown restores new tree and one callback.
+lamp.Parent=tower;stilt.Parent=tower;decoy.Parent=tower
+rebound.Destroying:Fire();step(1/30);assertState(nil)
+check(binds.DucksRescuePlaqueReadability==nil,"teardown did not unbind")
+check(#tower.DescendantAdded.list==0 and #tower.DescendantRemoving.list==0,"teardown retained lifecycle subscriptions")
+-- Script may start before any Harbor model exists.
+harbor.Parent=nil
+local late=runScript("CameraReadability",{player=p})
+step(1/30);assertState(nil)
+harbor.Parent=workspace;step(1/30);assertState(1)
+late.Destroying:Fire();step(1/30);assertState(nil)
+print("Camera plaque readability regression OK; four sides, center lamp retained, complete/partial stream-out and late replacement, one callback and cleanup")
