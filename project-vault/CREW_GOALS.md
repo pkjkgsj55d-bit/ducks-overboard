@@ -77,3 +77,10 @@ Watch the frame rate too. The lagoon adds up to 24 small moving ducks, or 12 wit
 - **Shift lock:** custom, on Ctrl, because Shift is sprint. It releases for menus, the journal, hatch scenes and the Roblox menu.
 - Tune everything at the top of `Stamina.luau`.
 - Not yet tested in Studio: feel, camera behavior, real latency and phone button reach.
+
+## Fair eggs and the first pet
+
+- **Problem:** base odds for each top pet are 0.25% to 0.5%, so getting any of them averaged 100 to 200 hatches. At 40 to 90 tokens an egg and 8 tokens a duck, that is 1,000 or more rescues.
+- **Guarantee:** a Rare or better within 5 hatches and a Mythic within 25, about 125 rescues with Harbor Eggs only. A guaranteed Mythic is one the player does not own, if possible. Base odds are unchanged. The remaining counts are always on screen, and both numbers are in `PetCatalog.Guarantee`.
+- **First pet:** after the first bank, the HUD points to Harbor Egg until the player owns a pet. They can already afford it.
+- Never sell tokens without reviewing Roblox's paid random item rules first.
