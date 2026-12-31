@@ -1,7 +1,7 @@
 -- Writes the background islands into Terrain once at startup. Outside the playable area and purely visual.
 local L=require(game:GetService("ReplicatedStorage").Shared.Landscape)
 local terrain=workspace.Terrain
-for name,hex in pairs({Grass="6C8A55",LeafyGrass="56784B",Sand="CDB790",Rock="6B747A",Ground="7D7358"}) do
+for name,hex in pairs({Grass="71C873",LeafyGrass="36B47B",Sand="F2D5A0",Rock="8DA5AA",Ground="B5996D"}) do
     terrain:SetMaterialColor(Enum.Material[name],Color3.fromHex(hex))
 end
 if not terrain:FindFirstChildOfClass("Clouds") then
