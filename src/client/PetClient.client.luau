@@ -454,7 +454,7 @@ end
 local function requestHatch(egg)
     if os.clock()<hatchSafeAt then announce("Preparing companion…"); return end
     local r=root()
-    if not r or (r.Position-egg.position).Magnitude>(Catalog.EggDistance or 18) then announce("Find this egg near the lighthouse."); return end
+    if not r or (r.Position-egg.position).Magnitude>(Catalog.EggDistance or 18) then announce("Find this egg at the east Pet Egg Market."); return end
     if not received then announce("Opening your rescue ledger."); return end
     if state.tokens<egg.cost then announce("Earn tokens by bringing ducks back safely."); return end
     send("Hatch",egg.id)
@@ -1299,7 +1299,7 @@ local function render()
     end
     for _,item in ipairs(eggButtons) do
         local d=if r then math.floor((r.Position-item.egg.position).Magnitude+.5) else 999
-        item.distance.Text=if d<=(Catalog.EggDistance or 18) then (if (state.tokens or 0)>=item.egg.cost then "Ready to hatch" else "Earn "..math.max(0,item.egg.cost-(state.tokens or 0)).." more tokens") else d.." studs away  •  Lighthouse"
+        item.distance.Text=if d<=(Catalog.EggDistance or 18) then (if (state.tokens or 0)>=item.egg.cost then "Ready to hatch" else "Earn "..math.max(0,item.egg.cost-(state.tokens or 0)).." more tokens") else d.." studs away  •  Pet Egg Market"
         local afford=(state.tokens or 0)>=item.egg.cost and d<=(Catalog.EggDistance or 18)
         item.button.BackgroundColor3=if afford then item.accent else hex("334D60")
         item.button.TextColor3=if afford then ink else cream

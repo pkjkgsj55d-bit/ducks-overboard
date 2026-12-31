@@ -36,7 +36,16 @@ test("all segment corners lie inside assigned visual seas and outside play",func
 end)
 test("starter boat lanes and all actual route/wave extents stay clear",function()
     local starter=B.Zones[1]
-    for _,r in ipairs(L.Lanes) do assert(r+14+starter.z<starter.r-B.Depth/2) end
+    for _,r in ipairs(L.Lanes) do
+        for i=0,360,3 do
+            for xoff=-10,10,10 do for zoff=-17,17,17 do
+                local x,z=L.boatAt(r,math.rad(i))
+                x+=xoff;z+=zoff
+                assert(x*x+(z-starter.z)^2<(starter.r-B.Depth/2)^2)
+                assert(L.height(x,z)<2 and not M.onWalkable("starter",x,z) and not M.onWalkable("outer",x,z))
+            end end
+        end
+    end
     for _,id in ipairs({"outer","stormglass"}) do
         local zone=if id=="outer" then B.Zones[1] else B.Zones[2]
         local geometry=M.Zones[id]

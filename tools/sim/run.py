@@ -52,7 +52,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual'):
+if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -61,9 +61,21 @@ if a.scene in ('scenery','living','long_visit','beaches','graphics_review','grap
                 yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency']),*(str(g.get(k,True)).lower() for k in ('CanCollide','CanQuery','CanTouch','Anchored'))])+'}'
             elif child.get('$className')=='Model': yield from walk(child,name)
     out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
+# These historical isolated fixtures deliberately do not construct the real
+# map or run map-zone/support authority. Keep their original local egg
+# coordinate assumption only here, never in shipped source. Actual moved
+# catalog, physical route, hatching and artwork are checked unmodified by
+# main_spawn_hub and egg_map_art with the generated real static geometry.
+if a.scene in ('eggs','pet_inventory','expedition','two_players'):
+    out.append("""local a,b,n
+a,n=SRC.PetCatalog:gsub("Vector3%.new%(106,9,%-182%)","Vector3.new(8,9,8)");assert(n==1)
+b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
+SRC.PetCatalog=b""")
 out.append(open(here/'mock.luau').read())
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
+if a.scene in ('main_spawn_hub','egg_map_art'):
+    out.append(open(here/'main_spawn_hub_setup.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)

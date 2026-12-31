@@ -19,7 +19,7 @@ end)
 local hasEvidence,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
 local evidenceWriter=nil
 local All=if hasMap then Storm.All else C
-local StarterMovementBounds=table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
+local StarterMovementBounds=if hasMap then Map.StarterMovementBounds else table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
 local function zone(player) return if hasMap then Transit.zone(player) else "starter" end
 local function remoteRoute(current)
     return if current=="outer" then Outer elseif current=="stormglass" then Storm else nil
@@ -728,17 +728,17 @@ local function update(player,p,t,frameDt)
     local ok,credit
     local grounded,kind,supportY
     if hasMap then
-        -- Keep exact starter +-125 envelope, original 11-stud burst budget
-        -- and spawn radius24. Vertical authority is the frozen supported
-        -- JumpService flight envelope, not an arbitrary global raised Y cap.
-        if not (math.abs(x)<=125 and math.abs(z)<=125 and math.abs(y)<1e4 and feet==feet and feet>=-2 and feet<=78) then
+        -- New authoritative footprint extends north to the actual spawn plaza.
+        -- Horizontal burst, raycast, jump envelope and finite checks unchanged.
+        if not (Map.starterEnvelope(x,z)
+            and math.abs(y)<1e4 and feet==feet and feet>=-2 and feet<=78) then
             starterFail(player,p,root,human,t);return
         end
         grounded,kind,supportY=support(root,human,"starter")
         if previous then
             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
         else
-            ok=x==x and z==z and x*x+z*z<=24^2 and grounded and kind=="deck"
+            ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
             credit=11
         end
         ok=ok and feet==feet and feet>=-2 and feet<=78
@@ -770,6 +770,12 @@ local function update(player,p,t,frameDt)
     local shield=function() return Pet.shield(player,p) end
     local _,along,side=C.locate(x,z)
     local event,value,score
+    -- A player on the exact new safe deck (or valid jump directly above it)
+    -- is only traversing to another district. Never run capture, bank or
+    -- breaker receipts there. Older overlap remains original rescue logic.
+    if hasMap and feet>=C.WaterLine and Map.onHubSafe(x,z) then
+        publishEvidence(player,p,root,human);return
+    end
     if feet<C.WaterLine or not C.onPath(along,side) then
         event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield)
         if event=="Soak" then

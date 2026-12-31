@@ -7,7 +7,7 @@ B.Depth=22
 B.Zones=table.freeze({
     -- Remove old interior rings: both linked districts share one perimeter.
     table.freeze({id="main1",x=0,z=270,r=550,seed=1,
-        sea={minX=-900,maxX=900,minZ=-900,maxZ=900},landRadius=432}),
+        sea={minX=-900,maxX=900,minZ=-900,maxZ=900},landRadius=515}),
     table.freeze({id="stormglass",x=1680,z=1200,r=290,seed=5,
         sea={minX=1280,maxX=2080,minZ=880,maxZ=1580},landRadius=243}),
 })
