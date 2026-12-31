@@ -16,6 +16,7 @@ local hasMap,Transit,Outer,Map,JPolicy,Jump,Hazard=pcall(function()
         require(Rep.Shared.MapExpansionPolicy),require(Rep.Shared.JumpProgressionPolicy),require(script.Parent.JumpProgressionService),require(Rep.Shared.Main1HazardRules)
 end)
 local All=if hasMap then Outer.All else C
+local StarterMovementBounds=table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
 local function zone(player) return if hasMap then Transit.zone(player) else "starter" end
 local Net=Rep.Dock
 local epoch=workspace:GetServerTimeNow()
@@ -137,11 +138,21 @@ local function tellNews(player,p)
     table.clear(p.news)
     sync(player,p)
 end
-local function dock(p,root,t)
+local function dock(player,p,root,human,t)
     root.AssemblyLinearVelocity=Vector3.zero
     root.AssemblyAngularVelocity=Vector3.zero
-    root.CFrame=CFrame.new(0,10,0)
-    p.last,p.inAirSince=nil,nil
+    local y=10
+    if hasMap then
+        local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
+        if offset==offset and offset>=1 and offset<=8 then y=C.Floor+offset+.18 end
+        -- The recovery grants no flight. Only a fresh supported starter
+        -- sample after normal grace can re-apply an earned stage.
+        Jump.reset(player)
+        human.UseJumpPower=true
+        human.JumpPower=58
+    end
+    root.CFrame=CFrame.new(0,y,0)
+    p.last,p.inAirSince,p.ground=nil,nil,nil
     p.motion=nil
     p.waitUntil=t+.42
 end
@@ -197,21 +208,27 @@ local function exert(player,p,human,t,x,z,previous)
 end
 -- Only a real raycast against the current zone's authored collision may
 -- establish deck/water support. The policy's circle/bridge envelope is also
--- checked independently. No broad Y or region bypass for outer players.
-local function support(root,human)
+-- checked independently. No broad Y or region bypass for either zone.
+local supportCasts={}
+local function support(root,human,current)
     local geometry=workspace:FindFirstChild("MapExpansionPreview")
-    local model=geometry and geometry:FindFirstChild("outer")
+    local model=if current=="starter" then workspace:FindFirstChild("Harbor") else geometry and geometry:FindFirstChild(current)
     if not model then return false,"air",nil end
     local at=root.Position
     local feet=C.feet(root,human)
-    if feet<0 or feet>7 then return false,"air",nil end
-    local params=RaycastParams.new()
-    params.FilterType=Enum.RaycastFilterType.Include
-    params.FilterDescendantsInstances={model}
-    local hit=workspace:Raycast(at,Vector3.new(0,-math.max(.25,at.Y-feet+.85),0),params)
+    if not (feet==feet and feet>=0 and feet<=7 and math.abs(at.X)<1e6 and math.abs(at.Y)<1e6 and math.abs(at.Z)<1e6) then return false,"air",nil end
+    local cast=supportCasts[current]
+    if not cast or cast.model~=model then
+        local params=RaycastParams.new()
+        params.FilterType=Enum.RaycastFilterType.Include
+        params.FilterDescendantsInstances={model}
+        cast={model=model,params=params}
+        supportCasts[current]=cast
+    end
+    local hit=workspace:Raycast(at,Vector3.new(0,-math.max(.25,at.Y-feet+.85),0),cast.params)
     if not hit or not hit.Instance.CanCollide or math.abs(feet-hit.Position.Y)>.65 then return false,"air",nil end
     local y=hit.Position.Y
-    if math.abs(y-Map.Floor)<=.15 and Map.onWalkable("outer",at.X,at.Z) then return true,"deck",y end
+    if math.abs(y-Map.Floor)<=.15 and Map.onWalkable(current,at.X,at.Z) then return true,"deck",y end
     if math.abs(y-1.6)<=.15 then return true,"water",y end
     return false,"air",nil
 end
@@ -238,7 +255,7 @@ local function outerFail(player,p,root,human,t,reason)
     local lost=R.release(p,All,t,false)
     if not seedOuter(player,p,root,human,t) then
         Transit.reset(player,"bad_body")
-        dock(p,root,t)
+        dock(player,p,root,human,t)
         human.JumpPower=58
     end
     sync(player,p)
@@ -258,7 +275,7 @@ local function updateOuter(player,p,root,human,t)
     end
     -- An unsupported sample only remains acceptable under the frozen
     -- per-flight envelope, never from arbitrary air/teleport location.
-    local grounded,kind,y=support(root,human)
+    local grounded,kind,y=support(root,human,"outer")
     local priorMotion=p.motion
     p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=credit}
     p.motion={accepted=true,character=player.Character,zone="outer",x=at.X,z=at.Z,feetY=feet,
@@ -335,14 +352,18 @@ if hasMap then
         if not p or not p.ready or not e then return nil end
         local current=zone(player)
         local j=Jump.snapshot(player)
+        local m=p.motion
+        local freshDeck=m~=nil and m.character==player.Character and m.zone==current
+            and m.supported==true and m.supportKind=="deck" and j.zone==current
+            and not j.flightActive and math.abs(workspace:GetServerTimeNow()-m.t)<=.16
         return {ready=true,movementReady=p.last~=nil and now()>=p.waitUntil,zone=current,
             emptyFlock=#p.flock==0,activeObby=hasObby and Obby.shouldSuspendHarbor(player) or false,
             skillIdle=e.skillIdle,physical=p.total,xp=p.points,lifetimeCreditedDucks=e.lifetimeCreditedDucks,
             inventory=e.inventory,rarities=e.rarities,unlockedJumpStage=j.unlockedStage,
-            appliedJumpStage=j.appliedStage}
+            appliedJumpStage=if freshDeck then j.appliedStage else 1}
         -- No Tempest permit proof supplied: Main2 remains locked.
     end
-    Jump.bind({ready=ready,inspect=inspect,motion=function(player)
+    Jump.bind({ready=function() return workspace:FindFirstChild("Harbor")~=nil end,inspect=inspect,motion=function(player)
         local p=roster[player]
         return p and p.motion
     end})
@@ -400,6 +421,13 @@ if hasMap then
         end,
     })
 end
+local function starterFail(player,p,root,human,t)
+    Pet.cancel(player)
+    local lost=R.release(p,All,t,false)
+    dock(player,p,root,human,t)
+    sync(player,p)
+    Net.Feedback:FireClient(player,"Splash",lost)
+end
 local function update(player,p,t)
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then Pet.cancel(player); return end
@@ -409,43 +437,65 @@ local function update(player,p,t)
     -- The course server owns this player until it hands them back. Forget old movement so the return is not a teleport.
     if hasObby and Obby.shouldSuspendHarbor(player) then
         p.last,p.inAirSince,p.ground=nil,nil,nil
+        p.motion=nil
+        if hasMap and not p.wasObby then Jump.reset(player) end
+        p.wasObby=true
+        if not human.UseJumpPower then human.UseJumpPower=true end
+        if human.JumpPower~=58 then human.JumpPower=58 end
         Pet.cancel(player)
         return
     end
+    if p.wasObby then p.wasObby=nil end
     if hasMap then
         if Transit.isTransitioning(player) then return end
         if zone(player)=="outer" then updateOuter(player,p,root,human,t); return end
-        if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(p,root,t); return end
+        if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
     end
     local pos=root.Position
     local x,y,z=pos.X,pos.Y,pos.Z
-    local ok,credit=R.validStep(p.last,x,y,z,t,if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance)
-    if not ok or y>23 then
-        Pet.cancel(player)
-        local lost=R.release(p,All,t,false)
-        dock(p,root,t)
-        sync(player,p)
-        Net.Feedback:FireClient(player,"Splash",lost)
-        return
-    end
+    local allowance=if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance
     local previous=p.last
-    p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
-    exert(player,p,human,t,x,z,previous)
-    if human.FloorMaterial~=Enum.Material.Air and y>=7 and y<11 then p.ground=y end
-    -- Every walkable surface is at C.Floor, so body size gives a safe standing height for any avatar.
     local feet=C.feet(root,human)
-    local jump=y-(p.ground or C.Floor+y-feet)
-    if jump>1 then
-        p.inAirSince=p.inAirSince or t
-        if t-p.inAirSince>.95 then
-            Pet.cancel(player)
-            local lost=R.release(p,All,t,false)
-            dock(p,root,t)
-            sync(player,p)
-            Net.Feedback:FireClient(player,"Splash",lost)
-            return
+    local ok,credit
+    local grounded,kind,supportY
+    if hasMap then
+        -- Keep exact starter +-125 envelope, original 11-stud burst budget
+        -- and spawn radius24. Vertical authority is the frozen supported
+        -- JumpService flight envelope, not an arbitrary global raised Y cap.
+        if not (math.abs(x)<=125 and math.abs(z)<=125 and math.abs(y)<1e4 and feet==feet and feet>=-2 and feet<=78) then
+            starterFail(player,p,root,human,t);return
         end
-    else p.inAirSince=nil end
+        grounded,kind,supportY=support(root,human,"starter")
+        if previous then
+            ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
+        else
+            ok=x==x and z==z and x*x+z*z<=24^2 and grounded and kind=="deck"
+            credit=11
+        end
+        ok=ok and feet==feet and feet>=-2 and feet<=78
+    else
+        -- Historical isolated fixtures with no map module still exercise the
+        -- legacy starter source path. Actual combined candidate uses above.
+        ok,credit=R.validStep(previous,x,y,z,t,allowance)
+        ok=ok and y<=23
+    end
+    if not ok then starterFail(player,p,root,human,t);return end
+    p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
+    if hasMap then
+        p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
+            t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
+        if not Jump.step(player) then starterFail(player,p,root,human,t);return end
+    end
+    exert(player,p,human,t,x,z,previous)
+    local jump=feet-C.Floor
+    if not hasMap then
+        if human.FloorMaterial~=Enum.Material.Air and y>=7 and y<11 then p.ground=y end
+        jump=y-(p.ground or C.Floor+y-feet)
+        if jump>1 then
+            p.inAirSince=p.inAirSince or t
+            if t-p.inAirSince>.95 then starterFail(player,p,root,human,t);return end
+        else p.inAirSince=nil end
+    end
     Pet.tick(player,p,sync)
     local shield=function() return Pet.shield(player,p) end
     local _,along,side=C.locate(x,z)
@@ -467,7 +517,7 @@ local function update(player,p,t)
         event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield)
     end
     if not event then return end
-    if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(p,root,t) end
+    if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(player,p,root,human,t) end
     if event=="Home" then
         publishCrew()
         Pet.bank(player,value)
