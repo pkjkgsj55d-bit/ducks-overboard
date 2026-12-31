@@ -115,11 +115,13 @@ local function castle(at,turn)
     piece(small,hex("8A6A48"),V(.06,1.1,.06),base*C(0,1.2,0),nil,wood)
     piece(small,hex("E0685B"),V(.05,.34,.6),base*C(0,1.55,.32),nil,Enum.Material.Fabric)
 end
+local blades,bladeFrames={},{}
 local function grass(at,seed)
     for i=1,4 do
         local lean=.16+.1*(i%3)
-        piece(small,if i%2==0 then hex("7E9A5B") else hex("A3AE6B"),V(.12,1.2+.2*(i%3),.2),
-            C(at)*A(0,seed+i*1.7,0)*A(lean,0,0)*C(0,.6,0))
+        local tuft=C(at)*A(0,seed+i*1.7,0)*A(lean,0,0)
+        local blade=piece(small,if i%2==0 then hex("6FB04F") else hex("A9CC5C"),V(.12,1.2+.2*(i%3),.2),tuft*C(0,.6,0))
+        table.insert(blades,{part=blade,tuft=tuft,at=at,phase=at.X*.12+at.Z*.09+i*.4})
     end
 end
 local harbor=workspace:WaitForChild("Harbor")
@@ -176,6 +178,30 @@ local splash=piece(folder,hex("FFFFFF"),V(1,.2,1),C(0,-20,0))
 splash.Transparency=1
 local drops=emitter(splash,{Texture="rbxasset://textures/particles/smoke_main.dds",Rate=0,Color=ColorSequence.new(hex("FFFFFF"),hex("D7EDEE")),
     Size=NumberSequence.new(.35,.9),Transparency=NumberSequence.new(.4,1),Lifetime=NumberRange.new(.3,.6),Speed=NumberRange.new(3,6),Acceleration=V(0,-14,0)})
+-- Wind runs across the dune grass in waves. Only the tufts near you move.
+local function breeze()
+    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root or not small.Parent then return end
+    local t=os.clock()
+    local parts={}
+    table.clear(bladeFrames)
+    for _,b in ipairs(blades) do
+        local d=(b.at-root.Position).Magnitude
+        if d<60 then
+            local push=.12+.16*sin(t*1.7-b.phase)+.06*sin(t*4.1-b.phase*2)
+            if d<5 then push+=.5*(1-d/5) end -- grass bends as you brush past
+            table.insert(parts,b.part)
+            table.insert(bladeFrames,b.tuft*A(push,0,push*.3)*C(0,.6,0))
+        end
+    end
+    if #parts>0 then workspace:BulkMoveTo(parts,bladeFrames,Enum.BulkMoveMode.FireCFrameChanged) end
+end
+task.spawn(function()
+    while true do
+        if player:GetAttribute("LowFX")~=true then breeze() end
+        task.wait(1/15)
+    end
+end)
 local random=Random.new()
 local function leap()
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")

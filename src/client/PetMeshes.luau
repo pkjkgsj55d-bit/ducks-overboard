@@ -135,11 +135,12 @@ function Meshes.create(id)
     local model=Instance.new("Model")
     model.Name=id
     model.WorldPivot=CFrame.identity
-    local pet={model=model,kit=kit,pieces={},moving=0,parts={},frames={}}
+    local pet={model=model,kit=kit,pieces={},moving=0,parts={},frames={},seed=math.random()*20}
     for i,p in ipairs(kit.pieces) do
         local part=p.part:Clone()
         part.Parent=model
-        pet.pieces[i]={part=part,bone=p.bone,rest=p.rest,size=p.size,scale=1}
+        pet.pieces[i]={part=part,bone=p.bone,rest=p.rest,size=p.size,scale=1,
+            eye=p.part.Name=="Eye",glint=p.part.Name=="Glint",lid=1}
         pet.parts[i]=part
     end
     return pet
@@ -171,6 +172,10 @@ function Meshes.pose(pet,cf,t,moving,action,gait)
     pet.last=t
     pet.moving+=((if moving then 1 else 0)-pet.moving)*(1-math.exp(-dt*9))
     local cache={}
+    -- Both eyes are one piece, so squeezing its height closes them. Uneven timing, sometimes twice.
+    local span=2.9+pet.seed%2
+    local u=(t+pet.seed)%span
+    local shut=u<.13 or (u>.29 and u<.40 and (t+pet.seed)//span%3==0)
     for i,p in ipairs(pet.pieces) do
         local pose=cache[p.bone]
         if not pose then
@@ -190,7 +195,13 @@ function Meshes.pose(pet,cf,t,moving,action,gait)
         local scale=math.max(pose[2],.02)
         if math.abs(scale-p.scale)>.004 then
             p.scale=scale
-            p.part.Size=p.size*scale
+            p.part.Size=p.size*scale*Vector3.new(1,p.lid,1)
+        end
+        if p.eye and p.lid~=(if shut then .12 else 1) then
+            p.lid=if shut then .12 else 1
+            p.part.Size=p.size*p.scale*Vector3.new(1,p.lid,1)
+        elseif p.glint then
+            p.part.Transparency=if shut then 1 else 0
         end
         pet.frames[i]=pose[1]*(p.rest.Rotation+p.rest.Position*scale)
     end

@@ -49,6 +49,114 @@ local function disk(parent, color, y, width, depth, alpha)
     return piece(parent, color, V(0.05, depth, width), C(0,y,0)*A(0,0,pi/2), disc, nil, alpha)
 end
 
+-- Every duck is posed part by part: the head looks around, wings flap, the tail wags and the eyes blink.
+local rigs = {}
+local bulk = Enum.BulkMoveMode.FireCFrameChanged
+local neck, rump = C(0,1.30,-0.20), C(0,1.10,0.70)
+local seeds = 0
+local function rig(m, small)
+    local k = if small then 0.72 else 1
+    local parts, rest, groups, eyes = {}, {}, {}, {}
+    for _, p in m:GetDescendants() do
+        if p:IsA("BasePart") then
+            local at = p.CFrame.Position
+            local group = "body"
+            if p.Name == "Eye" then
+                group = "head"
+                table.insert(eyes, {part=p, open=p.Size*k})
+            elseif math.abs(at.X) < 1.02 and at.Z < 0.2 and at.Y > 1.35 then group = "head"
+            elseif at.Z > 0.8 and at.Y > 1 then group = "tail"
+            elseif math.abs(at.X) > 0.78 and at.Y < 1 and at.Z > 0.2 and p.Material ~= neon then
+                group = if at.X > 0 then "right" else "left"
+            end
+            table.insert(parts, p)
+            table.insert(groups, group)
+        end
+    end
+    if small then m:ScaleTo(k) end
+    for i, p in parts do rest[i] = p.CFrame end
+    seeds += 1
+    rigs[m] = {parts=parts, rest=rest, groups=groups, eyes=eyes, frames=table.create(#parts), k=k, seed=seeds*0.618%1*20, shut=false}
+    return m
+end
+local function drop(m)
+    rigs[m] = nil
+    m:Destroy()
+end
+-- Quick turns with still pauses between them, which is how birds really look around.
+local function spotAt(n, seed) return (sin(n*12.9898+seed*78.233)*43758.5453)%1*2-1 end
+local function glance(t, seed)
+    local x = t/2.4+seed
+    local n = math.floor(x)
+    local u = math.min(1,(x-n)*7)
+    u = u*u*(3-2*u)
+    return spotAt(n-1,seed)+(spotAt(n,seed)-spotAt(n-1,seed))*u
+end
+-- Uneven blinks, with a quick double now and then.
+local function blinking(t, seed)
+    local span = 2.7+seed%2.3
+    local u = (t+seed*3.7)%span
+    return u < 0.14 or (u > 0.30 and u < 0.42 and math.floor((t+seed*3.7)/span)%3 == 0)
+end
+local function setEyes(r, shut)
+    if r.shut == shut then return end
+    r.shut = shut
+    for _, e in r.eyes do
+        e.part.Size = if shut then V(e.open.X,e.open.Y*0.14,e.open.Z) else e.open
+    end
+end
+local function place(m, parts, frames)
+    -- Bulk moves only reach parts that are in the world.
+    if m.Parent then workspace:BulkMoveTo(parts,frames,bulk)
+    else for i, p in parts do p.CFrame = frames[i] end end
+end
+-- mood: nil keeps a still pose. look is a point to watch, walk is a stride phase.
+local function pose(m, cf, t, mood, look, walk)
+    local r = rigs[m]
+    if not r then m:PivotTo(cf) return end
+    local head, left, right, tail = cf, cf, cf, cf
+    if mood then
+        local seed = r.seed
+        local yaw, nod = glance(t,seed)*0.75, 0.10*glance(t*0.8,seed+5)
+        if look then
+            local d = (cf:Inverse()*C(look)).Position
+            if d.Z < 1.5 then yaw = math.clamp(math.atan2(-d.X,-d.Z),-1,1) end
+        end
+        local flap, wag = 0, 0.10*sin(t*2.1+seed)
+        if walk then
+            -- Walking birds hold the head steady, then snap it forward.
+            yaw *= 0.35
+            nod += 0.10*sin(walk*2)
+            flap = 0.10+0.10*sin(walk*2)
+            wag = 0.22*sin(walk)
+        end
+        -- Every so often: a stretch and a shake from bill to tail.
+        local fuss = (t+seed*2.3)%(9+seed%5)
+        if fuss < 0.9 then
+            local ease = sin(pi*fuss/0.9)
+            flap += ease*(0.55+0.45*sin(t*34))
+            wag += ease*0.45*sin(t*30)
+            nod -= ease*0.14
+        end
+        r.yaw = (r.yaw or yaw)+(yaw-(r.yaw or yaw))*0.45
+        local k = r.k
+        local n, b = C(neck.Position*k), C(rump.Position*k)
+        head = cf*n*A(nod,r.yaw,-r.yaw*0.12)*n:Inverse()
+        tail = cf*b*A(0.05*sin(t*1.7+seed),wag,0)*b:Inverse()
+        local l, w = C(-0.70*k,1.15*k,0), C(0.70*k,1.15*k,0)
+        left = cf*l*A(0,0,-flap)*l:Inverse()
+        right = cf*w*A(0,0,flap)*w:Inverse()
+        setEyes(r,blinking(t,seed))
+    else
+        setEyes(r,false)
+    end
+    for i, g in r.groups do
+        local base = if g == "body" then cf elseif g == "head" then head elseif g == "left" then left elseif g == "right" then right else tail
+        r.frames[i] = base*r.rest[i]
+    end
+    place(m,r.parts,r.frames)
+end
+
 -- One signature item per species, so every duck has its own character. Hats replace anything worn on the head.
 local gear = {}
 function gear.Sunny(m)
@@ -137,11 +245,11 @@ local function duck(bird, trim, small, golden)
     piece(m, coat, V(0.72,0.50,1.02), C(0,1.10,1.02)*A(-0.55,0,0), ball)
     piece(m, wing, V(0.40,0.28,0.78), C(0,1.42,1.24)*A(-0.95,0,0), ball)
     for _, side in {-1,1} do
-        piece(m, navy, V(0.25,0.31,0.23), C(side*0.432,1.90,-1.105), ball)
+        piece(m, navy, V(0.25,0.31,0.23), C(side*0.432,1.90,-1.105), ball).Name = "Eye"
         piece(m, wing, V(0.42,0.82,1.30), C(side*0.82,0.95,0.28)*A(-0.28,0,0), ball)
         piece(m, tips, V(0.30,0.46,1.12), C(side*0.88,0.78,0.56)*A(-0.34,side*0.10,0), ball)
         if not small then
-            piece(m, white, V(0.10,0.10,0.07), C(side*0.432-0.045,1.98,-1.205), ball)
+            piece(m, white, V(0.10,0.10,0.07), C(side*0.432-0.045,1.98,-1.205), ball).Name = "Eye"
             piece(m, blush, V(0.24,0.13,0.19), C(side*0.575,1.60,-0.96), ball)
             piece(m, orange, V(0.50,0.12,0.66), C(side*0.42,0.10,-0.20)*A(0,-side*0.25,0), ball)
         end
@@ -186,8 +294,7 @@ local function duck(bird, trim, small, golden)
             p.Reflectance = 0.32
         end
     end
-    if small then m:ScaleTo(0.72) end
-    return m
+    return rig(m, small)
 end
 
 local function makeSpot(config, spot)
@@ -224,7 +331,7 @@ local function moveGold(gold, config, spots, player, taken, folder, eye, t, low)
     local index, _, number = config.golden(t)
     local open = index and (player:GetAttribute("GoldDone") or 0) ~= number and taken:sub(index,index) ~= "2"
     if index and gold.index ~= index then
-        if gold.body then gold.body:Destroy() end
+        if gold.body then drop(gold.body) end
         gold.body = duck(config.Birds[config.Spots[index].kind], 1, false, true)
         gold.index = index
     end
@@ -234,7 +341,7 @@ local function moveGold(gold, config, spots, player, taken, folder, eye, t, low)
     show(gold.beam, beam and folder or nil)
     if not open then return nil end
     local spot = spots[index]
-    gold.body:PivotTo(spot.face*C(0,0.25+(if low then 0 else 0.2*sin(t*3)),0)*A(0,t*1.4,0))
+    pose(gold.body,spot.face*C(0,0.25+(if low then 0 else 0.2*sin(t*3)),0)*A(0,t*1.4,0),t,"calm")
     if beam then gold.beam:PivotTo(C(spot.base)) end
     return index
 end
@@ -248,6 +355,12 @@ local function makeLagoon(config)
         piece(m, coat, V(1.25,0.95,1.55), C(0,0.30,0.10), ball)
         piece(m, coat, V(0.98,0.98,0.98), C(0,0.98,-0.42), ball)
         piece(m, orange, V(0.56,0.22,0.5), C(0,0.90,-0.92), ball)
+        local eyes = {}
+        for _, side in {-1,1} do
+            local e = piece(m, navy, V(0.15,0.20,0.14), C(side*0.27,1.08,-0.81), ball)
+            table.insert(eyes, {part=e, open=e.Size})
+        end
+        rigs[m] = {eyes=eyes, shut=false}
         birds[i] = m
     end
     return birds
@@ -266,7 +379,9 @@ local function moveLagoon(birds, count, party, t, folder, eye, low)
             local r = 14.8 -- One parade around the rim, clear of the egg altars.
             local at = V(r*cos(a), floorY+0.02+0.05*sin(t*3+i), r*sin(a))
             if party and not low then at += V(0,1.5*math.abs(sin(t*6+i*0.8)),0) end
-            bird:PivotTo(CFrame.lookAt(at, at+V(-sin(a),0,cos(a))))
+            -- Little paddles: a nose dip with each kick, and blinks of their own.
+            bird:PivotTo(CFrame.lookAt(at, at+V(-sin(a),0,cos(a)))*A(0.05*sin(t*5+i),0.10*sin(t*2.5+i),0.06*sin(t*2.5+i*2)))
+            setEyes(rigs[bird],not low and blinking(t,i*2.7%20))
         end
     end
 end
@@ -292,7 +407,9 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
             local turn = if away < 30 then 1 elseif ride > 0 then 2 else 4
             if not spot.body.Parent or spot.wasClose ~= close or ((close or ride > 0 or spot.riding) and (spots.pass+i)%turn == 0) then
                 spot.riding = ride > 0
-                spot.body:PivotTo(spot.face*C(0,hop,0)*A(tilt*0.3,sin(phase*0.37)*0.4,tilt))
+                -- Up close they blink, look around and watch you come over.
+                pose(spot.body,spot.face*C(0,hop,0)*A(tilt*0.3,sin(phase*0.37)*0.4,tilt),t,
+                    if away < 34 then "calm" else nil, if away < 16 then eye else nil)
             end
             if close and not low then
                 spot.glint:PivotTo(spot.face*C(0,3.40+0.15*sin(phase),0)*A(0,t*2,0.28*sin(phase)))
@@ -405,7 +522,7 @@ local function moveWave(w, distance, eta, number, t, folder, low, eye)
 end
 
 local function clearTrail(trail)
-    for _,m in trail.birds do m:Destroy() end
+    for _,m in trail.birds do drop(m) end
     table.clear(trail.birds)
     table.clear(trail.path)
 end
@@ -425,14 +542,14 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
                 index += 1
                 local name = kind.name..shine
                 if not birds[index] or birds[index].Name ~= name or trim ~= trail.trim then
-                    if birds[index] then birds[index]:Destroy() end
+                    if birds[index] then drop(birds[index]) end
                     birds[index] = duck(kind,trim,true,shine == "g")
                     birds[index].Name = name
                 end
             end
         end
         for i = #birds, index+1, -1 do
-            birds[i]:Destroy()
+            drop(birds[i])
             birds[i] = nil
         end
         trail.trim, trail.signature = trim, signature
@@ -475,7 +592,9 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
         local gait = 11*t-i*1.4
         local dest = CFrame.lookAt(point, point+forward) * C(0,lift+0.11*sin(gait),0)
             * A(0.05+lift*0.05,0,0.13*cos(gait))
-        follower:PivotTo(dest)
+        local pace = (point-(trail.points[i] or point)).Magnitude
+        trail.points[i] = point
+        pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
         show(follower,folder)
     end
 end
@@ -522,7 +641,7 @@ function Ocean.start(config, player, epoch)
             for _, user in Players:GetPlayers() do
                 local other = user.Character and user.Character:FindFirstChild("HumanoidRootPart")
                 if other and (user == player or (other.Position-eye).Magnitude <= (if low then 38 else 74)) then
-                    if not trails[user] then trails[user] = {birds={},path={}} end
+                    if not trails[user] then trails[user] = {birds={},path={},points={}} end
                     local count = if user == player then config.Limit elseif low then 1 else 3
                     follow(config,trails[user],user,other,count,t,folder,waves)
                 elseif trails[user] then

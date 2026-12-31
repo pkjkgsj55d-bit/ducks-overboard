@@ -220,7 +220,7 @@ def sproutling():
     """A mossy fox cub with leaves for ears and a fern for a tail."""
     p = Pet("Sproutling", {
         "Moss": ("6FAE5E", 0, .9, 0, 1), "Pale": ("E9E6C2", 0, .85, 0, 1), "Leaf": ("3F8F4C", 0, .6, 0, 1), "Fresh": ("A6D96A", 0, .6, 0, 1),
-        "Bark": ("6B4B35", 0, .8, 0, 1), "Eye": ("1A120C", 0, .1, 0, 1), "Glint": ("FFFFFF", 0, .2, 0, 1), "Petal": ("FFD0DC", 0, .6, 0, 1), "Core": ("FFE58A", 0, .4, 3, 1)})
+        "Bark": ("6B4B35", 0, .8, 0, 1), "Eye": ("1A120C", 0, .1, 0, 1), "Nose": ("1A120C", 0, .1, 0, 1), "Glint": ("FFFFFF", 0, .2, 0, 1), "Petal": ("FFD0DC", 0, .6, 0, 1), "Core": ("FFE58A", 0, .4, 3, 1)})
     p.bone("Root", (0, 0, 0), (0, .5, 0))
     p.bone("Body", (0, -.9, 1.35), (0, .5, 1.4), "Root")
     p.bone("Neck", (0, .55, 1.6), (0, .95, 2.05), "Body")
@@ -233,7 +233,7 @@ def sproutling():
     for sg in (-1, 1): p.gem("Pale", (sg*.3, 1.42, 2.12), .3, "Head", 14, 9, (.9, .95, .72), True)
     p.loft("Moss", [(0, 1.45, 2.27), (0, 1.75, 2.2), (0, 1.98, 2.16)], [(.3, .22), (.2, .15), (.09, .07)], "Head", 12)
     p.loft("Pale", [(0, 1.42, 2.04), (0, 1.72, 2.03), (0, 1.93, 2.06)], [(.24, .09), (.17, .07), (.07, .04)], "Jaw", 12)
-    p.gem("Eye", (0, 2.02, 2.21), .075, "Head", 10, 7, (1.2, .8, .85), True)
+    p.gem("Nose", (0, 2.02, 2.21), .075, "Head", 10, 7, (1.2, .8, .85), True)
     eyes(p, .37, 1.55, 2.44, .125, "Head", (.4, .8, .1))
     for sg in (-1, 1):
         ear = p.bone("Ear"+"LR"[sg > 0], (sg*.34, 1.05, 2.72), (sg*.75, .85, 3.7), "Head")
@@ -307,7 +307,7 @@ def lantern():
     """An old brass harbor lantern woken by a small spirit, drifting on trailing cloth."""
     p = Pet("LanternWisp", {
         "Brass": ("B98A45", .8, .35, 0, 1), "Iron": ("38404A", .6, .5, 0, 1), "Velvet": ("8C4A3C", 0, .9, 0, 1), "Cloth": ("D98F4E", 0, .85, 0, 1),
-        "Eye": ("2A1608", 0, .1, 0, 1), "Glint": ("FFFFFF", 0, .2, 0, 1), "Core": ("FFD98A", 0, .3, 7, 1), "Star": ("FFA640", 0, .3, 4, 1)})
+        "Eye": ("2A1608", 0, .1, 0, 1), "Mouth": ("2A1608", 0, .1, 0, 1), "Glint": ("FFFFFF", 0, .2, 0, 1), "Core": ("FFD98A", 0, .3, 7, 1), "Star": ("FFA640", 0, .3, 4, 1)})
     p.bone("Root", (0, 0, 0), (0, .5, 0))
     p.bone("Body", (0, 0, 1.6), (0, 0, 2.6), "Root")
     p.bone("Spirit", (0, 0, 1.9), (0, 0, 2.5), "Body")
@@ -329,7 +329,7 @@ def lantern():
     p.blade("Star", (-.1, .06, 2.38), (-.22, 0, 2.72), .09, .08, (1, 0, 0), "Spirit", .25)
     for sg in (-1, 1):
         p.gem("Eye", (sg*.17, .42, 2.12), .095, "Spirit", 12, 8, (.8, .6, 1.25), True); p.gem("Glint", (sg*.17-.03, .475, 2.18), .028, "Spirit", 8, 5, (1, 1, 1), True)
-    p.ring("Eye", (0, .455, 1.99), .055, .014, "Spirit", (0, 1, 0), 10, math.pi*.0, math.pi, 5)
+    p.ring("Mouth", (0, .455, 1.99), .055, .014, "Spirit", (0, 1, 0), 10, math.pi*.0, math.pi, 5)
     ribbons = []
     for k in range(6):
         a = math.tau*k/6

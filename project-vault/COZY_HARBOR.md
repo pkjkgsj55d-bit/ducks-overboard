@@ -25,3 +25,13 @@ Goal from Brandtonian333: a calm, beautiful place that feels like home, with mus
 ## Cost
 
 `two_players` moves about 21,600 parts a second, against 18,500 before this work and 40,000 in the first draft. Distant waves and ducks update less often. This counts simulator work, not frame rate.
+
+## Living things
+
+- **Ducks** (`Ocean.luau`): every duck is posed part by part. They blink at uneven times, look around, watch you when you come close, wag, and now and then shake out their wings. Following ducks bob their heads as they walk. Ducks beyond 34 studs hold a simple pose.
+- **Pets** (`PetMeshes.luau`): the four common pets blink. A sculpt blinks if its eyes are one piece made of the `Eye` material, with shines in `Glint`. The mythic pets have no eyelids, so they don't blink.
+- **Wildlife** (`Wildlife.client.luau`): five gulls that glide and flap, a shy crab on each beach, and butterflies. All placed from `Config.Lanes`.
+- **Plants** (`Ambience`, `Cozy`): whole palms lean with their fronds, parasols rock, and dune grass bends in the wind and around your feet.
+- **For new maps:** give any plant part or model under `Harbor` a number attribute `Sway` (1 is normal, up to 3) and it leans in the wind from its base. No code needed.
+
+Light effects turns off wildlife and plant movement. `python tools/sim/run.py living` checks all of this except the pets, which `pet_models` checks.

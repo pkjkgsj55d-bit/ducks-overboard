@@ -23,6 +23,13 @@ for _,id in ids do
   if clip=="Idle" or clip=="Move" then table.insert(info,string.format("%s %.2f..%.2f",clip,low,high)) assert(low>-.6,id.." sinks into the ground") end
   pet.model:Destroy()
  end
+ if id=="sproutling" or id=="lantern" or id=="comet" or id=="gull" then
+  local pet=Meshes.create(id) local shut,open=0,0 local eye
+  for _,p in pet.pieces do if p.part.Name=="Eye" then assert(not eye,id.." has split eyes") eye=p end end
+  for f=0,30,.05 do Meshes.pose(pet,CFrame.new(0,0,0),f,false) if eye.part.Size.Y<eye.size.Y*.5 then shut+=1 else open+=1 end end
+  assert(shut>6 and open>shut*8,id.." does not blink properly")
+  table.insert(info,"blinks")
+ end
  report(id,faces.." pieces",table.concat(info,"  "))
 end
 done()
