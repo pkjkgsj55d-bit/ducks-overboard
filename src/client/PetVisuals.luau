@@ -94,6 +94,23 @@ local function makePet(id,nativeOnly)
     local function orb(color,pos,size,mat,tag)
         return add(color,size,C(pos),ball,mat,tag)
     end
+    -- Built-in Sphere SpecialMesh is freely resizable on every axis. A Ball
+    -- Part alone may constrain unequal dimensions on native clients. Keep the
+    -- full visual dimensions in its noncolliding Block parent for preview fit.
+    -- No FileMesh/asset URI or EditableMesh access is needed.
+    local function premiumOrb(color,pos,size,mat,tag)
+        if math.abs(size.X-size.Y)<1e-5 and math.abs(size.X-size.Z)<1e-5 then
+            return orb(color,pos,size,mat,tag)
+        end
+        local b=add(color,size,C(pos),Enum.PartType.Block,mat,tag)
+        local mesh=Instance.new("SpecialMesh")
+        mesh.Name="PremiumSphere"
+        mesh.MeshType=Enum.MeshType.Sphere
+        mesh.Scale=V(1,1,1)
+        mesh.Offset=Vector3.zero
+        mesh.Parent=b
+        return b
+    end
     local function wedge(color,pos,size,rotation,mat,tag)
         return add(color,size,C(pos)*rotation,"wedge",mat,tag)
     end
@@ -245,32 +262,84 @@ local function makePet(id,nativeOnly)
         wedge(p[2],V(0,1.14,1.03),V(.19,.18,1.04),A(.12,0,0),nil,tag)
         orb(p[3],V(0,1.14,1.47),V(.20,.16,.22),neon,tag)
     elseif id=="nautilus" then
-        orb(p[1],V(0,1.04,.08),V(1.48,1.43,1.58))
-        for j=1,8 do
-            local a=j*PI/4
-            orb(p[2],V(math.cos(a)*.61,1.04+math.sin(a)*.62,.33),V(.47,.39,.49),metal)
+        -- Original sculpt-inspired native tier, no EditableMesh dependency.
+        -- Curved spiral ribs use connected finite rods; the six curled arms share
+        -- their own joint with their tip and never manufacture Instances per frame.
+        local bronze,gold,teal,light=hex("BB762E"),hex("FFE3A0"),hex("28444A"),hex("88F8E9")
+        local shell=premiumOrb(bronze,V(0,1.17,.12),V(1.22,1.48,1.42),metal)
+        shell.Name="NautilusShell"
+        -- Two-sided gold logarithmic spiral. Surface points follow the ellipsoid.
+        for _,side in {-1,1} do
+            local last
+            for j=0,7 do
+                local t=j/7; local a=-.6+PI*2*1.10*t
+                local r=.08+.83*t^1.30
+                local x=side*(.61*math.sqrt(1-r*r)+.028)
+                local q=V(x,1.17+.74*r*math.sin(a),.12-.71*r*math.cos(a))
+                if last then
+                    local d=(q-last).Unit*.022
+                    local rod=bar(gold,last-d,q+d,.070,nil,metal)
+                    rod.Name="NautilusSpiral"
+                end
+                if j==0 then premiumOrb(light,q,V(.075,.15,.15),neon).Name="NautilusSpiralCore" end
+                last=q
+            end
         end
-        orb(p[3],V(0,1.06,.78),V(.54,.54,.18),neon)
-        orb(p[2],V(0,.69,-.63),V(.94,.64,.72))
-        for _,s in {-1,1} do
-            orb(black,V(s*.29,.83,-.91),V(.17,.18,.13))
+        for _,side in {-1,1} do
+            wedge(gold,V(side*.37,1.91,.07),V(.18,.40,.24),A(0,0,-side*.18)*A(0,side*PI/2,0),metal).Name="NautilusCrown"
+        end
+        wedge(gold,V(0,2.03,.10),V(.19,.50,.25),A(0,PI/2,0),metal).Name="NautilusCrown"
+        premiumOrb(cream,V(.105,2.265,.10),V(.12,.12,.12),neon)
+        premiumOrb(gold,V(0,.83,-.54),V(1.03,.89,.23),metal).Name="NautilusLip"
+        premiumOrb(teal,V(0,.75,-.67),V(.87,.64,.54),metal).Name="NautilusFace"
+        for _,side in {-1,1} do
+            premiumOrb(light,V(side*.23,.82,-.923),V(.22,.23,.10),neon).Name="NautilusEye"
+            premiumOrb(black,V(side*.23,.82,-.97),V(.09,.15,.043)).Name="NautilusPupil"
             for j=1,3 do
-                local tag=joint("head"..(s*3+j+4),C(s*.2,.58,-.83))
-                orb(p[2],V(s*(.12+j*.17),.42,-.98-j*.10),V(.21,.48,.24),nil,tag)
+                local x=side*(.08+j*.09)
+                local tag=joint("tendril"..side.."_"..j,C(x,.60,-.72))
+                local a,b,d=V(x,.59,-.76),V(x+side*.058,.32,-.99),V(x+side*.13,.32+j*.032,-1.16)
+                local color=if j==2 then gold else teal
+                bar(color,a,b,.17,tag,metal).Name="NautilusTendril"
+                -- Rounded curved elbow joins the bent second section without a floating bead.
+                bar(color,b,d,.13,tag,metal).Name="NautilusTendrilTip"
+                if j==2 then premiumOrb(light,d,V(.105,.105,.105),neon,tag).Name="NautilusTendrilGlow" end
             end
         end
     elseif id=="oracle" then
-        orb(p[1],V(0,1.35,0),V(.84,1.05,.82))
-        orb(p[3],V(0,1.54,-.43),V(.57,.39,.15),neon)
-        orb(black,V(0,1.54,-.53),V(.22,.17,.07))
-        for _,s in {-1,1} do
-            local tag=joint("wing"..s,C(s*.34,1.4,.08))
-            wedge(p[2],V(s*.68,1.7,.08),V(.72,.98,.35),A(0,s*.25,-s*.50),metal,tag)
-            wedge(p[3],V(s*.78,1.00,.16),V(.18,.69,.20),A(.3,0,s*.35),neon,tag)
+        -- Dark relic, one glowing eye, asymmetric orbit glints and articulated fins.
+        local shell,plateColor,brass,pink=hex("382747"),hex("AF458B"),hex("B99268"),hex("FF80DB")
+        premiumOrb(shell,V(0,1.31,.04),V(.92,1.55,.70),metal).Name="OracleShell"
+        premiumOrb(brass,V(0,1.49,-.28),V(.87,.64,.18),metal).Name="OracleEyeRim"
+        premiumOrb(black,V(0,1.49,-.36),V(.77,.50,.14),metal)
+        premiumOrb(cream,V(0,1.49,-.44),V(.64,.37,.14),neon).Name="OracleEye"
+        premiumOrb(pink,V(0,1.49,-.505),V(.30,.31,.09),neon)
+        premiumOrb(black,V(0,1.49,-.555),V(.10,.24,.055)).Name="OraclePupil"
+        for _,side in {-1,1} do
+            wedge(plateColor,V(side*.27,1.93,.01),V(.18,.52,.30),A(0,0,-side*.22)*A(0,side*PI/2,0),metal).Name="OracleCrest"
+            local tag=joint("oracleFin"..side,C(side*.34,1.40,.04))
+            wedge(shell,V(side*.67,1.64,.08),V(.27,1.14,.85),A(0,0,-side*.27)*A(0,side*PI/2,0),metal,tag).Name="OracleFin"
+            wedge(plateColor,V(side*.72,1.60,-.055),V(.13,.88,.65),A(0,0,-side*.27)*A(0,side*PI/2,0),metal,tag).Name="OracleFinPanel"
+            bar(brass,V(side*.43,1.46,-.13),V(side*.91,2.04,-.12),.075,tag,metal).Name="OracleFinEdge"
+            wedge(plateColor,V(side*.61,.98,.08),V(.20,.56,.30),A(0,0,side*.32)*A(0,-side*PI/2,0),metal,tag)
         end
-        local tag=joint("star",C(0,1.37,0))
-        for j=1,6 do local a=j*PI/3; orb(p[3],V(math.cos(a)*.91,.92+math.sin(a)*.32,math.sin(a)*.81),V(.16,.16,.16),neon,tag) end
-        wedge(p[2],V(0,.59,0),V(.47,.74,.43),A(0,PI/4,PI),metal)
+        local halo=joint("oracleHalo",C(0,1.38,.32))
+        for j=0,7 do
+            local a=j*PI/4+.07
+            local b=a+PI/4-.14
+            local start=V(.95*math.cos(a),1.38+.98*math.sin(a),.32)
+            local finish=V(.95*math.cos(b),1.38+.98*math.sin(b),.32)
+            bar(brass,start,finish,.060,halo,metal).Name="OracleHaloArc"
+        end
+        for j=0,3 do
+            local a=j*PI/2+PI/4
+            local q=V(.99*math.cos(a),1.38+1.01*math.sin(a),.29)
+            plate(pink,q,V(.12,.12,.10),A(0,0,a+PI/4),halo,neon).Name="OracleHaloGlint"
+        end
+        local tail=joint("oracleTail",C(0,.76,.05))
+        premiumOrb(shell,V(0,.66,.04),V(.36,.42,.33),metal,tail)
+        wedge(plateColor,V(0,.43,.08),V(.27,.45,.22),A(0,PI/4,PI),metal,tail).Name="OraclePendant"
+        premiumOrb(pink,V(0,.25,.09),V(.13,.16,.13),neon,tail)
     else
         -- Rounder, friendlier collection silhouettes provide contrast to the mythic rigs.
         orb(p[1],V(0,.80,.12),V(1.38,.98,1.42))
@@ -299,7 +368,7 @@ local function makePet(id,nativeOnly)
             end
         end
     end
-    return {model=m,parts=pieces,joints=joints,k=k}
+    return {model=m,parts=pieces,joints=joints,k=k,premium=if id=="oracle" or id=="nautilus" then id else nil}
 end
 local HOLD,WINDUP,STRIKE=.44,.9,1.35
 local function pose(pet,cf,t,moving,action,gait)
@@ -329,10 +398,33 @@ local function pose(pet,cf,t,moving,action,gait)
     if k=="Jackal" and moving then
         base=base*C(0,.06*math.abs(math.sin(t*8)),0)*A(.04*math.cos(t*8),0,0)
     end
+    -- Arc-shaped skill/hatch posture with bounded, reversible motion. Idle previews
+    -- and remote LOD use the same geometry. No reward/timing authority is changed.
+    local burst,hold=0,0
+    if pet.premium and action then
+        local u=math.clamp(action[2],0,1)
+        if action[1]=="Skill" then
+            hold=math.clamp(u/.28,0,1)*(1-math.clamp((u-.44)/.12,0,1))
+            burst=math.max(0,1-math.abs(u-.61)/.23)
+        elseif action[1]=="Hatch" then burst=math.sin(u*PI) end
+        base=base*C(0,.10*burst-.035*hold,0)*A(.10*burst-.07*hold,0,0)
+    end
     local transforms={}
     for name,pivot in pet.joints do
         local delta=CFrame.identity
-        if name:sub(1,4)=="coil" then
+        if name=="oracleHalo" then
+            delta=A(0,0,t*.95+burst*.30)
+        elseif name:sub(1,9)=="oracleFin" then
+            local side=tonumber(name:sub(10)) or 1
+            delta=A(side*.025*math.sin(t*2.5),side*(.12+.15*math.sin(t*2.8)+.25*hold-.37*burst),side*(.09+.22*math.sin(t*2.8-.2)+.17*hold-.20*burst))
+        elseif name=="oracleTail" then
+            delta=A(.13*math.sin(t*3-.6)+.18*hold-.18*burst,0,.14*math.sin(t*2.5-.7))
+        elseif name:sub(1,7)=="tendril" then
+            local side,j=name:match("^tendril(-?%d+)_(%d+)$")
+            side,j=tonumber(side) or 1,tonumber(j) or 1
+            local q=t*(if moving then 5.2 else 2.5)-j*.69+side*.16
+            delta=A((if moving then .17 else .10)*math.sin(q)+.23*hold-.20*burst,side*(.08+.10*math.sin(q-.4)-.16*hold+.25*burst),side*.08*math.sin(q+.3))
+        elseif name:sub(1,4)=="coil" then
             local i=tonumber(name:sub(5)) or 1
             delta=C(.06*math.sin(t*2.6-i*.49),.12*math.sin(t*2.2-i*.46),.035*math.cos(t*3-i*.5))*A(.04*math.sin(t*2-i),.09*math.sin(t*2-i*.6),.08*math.cos(t*2-i*.4))
         elseif name:sub(1,4)=="wing" then
@@ -392,9 +484,12 @@ local function previewPoints(pet,right,up,back,animated)
     -- Once per mounted model, not per frame. Capture four idle/yaw extremes for
     -- animated hero portraits, and only the actual still pose for browse cards.
     if animated then
-        local duration=pet.mesh and pet.mesh.kit and pet.mesh.kit.clips.Idle[1] or 2.4
-        for i=0,3 do
-            pose(pet,A(0,if i%2==0 then -.2 else .2,0),duration*i/4,false)
+        -- Native premium halo/tendril cycles run independently. Capture a
+        -- longer set once, with margin; no camera updates in RenderStepped.
+        local duration=pet.mesh and pet.mesh.kit and pet.mesh.kit.clips.Idle[1] or (if pet.premium then 8 else 2.4)
+        local samples=if pet.premium then 16 else 4
+        for i=0,samples-1 do
+            pose(pet,A(0,if i%2==0 then -.2 else .2,0),duration*i/samples,false)
             collect()
         end
     end
@@ -436,7 +531,7 @@ function visuals.mountPreview(viewport,id,animated,aspectHint)
         if not force and lastAspect and math.abs(aspect-lastAspect)<.015 then return end
         lastAspect=aspect
         if #points==0 then cam.CFrame=CFrame.lookAt(eye,target); return end
-        local fit=Framing.fit(points,aspect,fov,if animated then .90 else .94)
+        local fit=Framing.fit(points,aspect,fov,if animated then (if pet.premium then .82 else .90) else .94)
         local center=right*fit.x+up*fit.y+back*fit.z
         cam.CFrame=CFrame.lookAt(center+back*fit.distance,center)
     end
@@ -1104,7 +1199,7 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
             local rise=math.clamp((elapsed-revealAt)/.36,0,1)
             rise=1-(1-rise)^3
             -- The shell opens during the second half of the authored hatch clip.
-            local act=if pet.mesh then {"Hatch",.6+.4*math.clamp((elapsed-revealAt)/math.max(.6,duration-revealAt-.3),0,1)} else nil
+            local act=if pet.mesh or pet.premium then {"Hatch",.6+.4*math.clamp((elapsed-revealAt)/math.max(.6,duration-revealAt-.3),0,1)} else nil
             pose(pet,C(origin+V(0,.05+.22*rise,0))*A(0,-.28+.38*rise,0),elapsed,false,act)
         end
     end)
