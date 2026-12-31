@@ -3,7 +3,7 @@ assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionS
 VERBOSE=false
 -- Deterministic legitimate hatch roll fixture; all funding comes from actual gameplay.
 Random.new=function() return {NextInteger=function(_,a,b) return b end} end
-for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","Main1HazardRules","SecretObby"}) do
+for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby"}) do
     if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
 end
 local C=assert(loadstring(SRC.Config))()
