@@ -45,6 +45,7 @@ local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
 end
 local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+os=table.clone(os);os.clock=function() return clock end
 serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
 local function new(n)
     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
@@ -360,9 +361,27 @@ eq(done,false,"yielding entitlement rejects changed accepted position")
 eq(Transit.zone(A.p),"starter","stale authorization never resets or moves")
 check(math.abs(A.r.Position.X-(ox+7.2))<.3,"legal walking position retained")
 delayAuth=false;done,result=nil,nil
+-- Force the actual portal lead coroutine to overrun. Invoke the real remote
+-- between the deadline and watchdog heartbeat without altering game source.
+local realWait=task.wait
+task.wait=function(t) return realWait(if t==T.PortalLeadSeconds then 1.5 else t) end
+task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
+task.wait=realWait
+check(Transit.isPending(A.p) and Transit.isTransitioning(A.p),"ordinary pending lead")
+clock=Transit.snapshot(A.p).pending.deadline+.01
+check(Transit.isPending(A.p) and not Transit.isTransitioning(A.p),"expired receipt still pending before watchdog")
+context={player=A.p};Rep.Dock.PetAction.OnServerEvent:Fire(A.p,"Preview","jackal","Skill");context=nil
+check(Pet.zoneEvidence(A.p).skillIdle and petState[A.p.Name].message=="Finish travelling first","expired pending lead denies actual preview")
+check(not server.cache.SecretObbySession.canEnter(A.p),"expired pending lead denies obby")
+check(E.read(A.p)==nil,"expired pending lead cannot publish movement")
+wait(.7)
+eq(done,false,"overrun fails original receipt")
+eq(Transit.zone(A.p),"starter","watchdog recovers")
+check(not Transit.isPending(A.p) and (A.p:GetAttribute("PortalTransition") or ""):find("|failed|aurora",1,true)~=nil,"pending clears with failed marker")
+done,result=nil,nil
 task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
 wait(.6)
 eq(done,true,"actual visited fast travel")
 eq(Transit.zone(A.p),"aurora","fast travel exact destination")
-eq(authCalls,3,"exact once authorization per request")
+eq(authCalls,4,"exact once authorization per request")
 print("PASS actual four-map walk-through sequence, nine banked-site gates, no skip, isolated peer, truthful loading, returns, native-independent client art cleanup and privileged visited fast travel")

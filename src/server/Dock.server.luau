@@ -31,7 +31,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isTransitioning(player))
+        return p~=nil and p.ready==true and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -48,7 +48,7 @@ if hasMap and hasEvidence then
         local char=player.Character
         if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last
             or not char or p.character~=char or now()<p.waitUntil
-            or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isTransitioning(player) then return nil end
+            or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isPending(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
         local root=char:FindFirstChild("HumanoidRootPart")
         if not hum or not root or hum.Health<=0 or root.Anchored then return nil end
@@ -742,7 +742,7 @@ local function update(player,p,t,frameDt)
     end
     if p.wasObby then p.wasObby=nil end
     if hasMap then
-        if Transit.isTransitioning(player) then invalidateEvidence(player);return end
+        if Transit.isPending(player) then invalidateEvidence(player);return end
         local current=zone(player)
         if linkedCross(player,p,root,human,t,current) then return end
         if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end

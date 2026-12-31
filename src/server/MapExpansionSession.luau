@@ -70,6 +70,11 @@ function S.ensure(pl)
 end
 function S.snapshot(pl) return S.ensure(pl) end
 function S.zone(pl) return S.ensure(pl).zone end
+-- Pending remains exclusive until commit/recovery, even after its deadline.
+function S.isPending(pl)
+    local s=sessions[pl]
+    return s~=nil and s.phase=="transit"
+end
 function S.isTransitioning(pl)
     local s=sessions[pl]
     return s~=nil and T.inTransit(s,now())
