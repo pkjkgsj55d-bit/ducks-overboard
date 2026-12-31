@@ -41,7 +41,8 @@ local function setEnabled(b,on)
     b.BackgroundColor3=if on then gold else mid
     b.TextColor3=if on then ink else cream
 end
-local gui=make(player:WaitForChild("PlayerGui"),"ScreenGui",{Name="FastTravelGui",ResetOnSpawn=false,
+local pg=player:WaitForChild("PlayerGui")
+local gui=make(pg,"ScreenGui",{Name="FastTravelGui",ResetOnSpawn=false,
     DisplayOrder=5,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets})
 local open=button(gui,0,0,106,44,"FAST TRAVEL\nLOCKED",mid)
 open.Name="FastTravelButton";open.AnchorPoint=Vector2.new(1,0)
@@ -86,8 +87,16 @@ local function phase()
     return if type(value)=="string" then value:match("^%d+|(%w+)|") else nil
 end
 local function travelling() return player:GetAttribute("MapTransitActive")==true or phase()=="loading" end
+-- Lookout raises its real urgent water/wave warnings to DisplayOrder 5.
+-- Observe that local rendering signal without touching its gameplay or shared HUD.
+local function blockedByHud()
+    local lookout=pg:FindFirstChild("Lookout")
+    return pg:FindFirstChild("HatchCinema")~=nil
+        or (lookout~=nil and lookout:IsA("ScreenGui") and (lookout.Enabled==false or lookout.DisplayOrder>=5))
+end
 local function normalVisibility()
-    open.Visible=not panel.Visible and not travelling() and player:GetAttribute("LocalPetPanelOpen")~=true
+    gui.DisplayOrder=if blockedByHud() then 4 else 5
+    open.Visible=not panel.Visible and not travelling() and not blockedByHud() and player:GetAttribute("LocalPetPanelOpen")~=true
         and player:GetAttribute("LocalRescueJournalOpen")~=true
     open.Text=if state.owned then "FAST TRAVEL" else "FAST TRAVEL\nLOCKED"
     open.BackgroundColor3=if state.owned then mint else mid
@@ -103,7 +112,7 @@ local function hide()
     normalVisibility()
 end
 local function request(kind,id)
-    if travelling() or os.clock()<requestedUntil then return false end
+    if travelling() or blockedByHud() or os.clock()<requestedUntil then return false end
     requestedUntil=os.clock()+.65
     if id then Action:FireServer(kind,id) else Action:FireServer(kind) end
     return true
@@ -183,7 +192,7 @@ local function layout()
     if panel.Visible then render() end
 end
 local function show()
-    if travelling() then return end
+    if travelling() or blockedByHud() then return end
     if not panel.Visible then lastFocus=GuiService.SelectedObject end
     panel.Visible=true;dim.Visible=true
     player:SetAttribute("LocalFastTravelOpen",true)
@@ -191,6 +200,32 @@ local function show()
     GuiService.SelectedObject=close
     request("state")
 end
+-- Close rather than obscure any newly urgent warning. Do not auto-reopen
+-- after it passes; lower our own layer immediately, independently of modal state.
+local watched,orderConnection,enabledConnection
+local function reconcileHud()
+    if blockedByHud() and panel.Visible then hide() else normalVisibility() end
+end
+local function watchLookout(item)
+    if not item or not item:IsA("ScreenGui") or item.Name~="Lookout" or item==watched then return end
+    if orderConnection then orderConnection:Disconnect() end
+    if enabledConnection then enabledConnection:Disconnect() end
+    watched=item
+    orderConnection=item:GetPropertyChangedSignal("DisplayOrder"):Connect(reconcileHud)
+    enabledConnection=item:GetPropertyChangedSignal("Enabled"):Connect(reconcileHud)
+    reconcileHud()
+end
+watchLookout(pg:FindFirstChild("Lookout"))
+pg.DescendantAdded:Connect(function(item)
+    if item.Parent~=pg then return end
+    if item.Name=="Lookout" then watchLookout(item)
+    elseif item.Name=="HatchCinema" then reconcileHud() end
+end)
+pg.DescendantRemoving:Connect(function(item)
+    if item:IsA("ScreenGui") and (item.Name=="Lookout" or item.Name=="HatchCinema") then
+        task.delay(0,reconcileHud)
+    end
+end)
 open.Activated:Connect(show)
 close.Activated:Connect(hide)
 refresh.Activated:Connect(function() if not state.busy then request("state") end end)

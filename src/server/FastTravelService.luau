@@ -79,16 +79,27 @@ function F.new(o)
         end
         return list
     end
+    local bound=false
+    local function linkedReady()
+        if not bound or type(S.ready)~="function" then return false end
+        local ok,ready=pcall(S.ready)
+        return ok and ready==true
+    end
     local function send(pl,r,notice)
         if not current(pl,r) then return end
         if notice~=nil then r.notice=safeText(notice,160) end
         r.revision+=1
-        o.send(pl,{revision=r.revision,status=r.status,owned=r.owned==true,practice=practice,
-            canPurchase=configured and not practice and r.status=="locked" and not r.working and not r.promptPending,
+        local available=linkedReady()
+        o.send(pl,{revision=r.revision,status=if available then r.status else "unavailable",owned=available and r.owned==true,practice=practice,
+            canPurchase=available and configured and not practice and r.status=="locked" and not r.working and not r.promptPending,
             busy=r.working or r.checking,promptPending=r.promptPending==true,
             destinations=destinations(pl),notice=r.notice})
     end
     local function checkOwned(pl,r)
+        if not linkedReady() then
+            r.status="unavailable";r.owned=false;r.checking=false
+            return false
+        end
         r.checking=true
         r.status="checking"
         r.owned=false
@@ -100,11 +111,10 @@ function F.new(o)
         else ok,owned=true,false end
         if not current(pl,r) then return false end
         r.checking=false
-        r.owned=ok and owned==true
-        r.status=if not configured and not practice then "unavailable" elseif not ok then "error" elseif r.owned then "owned" else "locked"
+        r.owned=linkedReady() and ok and owned==true
+        r.status=if not linkedReady() or (not configured and not practice) then "unavailable" elseif not ok then "error" elseif r.owned then "owned" else "locked"
         return r.owned
     end
-    local bound=false
     if type(S.bindFastTravelAuthorizer)=="function" and type(S.fastTravel)=="function" and type(S.travelDestinations)=="function" then
         S.bindFastTravelAuthorizer(function(pl)
             -- One-use synchronous permission, valid ONLY inside the server checked
@@ -137,7 +147,7 @@ function F.new(o)
         local t=now()
         if r.working or t-r.last<.45 then return false end
         r.last=t
-        if kind=="travel" and not bound then
+        if (kind=="travel" or kind=="purchase") and not linkedReady() then
             send(pl,r,"The map travel service is not linked yet.")
             return false
         end
@@ -165,7 +175,7 @@ function F.new(o)
         end
         if kind=="purchase" then
             if owns then r.working=false; send(pl,r,"Fast Travel Pass is already owned.");return false end
-            if r.status~="locked" then r.working=false; send(pl,r,"Ownership check failed. Please retry.");return false end
+            if r.status~="locked" or not linkedReady() then r.working=false; send(pl,r,"Ownership or travel readiness could not be verified. Please retry.");return false end
             -- Only this explicit click can prompt, fixed configured ID, never a
             -- supplied ID. Platform displays actual price/confirmation.
             r.promptPending=true; r.promptAt=t
@@ -176,7 +186,7 @@ function F.new(o)
             send(pl,r,if ok then "Review the Roblox purchase prompt." else "Purchase prompt unavailable. Try again later.")
             return ok
         end
-        if not owns then
+        if not owns or not linkedReady() then
             r.working=false; send(pl,r,if r.status=="error" then "Ownership check failed. Please retry." else reasons.NOT_OWNED)
             return false
         end

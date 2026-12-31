@@ -15,6 +15,7 @@ local held={}
 local auth,calls
 calls=0
 local S={}
+function S.ready() return true end
 function S.bindFastTravelAuthorizer(f) assert(not auth);auth=f end
 function S.snapshot(pl) return sess[pl] end
 function S.travelDestinations(pl)

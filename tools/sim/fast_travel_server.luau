@@ -36,6 +36,7 @@ local function fresh(pl,r)
 end
 fresh(A,ar);fresh(B,br)
 local S={}
+function S.ready() return true end
 local auth
 local calls=0
 local held={}

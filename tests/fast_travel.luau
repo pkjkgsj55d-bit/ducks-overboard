@@ -13,6 +13,7 @@ local movement={[A]=true,[B]=true}
 local held={[A]=false,[B]=false}
 local active={[A]=false,[B]=false}
 local S={}
+function S.ready() return true end
 function S.bindFastTravelAuthorizer(f) assert(not auth);auth=f end
 function S.snapshot(pl) return players[pl] end
 function S.travelDestinations(pl)
@@ -90,14 +91,17 @@ local d={zone="starter",generation=0,phase="idle",unlocked={starter=true,outer=t
 local q={};local authorizer
 local promptCount=0 local lookupCount=0 local platformOwns=false local fail=false
 local market={}
+local dropDuringCheck=nil
 function market:UserOwnsGamePassAsync(uid,id)
     assert(uid==303 and id==999999)
-    lookupCount+=1; if fail then error("market down") end; return platformOwns
+    lookupCount+=1; if dropDuringCheck then dropDuringCheck() end; if fail then error("market down") end; return platformOwns
 end
 function market:PromptGamePassPurchase(pl,id)
     assert(pl==D and id==999999);promptCount+=1
 end
+local online=true
 local S2={
+    ready=function() return online end,
     bindFastTravelAuthorizer=function(f) authorizer=f end,
     snapshot=function() return d end,
     travelDestinations=function() return {{id="starter",name="Harbor",unlocked=true,current=d.zone=="starter"},{id="outer",name="Outer",unlocked=true,current=d.zone=="outer"},{id="aurora",name="Aurora",unlocked=false,current=false}} end,
@@ -121,6 +125,25 @@ fail=true
 assert(not req2("travel","starter") and q.status=="error")
 fail=false;platformOwns=false
 assert(not req2("travel","starter") and not q.owned and d.zone=="outer")
+-- A positively configured pass still cannot be sold without ready canonical transit.
+local beforePrompt=promptCount
+local beforeLookup=lookupCount
+online=false
+assert(not req2("purchase") and promptCount==beforePrompt and lookupCount==beforeLookup)
+assert(req2("state") and not q.canPurchase and not q.owned and q.status=="unavailable" and lookupCount==beforeLookup)
+assert(not req2("travel","starter") and lookupCount==beforeLookup)
+online=true
+assert(req2("state") and q.canPurchase)
+dropDuringCheck=function() online=false end
+assert(not req2("purchase") and promptCount==beforePrompt and not q.canPurchase and q.status=="unavailable")
+dropDuringCheck=nil;online=true
+assert(req2("state") and q.canPurchase)
+local noRoute=F.new({session={snapshot=S2.snapshot,travelDestinations=S2.travelDestinations,ready=function()return true end},
+    market=market,productId=999999,movement=function()error("cannot move")end,clock=function()return clock end,send=function(_,s)q=s end})
+local nLookup=lookupCount
+noRoute.join(D);clock+=1
+assert(noRoute.handle(D,"state") and q.status=="unavailable" and not q.canPurchase)
+clock+=1;assert(not noRoute.handle(D,"purchase") and lookupCount==nLookup and promptCount==beforePrompt)
 -- Production config ID=0 must never call either platform or travel.
 assert(require("../src/server/FastTravelProduct").GamePassId==0)
 local unconfigured=F.new({session={snapshot=S2.snapshot,travelDestinations=S2.travelDestinations},productId=0,
