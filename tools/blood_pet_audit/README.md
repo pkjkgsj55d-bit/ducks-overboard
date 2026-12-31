@@ -1,13 +1,18 @@
-# Optional Blood pet odds/economy audit
+# Optional Blood practice pet economy audit
 
-This is a standalone developer QA package. The Roblox runtime remains Luau (Blood 0.0.28 does not target the Roblox engine). It does not alter the game, saves, or existing Studio playtest procedure.
+Standalone developer QA using the existing Blood 0.0.28 compiler. Roblox runs Luau, not Blood; this package audits the **practice integration candidate** (local base e531b7a) and never loads Roblox, modifies gameplay, saves, or installs tools. Before the candidate merges, canonical may legitimately fail these updated fixtures.
 
-From this folder, run `python verify_catalog.py` first, then the following from a Blood 0.0.28 environment:
+From this folder, with existing Blood 0.0.28, Python and Luau available on PATH, run:
 
 ```sh
-blood check
-blood test --engine vm
-blood lint
+python verify_catalog.py
+blood --frozen check
+blood --frozen test --engine vm
+blood --frozen lint
 ```
 
-The Python adapter compares the actual Luau catalog to the independent fixtures, so the Blood VM tests cannot silently pass on stale odds. Audit covers all 20,000 discrete outcomes of the two eggs, invalid values, probability mass, starter access and minimum rescue counts. When deliberately changing the catalog, update and review the independent fixtures together. A format change in the Luau catalog may require updating the adapter. Neither this audit nor passing Luau tests proves live DataStore, controller, mobile, or multiple Studio-client behavior.
+For isolated development, set BLOOD_DB to a separate cache directory outside the Git checkout (the Blood store is store-backed); the frozen flag prevents package updates. No external packages are used.
+
+The adapter verifies the actual Luau PetCatalog species, costs, starter/rescue tokens and interim rarity weights against Blood fixtures. It then runs runtime_probe.luau against the real pure WorldEvents, PetInventoryPolicy and PetRules code, comparing normalized luck weights, exact 20% independent earned-event outcomes across all six events, strongest-only 250x duck credits/10x weight luck, max four slots and three-for-one fusion. It checks effective versus base weights, protected equipped copies, replay safety, bank credit snapshots and unchanged rescue-token rate. The Blood VM independently exhausts all 40,000 outcomes of base and boosted Harbor/Rift pools and tests all 10,000 variant rolls; its checks reject invalid inputs. Fixtures are deliberately strict: update and audit together if product requirements change.
+
+No claim of live DataStore persistence, runtime transpilation, real Studio camera/render, multiplayer or UI behavior. The separate Luau server/test suite and disposable Studio checks are still required.
