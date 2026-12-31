@@ -9,6 +9,13 @@ local Net=Rep.Dock
 local epoch=workspace:GetServerTimeNow()
 local crew={count=0,untilTime=0}
 local roster={}
+local Physics=game:GetService("PhysicsService")
+local group="Rescuers"
+if not Physics:IsCollisionGroupRegistered(group) then Physics:RegisterCollisionGroup(group) end
+Physics:CollisionGroupSetCollidable(group,group,false)
+local function noShoving(obj)
+    if obj:IsA("BasePart") then obj.CollisionGroup=group end
+end
 local function now() return workspace:GetServerTimeNow()-epoch end
 local function publishCrew()
     Net:SetAttribute("Tally",crew.count)
@@ -56,6 +63,9 @@ local function prepare(player,p,model)
     if not human or not root or human.Health<=0 then return end
     if p.character~=model then
         p.character=model
+        if p.onPart then p.onPart:Disconnect() end
+        p.onPart=model.DescendantAdded:Connect(noShoving)
+        for _,obj in model:GetDescendants() do noShoving(obj) end
         p.last,p.inAirSince=nil,nil
         p.ground=nil
         human.WalkSpeed=C.Speed
@@ -82,6 +92,7 @@ local function update(player,p,t)
         Net.Feedback:FireClient(player,"Splash",0)
         return
     end
+    local previous=p.last
     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
     if human.FloorMaterial~=Enum.Material.Air and y>=7 and y<11 then p.ground=y end
     local jump=y-(p.ground or 9)
@@ -94,7 +105,7 @@ local function update(player,p,t)
             return
         end
     else p.inAirSince=nil end
-    local event,value,score=R.step(p,C,crew,t,x,y,z,jump)
+    local event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous)
     if not event then return end
     if event=="Splash" or event=="Wave" then dock(p,root,t) end
     if event=="Home" then
@@ -119,7 +130,20 @@ local function join(player)
     local p=R.new()
     p.waitUntil,p.nextTrim,p.trips,p.logged=0,0,0,{}
     roster[player]=p
+    -- Hold a newly spawned character only for the duration of a live profile load.
+    local held
+    local function hold(model)
+        local root=model:WaitForChild("HumanoidRootPart",5)
+        if root and not p.ready and roster[player]==p and not root.Anchored then
+            root.Anchored=true
+            held=root
+        end
+    end
+    local holdConnection=player.CharacterAdded:Connect(hold)
+    if player.Character then task.spawn(hold,player.Character) end
     Profiles.load(player,p)
+    holdConnection:Disconnect()
+    if held and held.Parent then held.Anchored=false end
     if not player.Parent or roster[player]~=p then return end
     sync(player,p)
     p.ready=true
@@ -131,6 +155,7 @@ Players.PlayerRemoving:Connect(function(player)
     local p=roster[player]
     roster[player]=nil
     if p then
+        if p.onPart then p.onPart:Disconnect() end
         pending+=1
         Profiles.flush(player,p)
         pending-=1

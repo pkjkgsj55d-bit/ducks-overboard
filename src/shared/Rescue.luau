@@ -39,7 +39,7 @@ function R.validStep(last,x,y,z,t)
     if nextCredit < 0 or math.abs(y-last.y)>12+70*d then return false end
     return true,nextCredit
 end
-function R.step(p,c,team,t,x,y,z,jump)
+function R.step(p,c,team,t,x,y,z,jump,previous)
     local lane,along,side=c.locate(x,z)
     local r2=x*x+z*z
     local onPath=along<=23 or (along<=95 and side<=10) or
@@ -56,14 +56,21 @@ function R.step(p,c,team,t,x,y,z,jump)
             team.count+=n
             if team.count>=c.Goal then
                 team.count-=c.Goal
-                team.untilTime=math.max(t,team.untilTime)+c.Boost
+                team.untilTime=t+c.Boost
             end
             return "Home",n,score
         end
         return
     end
     local wave,_,number=c.wave(t,lane)
-    if wave and math.abs(wave-along)<=3.2 and side<=19 and p.lastWave[lane]~=number then
+    local hit=wave and math.abs(wave-along)<=3.2
+    -- Detect movement through a whole crest between successive replicated poses.
+    if previous and wave and wave<along-3.2 then
+        local oldLane,oldAlong=c.locate(previous.x,previous.z)
+        local distance,_,oldNumber=c.wave(previous.time,lane)
+        hit=oldLane==lane and oldNumber==number and distance and distance>oldAlong+3.2
+    end
+    if hit and side<=19 and p.lastWave[lane]~=number then
         p.lastWave[lane]=number
         if jump>=c.JumpClearance then
             p.jumps+=1

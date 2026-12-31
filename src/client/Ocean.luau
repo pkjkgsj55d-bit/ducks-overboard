@@ -246,7 +246,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
     end
 end
 
--- Store only the upper tower parts. LocalTransparencyModifier leaves the
+-- Fade the entire tower, including the diagonal supports. LocalTransparencyModifier leaves the
 -- creator's materials intact and does not affect another player's view.
 local function updateTower(cache, distance)
     local harbor = workspace:FindFirstChild("Harbor")
@@ -265,7 +265,7 @@ local function updateTower(cache, distance)
         table.clear(cache.parts)
         table.clear(cache.signs)
         for _, p in tower:GetDescendants() do
-            if p:IsA("BasePart") and p.Position.Y > 15 then
+            if p:IsA("BasePart") then
                 table.insert(cache.parts,p)
             elseif p:IsA("SurfaceGui") then
                 table.insert(cache.signs,p)

@@ -38,4 +38,13 @@ function C.locate(x,z)
     end
     return if z<0 then 1 else 3, math.abs(z),math.abs(x)
 end
+-- Time until the FRONT edge reaches the player, not the wave's center.
+function C.contact(distance,along,outwardSpeed)
+    if not distance or along<=C.Bank then return nil end
+    local speed=C.WaveSpeed+outwardSpeed
+    if speed<=0 or distance<along-3.2 then return nil end
+    local seconds=math.max(0,distance-along-3.2)/speed
+    if distance-C.WaveSpeed*seconds<19 then return nil end
+    return seconds
+end
 return C

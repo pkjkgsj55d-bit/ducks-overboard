@@ -21,6 +21,7 @@ end
 function Profiles.load(player,p)
     player:SetAttribute("Storage","Practice")
     if not store then return end
+    player:SetAttribute("Storage","Loading")
     local key="p"..player.UserId
     local ok,d=attempt(function() return Ledger.read(store:GetAsync(key)) end)
     if not ok then

@@ -194,7 +194,7 @@ test("pickups are personal, capped, withheld while carried and replenished once"
     equal(touch(a,team,1,1+C.Refill),"Found")
 end)
 
-test("team progression, overflow, exact bonus expiry and stacked windows",function()
+test("team progression, overflow, exact bonus expiry and non-stacking windows",function()
     local team=crew()
     local function deposit(n,t,paid)
         local p=R.new()
@@ -214,7 +214,7 @@ test("team progression, overflow, exact bonus expiry and stacked windows",functi
     equal(team.untilTime,3+C.Boost)
     for _=1,4 do deposit(6,4,42) end
     equal(team.count,2)
-    equal(team.untilTime,3+2*C.Boost)
+    equal(team.untilTime,4+C.Boost)
     deposit(1,team.untilTime-0.001,2)
     deposit(1,team.untilTime,1)
 end)
@@ -384,6 +384,31 @@ test("invalid session deltas cannot reach a new save",function()
     d=Ledger.apply(d,session("new",1,1,6,9))
     equal(d.total,7)
     equal(d.best,6)
+end)
+
+test("jump cue respects approach speed, distance and safe zone",function()
+    assert(C.contact(90,50,20)>1)
+    near(C.contact(65,50,20),11.8/34)
+    equal(C.contact(65,50,-20),nil)
+    equal(C.contact(nil,50,0),nil)
+    equal(C.contact(24,18,0),nil)
+    equal(C.contact(42,50,20),nil)
+    for _,speed in ipairs({0,10,20}) do
+        local atCue=50+3.2+(.47*(C.WaveSpeed+speed))
+        local eta=C.contact(atCue,50,speed)
+        assert(eta<.48)
+        for _,delay in ipairs({0,.1,.25,.35}) do
+            local age=eta-delay
+            assert(58*age-196.2*age^2/2>=C.JumpClearance)
+        end
+    end
+end)
+
+test("batched movement cannot cross a whole wave between samples",function()
+    local t=10+(115-60)/C.WaveSpeed
+    local previous={x=0,z=-56,time=t}
+    equal(R.step(R.new(),C,crew(),t+.25,0,9,-61,0,previous),"Wave")
+    equal(R.step(R.new(),C,crew(),t+.25,0,13,-61,4,previous),"Leap")
 end)
 
 print(string.format("%d/%d groups passed",cases-failures,cases))

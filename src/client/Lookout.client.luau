@@ -200,6 +200,7 @@ local function refreshBook(total)
     save.Text=if mode=="Online" then "Progress saves automatically" elseif mode=="Save delayed" then "Save delayed • stay connected" else (mode or "Joining").."  /  progress lasts this session"
 end
 local lastAlert=""
+local lastClose=0
 local function render()
     local t=now()
     if t>=expiry then toast.Visible=false end
@@ -227,10 +228,17 @@ local function render()
         tip=if total<5 then "Rescue 5 to unlock the visor" else "Find every color • open Flock"
     end
     if r>C.Bank then
-        if dist and dist>=r-3.2 then
+        local velocity=root.AssemblyLinearVelocity
+        local dir=C.Lanes[lane]
+        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
+        if impact then
             tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs"
-            if dist-r<40 then
-                title="Jump over the foam!"
+            if impact<1.45 then
+                title=if impact<=.48 then "JUMP NOW!" else "Wave ahead • get ready"
+                if book.Visible and t-lastClose>1.5 then
+                    toggle()
+                    lastClose=t
+                end
                 danger=true
                 local id=lane.."/"..num
                 if lastAlert~=id then
@@ -242,12 +250,15 @@ local function render()
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
     end
+    if player:GetAttribute("Storage")=="Loading" then
+        title,tip="Opening rescue log…","Your crew will be ready soon"
+    end
     status.Text=title
     status.TextColor3=if danger then gold else cream
     hint.Text=tip
 end
 task.spawn(function()
-    while gui.Parent do render(); task.wait(.1) end
+    while gui.Parent do render(); task.wait(.05) end
 end)
 require(script.Parent:WaitForChild("Ocean")).start(C,player,epoch)
 print("[Ducks] Lookout ready")
