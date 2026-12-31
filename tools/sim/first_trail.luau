@@ -33,4 +33,8 @@ if get("PetTokens")<40 then check(#arrows()==0,"trail stayed after the first res
 check(#arrows()>0 and pointing(),"no trail to the first egg")
 follow(20,function() local q=r.Position return (q.X-8)^2+(q.Z-8)^2<16 end)
 p:SetAttribute("HasPet",true) step(1/30) step(1/30) check(#trail:GetChildren()==0,"trail came back") for _=1,60 do step(1/30) end
+-- Someone who stands still for a minute: whatever the trail shows, setting off right then stays dry.
+do local q=addPlayer("B",844,390,2) Players.PlayerAdded:Fire(q) for _=1,10 do step(1/30) end runScript("FirstTrailClient",{player=q}) local mine for _,x in ipairs(workspace:GetChildren()) do if x.Name=="FirstTrail" then mine=x end end
+ local seen,wet,parts=0,0,mine:GetChildren() for _=1,1800 do step(1/30) if parts[19].Transparency<1 then seen+=1 local at=parts[19].CFrame.Position local lane,along=C.locate(at.X,at.Z) local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") for s=0,along/20,.1 do local d=C.wave(t+s,lane) if d and d-3.2<=s*20 then wet+=1 break end end end end
+ check(seen>1200 and wet==0,"a waiting player saw "..wet.." wet trails of "..seen) print("waiting player: trail shown",seen,"of 1800 frames, wet",wet) end
 print("OK")

@@ -8,6 +8,16 @@ local function calm(C,t,lane,along)
     if dist and dist+3>along then return (dist-along)/C.WaveSpeed end
     return (eta or 0)+(115-along)/C.WaveSpeed
 end
+-- Seconds to spare when walking there now. Below 1, a wave would probably get there first.
+function T.spare(C,i,t,x,z)
+    local lane,out=C.locate(C.Spots[i].x,C.Spots[i].z)
+    local _,along=C.locate(x,z)
+    local travel=if along<=T.Mouth then out else math.abs(out-along)
+    -- A wave that already passed the duckling is still between it and the player.
+    local dist=C.wave(t,lane)
+    if dist and dist<=out and (along<=T.Mouth or along<dist+4) then return 0 end
+    return calm(C,t,lane,out)-travel/20
+end
 -- taken: one character per spot, "0" when a duckling waits there. From the round deck any pier is fine;
 -- out on a pier the trail stays on that pier.
 function T.pick(C,taken,t,x,z)
@@ -18,7 +28,7 @@ function T.pick(C,taken,t,x,z)
         if string.sub(taken,i,i)=="0" and side<1 and out<=75 and (along<=T.Mouth or lane==spotLane) then
             local travel=if along<=T.Mouth then out else math.abs(out-along)
             -- Getting there before the next wave matters most, then time to spare, then a short walk.
-            local spare=calm(C,t,spotLane,out)-travel/20
+            local spare=T.spare(C,i,t,x,z)
             local s=(if spare>1 then 100 else 0)+math.min(spare,12)-travel/6
             if s>score then best,score=i,s end
         end

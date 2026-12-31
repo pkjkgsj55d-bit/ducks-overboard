@@ -37,6 +37,7 @@ local function hide()
     pointer[1].Transparency,pointer[2].Transparency=1,1
 end
 local target
+local nextLook=0
 local function goal(x,z,t)
     local saved=player:GetAttribute("Saved")
     local taken=player:GetAttribute("Taken")
@@ -53,9 +54,16 @@ local function goal(x,z,t)
             local spot=C.Spots[target]
             if string.sub(taken,target,target)~="0" or (along>T.Mouth and lane~=C.locate(spot.x,spot.z)) then target=nil end
         end
+        -- Waves move on while a player stands around. Look again twice a second until they commit to a pier.
+        if target and along<=T.Mouth and t>=nextLook then
+            nextLook=t+.5
+            if T.spare(C,target,t,x,z)<=1 then target=nil end
+        end
         target=target or T.pick(C,taken,t,x,z)
         local spot=target and C.Spots[target]
         if not spot then return nil end
+        -- No calm pier right now: show nothing for a moment rather than point at a wave.
+        if along<=T.Mouth and T.spare(C,target,t,x,z)<=1 then target=nil return nil end
         return spot.x,spot.z,gold,true
     end
     target=nil
@@ -68,6 +76,7 @@ local function finished()
     return (player:GetAttribute("Saved") or 0)>0 and player:GetAttribute("HasPet")==true
 end
 local connection
+local nextDraw=0
 connection=Run.RenderStepped:Connect(function()
     if finished() then
         connection:Disconnect()
@@ -80,9 +89,12 @@ connection=Run.RenderStepped:Connect(function()
     if not root or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 then hide() return end
     local x,z=root.Position.X,root.Position.Z
     local clock=workspace:GetServerTimeNow()
+    -- Light effects: still arrows, moved only a few times a second.
+    local low=player:GetAttribute("LowFX")==true
+    if low and shown and clock<nextDraw then return end
+    nextDraw=clock+.2
     local tx,tz,color,point=goal(x,z,clock-epoch)
     if not tx then hide() return end
-    local low=player:GetAttribute("LowFX")==true
     local slide=if low then 0 else clock*3.2
     local marks=T.marks(T.path(C,x,z,tx,tz),3,Gap,slide,Count)
     shown=true
