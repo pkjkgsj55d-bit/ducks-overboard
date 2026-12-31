@@ -279,7 +279,7 @@ function Pet.install(roster,sync)
      sculpt(group,"Shell inlay",Vector3.new(.10,.075,.42),CFrame.lookAt(p,p+Vector3.new(math.cos(a),0,math.sin(a)))*CFrame.Angles(0,math.pi/2,0),accent,Enum.Material.Neon)
    end
    local light=Instance.new("PointLight"); light.Color=accent; light.Range=8; light.Brightness=.85; light.Shadows=false; light.Parent=shell
-   local bill=Instance.new("BillboardGui"); bill.Name="Egg plaque"; bill.Size=UDim2.fromOffset(174,52); bill.StudsOffset=Vector3.new(0,2.75,0); bill.AlwaysOnTop=false; bill.MaxDistance=32; bill.Parent=shell
+   local bill=Instance.new("BillboardGui"); bill.Name="Egg plaque"; bill.Size=UDim2.fromOffset(174,52); bill.StudsOffset=Vector3.new(0,3.15,0); bill.AlwaysOnTop=false; bill.MaxDistance=28; bill.Parent=shell
    local card=Instance.new("Frame"); card.Size=UDim2.fromScale(1,1); card.BackgroundColor3=dark; card.BackgroundTransparency=.12; card.Parent=bill
    local corner=Instance.new("UICorner"); corner.CornerRadius=UDim.new(0,7); corner.Parent=card
    local rim=Instance.new("UIStroke"); rim.Color=metal; rim.Thickness=1; rim.Transparency=.2; rim.Parent=card

@@ -15,8 +15,10 @@ while not Net:GetAttribute("Epoch") do task.wait(.1) end
 local epoch=Net:GetAttribute("Epoch")
 local function now() return workspace:GetServerTimeNow()-epoch end
 
+-- Rescue navigation belongs to the same expedition visual system as PetLookout.
 local hex=Color3.fromHex
-local ink,mid,cream,gold,mint,red=hex("10334B"),hex("20526A"),hex("FFF8E4"),hex("FFD045"),hex("63EDD3"),hex("FF795E")
+local ink,mid,cream,gold,mint,red=hex("0A182A"),hex("142C43"),hex("F5F6F5"),hex("F3CC79"),hex("6DE9D9"),hex("FF777C")
+local mutedText=hex("9CAFC1")
 local U=UDim2.fromOffset
 local function make(parent,cls,props)
     local i=Instance.new(cls)
@@ -33,103 +35,173 @@ local function round(obj,r)
     return obj
 end
 local function box(parent,x,y,w,h,color,r)
-    return round(make(parent,"Frame",{Position=U(x,y),Size=U(w,h),BackgroundColor3=color,BorderSizePixel=0}),r or 12)
+    return round(make(parent,"Frame",{Position=U(x,y),Size=U(w,h),BackgroundColor3=color,BorderSizePixel=0}),r or 9)
 end
-local function txt(parent,x,y,w,h,value,size,color,left)
+local function line(parent,x,y,w,h,color)
+    return box(parent,x,y,w,h,color,2)
+end
+local function txt(parent,x,y,w,h,value,size,color,left,font)
     return make(parent,"TextLabel",{
-        Position=U(x,y),Size=U(w,h),BackgroundTransparency=1,Text=value,TextSize=size,
-        TextColor3=color or cream,Font=Enum.Font.GothamBold,
+        Position=U(x,y),Size=U(w,h),BackgroundTransparency=1,Text=value,TextSize=size,TextWrapped=true,
+        TextColor3=color or cream,Font=font or Enum.Font.GothamBold,
         TextXAlignment=if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center,
     })
 end
+local function grad(obj,a,b,angle)
+    return make(obj,"UIGradient",{Color=ColorSequence.new(a,b),Rotation=angle or 90})
+end
+local function stroke(obj,c,alpha,width)
+    return make(obj,"UIStroke",{Color=c,Transparency=alpha or .6,Thickness=width or 1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+end
+local function glass(parent,x,y,w,h,r)
+    local f=box(parent,x,y,w,h,mid,r)
+    grad(f,hex("21445C"),hex("091A2B"),110)
+    local border=stroke(f,hex("6F9CB1"),.56,1)
+    return f,border
+end
+local function animate(object,time,props,kind)
+    if player:GetAttribute("LowFX") then for k,v in pairs(props) do object[k]=v end; return end
+    Tween:Create(object,TweenInfo.new(time,kind or Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+end
+local function scale(obj)
+    return make(obj,"UIScale",{Scale=1})
+end
 local function button(parent,x,y,w,h,str,bg)
-    return round(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),
-        BackgroundColor3=bg,Text=str,TextSize=16,Font=Enum.Font.GothamBold,TextColor3=ink}),12)
+    local b=round(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),BorderSizePixel=0,AutoButtonColor=false,Selectable=true,
+        BackgroundColor3=bg,Text=str,TextSize=14,TextWrapped=true,Font=Enum.Font.GothamBold,TextColor3=ink}),9)
+    grad(b,Color3.new(1,1,1),hex("B6C9D0"),90)
+    local ring=stroke(b,cream,.75)
+    local s=scale(b)
+    b.MouseEnter:Connect(function() animate(s,.13,{Scale=1.025}); animate(ring,.13,{Transparency=.2}) end)
+    b.MouseLeave:Connect(function() animate(s,.13,{Scale=1}); animate(ring,.13,{Transparency=.75}) end)
+    b.MouseButton1Down:Connect(function() animate(s,.08,{Scale=.95}) end)
+    b.MouseButton1Up:Connect(function() animate(s,.15,{Scale=1},Enum.EasingStyle.Back) end)
+    b.SelectionGained:Connect(function() animate(ring,.1,{Color=mint,Transparency=0}) end)
+    b.SelectionLost:Connect(function() animate(ring,.1,{Color=cream,Transparency=.75}) end)
+    return b
 end
 local function center(obj,y)
     obj.AnchorPoint=Vector2.new(.5,0)
     obj.Position=UDim2.new(.5,0,0,y)
 end
-local function scale(obj)
-    return make(obj,"UIScale",{Scale=1})
-end
-local top=box(gui,0,0,432,90,ink,20)
-center(top,6)
+-- Single compact panel: route instruction, six rescue slots and the shared tally.
+-- It does not grow to fill a large display; look ahead at the wave, not at the HUD.
+local top,topEdge=glass(gui,0,0,338,76,13)
+center(top,5)
 local ts=scale(top)
-local album=button(top,8,8,93,74,"",gold)
--- Geometric duck badge.
-box(album,27,12,33,27,cream,16)
-box(album,22,25,42,15,cream,9)
-box(album,51,23,16,7,red,4)
-box(album,46,19,5,5,ink,3)
-txt(album,0,45,93,21,"FLOCK",14,ink)
-local status=txt(top,116,9,300,25,"Find a duck on any pier",20,cream,true)
-local hint=txt(top,116,37,304,20,"Walk up to bring it along",15,mint,true)
+local pulse=line(top,9,8,3,60,mint)
+local album=button(top,17,8,48,60,"",gold)
+-- Original geometric rescue-log mark, kept small and distinct from the instruction.
+box(album,15,8,19,17,cream,9)
+box(album,11,17,26,9,cream,5)
+box(album,29,15,9,5,red,3)
+box(album,26,12,3,3,ink,2)
+txt(album,0,30,48,23,"LOG",12,ink,false,Enum.Font.GothamBlack)
+local status=txt(top,76,5,253,21,"Find a duck on any pier",15,cream,true,Enum.Font.GothamBlack)
+local hint=txt(top,76,26,253,17,"Walk up to bring it along",11,mint,true,Enum.Font.GothamMedium)
 local pips={}
-for i=1,C.Limit do pips[i]=box(top,116+50*(i-1),66,44,10,mid,5) end
-local sub=box(gui,0,0,342,32,ink,16)
-local ss=scale(sub)
-local tally=txt(sub,6,0,330,32,"",14,cream)
-local toast=box(gui,0,0,320,44,gold,16)
+for i=1,C.Limit do pips[i]=line(top,76+42*(i-1),47,37,5,hex("294557")) end
+local tally=txt(top,76,57,253,14,"",10,mutedText,true,Enum.Font.GothamMedium)
+local toast=glass(gui,0,0,278,37,9)
 local zs=scale(toast)
-local notice=txt(toast,0,0,320,44,"",18,ink)
+local toastRest=UDim2.new(.5,0,0,76)
+local toastStripe=line(toast,8,6,3,25,gold)
+local notice=txt(toast,18,0,251,37,"",13,cream,true)
 toast.Visible=false
-local book=box(gui,0,0,432,390,ink,22)
+local shade=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=hex("05101A"),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,Active=false})
+local book=glass(gui,0,0,440,410,16)
 book.AnchorPoint=Vector2.new(.5,.5)
 book.Position=UDim2.fromScale(.5,.5)
 book.Visible=false
+book.Name="RescueLog"
 book.ZIndex=10
 local bs=scale(book)
-txt(book,20,14,306,32,"RESCUE LOG",23,gold,true)
-local close=button(book,347,12,70,42,"Back",cream)
-local info=txt(book,20,53,398,24,"",15,cream,true)
+local bookTarget=1
+line(book,21,15,30,3,gold)
+txt(book,21,21,298,16,"EXPEDITION   /   RESCUE",10,mint,true,Enum.Font.GothamMedium)
+txt(book,21,40,308,30,"Flock journal",23,cream,true,Enum.Font.GothamBlack)
+local close=button(book,354,20,65,48,"CLOSE",cream)
+local infoPlate=box(book,20,76,400,28,hex("081B2A"),7)
+stroke(infoPlate,hex("5D8599"),.72)
+local info=txt(infoPlate,8,0,384,28,"",12,gold,true,Enum.Font.GothamBold)
 local icons={}
 for i,b in ipairs(C.Birds) do
-    local x,y=16+(i-1)%4*101,86+math.floor((i-1)/4)*62
-    local tile=box(book,x,y,95,56,mid,12)
-    local dot=box(tile,37,6,21,21,ink,11)
-    icons[i]={dot,txt(tile,0,26,95,26,"?",14,cream)}
+    local x,y=20+(i-1)%4*102,115+math.floor((i-1)/4)*61
+    local tile=box(book,x,y,94,55,hex("0E2639"),9)
+    grad(tile,hex("284A5F"),hex("0B2233"),100)
+    local trim=stroke(tile,hex("668A9B"),.7)
+    local body=box(tile,31,15,26,13,mid,7)
+    local head=box(tile,43,7,15,17,mid,8)
+    local beak=box(tile,55,15,8,5,hex("AF7D53"),3)
+    local eye=box(tile,52,11,3,3,ink,2)
+    icons[i]={body,txt(tile,4,31,86,19,"?",11,cream),head,beak,eye,trim}
 end
-txt(book,18,209,390,21,"DUCK HATS     /     unlock by rescuing",14,mint,true)
+line(book,21,246,30,3,gold)
+txt(book,59,235,350,24,"DUCK HATS   /   unlocked by rescues",12,mutedText,true)
 local styles={}
 local unlocks={0,5,20}
 for i=1,3 do
-    styles[i]=button(book,16+(i-1)*135,237,128,44,"",cream)
+    styles[i]=button(book,20+(i-1)*135,260,128,43,"",cream)
     styles[i].Activated:Connect(function()
         if (player:GetAttribute("Saved") or 0)>=unlocks[i] then trimEvent:FireServer(i) end
     end)
 end
-local sound=button(book,16,294,194,43,"Sound on",mint)
-local effects=button(book,221,294,194,43,"Full effects",mint)
-local save=txt(book,10,344,412,35,"",14,cream)
+local sound=button(book,20,317,195,46,"Audio • On",mint)
+local effects=button(book,225,317,195,46,"Effects • Full",mint)
+local save=txt(book,20,371,400,29,"",12,mutedText,true,Enum.Font.GothamMedium)
 local muted=false
 sound.Activated:Connect(function()
     muted=not muted
-    sound.Text=if muted then "Sound off" else "Sound on"
+    sound.Text=if muted then "Audio • Off" else "Audio • On"
 end)
 effects.Activated:Connect(function()
     local low=not player:GetAttribute("LowFX")
     player:SetAttribute("LowFX",low)
-    effects.Text=if low then "Light effects" else "Full effects"
+    effects.Text=if low then "Effects • Light" else "Effects • Full"
+end)
+player:GetAttributeChangedSignal("LowFX"):Connect(function()
+    effects.Text=if player:GetAttribute("LowFX") then "Effects • Light" else "Effects • Full"
+end)
+local function setBook(open)
+    if open==book.Visible then return end
+    book.Visible=open
+    player:SetAttribute("LocalRescueJournalOpen",open)
+    if open then
+        shade.Visible=true
+        shade.BackgroundTransparency=1
+        bs.Scale=bookTarget*.94
+        book.Position=UDim2.new(.5,0,.5,10)
+        animate(shade,.16,{BackgroundTransparency=.58})
+        animate(bs,.18,{Scale=bookTarget},Enum.EasingStyle.Quart)
+        animate(book,.18,{Position=UDim2.fromScale(.5,.5)},Enum.EasingStyle.Quart)
+        if Input.GamepadEnabled then Select.SelectedObject=close end
+    else
+        shade.Visible=false
+        if Select.SelectedObject and Select.SelectedObject:IsDescendantOf(book) then Select.SelectedObject=nil end
+    end
+end
+player:SetAttribute("LocalRescueJournalOpen",false)
+player:GetAttributeChangedSignal("LocalPetPanelOpen"):Connect(function()
+    if player:GetAttribute("LocalPetPanelOpen") then setBook(false) end
 end)
 local function toggle()
-    book.Visible=not book.Visible
-    if Input.GamepadEnabled then Select.SelectedObject=if book.Visible then close else nil end
+    setBook(not book.Visible)
 end
 album.Activated:Connect(toggle)
-close.Activated:Connect(toggle)
+close.Activated:Connect(function() setBook(false) end)
 Input.InputBegan:Connect(function(input,consumed)
-    if consumed then return end
+    if consumed or Input:GetFocusedTextBox() then return end
     local k=input.KeyCode
     if k==Enum.KeyCode.F or k==Enum.KeyCode.ButtonY or (book.Visible and k==Enum.KeyCode.ButtonB) then toggle() end
 end)
 local function resize()
     local v=gui.AbsoluteSize
-    local s=math.clamp(math.min((v.X-16)/432,v.Y/535),.58,1.16)
-    ts.Scale,ss.Scale,zs.Scale=s,s,s
-    bs.Scale=math.clamp(math.min((v.X-18)/432,(v.Y-12)/390),.52,1.15)
-    center(sub,6+94*s)
-    center(toast,6+132*s)
+    local s=math.clamp(math.min((v.X-18)/338,v.Y/440),.60,.90)
+    ts.Scale,zs.Scale=s,s
+    bookTarget=math.clamp(math.min((v.X-18)/440,(v.Y-12)/410),.47,1.02)
+    bs.Scale=bookTarget
+    center(toast,9+76*s)
+    toastRest=toast.Position
 end
 resize()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -146,12 +218,13 @@ end
 local expiry=0
 local function pop(message,bg)
     notice.Text=message
-    toast.BackgroundColor3=bg
+    toastStripe.BackgroundColor3=bg
+    notice.TextColor3=bg:Lerp(cream,.45)
     toast.Visible=true
     expiry=now()+1.65
     if not player:GetAttribute("LowFX") then
-        toast.Size=U(320,32)
-        Tween:Create(toast,TweenInfo.new(.21,Enum.EasingStyle.Back),{Size=U(320,44)}):Play()
+        toast.Position=toastRest-UDim2.fromOffset(0,5)
+        animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
     end
 end
 local function confetti()
@@ -192,12 +265,19 @@ local function refreshBook(total)
     local mask=player:GetAttribute("Album") or ""
     for i,b in ipairs(C.Birds) do
         local got=mask:sub(i,i)=="1"
-        icons[i][1].BackgroundColor3=if got then hex(b.color) else ink
+        local color=if got then hex(b.color) else hex("365064")
+        icons[i][1].BackgroundColor3=color
+        icons[i][3].BackgroundColor3=color
+        icons[i][4].BackgroundColor3=if got then gold else hex("6B7781")
         icons[i][2].Text=if got then b.name else ({"Pier","Pier","Poppy","Honey","Lilac","Bluebell","Side dock","Far end"})[i]
+        icons[i][2].TextColor3=if got then cream else mutedText
+        icons[i][6].Color=if got then color else hex("668A9B")
+        icons[i][6].Transparency=if got then .25 else .7
     end
     for i,b in ipairs(styles) do
-        b.BackgroundColor3=if player:GetAttribute("Trim")==i then gold elseif total>=unlocks[i] then cream else hex("7EB3BF")
+        b.BackgroundColor3=if player:GetAttribute("Trim")==i then gold elseif total>=unlocks[i] then cream else hex("294557")
         b.Text=if total>=unlocks[i] then ({"Plain","Visor","Crown"})[i] else ({"","Visor","Crown"})[i].." at "..unlocks[i]
+        b.TextColor3=if total>=unlocks[i] then ink else mutedText
     end
     local mode=player:GetAttribute("Storage")
     save.Text=if mode=="Online" then "Progress saves automatically" elseif mode=="Save delayed" then "Save delayed • stay connected" else (mode or "Joining").."  /  progress lasts this session"
@@ -211,7 +291,7 @@ local function render()
     if book.Visible then refreshBook(total) end
     local kinds={}
     for id in (player:GetAttribute("Flock") or ""):gmatch("%d+") do table.insert(kinds,tonumber(id)) end
-    for i,v in ipairs(pips) do v.BackgroundColor3=if kinds[i] then hex(C.Birds[kinds[i]].color) else mid end
+    for i,v in ipairs(pips) do v.BackgroundColor3=if kinds[i] then hex(C.Birds[kinds[i]].color) else hex("294557") end
     local boost=(Net:GetAttribute("Bright") or 0)-t
     local reward=if boost>0 then "2x stars  "..math.ceil(boost).."s" else "Crew  "..(Net:GetAttribute("Tally") or 0).."/"..C.Goal
     tally.Text=string.format("%d safe    •    %d stars    •    %s",total,player:GetAttribute("Score") or 0,reward)
@@ -259,6 +339,11 @@ local function render()
     status.Text=title
     status.TextColor3=if danger then gold else cream
     hint.Text=tip
+    hint.TextColor3=if danger then cream else mint
+    pulse.BackgroundColor3=if danger then red else mint
+    topEdge.Color=if danger then red else hex("6F9CB1")
+    topEdge.Transparency=if danger then .1 else .56
+    if danger then toast.Visible=false end
 end
 task.spawn(function()
     while gui.Parent do render(); task.wait(.05) end

@@ -126,20 +126,25 @@ end
 local function makeWave(lane)
     local body, froth, spray = model("Breaker"), model("Whitewater"), model("Spray")
     local lights = model("Surf alert")
-    -- The deck portion is exactly 6.4 studs deep, matching the hit interval.
-    -- The submerged skirt keeps the wave connected to the sea beyond the pier.
-    piece(body, deep, V(38,3.5,6.35), C(0,-1.50,0), nil, nil, 0.12)
-    piece(body, surf, V(38,2.00,6.40), C(0,1.00,0), nil, nil, 0.22)
-    piece(body, surf, V(38,1.40,2.65), C(0,2,-1.89)*A(0.15,0,0), nil, nil, 0.10)
-    piece(body, mint, V(38,0.39,0.25), C(0,1.35,-3.19), nil, neon)
-    piece(body, white, V(38,0.15,0.21), C(0,0.16,-3.21), nil, neon)
-    piece(body, white, V(38,0.25,0.21), C(0,0.21,3.20), nil, neon)
-    piece(body, white, V(38,0.35,2.12), C(0,2.76,-1.75))
+    -- Sculpted low crest with the same 6.4-stud gameplay footprint.
+    -- Use restrained foam, not broad emissive strips, so the wave is readable in daylight.
+    local waveDark=Color3.fromHex("254D68")
+    local waveBody=Color3.fromHex("3B7D92")
+    local waveFace=Color3.fromHex("72B1BD")
+    local foam=Color3.fromHex("D7E8DF")
+    local crest=Color3.fromHex("EEF1E4")
+    piece(body, waveDark, V(38,3.5,6.35), C(0,-1.50,0), nil, nil, 0.12)
+    piece(body, waveBody, V(38,1.62,6.40), C(0,.76,0), nil, nil, 0.14)
+    piece(body, waveFace, V(38,.82,4.30), C(0,1.72,-.42)*A(.22,0,0), nil, nil, .18)
+    piece(body, waveBody, V(38,1.12,2.35), C(0,2.08,-1.80)*A(.18,0,0), nil, nil, .08)
+    piece(body, foam, V(38,.11,.32), C(0,.15,-3.12), nil, nil, .10)
+    piece(body, foam, V(38,.12,.30), C(0,.15,3.12), nil, nil, .16)
+    piece(body, crest, V(38,.21,1.62), C(0,2.63,-1.70), nil, nil, .08)
     for i = -6,6 do
         local x = i*2.85
-        piece(froth, if i%3 == 0 then mint else white,
-            V(4.15,0.94+0.18*cos(i*11),1.9), C(x,2.71,-2.11+0.11*sin(i*2)), ball)
-        piece(spray, white, V(0.4,0.7,0.4), C(x,3.58+0.43*sin(i*5),-1.8+0.9*cos(i)), ball)
+        piece(froth, if i%3 == 0 then foam else crest,
+            V(4.05,.66+.15*cos(i*11),1.55), C(x,2.67+.10*cos(i*4),-1.90+.16*sin(i*2)), ball)
+        piece(spray, crest, V(.23,.46,.24), C(x,3.22+.34*sin(i*5),-1.8+.9*cos(i)), ball, nil, .18)
     end
     for i = -4,4 do
         -- Orange flags on the far horizon precede the first visible breaker.

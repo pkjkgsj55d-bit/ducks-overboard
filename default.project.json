@@ -4,13 +4,13 @@
     "$className": "DataModel",
     "Workspace": {"$className": "Workspace", "$properties": {"StreamingEnabled":false,"Gravity":196.2,"FallenPartsDestroyHeight":-60}, "Harbor":{"$path":"Harbor.project.json"}},
     "Lighting": {"$className":"Lighting","$properties":{
-      "ClockTime":15.6,"Brightness":2.35,"Ambient":[0.36,0.40,0.51],"OutdoorAmbient":[0.52,0.60,0.68],
-      "LightingStyle":"Realistic","PrioritizeLightingQuality":true,"EnvironmentDiffuseScale":0.58,"EnvironmentSpecularScale":0.86,
-      "GlobalShadows":true,"ShadowSoftness":0.28,"GeographicLatitude":25,"ExposureCompensation":-0.08,
+      "ClockTime":16.15,"Brightness":2.0,"Ambient":[0.29,0.34,0.44],"OutdoorAmbient":[0.44,0.51,0.60],
+      "LightingStyle":"Realistic","PrioritizeLightingQuality":true,"EnvironmentDiffuseScale":0.52,"EnvironmentSpecularScale":0.8,
+      "GlobalShadows":true,"ShadowSoftness":0.34,"GeographicLatitude":25,"ExposureCompensation":-0.14,
       "FogColor":[0.68,0.92,1],"FogStart":150,"FogEnd":570},
-      "CoastalAtmosphere":{"$className":"Atmosphere","$properties":{"Density":0.225,"Offset":0.08,"Haze":1.05,"Glare":0.12,"Color":[0.82,0.9,0.98],"Decay":[0.67,0.8,0.9]}},
-      "IslandGrade":{"$className":"ColorCorrectionEffect","$properties":{"Saturation":0.065,"Contrast":0.065,"Brightness":0.015,"TintColor":[1,0.98,0.94]}},
-      "HighlightBloom":{"$className":"BloomEffect","$properties":{"Intensity":0.16,"Size":18,"Threshold":1.65}},
+      "CoastalAtmosphere":{"$className":"Atmosphere","$properties":{"Density":0.285,"Offset":0.09,"Haze":1.15,"Glare":0.08,"Color":[0.77,0.86,0.93],"Decay":[0.58,0.72,0.82]}},
+      "IslandGrade":{"$className":"ColorCorrectionEffect","$properties":{"Saturation":-0.075,"Contrast":0.10,"Brightness":-0.025,"TintColor":[1,0.97,0.93]}},
+      "HighlightBloom":{"$className":"BloomEffect","$properties":{"Intensity":0.095,"Size":16,"Threshold":1.83}},
       "LateSun":{"$className":"SunRaysEffect","$properties":{"Intensity":0.035,"Spread":0.54}}
     },
 

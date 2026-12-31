@@ -365,6 +365,7 @@ local function refreshRows()
                 local sk=button(card,271,52,159,40,"TRY SKILL",mint)
                 h.Activated:Connect(function()
                     panel.Visible=false
+                    player:SetAttribute("LocalPetPanelOpen",false)
                     dim.Visible=false
                     GuiService.SelectedObject=nil
                     clearRows()
@@ -372,6 +373,7 @@ local function refreshRows()
                 end)
                 sk.Activated:Connect(function()
                     panel.Visible=false
+                    player:SetAttribute("LocalPetPanelOpen",false)
                     dim.Visible=false
                     GuiService.SelectedObject=nil
                     clearRows()
@@ -393,6 +395,7 @@ local function setTab(value)
 end
 local function closePanel()
     panel.Visible=false
+    player:SetAttribute("LocalPetPanelOpen",false)
     dim.Visible=false
     clearRows()
     if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(panel) then GuiService.SelectedObject=nil end
@@ -405,6 +408,7 @@ local function toggle(forceOpen)
             dim.BackgroundTransparency=1
             dim.Visible=true
             panel.Visible=true
+            player:SetAttribute("LocalPetPanelOpen",true)
             panelScale.Scale=panelTarget*.94
             panel.Position=UDim2.new(.5,0,.5,14)
             ease(dim,.18,{BackgroundTransparency=.44})
@@ -417,6 +421,10 @@ local function toggle(forceOpen)
         closePanel()
     end
 end
+player:SetAttribute("LocalPetPanelOpen",false)
+player:GetAttributeChangedSignal("LocalRescueJournalOpen"):Connect(function()
+    if panel.Visible and player:GetAttribute("LocalRescueJournalOpen") then closePanel() end
+end)
 openBtn.Activated:Connect(function() toggle() end)
 close.Activated:Connect(function() toggle(false) end)
 eggsTab.Activated:Connect(function() setTab("Eggs") end)
@@ -429,6 +437,10 @@ task.spawn(function()
         local shell=holder:WaitForChild(egg.name,10)
         if shell and shell:IsA("BasePart") then
             local prompt=make(shell,"ProximityPrompt",{Name="InspectEggClient",ActionText="Inspect odds",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=15,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
+            -- Do not draw a duplicate floating plaque behind the focused prompt.
+            local plaque=shell:FindFirstChild("Egg plaque")
+            prompt.PromptShown:Connect(function() if plaque and plaque:IsA("BillboardGui") then plaque.Enabled=false end end)
+            prompt.PromptHidden:Connect(function() if plaque and plaque:IsA("BillboardGui") then plaque.Enabled=true end end)
             prompt.Triggered:Connect(function()
                 if skip.Visible then return end
                 setTab("Eggs")
