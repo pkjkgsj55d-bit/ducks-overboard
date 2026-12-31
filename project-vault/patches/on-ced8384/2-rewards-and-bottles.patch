@@ -1,0 +1,440 @@
+diff --git a/src/client/Secrets.client.luau b/src/client/Secrets.client.luau
+new file mode 100644
+index 0000000..6eb869e
+--- /dev/null
++++ b/src/client/Secrets.client.luau
+@@ -0,0 +1,137 @@
++-- Message bottles, their notes, and the Captain's Log that gives the next clue. Looks only: the server decides what was found.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Tween=game:GetService("TweenService")
++local player=Players.LocalPlayer
++local S=require(Rep:WaitForChild("Shared"):WaitForChild("Secrets"))
++local hex=Color3.fromHex
++local Near=220
++local art=Instance.new("Folder")
++art.Name="SecretsArt"
++art.Parent=workspace
++local function part(parent,name,size,cf,color,material,shape)
++    local p=Instance.new("Part")
++    p.Name,p.Size,p.CFrame,p.Color,p.Material=name,size,cf,hex(color),material or Enum.Material.SmoothPlastic
++    if shape then p.Shape=shape end
++    p.Anchored,p.CanCollide,p.CanQuery,p.CanTouch,p.CastShadow=true,false,false,false,false
++    p.Parent=parent
++    return p
++end
++local up=CFrame.Angles(0,0,math.pi/2)
++local function bottle(i)
++    local at=S.List[i]
++    local m=Instance.new("Model")
++    m.Name="Bottle "..i
++    -- Lying in a small nest of sand, half turned away.
++    local base=CFrame.new(at.x,6,at.z)*CFrame.Angles(0,i*2.4,0)
++    part(m,"Sand",Vector3.new(.3,3.2,3.2),base*CFrame.new(0,.12,0)*up,"F0DCAE",Enum.Material.Sand,Enum.PartType.Cylinder)
++    local tilt=base*CFrame.new(0,.75,0)*CFrame.Angles(0,0,.35)
++    local glass=part(m,"Glass",Vector3.new(1.5,.9,.9),tilt,"8FE3D2",Enum.Material.Glass,Enum.PartType.Cylinder)
++    glass.Transparency=.35
++    part(m,"Neck",Vector3.new(.6,.42,.42),tilt*CFrame.new(1,0,0),"8FE3D2",Enum.Material.Glass,Enum.PartType.Cylinder).Transparency=.25
++    part(m,"Cork",Vector3.new(.3,.36,.36),tilt*CFrame.new(1.38,0,0),"B98555",Enum.Material.Wood,Enum.PartType.Cylinder)
++    part(m,"Paper",Vector3.new(1,.42,.42),tilt,"FFF3D6",Enum.Material.SmoothPlastic,Enum.PartType.Cylinder)
++    if player:GetAttribute("LowFX")~=true then
++        local s=Instance.new("ParticleEmitter")
++        s.Rate,s.Lifetime,s.Speed=1.4,NumberRange.new(1.4),NumberRange.new(.6)
++        s.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.4,.32),NumberSequenceKeypoint.new(1,0)})
++        s.Color,s.LightEmission=ColorSequence.new(hex("FFF1B8")),.8
++        s.SpreadAngle=Vector2.new(40,40)
++        s.Parent=glass
++    end
++    m.Parent=art
++    return m
++end
++-- The Captain's Log stands beside the plaza and always shows the next clue.
++local log=Instance.new("Model")
++log.Name="Captain's Log"
++local stand=CFrame.lookAt(Vector3.new(-30,6,-216),Vector3.new(0,6,-192))
++part(log,"Post",Vector3.new(.7,4.4,.7),stand*CFrame.new(-3,2.2,0),"8A5F3C",Enum.Material.Wood)
++part(log,"Post",Vector3.new(.7,4.4,.7),stand*CFrame.new(3,2.2,0),"8A5F3C",Enum.Material.Wood)
++local face=part(log,"Board",Vector3.new(8,4.2,.4),stand*CFrame.new(0,5.4,0),"A9764A",Enum.Material.Wood)
++part(log,"Rope",Vector3.new(8.4,.3,.6),stand*CFrame.new(0,7.6,0),"E9D3A1",Enum.Material.Fabric)
++log.Parent=art
++local paper=Instance.new("SurfaceGui")
++paper.Face=Enum.NormalId.Front
++paper.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud
++paper.PixelsPerStud=50
++paper.MaxDistance=90
++paper.Parent=face
++local sheet=Instance.new("TextLabel")
++sheet.Size,sheet.Position=UDim2.fromScale(.92,.86),UDim2.fromScale(.04,.07)
++sheet.BackgroundColor3,sheet.TextColor3=hex("FFF6E0"),hex("4A3524")
++sheet.Font,sheet.TextScaled,sheet.TextWrapped=Enum.Font.GothamBold,true,true
++sheet.BorderSizePixel=0
++sheet.Parent=paper
++local pad=Instance.new("UIPadding")
++pad.PaddingLeft,pad.PaddingRight,pad.PaddingTop,pad.PaddingBottom=UDim.new(.05,0),UDim.new(.05,0),UDim.new(.06,0),UDim.new(.06,0)
++pad.Parent=sheet
++-- The note you just found.
++local gui=Instance.new("ScreenGui")
++gui.Name="SecretNote"
++gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled=false,6,false
++gui.Parent=player:WaitForChild("PlayerGui")
++local card=Instance.new("TextButton")
++card.AnchorPoint,card.Position=Vector2.new(.5,1),UDim2.new(.5,0,1,-112)
++card.Size=UDim2.new(.86,0,0,118)
++card.BackgroundColor3,card.TextColor3=hex("FFF6E0"),hex("4A3524")
++card.Font,card.TextSize,card.TextWrapped=Enum.Font.GothamMedium,15,true
++card.AutoButtonColor=false
++card.Parent=gui
++local limit=Instance.new("UISizeConstraint")
++limit.MaxSize=Vector2.new(430,118)
++limit.Parent=card
++local round=Instance.new("UICorner")
++round.CornerRadius=UDim.new(0,12)
++round.Parent=card
++local inset=pad:Clone()
++inset.Parent=card
++local shown=0
++card.Activated:Connect(function() gui.Enabled=false end)
++local function sound()
++    if player:GetAttribute("SoundOff")==true then return end
++    local s=Instance.new("Sound")
++    s.SoundId,s.Volume,s.PlaybackSpeed="rbxasset://sounds/volume_slider.ogg",.45,1.9
++    s.PlayOnRemove=true
++    s.Parent=gui
++    s:Destroy()
++end
++local function mask() return player:GetAttribute("Secrets") or "" end
++local function found(m) return select(2,m:gsub("1","")) end
++local function refresh(m)
++    local i=S.next(m)
++    sheet.Text="CAPTAIN'S LOG   "..found(m).."/"..#S.List.." secrets\n"..(if i then "Next clue: "..S.List[i].hint else "You found them all. Thank you, Captain!")
++end
++local before=mask()
++refresh(before)
++player:GetAttributeChangedSignal("Secrets"):Connect(function()
++    local m=mask()
++    refresh(m)
++    for i,at in ipairs(S.List) do
++        if m:sub(i,i)=="1" and before:sub(i,i)=="0" then
++            local nextOne=S.next(m)
++            card.Text="\u{201C}"..at.note.."\u{201D}\n\nSecret "..found(m).." of "..#S.List.."   +"..(player:GetAttribute("SecretPay") or S.Each).." pet tokens"
++                ..(if nextOne then "\nNext clue: "..S.List[nextOne].hint else "")
++            shown+=1
++            local mine=shown
++            gui.Enabled=true
++            card.BackgroundTransparency=1
++            Tween:Create(card,TweenInfo.new(.3),{BackgroundTransparency=0}):Play()
++            sound()
++            task.delay(12,function() if shown==mine then gui.Enabled=false end end)
++        end
++    end
++    before=m
++end)
++-- Only bottles close by exist at all, so fifteen secrets cost next to nothing.
++local built={}
++while true do
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local m=mask()
++    for i,at in ipairs(S.List) do
++        local close=root~=nil and m:sub(i,i)=="0" and (root.Position.X-at.x)^2+(root.Position.Z-at.z)^2<Near^2
++        if close and not built[i] then built[i]=bottle(i)
++        elseif built[i] and not close then built[i]:Destroy() built[i]=nil end
++    end
++    task.wait(1)
++end
+diff --git a/src/server/LanternEcho.server.luau b/src/server/LanternEcho.server.luau
+index 542fcf1..ad8f070 100644
+--- a/src/server/LanternEcho.server.luau
++++ b/src/server/LanternEcho.server.luau
+@@ -4,6 +4,7 @@ local Rep=game:GetService("ReplicatedStorage")
+ local Run=game:GetService("RunService")
+ local E=require(Rep.Shared.LanternEcho)
+ local Watch=require(script.Parent.DeckWatch)
++local hasRewards,Rewards=pcall(function() return require(script.Parent.Rewards) end)
+ local random=Random.new()
+ local board=Instance.new("Folder")
+ board.Name="LanternEcho"
+@@ -31,6 +32,7 @@ end
+ local function finish(g,t)
+     local score=E.score(g.run)
+     if g.player.Parent then
++        if hasRewards then Rewards.level(g.player,"echo",score,"Lantern Echo round "..score) end
+         g.player:SetAttribute("EchoScore",score)
+         g.player:SetAttribute("EchoBest",math.max(g.player:GetAttribute("EchoBest") or 0,score))
+         waiting[g.player]=math.huge
+diff --git a/src/server/PetService.luau b/src/server/PetService.luau
+index 1a622e9..38b44c7 100644
+--- a/src/server/PetService.luau
++++ b/src/server/PetService.luau
+@@ -166,7 +166,7 @@ function Pet.leave(pl)
+  end
+  states[pl]=nil
+ end
+-function Pet.bank(pl,n)
++function Pet.bank(pl,n,skill)
+  if pl:GetAttribute("SecretObbyActive")==true then return end
+  local s=states[pl]
+  if not s or not s.ready or s.failed or s.leaving then return end
+@@ -175,9 +175,19 @@ function Pet.bank(pl,n)
+  -- Do not aggregate snapshots across equip/prestige changes.
+  local award=Rules.bankAward(s.data,n,P.RescueTokens)
+  if op(pl,s,"earn",award) then
+-  send(pl,s,"+"..award.amount.." pet tokens / +"..award.credited.." duck credits")
++  if skill and skill>0 and op(pl,s,"bonus",{amount=skill}) then
++   send(pl,s,"+"..award.amount.." tokens, +"..skill.." for skill / +"..award.credited.." duck credits")
++  else send(pl,s,"+"..award.amount.." pet tokens / +"..award.credited.." duck credits") end
+  end
+ end
++-- Server-only: small token rewards for mini games and found secrets. The caller owns the proof and the limits.
++function Pet.bonus(pl,amount,why)
++ if type(amount)~="number" or amount%1~=0 or amount<1 or amount>Rules.MaxBonus or type(why)~="string" then return false end
++ local s=states[pl]
++ if not s or s.leaving then return false end
++ if op(pl,s,"bonus",{amount=amount}) then send(pl,s,"+"..amount.." pet tokens: "..why); return true end
++ return false
++end
+ -- Server-only API. The obby owns run validation and server-generated IDs.
+ function Pet.grantObbyCredits(pl,runId,amount)
+  if pl:GetAttribute("SecretObbyActive")~=true then return false end
+diff --git a/src/server/PierDash.server.luau b/src/server/PierDash.server.luau
+index 3d3c806..23100a5 100644
+--- a/src/server/PierDash.server.luau
++++ b/src/server/PierDash.server.luau
+@@ -1,9 +1,10 @@
+--- Runs Pier Dash from movement the harbor has accepted. Anyone on the pad when the countdown ends races together. No remotes, no rewards.
++-- Runs Pier Dash from movement the harbor has accepted. Anyone on the pad when the countdown ends races together. No remotes. A first finish and clearly faster ones pay a few pet tokens.
+ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Run=game:GetService("RunService")
+ local P=require(Rep.Shared.PierDash)
+ local Watch=require(script.Parent.DeckWatch)
++local hasRewards,Rewards=pcall(function() return require(script.Parent.Rewards) end)
+ local board=Instance.new("Folder")
+ board.Name="PierDash"
+ board:SetAttribute("Go",0)       -- when the next race starts, or 0
+@@ -24,6 +25,7 @@ local function begin(racers,t)
+     for _,player in ipairs(racers) do
+         local run=P.new(t)
+         run.heat=heat
++        run.hits=player:GetAttribute("WaveHits") or 0
+         runs[player]=run
+         rested[player]=false
+         player:SetAttribute("DashPlace",0)
+@@ -37,6 +39,9 @@ local function race(player,run,t,seen,at)
+     if seen=="gone" or t-run.start>P.Limit then stop(player) return end
+     if not at then return end
+     local start=run.start
++    -- A wave costs a racer time, so it is never faster to run straight through one.
++    local hits=player:GetAttribute("WaveHits") or 0
++    if hits>run.hits then run.start-=P.Washed*(hits-run.hits) run.hits=hits end
+     local result=P.step(run,at.x,at.z,seen=="deck")
+     if run.start~=start then player:SetAttribute("DashStart",run.start) end
+     if result=="gate" then player:SetAttribute("DashLeg",run.leg) end
+@@ -47,6 +52,7 @@ local function race(player,run,t,seen,at)
+     player:SetAttribute("DashPlace",run.heat.places)
+     local best=player:GetAttribute("DashBest") or 0
+     if best==0 or seconds<best then player:SetAttribute("DashBest",seconds) end
++    if hasRewards then Rewards.race(player,"dash",seconds,"Pier Dash") end
+     local record=board:GetAttribute("Record")
+     if record==0 or seconds<record then
+         board:SetAttribute("RecordName",player.DisplayName)
+diff --git a/src/server/Rewards.luau b/src/server/Rewards.luau
+new file mode 100644
+index 0000000..c40a42c
+--- /dev/null
++++ b/src/server/Rewards.luau
+@@ -0,0 +1,19 @@
++-- Pays small pet token rewards for things the server itself has checked. No remotes: clients can never ask for one.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local G=require(Rep.Shared.GameRewards)
++local hasPets,Pets=pcall(function() return require(script.Parent.PetService) end)
++local books={}
++local R={}
++function R.give(player,amount,why)
++    if not hasPets or amount<1 or not player.Parent then return false end
++    return Pets.bonus(player,amount,why)
++end
++local function book(player)
++    books[player]=books[player] or G.new()
++    return books[player]
++end
++function R.level(player,game1,level,why) return R.give(player,G.level(book(player),game1,level),why) end
++function R.race(player,game1,seconds,why) return R.give(player,G.race(book(player),game1,seconds),why) end
++Players.PlayerRemoving:Connect(function(player) books[player]=nil end)
++return table.freeze(R)
+diff --git a/src/server/Secrets.server.luau b/src/server/Secrets.server.luau
+new file mode 100644
+index 0000000..a82e551
+--- /dev/null
++++ b/src/server/Secrets.server.luau
+@@ -0,0 +1,34 @@
++-- Hidden message bottles. Found by really standing there: only positions the harbor has accepted count. No remotes from the client.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local S=require(Rep.Shared.Secrets)
++local Rewards=require(script.Parent.Rewards)
++local ok,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
++if not ok then return end
++local books={}
++local last=0
++Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t-last<.25 then return end
++    last=t
++    for _,player in ipairs(Players:GetPlayers()) do
++        local s=books[player]
++        if not s then
++            s=S.new()
++            books[player]=s
++            player:SetAttribute("Secrets",S.pack(s))
++        end
++        local at=if player:GetAttribute("SecretObbyActive")==true then nil else Evidence.read(player)
++        if at and at.supported and at.supportKind=="deck" and at.characterIdentity==player.Character then
++            local i=S.at(s,at.zone,at.x,at.z)
++            if i then
++                local pay,world,all=S.take(s,i)
++                player:SetAttribute("SecretPay",pay)
++                player:SetAttribute("Secrets",S.pack(s))
++                Rewards.give(player,pay,if all then "every secret found!" elseif world then "all secrets in "..S.Zones[at.zone] else "a hidden bottle")
++            end
++        end
++    end
++end)
++Players.PlayerRemoving:Connect(function(player) books[player]=nil end)
+diff --git a/src/shared/GameRewards.luau b/src/shared/GameRewards.luau
+new file mode 100644
+index 0000000..6929319
+--- /dev/null
++++ b/src/shared/GameRewards.luau
+@@ -0,0 +1,25 @@
++-- What the mini games pay in pet tokens. Only beating your own best pays, up to a limit per game,
++-- so replaying is for fun and never a grind. Pure rules.
++local G={PerLevel=3,FirstRace=10,FasterRace=3,Faster=1,Most=36}
++function G.new() return {paid={},best={}} end
++local function pay(s,game,amount)
++    amount=math.min(amount,G.Most-(s.paid[game] or 0))
++    if amount<=0 then return 0 end
++    s.paid[game]=(s.paid[game] or 0)+amount
++    return amount
++end
++-- Level games: every level past your best.
++function G.level(s,game,level)
++    local old=s.best[game] or 0
++    if level<=old then return 0 end
++    s.best[game]=level
++    return pay(s,game,(level-old)*G.PerLevel)
++end
++-- Races: the first finish, then each time a full second faster.
++function G.race(s,game,seconds)
++    local old=s.best[game]
++    if old and seconds>old-G.Faster then return 0 end
++    s.best[game]=seconds
++    return pay(s,game,if old then G.FasterRace else G.FirstRace)
++end
++return table.freeze(G)
+diff --git a/src/shared/PetRules.luau b/src/shared/PetRules.luau
+index df970ce..5e93004 100644
+--- a/src/shared/PetRules.luau
++++ b/src/shared/PetRules.luau
+@@ -221,6 +221,7 @@ local function legacySlots(d,pet)
+ end
+ local function sig(op)
+     if op.kind=="obbyCredit" then return "obbyCredit:350" end
++    if op.kind=="bonus" then return "bonus:"..tostring(op.amount) end
+     if op.kind=="carryUpgrade" then return "carryUpgrade:"..tostring(op.expectedLevel) end
+     if op.kind=="earn" then
+         local old=table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":")
+@@ -240,6 +241,7 @@ local function sig(op)
+     for i=1,#op.slots do if type(op.slots[i])~="string" then return "invalid" end; table.insert(parts,tostring(#op.slots[i])..":"..op.slots[i]) end
+     return table.concat(parts,"|")
+ end
++M.MaxBonus=60       -- the most one skill, mini game or secret reward may pay in tokens
+ function M.apply(old,starter,op)
+     assert(type(op)=="table" and identifier(op.id) and whole(op.time,0))
+     if op.kind=="earn" then
+@@ -264,6 +266,7 @@ function M.apply(old,starter,op)
+         end
+     elseif op.kind=="carryUpgrade" then assert(K.validLevel(op.expectedLevel) and op.cost==nil and op.level==nil)
+     elseif op.kind=="obbyCredit" then assert(op.credited==350)
++    elseif op.kind=="bonus" then assert(whole(op.amount,1) and op.amount<=M.MaxBonus)
+     elseif op.kind=="expedition" then
+         assert(type(op.evidence)=="table")
+         if op.action=="claim" or op.action=="buy" then
+@@ -323,6 +326,9 @@ function M.apply(old,starter,op)
+         d.tokens+=op.amount
+         d.creditedDucks+=delta
+         d.lifetimeCreditedDucks+=delta
++    elseif op.kind=="bonus" then
++        assert(whole(d.tokens+op.amount,0))
++        d.tokens+=op.amount
+     elseif op.kind=="obbyCredit" then
+         assert(whole(d.creditedDucks+350,0) and whole(d.lifetimeCreditedDucks+350,0))
+         d.creditedDucks+=350; d.lifetimeCreditedDucks+=350
+diff --git a/src/shared/Secrets.luau b/src/shared/Secrets.luau
+new file mode 100644
+index 0000000..e783401
+--- /dev/null
++++ b/src/shared/Secrets.luau
+@@ -0,0 +1,61 @@
++-- The Captain's Secrets: message bottles hidden off the beaten track in every world. Each note hints at the next one.
++-- Pure rules. The positions sit on real walkable deck; the unit test checks every one.
++local S={}
++S.Reach=6            -- how close the server lets you pick one up
++S.Each=5             -- pet tokens for one bottle
++S.WorldBonus=15      -- for finding every bottle in a world with more than one
++S.AllBonus=40        -- for finding them all
++local function b(zone,x,z,hint,note) return table.freeze({zone=zone,x=x,z=z,hint=hint,note=note}) end
++S.List=table.freeze({
++    b("starter",38,-222,"Behind the plaza where you arrive, where nobody looks back.","The lamp went out the night the ducks drifted off. I hid my notes so a friend would find them."),
++    b("starter",126,-207,"Past the eggs, right at the railing.","Every egg here was found floating. We kept them warm until someone kind came along."),
++    b("starter",-127,-177,"Behind the world portals, by the water.","The portals hum louder after a big rescue. I think they are listening."),
++    b("starter",-243,-177,"The far left end of the Grand Rescue Coast.","Bluebell ducks sing at low tide. Stand still and you may hear them."),
++    b("starter",243,-151,"The far right end of the Grand Rescue Coast.","Honey ducks always race the last wave home. They mostly win."),
++    b("starter",-344,102,"The outermost corner of the Bluebell side.","I counted one hundred ducks from here. Then they moved and I had to start again."),
++    b("starter",344,102,"The outermost corner of the Honey side.","If you came this far, the lighthouse can surely see you too."),
++    b("outer",38,447,"At the edge of Harbor Exchange, away from the paths.","The fireflies came the summer we planted the glade. They never left."),
++    b("outer",-68,217,"Coral Watch, on the side facing away from the bridge.","Big waves sound like drums from here. Count three, then jump."),
++    b("outer",-242,450,"Moon Bay, where the island ends.","On calm nights the moon has a twin in this bay."),
++    b("outer",-600,1662,"The last island on the left, as far as you can go.","Nobody believed the harbor went on this long. Now you know."),
++    b("outer",600,1662,"The last island on the right, as far as you can go.","I buried my best compass here. I still get lost on purpose."),
++    b("stormglass",1680,965,"Behind the Thunder Observatory.","Lightning made the glass, and the glass kept the light."),
++    b("embervault",4548,1190,"The outer rim of the Molten Monolith side.","Warm stones, warm ducks. They nap here when no one is watching."),
++    b("aurora",8174,1210,"The quiet edge of the Glacier Grove side.","You found my last note. The harbor is yours to look after now, Captain."),
++})
++S.Zones=table.freeze({starter="the Harbor",outer="the Outer Harbor",stormglass="Stormglass",embervault="Embervault",aurora="Aurora"})
++function S.size(zone)
++    local n=0
++    for _,p in ipairs(S.List) do if p.zone==zone then n+=1 end end
++    return n
++end
++function S.new() return {found={},count=0} end
++-- Which bottle, if any, can be reached from an accepted spot on deck.
++function S.at(s,zone,x,z)
++    for i,p in ipairs(S.List) do
++        if not s.found[i] and p.zone==zone and (p.x-x)^2+(p.z-z)^2<=S.Reach^2 then return i end
++    end
++    return nil
++end
++-- Returns the tokens earned, and whether that finished a world or the whole set.
++function S.take(s,i)
++    if not S.List[i] or s.found[i] then return 0 end
++    s.found[i]=true
++    s.count+=1
++    local pay,world=S.Each,true
++    for j,p in ipairs(S.List) do if p.zone==S.List[i].zone and not s.found[j] then world=false end end
++    if world and S.size(S.List[i].zone)>1 then pay+=S.WorldBonus end
++    if s.count==#S.List then pay+=S.AllBonus end
++    return pay,world,s.count==#S.List
++end
++function S.pack(s)
++    local t={}
++    for i=1,#S.List do t[i]=if s.found[i] then "1" else "0" end
++    return table.concat(t)
++end
++-- The clue to follow next: the first bottle not found yet.
++function S.next(mask)
++    for i=1,#S.List do if mask:sub(i,i)~="1" then return i end end
++    return nil
++end
++return table.freeze(S)

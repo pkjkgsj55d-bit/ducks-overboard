@@ -11,27 +11,6 @@ index 218eeb8..cc0939f 100644
        "GlobalShadows":true,"ShadowSoftness":0.34,"GeographicLatitude":25,"ExposureCompensation":-0.14,
        "FogColor":[0.68,0.92,1],"FogStart":150,"FogEnd":570},
        "CoastalAtmosphere":{"$className":"Atmosphere","$properties":{"Density":0.285,"Offset":0.09,"Haze":1.15,"Glare":0.08,"Color":[0.77,0.86,0.93],"Decay":[0.58,0.72,0.82]}},
-diff --git a/project-vault/FIREFLY_GLADE.md b/project-vault/FIREFLY_GLADE.md
-new file mode 100644
-index 0000000..9edacf5
---- /dev/null
-+++ b/project-vault/FIREFLY_GLADE.md
-@@ -0,0 +1,15 @@
-+# Firefly Glade
-+
-+A team mini game on Harbor Exchange, the calm middle island of the bigger map. No wave reaches it.
-+
-+- Step on the green pad by the glass jar. After 6 seconds everyone on the pad plays as one team.
-+- Fireflies hover over glowing rings. Walk into a ring to catch one, and another appears somewhere else.
-+- Each level lasts 20 seconds and asks for a few more fireflies than the last. More friends means a higher goal, but less than double for two.
-+- Walking off the island leaves the team. The others play on.
-+- No rewards, only a best level for each visit and for the server. It never adds to rescues, tokens or the lighthouse.
-+
-+Rules: `src/shared/FireflyGlade.luau`. Server: `src/server/FireflyGlade.server.luau`, which believes only `AcceptedMovementEvidence` through `DeckWatch`, now with a map zone. Looks: `src/client/FireflyGlade.client.luau`. Nature keeps clear of the pad and the fireflies in `OuterLife.client.luau`.
-+
-+Without `MapExpansionPolicy` in the tree the game quits quietly. Simulated solo runs at walking pace finish 3 to 4 levels, and two friends about 6. Nobody has played it in Studio yet.
-+
-+Tests: `tests/firefly_glade.luau`, `tools/sim/firefly_glade.luau`.
 diff --git a/src/client/Comfort.client.luau b/src/client/Comfort.client.luau
 new file mode 100644
 index 0000000..88342ba
@@ -373,6 +352,19 @@ index 0000000..0e62dd3
 +    folder:Destroy()
 +    gui:Destroy()
 +end)
+diff --git a/src/client/FirstTrail.client.luau b/src/client/FirstTrail.client.luau
+index dc211b7..e4ec651 100644
+--- a/src/client/FirstTrail.client.luau
++++ b/src/client/FirstTrail.client.luau
+@@ -126,6 +126,8 @@ connection=Run.RenderStepped:Connect(function()
+     local epoch=Net:GetAttribute("Epoch")
+     local away=(player:GetAttribute("MapZone") or "starter")~="starter" or player:GetAttribute("SecretObbyActive")==true
+     if not root or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 then hide() return end
++    -- Swimming: the panel already says to get out, so do not draw a path across the water.
++    if root.Position.Y<C.Floor+1 then hide() return end
+     local x,z=root.Position.X,root.Position.Z
+     local clock=workspace:GetServerTimeNow()
+     -- Light effects: still arrows, moved only a few times a second.
 diff --git a/src/client/HatchCinema.luau b/src/client/HatchCinema.luau
 index 77234d3..422d4ae 100644
 --- a/src/client/HatchCinema.luau
@@ -424,7 +416,7 @@ index e3c36a3..a51f841 100644
  local frame=Instance.new("Frame")
  frame.Size,frame.BackgroundColor3,frame.BackgroundTransparency=UDim2.fromScale(1,1),navy,.12
 diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
-index 5f6f2fd..9af0c1a 100644
+index 5f6f2fd..0899d7a 100644
 --- a/src/client/Lookout.client.luau
 +++ b/src/client/Lookout.client.luau
 @@ -167,6 +167,42 @@ local toastRest=UDim2.new(.5,0,0,117)
@@ -559,7 +551,19 @@ index 5f6f2fd..9af0c1a 100644
          confetti()
          if not player:GetAttribute("LowFX") then
              wallet.TextColor3=cream
-@@ -616,7 +691,9 @@ local function render()
+@@ -549,7 +624,10 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+     elseif event=="Soak" then
+         pop("Cold water!     "..n.."% health left",red)
+         play("impact_water.mp3",1.05,.34,true)
+-    elseif event=="Splash" or event=="Wave" then
++    elseif event=="Wave" then
++        pop(if n>0 then n..(if n==1 then " duck" else " ducks").." swam off! Catch them again" else "Splashed! Jump the next one",red,"now")
++        play("impact_water.mp3",1.18,.4,true)
++    elseif event=="Splash" then
+         pop(if n>0 then "Washed back! Flock scattered" else "Back on dry land!",red,"now")
+         play("impact_water.mp3",1.18,.4,true)
+     end
+@@ -616,7 +694,9 @@ local function render()
      local total=player:GetAttribute("Saved") or 0
      local goal,left=Mission.goal(total)
      local otherModal=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
@@ -570,7 +574,7 @@ index 5f6f2fd..9af0c1a 100644
      if otherModal or book.Visible then toast.Visible=false end
      if book.Visible then
          if t>=nextChatLayout then
-@@ -712,6 +789,9 @@ local function render()
+@@ -712,6 +792,9 @@ local function render()
          danger=true
      end
      local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
@@ -580,7 +584,7 @@ index 5f6f2fd..9af0c1a 100644
      local localCell=hasHub and not inRemote and Hub.starterCell(v.X,v.Z)
      local localOuter=inOuter and hasHub and Hub.outerCell(v.X,v.Z)
      local localTrunk=hasHub and not inRemote and not localCell and math.abs(v.X)>115 and Hub.RescueCells.starterDeck(v.X,v.Z)
-@@ -744,7 +824,7 @@ local function render()
+@@ -744,7 +827,7 @@ local function render()
          title="Rescue bank causeway"
          tip=if count>0 then "Bank at the next island's golden ring" else "Turn north or south into a rescue district"
      end
@@ -589,7 +593,7 @@ index 5f6f2fd..9af0c1a 100644
          local d=Hub.hubDistrict(v.X,v.Z)
          title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="vista" then "Grand Rescue Coast" elseif d=="rescue" then "Lighthouse Challenge Bridge" else "Grand Harbor Plaza"
          tip=if count>0 then "Bank at the nearest golden ring" elseif d=="eggs" then "Hatch with earned Rescue Tokens"
-@@ -811,6 +891,7 @@ local function render()
+@@ -811,6 +894,7 @@ local function render()
          local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
          if closeJournal then setBook(false); lastClose=t end
          top.Visible=showHud
@@ -597,7 +601,7 @@ index 5f6f2fd..9af0c1a 100644
          toast.Visible=false
      end
      -- PetLookout is layer 4 and can cover the upper HUD on short screens.
-@@ -824,6 +905,16 @@ local function render()
+@@ -824,6 +908,16 @@ local function render()
      status.TextColor3=if danger then gold else cream
      hint.Text=tip
      hint.TextColor3=if danger then cream else mint
@@ -1154,7 +1158,7 @@ index 8dfc047..dda305f 100644
  end
  local parts,frames={},{}
 diff --git a/src/client/OuterRescue.client.luau b/src/client/OuterRescue.client.luau
-index c21a5ab..e8acb32 100644
+index c21a5ab..d1e7093 100644
 --- a/src/client/OuterRescue.client.luau
 +++ b/src/client/OuterRescue.client.luau
 @@ -10,12 +10,21 @@ local player=Players.LocalPlayer
@@ -1179,15 +1183,26 @@ index c21a5ab..e8acb32 100644
      if folder then folder:Destroy(); folder=nil end
      table.clear(ducks)
      table.clear(beacons)
-@@ -122,16 +131,25 @@ local connection=Run.Heartbeat:Connect(function()
+@@ -115,23 +124,33 @@ local connection=Run.Heartbeat:Connect(function()
+         end
+     end
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+-    local selected={}
++    local selected,ids={},{}
+     if root then
+-        local ids=C.nearest(route.Spots,root.Position.X,root.Position.Z,if low then 65 else 110,
++        ids=C.nearest(route.Spots,root.Position.X,root.Position.Z,if low then 65 else 110,
+             if low then 14 else 36,function(i) return bits:sub(i,i)=="0" end)
          for _,i in ipairs(ids) do selected[i]=true end
      end
      for i,m in pairs(ducks) do
 -        if not selected[i] then m:Destroy();ducks[i]=nil end
 +        if not selected[i] then park(m,route.Spots[i].kind);ducks[i]=nil end
      end
-+    local built=0
-     for i in pairs(selected) do
+-    for i in pairs(selected) do
++    -- Nearest first. A fresh arrival shows the closest ones at once and the rest within a second.
++    local built,most=0,if next(ducks) then 6 else 14
++    for _,i in ipairs(ids) do
          local s=route.Spots[i]
          local m=ducks[i]
 +        local fresh=not m
@@ -1196,7 +1211,7 @@ index c21a5ab..e8acb32 100644
 +            m=spare[s.kind] and table.remove(spare[s.kind])
 +            if not m then
 +                -- A few at a time, so arriving on an island never freezes the picture.
-+                if built>=4 then continue end
++                if built>=most then continue end
 +                built+=1
 +                m=model(s,current=="stormglass")
 +            end
@@ -1209,10 +1224,20 @@ index c21a5ab..e8acb32 100644
  end)
  script.Destroying:Connect(function() connection:Disconnect();cleanup() end)
 diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
-index 055424d..9d07557 100644
+index 055424d..b8b72be 100644
 --- a/src/client/PetClient.client.luau
 +++ b/src/client/PetClient.client.luau
-@@ -1150,7 +1150,10 @@ local function updateState(new)
+@@ -851,7 +851,8 @@ task.spawn(function()
+                     plaque.Enabled=not (shown or plaque:GetAttribute("LocalHatching")==true)
+                 end
+             end
+-            local function syncPrompt() prompt.Enabled=(player:GetAttribute("Saved") or 0)>0 or player:GetAttribute("HasPet")==true end
++            local function syncPrompt() prompt.Enabled=(player:GetAttribute("Saved") or 0)>0 or player:GetAttribute("HasPet")==true or (player:GetAttribute("PetTokens") or 0)>=egg.cost end
++            player:GetAttributeChangedSignal("PetTokens"):Connect(syncPrompt)
+             player:GetAttributeChangedSignal("Saved"):Connect(syncPrompt)
+             player:GetAttributeChangedSignal("HasPet"):Connect(syncPrompt)
+             syncPrompt()
+@@ -1150,7 +1151,10 @@ local function updateState(new)
              scroller.CanvasPosition=scroll
          end
      end
@@ -1224,7 +1249,7 @@ index 055424d..9d07557 100644
      if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
      if new.equipped~="" and new.equipped~=nil then
          learnedEquip=true
-@@ -1247,7 +1250,7 @@ local function render()
+@@ -1247,7 +1251,7 @@ local function render()
      end
      local saved=(player:GetAttribute("Saved") or 0)>0
      local step=Policy.firstStep(saved,ownedCount(),state.equipped,firstSkillDone)
@@ -1233,7 +1258,7 @@ index 055424d..9d07557 100644
      if saved and not invited then
          invited=true
          if ownedCount()==0 and not player:GetAttribute("LowFX") then
-@@ -1255,7 +1258,7 @@ local function render()
+@@ -1255,7 +1259,7 @@ local function render()
              task.delay(.28,function() if openBtn.Parent then ease(openBtn,.35,{BackgroundColor3=gold}) end end)
          end
      end
@@ -1242,6 +1267,15 @@ index 055424d..9d07557 100644
      if panel.Visible then
          if tab=="Eggs" then
              local _,adjusted=Inventory.odds(state,Catalog.Eggs[1])
+@@ -1264,7 +1268,7 @@ local function render()
+                 local event=Weather.at(server).event
+                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
+             end
+-            sectionTitle.Text=if ownedCount()==0 then "Lighthouse • "..promptKey().." nearby | "..oddsText else oddsText
++            sectionTitle.Text=if ownedCount()==0 then "At the egg market • "..promptKey().." nearby | "..oddsText else oddsText
+         elseif tab=="Collection" then
+             local chosen=selectedPet and Catalog.Pets[selectedPet]
+             local learned=selectedPet and ((state.owned or {})[selectedPet] or 0)>0
 diff --git a/src/client/PetVisuals.luau b/src/client/PetVisuals.luau
 index 675935d..9c31f87 100644
 --- a/src/client/PetVisuals.luau
@@ -1267,16 +1301,95 @@ index 0ba42e4..0913b4a 100644
  local signCard=card(sign)
  local title=text(signCard,5,24,18,Enum.Font.GothamBold,cream)
 diff --git a/src/client/Sky.client.luau b/src/client/Sky.client.luau
-index 1784dee..c22ff41 100644
+index 1784dee..cc59402 100644
 --- a/src/client/Sky.client.luau
 +++ b/src/client/Sky.client.luau
-@@ -40,5 +40,6 @@ while true do
-     local u=.5-.5*math.cos(2*math.pi*(t/Cycle+.16))
-     blend(u)
-     player:SetAttribute("Dusk",math.floor(u*100+.5)/100)
+@@ -14,9 +14,9 @@ local rays=Lighting:WaitForChild("LateSun")
+ local Cycle=600
+ -- Always bright and colorful. The late light is warm, never dark, so paths, ducks and waves stay easy to read.
+ local looks={
+-    {at=0,clock=13.6,bright=2.7,ambient=hex("6B7C96"),outdoor=hex("93A6BC"),haze=.4,air=hex("BFE2FF"),decay=hex("8FCBEF"),tint=hex("FFFDF8"),glow=.03,exposure=0,cloud=hex("FFFFFF")},
+-    {at=.6,clock=15.9,bright=2.6,ambient=hex("77768A"),outdoor=hex("A09DAA"),haze=.8,air=hex("FFE0B0"),decay=hex("F2B58A"),tint=hex("FFF6E6"),glow=.07,exposure=.03,cloud=hex("FFF0D6")},
+-    {at=1,clock=16.9,bright=2.35,ambient=hex("807590"),outdoor=hex("A797AE"),haze=1.0,air=hex("FFC9A0"),decay=hex("EE9C96"),tint=hex("FFF1E2"),glow=.09,exposure=.08,cloud=hex("FFD6BE")},
++    {at=0,clock=13.6,bright=2.35,ambient=hex("6B7C96"),outdoor=hex("93A6BC"),haze=.4,air=hex("BFE2FF"),decay=hex("8FCBEF"),tint=hex("FFFDF8"),glow=.03,exposure=0,cloud=hex("FFFFFF")},
++    {at=.6,clock=15.9,bright=2.35,ambient=hex("77768A"),outdoor=hex("A09DAA"),haze=.8,air=hex("FFE0B0"),decay=hex("F2B58A"),tint=hex("FFF6E6"),glow=.07,exposure=.03,cloud=hex("FFF0D6")},
++    {at=1,clock=16.9,bright=2.25,ambient=hex("807590"),outdoor=hex("A797AE"),haze=1.0,air=hex("FFC9A0"),decay=hex("EE9C96"),tint=hex("FFF1E2"),glow=.09,exposure=.08,cloud=hex("FFD6BE")},
+ }
+ local function blend(u)
+     local a,b=looks[1],looks[2]
+@@ -34,11 +34,69 @@ local function blend(u)
+     local clouds=workspace.Terrain:FindFirstChildOfClass("Clouds")
+     if clouds then clouds.Color=c("cloud") end
+ end
++-- Where you are and what is happening tint the light. It fades over about a second and a half, never jumps.
++local Shared=Rep:WaitForChild("Shared")
++local Mood=require(Shared:WaitForChild("PlaceMood"))
++local C=require(Shared:WaitForChild("Config"))
++local mapModule=Shared:FindFirstChild("MapExpansionPolicy")
++local Map=if mapModule then require(mapModule) else nil
++local base={sat=grade.Saturation or 0,con=grade.Contrast or 0}
++local now={tint=Color3.new(1,1,1),air=Color3.new(1,1,1),mix=0,haze=0,sat=0,con=0,exp=0}
++local day={tint=Color3.new(1,1,1),air=Color3.new(1,1,1),decay=Color3.new(1,1,1),haze=0,exp=0}
++local function times(a,b) return Color3.new(a.R*b.R,a.G*b.G,a.B*b.B) end
++local function readDay()
++    day.tint,day.air,day.decay,day.haze,day.exp=grade.TintColor,air.Color,air.Decay,air.Haze,Lighting.ExposureCompensation
++end
++local function waveClose(x,z,t)
++    if x*x+z*z<30^2 or not C.onPath then return false end
++    local lane,along,side=C.locate(x,z)
++    if side>19 or along>118 then return false end
++    local front=C.wave(t,lane)
++    return front~=nil and front>along-4 and front-along<34
++end
++local function aim(t)
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local x,z=if root then root.Position.X else 0,if root then root.Position.Z else 0
++    local zone=if Map then Map.visualZone(x,z) else nil
++    local place=Mood.Places[Mood.place(zone,if Map and not zone then Map.hubDistrict(x,z) else nil)]
++    local _,ducks=(player:GetAttribute("Flock") or ""):gsub("%d+","")
++    local moment=Mood.moment({
++        wave=root~=nil and not zone and waveClose(x,z,t),trial=player:GetAttribute("SecretObbyActive")==true,
++        glade=player:GetAttribute("GladeIn")==true,bright=(Net:GetAttribute("Bright") or 0)>t,ducks=ducks,
++    })
++    return place,if moment then Mood.Moments[moment] else nil,moment
++end
++local function mood(t,dt)
++    local place,extra,name=aim(t)
++    if player:GetAttribute("SkyMoment")~=(name or "") then player:SetAttribute("SkyMoment",name or "") end
++    local k=1-math.exp(-dt/.6)
++    now.tint=now.tint:Lerp(if extra then times(hex(place.tint),hex(extra.tint)) else hex(place.tint),k)
++    now.air=now.air:Lerp(hex(place.air),k)
++    now.mix+=(place.mix-now.mix)*k
++    now.haze+=(place.haze-now.haze)*k
++    for _,key in ipairs({"sat","con","exp"}) do now[key]+=(place[key]+(if extra then extra[key] else 0)-now[key])*k end
++    grade.TintColor=times(day.tint,now.tint)
++    grade.Saturation,grade.Contrast=base.sat+now.sat,base.con+now.con
++    air.Color=day.air:Lerp(now.air,now.mix)
++    air.Decay=day.decay:Lerp(now.air,now.mix*.6)
++    air.Haze=day.haze+now.haze
++    Lighting.ExposureCompensation=day.exp+now.exp
++end
++local nextSun=0
+ while true do
+     -- Joins in late afternoon, so the first impression is warm light.
+     local t=workspace:GetServerTimeNow()-epoch
+-    local u=.5-.5*math.cos(2*math.pi*(t/Cycle+.16))
+-    blend(u)
+-    player:SetAttribute("Dusk",math.floor(u*100+.5)/100)
 -    task.wait(1)
-+    -- Moving the sun makes the engine redo its lighting, so Light effects does it rarely.
-+    task.wait(if player:GetAttribute("LowFX")==true then 12 else 2)
++    local low=player:GetAttribute("LowFX")==true
++    if t>=nextSun then
++        local u=.5-.5*math.cos(2*math.pi*(t/Cycle+.16))
++        blend(u)
++        readDay()
++        player:SetAttribute("Dusk",math.floor(u*100+.5)/100)
++        -- Moving the sun makes the engine redo its lighting, so Light effects does it rarely.
++        nextSun=t+(if low then 12 else 2)
++    end
++    -- Color and haze are cheap, and small steps keep the fade smooth.
++    local step=if low then .5 else .1
++    mood(t,step)
++    task.wait(step)
  end
 diff --git a/src/client/UpgradeClient.client.luau b/src/client/UpgradeClient.client.luau
 index b92edea..b072431 100644
@@ -1337,202 +1450,12 @@ index 718f1b3..f5db8c8 100644
      w.seen=t
      if w.sequence and s.sequence<=w.sequence then return nil end
      local joined=w.last~=nil and Evidence.continues(w.last,s)
-diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
-index 4d62c6f..79f03c9 100644
---- a/src/server/Dock.server.luau
-+++ b/src/server/Dock.server.luau
-@@ -239,7 +239,7 @@ local function prepare(player,p,model)
-         end
-         p.onPart=model.DescendantAdded:Connect(noShoving)
-         for _,obj in model:GetDescendants() do noShoving(obj) end
--        p.last,p.inAirSince=nil,nil
-+        p.last,p.inAirSince,p.dropUntil=nil,nil,nil
-         p.ground=nil
-         p.motion=nil
-         p.safeDeck=nil
-@@ -299,7 +299,20 @@ local function supportAt(at,feet,current)
-         cast={model=model,linked=linked,params=params}
-         supportCasts[current]=cast
-     end
--    local hit=workspace:Raycast(at,Vector3.new(0,-math.max(.25,at.Y-feet+.85),0),cast.params)
-+    local down=Vector3.new(0,-math.max(.25,at.Y-feet+.85),0)
-+    local hit=workspace:Raycast(at,down,cast.params)
-+    if math.abs(feet-Map.Floor)<=.65 and not (hit and hit.Instance.CanCollide and math.abs(hit.Position.Y-Map.Floor)<=.15) then
-+        -- Standing on the edge: the feet are on real deck, the middle of the body is not.
-+        for _,o in ipairs(Map.FootSteps) do
-+            local x,z=at.X+o.x,at.Z+o.z
-+            if Map.onWalkable(current,x,z) then
-+                local edge=workspace:Raycast(Vector3.new(x,at.Y,z),down,cast.params)
-+                if edge and edge.Instance.CanCollide and math.abs(edge.Position.Y-Map.Floor)<=.15 and math.abs(feet-edge.Position.Y)<=.65 then
-+                    return true,"deck",edge.Position.Y
-+                end
-+            end
-+        end
-+    end
-     if not hit or not hit.Instance.CanCollide or math.abs(feet-hit.Position.Y)>.65 then return false,"air",nil end
-     local y=hit.Position.Y
-     if math.abs(y-Map.Floor)<=.15 and Map.onWalkable(current,at.X,at.Z) then return true,"deck",y end
-@@ -315,6 +328,12 @@ local function rememberDeck(p,root,current,t)
-     safe.x,safe.z,safe.time,safe.zone,safe.character=at.X,at.Z,t,current,p.character
-     p.safeDeck=safe
- end
-+-- Hopping along with jump held down never shows a standing sample, so keep the spot of each verified landing.
-+local function rememberBounce(p,result,current,t)
-+    local g=result and result.ground
-+    if not g or g.supportKind~="deck" then return end
-+    p.safeDeck={x=g.x,z=g.z,time=t,zone=current,character=p.character}
-+end
- -- Server Heartbeat duration is not client-controlled. A missing replicated
- -- pose on ordinary Heartbeats is deliberately NOT a server hitch.
- -- Bound every possible intervening path, not just the claimed endpoints.
-@@ -404,7 +423,59 @@ local function seedRemote(player,p,root,human,t,current)
-     Jump.reset(player)
-     return true
- end
-+-- Did a wave cross this spot, or is one about to? Then a correction must not become a way to dodge it.
-+local function crested(current,safe,from,to)
-+    for i=0,math.ceil((to-from)/.05) do
-+        local at=math.min(to,from+i*.05)
-+        if current=="starter" then
-+            for lane,dir in ipairs(C.Lanes) do
-+                local front=C.wave(at,lane)
-+                if front and math.abs(safe.x*dir.x+safe.z*dir.z-front)<=5.2 and math.abs(safe.x*dir.z-safe.z*dir.x)<=19 then return true end
-+            end
-+        elseif current=="outer" then
-+            local w=Map.waveAt("outer",Hazard.Lane,epoch+at)
-+            if w and math.abs(safe.z-Map.Zones.outer.z-w.front)<=Map.WaveBand/2+2 and math.abs(safe.x-Map.Zones.outer.x)<=w.span/2 then return true end
-+        end
-+    end
-+    return false
-+end
-+-- Lag, a pier edge or a tumble the rules cannot explain is not a reason to send anyone across the map.
-+-- Put them back on the last deck they verifiably stood on. They gain no distance, ducks, landing or bank from it.
-+-- since: when a wave could last have been dodged. Repeated trouble falls through to the full return.
-+local Settle,SettleMost,SettleReach=.3,8,64
-+local function settle(player,p,root,human,t,current,since)
-+    local safe=p.safeDeck
-+    if not hasMap or not safe or safe.zone~=current or safe.character~=player.Character or p.challengeContact~=nil
-+        or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
-+    -- Being far beyond what lag, a fall or a tumble can explain is a warp, and that still goes all the way back.
-+    local at=root.Position
-+    if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=SettleReach^2) then return false end
-+    if t-(p.settleFrom or -99)>8 then p.settleFrom,p.settles=t,0 end
-+    if p.settles>=SettleMost or crested(current,safe,math.max(since or safe.time,t-4),t+Settle) then return false end
-+    local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
-+    if not (offset==offset and offset>=1 and offset<=8) then return false end
-+    local feet=Map.Floor+.18
-+    local target=Vector3.new(safe.x,feet+offset,safe.z)
-+    local grounded,kind=supportAt(target,feet,current)
-+    if not grounded or kind~="deck" then return false end
-+    p.settles+=1
-+    invalidateEvidence(player)
-+    Pet.cancel(player)
-+    root.AssemblyLinearVelocity=Vector3.zero
-+    root.AssemblyAngularVelocity=Vector3.zero
-+    root.CFrame=CFrame.new(target)
-+    human.UseJumpPower=true
-+    human.JumpPower=58
-+    -- The wait lets the correction reach the player. Whatever they do meanwhile is still measured from the safe spot.
-+    p.last={x=safe.x,y=target.Y,z=safe.z,time=t+Settle,credit=7}
-+    p.motion=nil
-+    p.inAirSince,p.ground=nil,nil
-+    p.waitUntil=t+Settle
-+    Jump.reset(player)
-+    return true
-+end
- local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
-+    if not reason and not forceHarbor and settle(player,p,root,human,t,current) then return end
-     invalidateEvidence(player)
-     Pet.cancel(player)
-     local lost=R.release(p,All,t,false)
-@@ -420,6 +491,13 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
-     if event=="Wave" then signal(player,p,event) end
-     Net.Feedback:FireClient(player,event,lost)
- end
-+-- Too long in cold water: the ducks swim off, but you climb out where you fell in.
-+local function soaked(player,p,root,human,t,current)
-+    if not settle(player,p,root,human,t,current,t) then return remoteFail(player,p,root,human,t,current,"Splash") end
-+    local lost=R.release(p,All,t,false)
-+    sync(player,p)
-+    Net.Feedback:FireClient(player,"Splash",lost)
-+end
- local function updateRemote(player,p,root,human,t,current,frameDt)
-     local route=remoteRoute(current)
-     if not route then return end
-@@ -478,7 +556,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
-         end
-         if grounded then p.challengeContact=nil end
-     end
--    if grounded and kind=="deck" then rememberDeck(p,root,current,t) end
-+    if grounded and kind=="deck" then rememberDeck(p,root,current,t) else rememberBounce(p,waveResult,current,t) end
-     exert(player,p,human,t,at.X,at.Z,previous)
-     -- Same ordinary water/soak policy in either expanded zone; Stormglass
-     -- is a calm route foundation until its own real hazards are implemented.
-@@ -487,7 +565,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
-         local left=human.Health-human.MaxHealth*C.SoakShare
-         if left<=human.MaxHealth*.12 then
-             human.Health=human.MaxHealth
--            remoteFail(player,p,root,human,t,current); return
-+            soaked(player,p,root,human,t,current); return
-         end
-         human.Health=left
-         Net.Feedback:FireClient(player,"Soak",math.floor(100*left/human.MaxHealth+.5))
-@@ -634,6 +712,7 @@ if hasMap then
-     })
- end
- local function starterFail(player,p,root,human,t)
-+    if settle(player,p,root,human,t,"starter") then return end
-     Pet.cancel(player)
-     local lost=R.release(p,All,t,false)
-     dock(player,p,root,human,t)
-@@ -782,6 +861,11 @@ local function update(player,p,t,frameDt)
-         if previous then
-             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
-         else
-+            -- Roblox drops a new character in from above the spawn point. Give it a moment to land.
-+            if not grounded and feet>=Map.Floor-.65 and feet<=40 and Map.firstStarterSupport(x,z) then
-+                p.dropUntil=p.dropUntil or t+4
-+                if t<p.dropUntil then invalidateEvidence(player);return end
-+            end
-             ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
-             credit=11
-         end
-@@ -794,11 +878,13 @@ local function update(player,p,t,frameDt)
-     end
-     if not ok then starterFail(player,p,root,human,t);return end
-     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
-+    p.dropUntil=nil
-     if hasMap then
-         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
-             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
--        if not Jump.step(player) then starterFail(player,p,root,human,t);return end
--        if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
-+        local valid,_,result=Jump.step(player)
-+        if not valid then starterFail(player,p,root,human,t);return end
-+        if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) else rememberBounce(p,result,"starter",t) end
-     end
-     exert(player,p,human,t,x,z,previous)
-     local jump=feet-C.Floor
-@@ -830,6 +916,13 @@ local function update(player,p,t,frameDt)
-                 value=math.floor(100*left/human.MaxHealth+.5)
-             else
-                 human.Health=human.MaxHealth
-+                if settle(player,p,root,human,t,"starter",t) then
-+                    value=R.release(p,All,t,false)
-+                    signal(player,p,"Splash")
-+                    sync(player,p)
-+                    Net.Feedback:FireClient(player,"Splash",value)
-+                    return
-+                end
-                 event,value="Splash",R.release(p,All,t,false)
-             end
-         end
 diff --git a/src/server/FireflyGlade.server.luau b/src/server/FireflyGlade.server.luau
 new file mode 100644
-index 0000000..b69d937
+index 0000000..6eaee80
 --- /dev/null
 +++ b/src/server/FireflyGlade.server.luau
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,115 @@
 +-- Runs Firefly Glade from movement the harbor has accepted. Everyone on the pad when the countdown ends plays as one team. No remotes, no rewards.
 +local Players=game:GetService("Players")
 +local Rep=game:GetService("ReplicatedStorage")
@@ -1540,6 +1463,7 @@ index 0000000..b69d937
 +if not Rep.Shared:FindFirstChild("MapExpansionPolicy") then return end -- this version has no Harbor Exchange
 +local F=require(Rep.Shared.FireflyGlade)
 +local Watch=require(script.Parent.DeckWatch)
++local hasRewards,Rewards=pcall(function() return require(script.Parent.Rewards) end)
 +local random=Random.new()
 +local function pick(n) return random:NextInteger(1,n) end
 +local board=Instance.new("Folder")
@@ -1575,6 +1499,7 @@ index 0000000..b69d937
 +    local first,others
 +    for _,player in ipairs(round.players) do
 +        if not team[player] then continue end
++        if hasRewards then Rewards.level(player,"glade",done,"Firefly Glade level "..done) end
 +        player:SetAttribute("GladeLevel",done)
 +        player:SetAttribute("GladeBest",math.max(player:GetAttribute("GladeBest") or 0,done))
 +        if first then others=true else first=player end
@@ -1646,72 +1571,6 @@ index 0000000..b69d937
 +    end
 +end)
 +Players.PlayerRemoving:Connect(function(player) team[player]=nil rested[player]=nil watches[player]=nil end)
-diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
-index f5cf44e..9869a29 100644
---- a/src/server/JumpProgressionService.luau
-+++ b/src/server/JumpProgressionService.luau
-@@ -114,7 +114,7 @@ local function validBody(pl,m,e)
-         if zone=="obby" then
-             if m.supportKind~="obby" then return nil,"BAD_SUPPORT" end
-         elseif m.supportKind=="deck" then
--            if math.abs(m.supportY-M.Floor)>.15 or not M.onWalkable(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
-+            if math.abs(m.supportY-M.Floor)>.15 or not M.onFooting(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
-         elseif m.supportKind=="water" then
-             if math.abs(m.supportY-1.6)>.4 then return nil,"BAD_SUPPORT" end
-         else return nil,"BAD_SUPPORT" end
-@@ -159,6 +159,34 @@ end
- -- Called exactly once per verified accepted-motion sample by Dock. No
- -- self-running update loop and no RemoteEvent. Returns evidence only:
- -- {contacts, receipts}; owner decides actual hazard/reward/ledger separately.
-+-- Holding jump lands and takes off again between two samples, so the ground is never seen. When a falling body
-+-- could only have come back up off a real floor right here, fill in that landing. Everything else is checked as usual.
-+local function bounce(s,m)
-+    local f,a=s.flight,s.last
-+    if not f or not a or a.supported or m.supported then return nil end
-+    local dt=m.t-a.t
-+    if dt<=0 or dt>.25 then return nil end
-+    -- Where a plain fall would be by now, taking the earliest possible takeoff.
-+    local age=a.t-f.policy.earliest
-+    local falling=a.feetY+(f.policy.power-J.Gravity*age)*dt-.5*J.Gravity*dt*dt
-+    local reach=(f.policy.power+15)*dt+1.25
-+    for _,floor in ipairs({{y=M.Floor,kind="deck"},{y=1.6,kind="water"}}) do
-+        local drop,rise=a.feetY-floor.y,m.feetY-floor.y
-+        if drop>-.65 and rise>-.65 and drop+rise<=reach and falling<floor.y and (f.descending or drop<=.65) then
-+            local k=math.clamp(math.max(drop,0)/math.max(drop+rise,.01),.05,.95)
-+            local x,z=a.x+(m.x-a.x)*k,a.z+(m.z-a.z)*k
-+            -- A full fall must have fitted in the time since takeoff from this floor or a higher one.
-+            local up=f.policy.power
-+            local fall=J.airtime(up)*(if f.policy.ground>floor.y+1 or f.policy.ground<floor.y-1 then .5 else .8)
-+            local under=if floor.kind=="deck" then M.onFooting(m.zone,x,z) else not M.onFooting(m.zone,x,z)
-+            if under and m.t-f.policy.earliest>=fall then
-+                return {x=x,z=z,feetY=floor.y,t=a.t+dt*k,supported=true,supportKind=floor.kind,supportY=floor.y,character=m.character,zone=m.zone}
-+            end
-+        end
-+    end
-+    return nil
-+end
-+local advance
- function S.step(pl)
-     local s=get(pl)
-     if not S.ready() then return reject(pl,s,"NOT_BOUND") end
-@@ -171,6 +199,17 @@ function S.step(pl)
-         s.character,s.zone=m.character,m.zone
-     end
-     if s.last and m.t<=s.last.t then return reject(pl,s,"BAD_ORDER") end
-+    local ground=if m.zone~="obby" then bounce(s,m) else nil
-+    if not ground then return advance(pl,s,e,m,hum) end
-+    local ok,reason,landed=advance(pl,s,e,ground,hum)
-+    if not ok then return ok,reason,landed end
-+    local again,reason2,rising=advance(pl,s,e,m,hum)
-+    for _,c in ipairs(rising.contacts) do table.insert(landed.contacts,c) end
-+    for _,c in ipairs(rising.receipts) do table.insert(landed.receipts,c) end
-+    landed.ground=ground
-+    return again,reason2,if again then landed else rising
-+end
-+function advance(pl,s,e,m,hum)
-     if m.zone=="obby" then
-         s.flight=nil
-         if m.supported then apply(hum,s,baseline) end
 diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
 index 758319d..4658ee4 100644
 --- a/src/server/MapExpansion.server.luau
@@ -1879,784 +1738,68 @@ index 0000000..6b1df30
 +    return s.strikes>=W.Strikes
 +end
 +return table.freeze(W)
-diff --git a/src/shared/MapExpansionPolicy.luau b/src/shared/MapExpansionPolicy.luau
-index e2d58ab..97ef3ba 100644
---- a/src/shared/MapExpansionPolicy.luau
-+++ b/src/shared/MapExpansionPolicy.luau
-@@ -226,6 +226,16 @@ function M.onWalkable(zoneId,x,z)
-     end
-     return false
- end
-+-- Feet can rest on a deck's edge while the middle of the body is just past it.
-+M.FootReach=.95
-+M.FootSteps={}
-+for i=0,7 do local a=i*math.pi/4;table.insert(M.FootSteps,table.freeze({x=M.FootReach*math.cos(a),z=M.FootReach*math.sin(a)})) end
-+table.freeze(M.FootSteps)
-+function M.onFooting(zoneId,x,z)
-+    if M.onWalkable(zoneId,x,z) then return true end
-+    for _,o in ipairs(M.FootSteps) do if M.onWalkable(zoneId,x+o.x,z+o.z) then return true end end
-+    return false
-+end
- -- Camera region for visual previews only, NOT verified player tenancy.
- function M.visualZone(x,z)
-     if not(finite(x) and finite(z)) then return nil end
-diff --git a/tests/firefly_glade.luau b/tests/firefly_glade.luau
+diff --git a/src/shared/MapTransitRules.luau b/src/shared/MapTransitRules.luau
+index 6230743..d6e6124 100644
+--- a/src/shared/MapTransitRules.luau
++++ b/src/shared/MapTransitRules.luau
+@@ -104,7 +104,7 @@ function T.begin(s,gateId,request,evidence,position,now,bound)
+     if evidence.emptyFlock~=true then return s,nil,"BANK_FIRST" end
+     if evidence.activeObby~=false or evidence.skillIdle~=true then return s,nil,"ACTIVE_ACTIVITY" end
+     if not T.positionAtGate(g,position) then return s,nil,"TOO_FAR_OR_NOT_SUPPORTED" end
+-    if g.requiresEarnedUnlock then
++    if g.requiresEarnedUnlock and evidence.studioUnlock~=true then
+         local eligible,why
+         if g.id=="main2_gate" then eligible,why=T.main2Eligible(evidence) else eligible,why=T.laterEligible(g,evidence) end
+         if not eligible then return s,nil,why end
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
 new file mode 100644
-index 0000000..035aa7a
+index 0000000..3139e5e
 --- /dev/null
-+++ b/tests/firefly_glade.luau
-@@ -0,0 +1,21 @@
-+local F=require("../src/shared/FireflyGlade")
-+local function check(name,ok) assert(ok,"FAIL "..name) print("PASS",name) end
-+local far,near=0,math.huge
-+for i,s in ipairs(F.Spots) do
-+    local r=math.sqrt((s.x-F.Center.x)^2+(s.z-F.Center.z)^2) far=math.max(far,r) near=math.min(near,r)
-+    for j,q in ipairs(F.Spots) do assert(i==j or (s.x-q.x)^2+(s.z-q.z)^2>F.Reach^2*4,"spots "..i.." and "..j.." touch") end
-+    assert(not F.onPad(s.x,s.z) and not F.away(s.x,s.z))
++++ b/src/shared/PlaceMood.luau
+@@ -0,0 +1,41 @@
++-- How the light feels in each place and moment. Pure numbers; Sky.client applies them. Always bright: moods tint, never darken.
++local M={}
++local function mood(t) return table.freeze(t) end
++M.None=mood({tint="FFFFFF",air="FFFFFF",mix=0,haze=0,sat=0,con=0,exp=0})
++M.Places=table.freeze({
++    starter=M.None,
++    plaza=mood({tint="FFF9EC",air="FFE9C4",mix=.25,haze=.05,sat=.04,con=.01,exp=.02}),
++    eggs=mood({tint="FFF0F4",air="FFD3E2",mix=.35,haze=.1,sat=.06,con=0,exp=.03}),
++    portals=mood({tint="F1EEFF",air="CFC6FF",mix=.35,haze=.1,sat=.06,con=.02,exp=.02}),
++    coast=mood({tint="F6FFFB",air="B8F0EC",mix=.3,haze=0,sat=.07,con=.02,exp=.02}),
++    outer=mood({tint="F2FFF8",air="A9EBDD",mix=.4,haze=.15,sat=.06,con=.02,exp=.02}),
++    stormglass=mood({tint="EAF0FF",air="9DB4F2",mix=.65,haze=.35,sat=.03,con=.05,exp=.03}),
++    embervault=mood({tint="FFF0E0",air="FFB98A",mix=.65,haze=.35,sat=.07,con=.04,exp=.03}),
++    aurora=mood({tint="ECFFFA",air="A6F0E0",mix=.65,haze=.25,sat=.08,con=.03,exp=.04}),
++})
++-- Added on top of the place.
++M.Moments=table.freeze({
++    wave=mood({tint="DDF1FF",sat=-.04,con=.07,exp=0}),
++    bright=mood({tint="FFF4DE",sat=.08,con=.02,exp=.05}),
++    flock=mood({tint="FFF5DE",sat=.05,con=0,exp=.02}),
++    glade=mood({tint="EDF6E0",sat=.05,con=.03,exp=-.04}),
++    trial=mood({tint="E8ECFF",sat=.02,con=.05,exp=0}),
++})
++-- zone: the map area, or nothing at the starter harbor. district: a part of the starter harbor.
++function M.place(zone,district)
++    if zone and M.Places[zone] then return zone end
++    if district=="eggs" or district=="portals" then return district end
++    if district=="spawn" then return "plaza" end
++    if district=="vista" then return "coast" end
++    return "starter"
 +end
-+check("fireflies stay on the island and outside the bank",far+F.Reach<44 and near-F.Reach>18 and #F.Spots>=F.Most*2)
-+local n=0 local function pick(k) n+=7 return n%k+1 end
-+local function count(g) local c=0 for _ in pairs(g.flies) do c+=1 end return c end
-+local g=F.new(1,0,pick) check("a solo game starts with three",count(g)==3 and g.level==1)
-+check("nothing is caught from the pad",F.touch(g,F.Pad.x,F.Pad.z,1,pick)==nil)
-+local function catch(t) local i=next(g.flies) return F.touch(g,F.Spots[i].x,F.Spots[i].z,t,pick) end
-+for i=1,F.need(1,1)-1 do assert(catch(1)=="catch" and count(g)==3 and g.caught==i) end
-+check("the last one finishes the level and refills the time",catch(5)=="level" and g.level==2 and g.caught==0 and g.ends==5+F.Time)
-+check("time is up at the end",catch(g.ends)==nil and g.level==2)
-+check("levels and teams ask for more",F.need(2,1)>F.need(1,1) and F.need(1,3)>F.need(1,2) and F.need(1,3)<3*F.need(1,1))
-+check("a full server still has room",count(F.new(20,0,pick))==F.Most)
-+local back=F.unpack(F.pack(g.flies)) local same=true for i in pairs(g.flies) do same=same and back[i] end
-+check("the list survives the trip to the players",same and next(F.unpack(""))==nil and next(F.unpack("99"))==nil)
-diff --git a/tests/frame_watch.luau b/tests/frame_watch.luau
-new file mode 100644
-index 0000000..26e7a69
---- /dev/null
-+++ b/tests/frame_watch.luau
-@@ -0,0 +1,14 @@
-+local W=require("../src/shared/FrameWatch")
-+local function run(list,seconds)
-+    local s,t,i=W.new(),0,0
-+    while t<seconds do i+=1 local dt=list[(i-1)%#list+1] t+=dt if W.add(s,dt) then return t end end
++-- One moment at a time, the most important first.
++function M.moment(s)
++    if s.wave then return "wave" end
++    if s.trial then return "trial" end
++    if s.glade then return "glade" end
++    if s.bright then return "bright" end
++    if s.ducks and s.ducks>=10 then return "flock" end
 +    return nil
 +end
-+assert(run({1/60},120)==nil,"smooth 60")
-+assert(run({1/30},120)==nil,"a phone locked to 30 is fine")
-+local at=run({1/18},60) assert(at and at<11,"slow device noticed quickly")
-+assert(run({1/60,1/60,1/60,1/60,1/60,.09},60),"60 with constant hitches is choppy")
-+assert(run({1/60},4)==nil,"never judges a few frames")
-+do local s=W.new() local hit=false for k=1,12 do for _=1,100 do hit=W.add(s,1/60) or hit end hit=W.add(s,3) or hit end assert(not hit,"loading pauses are not slowness") end
-+do local s=W.new() local hit=false for k=1,6 do for _=1,54 do hit=W.add(s,1/18) or hit end for _=1,900 do hit=W.add(s,1/60) or hit end end assert(not hit,"one bad moment between good ones is ignored") end
-+print("PASS frame watch: slow and hitching devices noticed, 30 fps phones, loading and single dips ignored")
-diff --git a/tools/check.py b/tools/check.py
-index 98b2ab2..9906083 100644
---- a/tools/check.py
-+++ b/tools/check.py
-@@ -10,7 +10,7 @@ def check(*cmd):
-     run(list(map(str,cmd)),check=True)
- 
- check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
--check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/first_trail.luau')
-+check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau')
- check('luau','tests/run.luau')
- check('luau','tests/pets.luau')
- check('luau','tests/carry_capacity.luau')
-@@ -19,6 +19,8 @@ check('luau','tests/stamina.luau')
- check('luau','tests/mission.luau')
- check('luau','tests/lantern_echo.luau')
- check('luau','tests/pier_dash.luau')
-+check('luau','tests/firefly_glade.luau')
-+check('luau','tests/frame_watch.luau')
- check('luau','tests/first_trail.luau')
- check('luau','tests/main_spawn_hub.luau')
- check('luau','tests/map_expansion.luau')
-diff --git a/tools/sim/calm_hud.luau b/tools/sim/calm_hud.luau
-new file mode 100644
-index 0000000..b907a27
---- /dev/null
-+++ b/tools/sim/calm_hud.luau
-@@ -0,0 +1,31 @@
-+-- The top panel can shrink and always opens for danger; a new player gets the welcome once; travel refusals and bank gains are shown.
-+VERBOSE=false math.randomseed(SEED)
-+local function check(ok,why) if not ok then error("SIM FAILED: "..why.." at "..clock,0) end end
-+runScript("Dock",{}) step(1/30)
-+local C=loadstring(SRC.Config)()
-+for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
-+    local p,r=addPlayer("P"..size[1],size[1],size[2],2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
-+    r.CFrame=CFrame.new(0,9,0)
-+    local ctx={player=p} runScript("Lookout",ctx) local gui=p.PlayerGui.Lookout setSize(gui,size[1],size[2])
-+    local W,H=size[1],size[2]
-+    local function go(n,x,z,y) for _=1,n do r.CFrame=CFrame.new(x,y or 9,z) step(1/30) end end
-+    local welcome,mini,fold=gui.Welcome,gui.MiniHud,nil
-+    for _,d in ipairs(gui:GetDescendants()) do if d.Name=="ShrinkHud" then fold=d end end
-+    local top=fold.Parent
-+    go(10,0,0)
-+    check(welcome.Visible and top.Visible and not mini.Visible,"a new player gets the full panel and the welcome")
-+    check(welcome.Size.X.Offset<=W-8 and welcome.Size.Y.Offset-welcome.Position.Y.Offset<=H-100,"welcome fits below the top panel on "..W.."x"..H)
-+    welcome.WelcomeClose.Activated:Fire() go(4,0,0) check(not welcome.Visible,"welcome closes") go(60,0,0) check(not welcome.Visible,"welcome stays closed")
-+    fold.Activated:Fire() go(4,0,0)
-+    check(mini.Visible and not top.Visible,"panel did not shrink") check(mini.Size.X.Offset<=W and mini.Size.Y.Offset>=44,"small panel size")
-+    -- Stand on a pier until a wave comes: the full warning must open by itself, then shrink again.
-+    local lane=C.Lanes[1] local warned=false
-+    for _=1,60*30 do local d=C.wave(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"),1) r.CFrame=CFrame.new(lane.x*40,9,lane.z*40) r.AssemblyLinearVelocity=Vector3.zero step(1/30)
-+        if gui.DisplayOrder==5 then warned=true check(top.Visible and not mini.Visible,"a warning stayed hidden while shrunk") break end end
-+    check(warned,"no wave warning seen") go(90,0,0) check(mini.Visible and not top.Visible,"did not go back to small after the wave")
-+    p:SetAttribute("MapTransitMessage","Bank your flock before crossing.") p:SetAttribute("MapTransitNotice",(p:GetAttribute("MapTransitNotice") or 0)+1) go(2,0,0)
-+    local seen=false for _,d in ipairs(gui:GetDescendants()) do if d.ClassName=="TextLabel" and d.Text=="Bank your flock before crossing." then seen=d.Parent.Visible end end check(seen,"travel refusal is silent")
-+    mini.OpenHud.Activated:Fire() go(4,0,0) check(top.Visible and not mini.Visible,"panel did not open again")
-+    Players.PlayerRemoving:Fire(p) p.Character:Destroy()
-+end
-+print("PASS shrink and restore, warnings always open, welcome once, travel refusals shown on desktop, phone and portrait")
-diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
-new file mode 100644
-index 0000000..90804e7
---- /dev/null
-+++ b/tools/sim/fair_respawns.luau
-@@ -0,0 +1,176 @@
-+-- Nobody is sent away for ordinary play: pier edges, short freezes, dropping in at spawn. Waves still count, and cheats still gain nothing.
-+if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SKIPPED") return end
-+-- Actual authority regression for server-observed hitches; not native network/physics.
-+assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
-+VERBOSE=false
-+for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","FirstTrail"}) do
-+    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
-+end
-+local C=assert(loadstring(SRC.Config))()
-+local M=assert(loadstring(SRC.MapExpansionPolicy))()
-+-- Actual generated outer geometry, accurate analytic cylinder/bridge support.
-+-- Starter fixture is the authored support envelope, not a native physics engine.
-+local harbor=Instance.new("Model");harbor.Name="Harbor";harbor.Parent=workspace
-+local base=Instance.new("Part");base.Name="Mock Harbor deck";base.Size=Vector3.new(1,1,1);base.Anchored=true;base.CanQuery=true;base.CanCollide=true;base.Parent=harbor
-+RaycastParams={new=function() return {} end}
-+function methods.Raycast(_,from,ray,params)
-+    local root=params.FilterDescendantsInstances[1]
-+    if root==harbor then
-+        if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
-+            return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
-+        end
-+        return nil
-+    end
-+    local best=nil
-+    for _,p in ipairs(root:GetDescendants()) do
-+        if p:IsA("BasePart") and p.CanCollide and p.CanQuery then
-+            local x,z=from.X-p.Position.X,from.Z-p.Position.Z
-+            local top,inside
-+            if p.Name=="Walkable island" or p.Name=="Walkable arrival plaza" then
-+                top=p.Position.Y+p.Size.X/2;inside=x*x+z*z<=(p.Size.Y/2)^2
-+            else
-+                top=p.Position.Y+p.Size.Y/2;inside=math.abs(x)<=p.Size.X/2 and math.abs(z)<=p.Size.Z/2
-+            end
-+            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
-+                best={Instance=p,Position=Vector3.new(from.X,top,from.Z)}
-+            end
-+        end
-+    end
-+    return best
-+end
-+local server,parent={},{}
-+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
-+parent.WaitForChild=function(_,n) return parent[n] end
-+local function serve(n)
-+    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
-+end
-+local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
-+local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
-+-- Count every time the server refuses a movement, with its own reason.
-+SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
-+serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
-+local function new(n)
-+    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
-+    return {p=p,r=r,h=h}
-+end
-+local A,B=new("A"),new("B")
-+raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
-+local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
-+wait(.6)
-+for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
-+local Transit=server.cache.MapExpansionSession
-+local Jump=server.cache.JumpProgressionService
-+local Pet=server.cache.PetService
-+local O=server.cache.OuterRescueRoute
-+check(Transit.ready() and Jump.ready(),"actual Dock bindings")
-+local geometry=workspace.MapExpansionPreview
-+check(geometry:GetAttribute("HazardsWired")==true,"actual live wave flag")
-+local function prompt(id)
-+    local m=geometry:FindFirstChild(id)
-+    for _,d in ipairs(m:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end
-+end
-+local ferry=prompt("main1_ferry")
-+local back=prompt("outer_ferry_back")
-+local main2=prompt("main2_gate")
-+check(ferry.Enabled and back.Enabled,"both ferry prompts")
-+local function gateStatus(id)
-+ for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
-+end
-+check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
-+check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
-+
-+local function trigger(b,pr)
-+    context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
-+end
-+local function walk(b,x,z,feet)
-+    feet=feet or 6
-+    for _=1,1500 do
-+        local p=b.r.Position
-+        local dx,dz=x-p.X,z-p.Z
-+        local d=math.sqrt(dx*dx+dz*dz)
-+        -- Move <=18 studs/sec on the analytic deck.
-+        local nx=if d>18/30 then p.X+dx/d*18/30 else x
-+        local nz=if d>18/30 then p.Z+dz/d*18/30 else z
-+        b.r.CFrame=CFrame.new(nx,feet+3,nz)
-+        b.r.AssemblyLinearVelocity=Vector3.new((nx-p.X)*30,0,(nz-p.Z)*30)
-+        step(1/30)
-+        if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
-+    end
-+    error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
-+end
-+local function eventCount(b,n)
-+    local count=0
-+    for _,e in ipairs(events) do if e.to==b.p.Name and e[1]==n then count+=1 end end
-+    return count
-+end
-+
-+
-+
-+
-+local p,r=A.p,A.r
-+local bad={}
-+local function expect(ok,why) if not ok then table.insert(bad,why) print("PROBLEM: "..why) end end
-+local function near(x,z,d) local q=r.Position return (q.X-x)^2+(q.Z-z)^2<=(d or 3)^2 end
-+local function at() local q=r.Position return string.format("%.1f,%.1f,%.1f",q.X,q.Y,q.Z) end
-+local function flock() local v=p:GetAttribute("Flock") or "" return v end
-+local function hold(x,y,z,s) for _=1,math.ceil(s*30) do r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if not near(x,z,1.5) then return false end end return true end
-+local function fresh(x,y,z) local m=make("Model") m.Name="New" local q=make("Part") q.Name="HumanoidRootPart" q.Size=Vector3.new(2,2,1) q.CFrame=CFrame.new(x,y,z) q.Parent=m local h=make("Humanoid") h.Name="Humanoid" raw[h].p.Health=100 raw[h].p.MaxHealth=100 raw[h].p.HipHeight=2 raw[h].p.RigType=Enum.HumanoidRigType.R15 h.Parent=m m.Parent=workspace p.Character=m r=q A.r,A.h=q,h end
-+-- A calm moment on a pier: no crest near this spot for a while.
-+local C=server.cache.Config or assert(loadstring(SRC.Config))()
-+local function calm(x,z,secs) for _=1,3000 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local lane,along=C.locate(x,z) local ok=true for s=-1,secs,.2 do local d=C.wave(t+s,lane) if d and math.abs(d-along)<14 then ok=false break end end if ok then return end r.CFrame=CFrame.new(0,9,0) step(1/30) end error("no calm moment") end
-+-- 1. Dropping in at the spawn point, three studs up.
-+fresh(M.Hub.spawn.x,12,M.Hub.spawn.z) local y=12 for _=1,40 do if math.abs(r.Position.X-M.Hub.spawn.x)>1 or math.abs(r.Position.Z-M.Hub.spawn.z)>1 then break end y=math.max(9,y-.35) r.CFrame=CFrame.new(M.Hub.spawn.x,y,M.Hub.spawn.z) step(1/30) end
-+expect(near(M.Hub.spawn.x,M.Hub.spawn.z),"dropping in at spawn moved the player to "..at())
-+-- 2. The edge of a pier with a duck: feet on the wood, middle of the body just past it.
-+fresh(0,9,0) wait(.6) local function pickUp() for _=1,30*30 do if string.sub(p:GetAttribute("Taken") or "",7,7)=="0" then break end step(1/30) end calm(29,0,9) r.CFrame=CFrame.new(0,9,0) wait(.5) walk(A,26,0) walk(A,29,0) expect(flock()~="","no duck to test with") end
-+pickUp() local edge=8 while M.onWalkable("starter",33,edge) do edge+=.05 end walk(A,33,edge-.4) hold(33,9,edge+.6,1.2) expect(near(33,edge,3),"standing on a pier edge moved the player to "..at()) expect(flock()~="","standing on a pier edge lost the duck")
-+-- 3. The internet freezes for half a second in a jump, then catches up.
-+walk(A,0,0) wait(.5) pickUp() walk(A,33,0) for i=1,6 do local a=i/30 r.CFrame=CFrame.new(33+i*.5,9+58*a-98.1*a*a,0) step(1/30) end for _=1,16 do if near(36,0,1.5) then r.CFrame=r.CFrame end step(1/30) end if near(36,0,4) then hold(36,9,0,.5) end
-+expect(near(36,0,5),"a freeze in a jump moved the player to "..at()) expect(flock()~="","a freeze in a jump lost the duck")
-+-- 4. The internet freezes while sprinting, then the position leaps ahead.
-+walk(A,0,0) wait(.5) pickUp() walk(A,31,0) wait(.7) r.CFrame=CFrame.new(47,9,0) step(1/30) wait(.3) expect(near(40,0,12),"a freeze while running moved the player to "..at()) expect(flock()~="","a freeze while running lost the duck")
-+-- 5. Too long in the water: back on the wood nearby, not across the map.
-+walk(A,0,0) wait(.5) calm(33,0,14) walk(A,33,5) for i=1,14 do r.CFrame=CFrame.new(33,9-math.min(4.4,i*.5),edge+i*.35) step(1/30) end local wx,wz=r.Position.X,r.Position.Z for _=1,10*30 do if math.abs(r.Position.X-wx)>1 or math.abs(r.Position.Z-wz)>1 then break end r.CFrame=CFrame.new(wx,4.6,wz) step(1/30) end
-+expect(r.Position.Y>8 and near(33,5,8),"the water sent the player to "..at())
-+-- 5b. Holding jump: real hops that take off the moment they land, at three server/client timings, standing, walking and in water.
-+local function hop(x0,z0,vx,vz,floor,secs,power,phase) local t=phase local g=196.2 local air=2*power/g local x,z=x0,z0 local sent=SENT.n for _=1,secs*30 do t+=1/30 local a=t%air x+=vx/30 z+=vz/30 r.CFrame=CFrame.new(x,floor+3+power*a-g/2*a*a,z) r.AssemblyLinearVelocity=Vector3.new(vx,power-g*a,vz) local px,pz=x,z step(1/30) if SENT.n>sent then return false,x,z end end return true,x,z end
-+for _,phase in ipairs({0,.011,.022}) do
-+ walk(A,0,0) wait(.6) local ok,x,z=hop(0,0,0,0,6,5,58,phase) expect(ok,"holding jump on the spot: "..tostring(SENT.why))
-+ fresh(M.Hub.spawn.x,9,M.Hub.spawn.z) wait(.6) ok,x,z=hop(M.Hub.spawn.x-20,M.Hub.spawn.z,0,0,6,0,58,phase) r.CFrame=CFrame.new(M.Hub.spawn.x,9,M.Hub.spawn.z) ok,x,z=hop(M.Hub.spawn.x,M.Hub.spawn.z,14,0,6,2.6,58,phase) expect(ok,"holding jump while walking was refused at "..x..": "..tostring(SENT.why))
-+ fresh(0,9,0) wait(.6)
-+end
-+pickUp() local d0=flock() walk(A,32,0) local keep=hop(32,0,0,0,6,3,58,.007) expect(keep and flock()~="" ,"holding jump on a pier lost the duck")
-+-- 5c. Jumping again in mid-air is still not allowed.
-+walk(A,0,0) wait(.6) local far=0 for i=1,60 do local a=i/30 r.CFrame=CFrame.new(0,9+math.min(40,a*30),0) step(1/30) far=math.max(far,r.Position.Y) end wait(.6) expect(r.Position.Y<11,"flying up was accepted, now at "..at())
-+walk(A,0,0) wait(.6) local top=0 for i=1,24 do local a=(i/30)%.4 local base=if i>12 then 9 else 0 local y=9+base+58*a-98.1*a*a r.CFrame=CFrame.new(0,y,0) step(1/30) local seen=server.cache.AcceptedMovementEvidence.read(p) if seen then top=math.max(top,seen.feetY+3) end end expect(top<21,"a double jump was accepted up to "..top)
-+-- Every edge of the harbor and the Outer Harbor: stand half off it, shuffle along it, and hop on it with jump held.
-+local function edges(zone,cx0,cx1,cz0,cz1,every)
-+ local list={} for x=cx0,cx1,every do for z=cz0,cz1,every do if M.onWalkable(zone,x,z) then for _,d in ipairs({{1,0},{-1,0},{0,1},{0,-1}}) do local n=0 while n<every and M.onWalkable(zone,x+d[1]*(n+.1),z+d[2]*(n+.1)) do n+=.1 end if n<every and not (math.abs(z+d[2]*n-M.Link.seamZ)<2 and math.abs(x+d[1]*n)<=M.Link.halfWidth+1) then table.insert(list,{x+d[1]*n,z+d[2]*n,d[1],d[2]}) end end end end end return list end
-+local function quiet(zone,x,z) local t=workspace:GetServerTimeNow() if zone=="starter" then local e=Rep.Dock:GetAttribute("Epoch") for s=-1,3,.25 do for lane,dir in ipairs(C.Lanes) do local d=C.wave(t-e+s,lane) if d and math.abs(x*dir.x+z*dir.z-d)<15 and math.abs(x*dir.z-z*dir.x)<24 then return false end end end else for s=-1,3,.25 do for lane=1,4 do local w=M.waveAt(zone,lane,t+s) if w and math.abs((x-M.Zones[zone].x)*w.dx+(z-M.Zones[zone].z)*w.dz-w.front)<25 then return false end end end end return true end
-+local function sweep(zone,list) local wrong,done,skipped=0,0,0 local P=server.cache.MapExpansionSession
-+ for _,q in ipairs(list) do local x,z=q[1]-q[3]*.4,q[2]-q[4]*.4
-+  for _=1,900 do if quiet(zone,x,z) then break end r.CFrame=CFrame.new(r.Position.X,9,r.Position.Z) step(1/30) end
-+  -- Placed by the harness, as a fresh arrival; the movement itself is judged from here on.
-+  place(zone,x,z) local gone,sent=false,SENT.n
-+  local ex,ez=q[1]+q[3]*.6,q[2]+q[4]*.6
-+  for i=1,24 do r.CFrame=CFrame.new(ex+q[4]*i*.1,9,ez+q[3]*i*.1) local a,b=r.Position.X,r.Position.Z if not M.onFooting(zone,a,b) then break end step(1/30) if SENT.n>sent then gone=true break end end
-+  if not gone then place(zone,x,z) local ok=hop(x,z,0,0,6,1.4,58,.013) gone=not ok end
-+  place(zone,x,z) done+=1 if gone then wrong+=1 if wrong<=5 then print("PROBLEM: "..zone.." edge",SENT.why,if sent then "" else "",math.floor(q[1]*10)/10,math.floor(q[2]*10)/10) end end end
-+ print(zone,"edges checked",done,"wrong",wrong) return wrong end
-+do local PZ=server.cache.MapExpansionSession
-+function place(zone,x,z) -- walk there in accepted steps from the current spot along a straight line would cross water, so hand the server a fresh accepted start instead
-+ local state=dockRoster and dockRoster[p] assert(state,"no roster") local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") r.CFrame=CFrame.new(x,9,z) r.AssemblyLinearVelocity=Vector3.zero state.last={x=x,y=9,z=z,time=t,credit=11} state.motion=nil state.safeDeck={x=x,z=z,time=t,zone=zone,character=p.Character} state.settles=0 state.waitUntil=0 Jump.reset(p) step(1/30) step(1/30) end
-+bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starter edges" or nil
-+-- Over by the real ferry, then the same again.
-+place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry) wait(.6) if p:GetAttribute("MapZone")~="outer" then expect(false,"the ferry did not leave: "..tostring(p:GetAttribute("MapTransitMessage"))) else
-+bad[#bad+1]=sweep("outer",edges("outer",-600,600,142,1100,26))>0 and "outer edges" or nil end
-+fresh(0,9,0) wait(.8) expect(p:GetAttribute("MapZone")=="starter" and near(0,0),"not back in the starter harbor") end
-+-- 6. Waves are still waves.
-+walk(A,0,0) wait(.5) pickUp() walk(A,45,0) local waves=eventCount(A,"Wave") for _=1,60*30 do step(1/30) if eventCount(A,"Wave")>waves then break end end expect(eventCount(A,"Wave")>waves and near(0,0,3) and flock()=="","a wave no longer washes the player home")
-+-- 7. Cheats: warping gains no ground and no ducks, and cannot dodge a wave.
-+wait(1) calm(29,0,9) r.CFrame=CFrame.new(0,9,0) wait(.5) walk(A,24,0) for _=1,60 do r.CFrame=CFrame.new(73,9,0) step(1/30) end wait(.6) expect(near(24,0,6) or near(0,0,6),"warping moved the player to "..at()) expect(not string.find(flock(),"1") or near(24,0,7),"warping")
-+local had=flock() for _,s in ipairs(C.Spots) do r.CFrame=CFrame.new(s.x,9,s.z) step(1/30) end wait(.6) expect(#flock()<=#had+2,"warping collected ducks: "..flock())
-+walk(A,0,0) wait(.5) walk(A,45,0) waves=eventCount(A,"Wave") local dodged=false
-+for _=1,60*30 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local d=C.wave(t,2) if d and d<45+5 and d>45-5 then r.CFrame=CFrame.new(45,60,0) dodged=true end step(1/30) if dodged and (not d or d<30) then break end if eventCount(A,"Wave")>waves then break end end wait(.2)
-+expect(near(0,0,4) or eventCount(A,"Wave")>waves,"warping dodged a wave, now at "..at())
-+print(#bad==0 and "OK" or "SIM FAILED: "..#bad.." problems")
-diff --git a/tools/sim/firefly_glade.luau b/tools/sim/firefly_glade.luau
-new file mode 100644
-index 0000000..c4ba5e0
---- /dev/null
-+++ b/tools/sim/firefly_glade.luau
-@@ -0,0 +1,109 @@
-+-- Firefly Glade beside the real harbor: alone, with a friend, leaving mid-game, and cheating.
-+if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SKIPPED: the harbor's accepted-movement source is not in this tree") return end
-+local board
-+do local real=methods.WaitForChild methods.WaitForChild=function(s,n) if n=="FireflyGlade" and s==Rep then return board end return real(s,n) end end
-+VERBOSE=false
-+for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","FireflyGlade"}) do
-+    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
-+end
-+local C=assert(loadstring(SRC.Config))()
-+local M=assert(loadstring(SRC.MapExpansionPolicy))()
-+-- Actual generated outer geometry, accurate analytic cylinder/bridge support.
-+-- Starter fixture is the authored support envelope, not a native physics engine.
-+local harbor=Instance.new("Model");harbor.Name="Harbor";harbor.Parent=workspace
-+local base=Instance.new("Part");base.Name="Mock Harbor deck";base.Size=Vector3.new(1,1,1);base.Anchored=true;base.CanQuery=true;base.CanCollide=true;base.Parent=harbor
-+RaycastParams={new=function() return {} end}
-+function methods.Raycast(_,from,ray,params)
-+    local root=params.FilterDescendantsInstances[1]
-+    if root==harbor then
-+        if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
-+            return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
-+        end
-+        return nil
-+    end
-+    local best=nil
-+    for _,p in ipairs(root:GetDescendants()) do
-+        if p:IsA("BasePart") and p.CanCollide and p.CanQuery then
-+            local x,z=from.X-p.Position.X,from.Z-p.Position.Z
-+            local top,inside
-+            if p.Name=="Walkable island" then
-+                top=p.Position.Y+p.Size.X/2;inside=x*x+z*z<=(p.Size.Y/2)^2
-+            else
-+                top=p.Position.Y+p.Size.Y/2;inside=math.abs(x)<=p.Size.X/2 and math.abs(z)<=p.Size.Z/2
-+            end
-+            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
-+                best={Instance=p,Position=Vector3.new(from.X,top,from.Z)}
-+            end
-+        end
-+    end
-+    return best
-+end
-+local server,parent={},{}
-+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","DeckWatch"}) do parent[n]={__mod=n,Parent=parent} end
-+parent.WaitForChild=function(_,n) return parent[n] end
-+local function serve(n)
-+    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
-+end
-+local function check(ok,why) assert(ok,"SIM FAILED: "..why.." @"..clock) end
-+serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
-+serve("FireflyGladeServer")
-+local function new(n)
-+    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
-+    raw[p].p.DisplayName="Captain "..n raw[h].p.MaxHealth=100 return {p=p,r=r,h=h}
-+end
-+local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
-+wait(.6)
-+for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
-+local Transit=server.cache.MapExpansionSession
-+local Jump=server.cache.JumpProgressionService
-+local Pet=server.cache.PetService
-+local O=server.cache.OuterRescueRoute
-+check(Transit.ready() and Jump.ready(),"actual Dock bindings")
-+local geometry=workspace.MapExpansionPreview
-+check(geometry:GetAttribute("HazardsWired")==true,"actual live wave flag")
-+for _,x in ipairs(Rep:GetChildren()) do if x.Name=="FireflyGlade" then board=x end end
-+local function body(b) local old=b.p.Character local m=make("Model") m.Name="New" local r=make("Part") r.Name="HumanoidRootPart" r.Size=Vector3.new(2,2,1) r.CFrame=CFrame.new(0,9,0) r.Parent=m local h=make("Humanoid") h.Name="Humanoid" raw[h].p.Health=100 raw[h].p.MaxHealth=100 raw[h].p.HipHeight=2 raw[h].p.RigType=Enum.HumanoidRigType.R15 raw[h].p.FloorMaterial=Enum.Material.Air h.Parent=m m.Parent=workspace raw[b.p].p.Character=m b.r,b.h=r,h b.p.CharacterAdded:Fire(m) old:Destroy() end
-+local F=loadstring(SRC.FireflyGlade)()
-+local zone=M.Zones.outer
-+check(zone.spawn.x==F.Center.x and zone.spawn.z==F.Center.z,"the glade is not in the middle of Harbor Exchange")
-+for _,s in ipairs(F.Spots) do check(M.onWalkable("outer",s.x,s.z) and (s.x^2+(s.z-420)^2)>(O.Bank+F.Reach)^2,"a firefly over the bank or the sea") for _,g in ipairs(M.Gates) do if g.from=="outer" then check((s.x-g.x)^2+(s.z-g.z)^2>9^2,"a firefly in the ferry gate") end end end
-+for lane=1,4 do for t=0,400 do local w=M.waveAt("outer",lane,t) check(not w or w.front>F.Leave,"a wave reaches the glade") end end
-+local function near(a,x,z) return (a.X-x)^2+(a.Z-z)^2 end
-+local bots={}
-+local function tick() for _,b in ipairs(bots) do local to=b.path and b.path[1] if to then local q=b.r.Position local dx,dz=to[1]-q.X,to[2]-q.Z local d=math.sqrt(dx*dx+dz*dz) if d<.1 then table.remove(b.path,1) else local go=math.min(d,(b.speed or 17)/30) b.r.CFrame=CFrame.new(q.X+dx/d*go,9,q.Z+dz/d*go) b.r.AssemblyLinearVelocity=Vector3.new(dx/d*17,0,dz/d*17) end else b.r.AssemblyLinearVelocity=Vector3.zero end end step(1/30) end
-+local function wait(s) for _=1,math.ceil(s*30) do tick() end end
-+local function to(b,x,z) b.path={{x,z}} for _=1,1800 do if #b.path==0 then return end tick() end error("SIM FAILED: never arrived",0) end
-+local function get(b,n) return b.p:GetAttribute(n) or 0 end
-+local function isIn(b) return b.p:GetAttribute("GladeIn")==true end
-+-- By the real ferry, down the side of the pier where no duck waits. A wave on the pier may send a walker home; then try again.
-+local function ferry() for _,d in ipairs(geometry.main1_ferry:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end end
-+local function travel(b) for _=1,12 do b.path={{0,0},{-5,0},{-5,101}} local far=0 for _=1,14*30 do tick() if #b.path==0 or b.r.Position.Z<far-9 then break end far=b.r.Position.Z end b.path=nil
-+ if near(b.r.Position,-5,101)<4 then context={player=b.p} ferry().Triggered:Fire(b.p) context=nil wait(.5) end if b.p:GetAttribute("MapZone")=="outer" then to(b,0,440) return end wait(3) end error("SIM FAILED: never reached Harbor Exchange",0) end
-+local function join(n) local b=new(n) table.insert(bots,b) wait(.6) runScript("FireflyGladeClient",{player=b.p}) return b end
-+local A,B=join("A"),join("B") travel(A) travel(B)
-+local function nearest(b,skip) local best,far for i in pairs(F.unpack(board:GetAttribute("Flies"))) do local s=F.Spots[i] local d=near(b.r.Position,s.x,s.z) if i~=skip and (not far or d<far) then best,far=i,d end end return best end
-+-- Runs to the closest firefly until the game ends.
-+local function hunt(list,limit) for n=1,limit*30 do if board:GetAttribute("Level")==0 then return n/30 end local taken for _,b in ipairs(list) do local i=nearest(b,taken) taken=i if i then b.path={{F.Spots[i].x,F.Spots[i].z}} end end tick() end error("SIM FAILED: the game never ended",0) end
-+local function start(list) for _,b in ipairs(list) do to(b,0,440) end wait(3.2) for i,b in ipairs(list) do to(b,F.Pad.x+i-1.5,F.Pad.z) end check(board:GetAttribute("Go")>0,"no countdown") check(board:GetAttribute("Waiting")==#list,"wrong number ready") wait(F.Gather+.3) for _,b in ipairs(list) do check(isIn(b),"not on the team") end check(board:GetAttribute("Level")==1,"no first level") end
-+to(A,F.Pad.x,F.Pad.z) wait(2) check(board:GetAttribute("Go")>0,"no countdown") to(A,0,440) wait(.3) check(board:GetAttribute("Go")==0,"stepping off kept the countdown")
-+-- Alone, at a plain walking pace.
-+start({A}) check(#string.split(board:GetAttribute("Flies"),",")==3,"wrong number of fireflies") wait(.3) check(A.p.PlayerGui.FireflyGlade.Enabled and not B.p.PlayerGui.FireflyGlade.Enabled,"wrong team card")
-+local took=hunt({A},400) local solo=get(A,"GladeLevel") print("solo at walking pace: levels finished",solo,"fireflies",get(A,"GladeCount"),"seconds",math.floor(took))
-+check(solo>=2 and solo<=9 and get(A,"GladeBest")==solo and board:GetAttribute("Best")==solo and board:GetAttribute("BestName")=="Captain A","solo result") wait(1) check(A.p.PlayerGui.FireflyGlade.Enabled,"no result shown") wait(6) check(not A.p.PlayerGui.FireflyGlade.Enabled,"the result never went away")
-+-- Standing on the pad afterwards does not start again by itself.
-+to(A,0,440) start({A}) A.path=nil wait(F.Time+1) check(board:GetAttribute("Level")==0 and get(A,"GladeLevel")==0,"an idle game went on") wait(F.Gather+4) check(board:GetAttribute("Level")==0,"restarted by itself")
-+-- Two friends share the goal.
-+start({A,B}) check(board:GetAttribute("Need")==F.need(1,2),"wrong goal for two") took=hunt({A,B},400) print("two friends: levels finished",get(A,"GladeLevel"),"fireflies",get(A,"GladeCount"),get(B,"GladeCount")) check(get(A,"GladeLevel")==get(B,"GladeLevel") and get(A,"GladeCount")>0 and get(B,"GladeCount")>0,"not a team")
-+check(board:GetAttribute("Best")==math.max(solo,get(A,"GladeLevel")),"best level")
-+-- One walks away: the other plays on. Then nobody is left.
-+start({A,B}) B.path={{0,500}} A.path=nil wait(8) check(not isIn(B) and isIn(A) and board:GetAttribute("Level")>0,"walking away") A.p:SetAttribute("SecretObbyActive",true) wait(.3) check(not isIn(A) and board:GetAttribute("Level")==0,"an empty game went on") A.p:SetAttribute("SecretObbyActive",false)
-+to(B,0,440)
-+-- Leaving the server, dying and getting a new body.
-+start({A,B}) B.path=nil B.p.Parent=nil Players.PlayerRemoving:Fire(B.p) table.remove(bots,2) wait(.5) check(isIn(A) and board:GetAttribute("Level")>0,"a friend leaving stopped the game")
-+-- Cheating: warping between fireflies never counts, because the harbor does not accept it.
-+A.path=nil local had=get(A,"GladeCount") for _=1,40 do local i=nearest(A) if not i then break end for _=1,2 do A.r.CFrame=CFrame.new(F.Spots[i].x,9,F.Spots[i].z) step(1/30) end end check(get(A,"GladeCount")<=had+1,"warping caught "..get(A,"GladeCount")-had)
-+A.r.CFrame=CFrame.new(0,9,420) wait(F.Time*2) if A.p:GetAttribute("MapZone")~="outer" then travel(A) end
-+start({A}) for _=1,60 do local i=nearest(A) if not i then break end local s=F.Spots[i] A.r.CFrame=CFrame.new(s.x,60,s.z) step(1/30) end check(get(A,"GladeCount")==0,"flying caught a firefly")
-+A.r.CFrame=CFrame.new(0,9,420) wait(F.Time*2) if A.p:GetAttribute("MapZone")~="outer" then travel(A) end
-+start({A}) body(A) wait(.6) check(not isIn(A) and board:GetAttribute("Level")==0,"a new body kept the game")
-+local n=0 for _,x in ipairs(workspace.FireflyGladeArt:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(not x.CanCollide and x.Anchored and not x.CanQuery and not x.CanTouch,"art in the way") end end print("art parts",n) print("OK")
-diff --git a/tools/sim/harbor_district_visual.luau b/tools/sim/harbor_district_visual.luau
-index 4b77651..5c12aa6 100644
---- a/tools/sim/harbor_district_visual.luau
-+++ b/tools/sim/harbor_district_visual.luau
-@@ -55,13 +55,14 @@ local function visualWave(low)
-  local t=workspace:GetServerTimeNow();local w=M.waveAt("outer",3,t)
-  if not w then return nil end
-  local f=workspace:FindFirstChild("LocalLargeWaveScalePreview")
-- if not f or #f:GetChildren()~=4 then return nil end
-+ if not f or #f:GetChildren()~=17 then return nil end
-  local foam=f:FindFirstChild("Foam crest");local body=f:FindFirstChild("Swell body")
-  if not foam or foam.Transparency>=1 then return nil end
-  -- Sample after actual update; client refresh can be at most one mock frame behind.
-  if math.abs(foam.Position.Z-w.z)>w.speed*.06+.15 then return nil end
-  if math.abs(foam.Position.Y+foam.Size.Y/2-(6+w.height))>.01 then return nil end
-- check(math.abs(foam.Size.X-w.span)<.01 and math.abs(foam.Size.Z-w.width)<.01,"exact crest span and swept depth")
-+ local crest=f:FindFirstChild("Swell shoulder")
-+ check(math.abs(foam.Size.X-w.span)<.01 and math.abs(crest.Size.X-w.span)<.01 and math.abs(crest.Size.Z-w.width)<.01 and math.abs(crest.Position.Y+crest.Size.Y/2-(6+w.height))<.01,"exact crest span, swept depth and top")
-  check(math.abs(foam.Position.X-w.x)<.1 and w.z>420,"actual southern wave relocated to new district, not old z1200")
-  local n=0
-  for _,x in ipairs(f:GetChildren()) do
-@@ -69,8 +70,8 @@ local function visualWave(low)
-   if x.Transparency<1 then n+=1 end
-  end
-  if low then
--  check(n==2 and math.abs(body.Position.Y+body.Size.Y/2-(6+w.height))<.01,"LowFX essential full collision silhouette")
-- else check(n==4,"normal body, shoulder, foam and streak") end
-+  check(n==4 and math.abs(body.Position.Y+body.Size.Y/2-crest.Position.Y)<.01 and math.abs(body.Size.Z-w.width)<.01,"LowFX essential full collision silhouette")
-+ else check(n==17,"normal body, crest, foam, round ends and streaks") end
-  return w.id
- end
- 
-diff --git a/tools/sim/hud_hazard.luau b/tools/sim/hud_hazard.luau
-index c145cfe..3dc0fe2 100644
---- a/tools/sim/hud_hazard.luau
-+++ b/tools/sim/hud_hazard.luau
-@@ -76,6 +76,7 @@ local travelState=Instance.new("RemoteEvent");travelState.Name="FastTravelState"
- runScript("FastTravelClient",ctx)
- local travel=p.PlayerGui.FastTravelGui
- setSize(travel,844,332)
-+p:SetAttribute("Saved",1);travelState.OnClientEvent:Fire({revision=1,status="locked",owned=false,destinations={}}) step(1/30)
- local launcher=travel:FindFirstChild("FastTravelButton")
- local modal=travel:FindFirstChild("FastTravelModal")
- local function openTravel()
-@@ -93,6 +94,8 @@ travel:SetAttribute("OpenStoreRequest",1)
- assert(not modal.Visible,"travel modal reopened during urgent water warning")
- for feet=1.6,6,.6 do put(10,-36,feet) end
- for _=1,10 do put(9,-36,6) end
-+p:SetAttribute("Saved",1) step(1/30) -- the splash synced the real count; the travel button needs a first rescue
-+p:SetAttribute("Saved",1) step(1/30)
- assert(gui.DisplayOrder==3 and launcher.Visible and not modal.Visible,"dry recovery did not restore locked launcher")
- -- Hatch cinematic is never interrupted, even when its own Lookout is disabled.
- openTravel()
-@@ -101,6 +104,7 @@ gui.Enabled=false
- assert(not modal.Visible and not launcher.Visible and travel.DisplayOrder<5,"travel overdraws hatch cinematic")
- hatch:Destroy();gui.Enabled=true
- for _=1,4 do put(9,-36,6) end
-+p:SetAttribute("Saved",1) step(1/30)
- assert(gui.DisplayOrder==3 and launcher.Visible and not modal.Visible,"dry post-cinematic launcher not restored")
- -- Now wait on a dry real pier for the genuine moving wave forecast. The
- -- modal must close when Lookout raises the jump-warning display layer.
-@@ -127,6 +131,7 @@ local upgrade=p.PlayerGui.UpgradeGui
- setSize(upgrade,844,332)
- local ul=upgrade:FindFirstChild("UpgradeButton")
- local um=upgrade:FindFirstChild("UpgradeModal")
-+p:SetAttribute("Saved",1) step(1/30)
- assert(ul.Visible and gui.DisplayOrder==3,"dry Upgrade launcher missing")
- ul.Activated:Fire()
- assert(um.Visible and p:GetAttribute("LocalUpgradeOpen")==true)
-diff --git a/tools/sim/lag_hitch.luau b/tools/sim/lag_hitch.luau
-index 5d19695..d23de14 100644
---- a/tools/sim/lag_hitch.luau
-+++ b/tools/sim/lag_hitch.luau
-@@ -185,7 +185,8 @@ wait(.2);A.r.CFrame=CFrame.new(x,9,z+3.6);step(1/30)
- eq(count(A),held,"ordinary small client gap fits existing credit")
- old=snapshot(A)
- wait(.6);A.r.CFrame=CFrame.new(x,9,z+22);step(1/30);wait(.3)
--eq(count(A),0,"ordinary client warp denied")
-+-- Owner request: lag no longer costs the flock. The distance is still refused and nothing is gained.
-+check(math.abs(A.r.Position.X-x)<3 and math.abs(A.r.Position.Z-z)<6 and count(A)==held,"ordinary client warp undone")
- noEconomy(A,old,"client warp")
- walk(A,0,322);walk(A,spot.x,spot.z)
- check(count(A)>0,"carry for hover")
-@@ -193,19 +194,20 @@ old=snapshot(A)
- local xx,zz=A.r.Position.X,A.r.Position.Z
- for i=1,9 do local u=i/30;A.r.CFrame=CFrame.new(xx,9+58*u-98.1*u*u,zz);step(1/30) end
- wait(.6)
--eq(count(A),0,"ordinary airborne frozen/hover remains fail-closed")
-+-- Freezing in mid-jump puts you back on the deck you jumped from; hovering still goes nowhere.
-+check(math.abs(A.r.Position.Y-9)<.6 and math.abs(A.r.Position.X-xx)<1 and math.abs(A.r.Position.Z-zz)<1,"ordinary airborne frozen/hover lands back")
- noEconomy(A,old,"hover")
- -- Even a real server hitch cannot legalize an impossible 22-stud pose.
- walk(A,0,322);walk(A,spot.x,spot.z)
- check(count(A)>0,"carry before server hitch warp")
- old=snapshot(A)
- A.r.CFrame=CFrame.new(spot.x,9,spot.z+22);step(.3);wait(.2)
--eq(count(A),0,"true hitch still denies out-of-budget warp")
-+check(math.abs(A.r.Position.X-spot.x)<3 and math.abs(A.r.Position.Z-spot.z)<6,"true hitch still undoes an out-of-budget warp")
- noEconomy(A,old,"server hitch warp")
- walk(A,0,322);walk(A,spot.x,spot.z)
- check(count(A)>0,"carry before oversized hitch")
- step(.8);wait(.2)
--eq(count(A),0,"oversized hitch remains fail-closed")
-+check(math.abs(A.r.Position.X-spot.x)<3 and math.abs(A.r.Position.Z-spot.z)<6 and count(A)>0,"oversized hitch keeps the flock and gains nothing")
- -- Genuine active south crest during a long server frame cannot be bypassed.
- local cycle=math.ceil((workspace:GetServerTimeNow()+30-18)/64)
- local begin=18+64*cycle
-diff --git a/tools/sim/larger_wave_clearance.luau b/tools/sim/larger_wave_clearance.luau
-index f42a767..264f225 100644
---- a/tools/sim/larger_wave_clearance.luau
-+++ b/tools/sim/larger_wave_clearance.luau
-@@ -326,18 +326,21 @@ local function challenge(id,power,wantClear,interruptAfterCross)
-     eq(prediction.canClear,wantClear,"truthful current power/speed forecast")
-     if wantClear then check(prediction.jumpNow,"actual predicted launch window") end
-     local visual=workspace:FindFirstChild("LocalLargeWaveScalePreview")
--    check(visual and #visual:GetChildren()==4,"one essential live lane")
-+    check(visual and #visual:GetChildren()==17,"one essential live lane")
-     local count=0
-     for _,part in ipairs(visual:GetChildren()) do
-         check(not part.CanCollide and not part.CanQuery and not part.CanTouch,"presentation only")
-         if part.Transparency<1 then
-             count+=1
--            near(part.Size.Z,6.4,"exact visual band")
-             near(part.Size.X,104,"exact live span")
--            near(part.Position.Y+part.Size.Y/2,6+crest.height,"exact larger crest top")
-+            check(part.Position.Y+part.Size.Y/2<=6+crest.height+.01,"nothing above the true crest")
-+            if part.Name=="Swell shoulder" then
-+                near(part.Size.Z,6.4,"exact visual band")
-+                near(part.Position.Y+part.Size.Y/2,6+crest.height,"exact larger crest top")
-+            end
-         end
-     end
--    eq(count,2,"essential LowFX body and crest")
-+    eq(count,4,"essential LowFX body, crest and foam")
-     local at=A.r.Position.Z
-     local frames=math.ceil(2*power/196.2*30)+2
-     local peak=0
-diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
-index 321d6ca..0c68fd6 100644
---- a/tools/sim/map_expansion.luau
-+++ b/tools/sim/map_expansion.luau
-@@ -123,7 +123,7 @@ camera.CFrame=CFrame.new(0,20,420)
- clock=24 -- mocked server UTC 1024 = exact 64s cycle start
- step(.05)
- local folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
--check(folder and #folder:GetChildren()==16,"outer local wave budget")
-+check(folder and #folder:GetChildren()==68,"outer local wave budget")
- local visible=0
- for _,p in ipairs(folder:GetChildren()) do
-     check(not p.CanCollide and not p.CanTouch and not p.CanQuery,"non-interactive local wave")
-@@ -140,7 +140,7 @@ player:SetAttribute("LowFX",false)
- camera.CFrame=CFrame.new(1680,20,1200)
- step(.05)
- folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
--check(folder and #folder:GetChildren()==12,"second zone wave budget")
-+check(folder and #folder:GetChildren()==51,"second zone wave budget")
- camera.CameraType=Enum.CameraType.Scriptable
- step(.05)
- check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"cinematic cleanup")
-@@ -153,18 +153,18 @@ camera.CFrame=CFrame.new(0,20,560)
- clock=42
- step(.05)
- folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
--check(folder and #folder:GetChildren()==4,"one live south lane only")
-+check(folder and #folder:GetChildren()==17,"one live south lane only")
- local seen=0
- for _,part in ipairs(folder:GetChildren()) do
-     check(not part.CanQuery and not part.CanCollide,"local only")
-     if part.Transparency<1 then
-         seen+=1
--        check(part.Size.Z==6.4 and part.Size.X==104,"exact giant band")
--        check(math.abs(part.Position.Y+part.Size.Y/2-20)<.001,"exact giant top")
-+        check(part.Size.X==104 and part.Position.Y+part.Size.Y/2<20.001,"exact giant span, nothing above the true top")
-+        if part.Name=="Swell shoulder" then check(part.Size.Z==6.4 and math.abs(part.Position.Y+part.Size.Y/2-20)<.001,"exact giant band and top") end
-         check(part.Position.Z>620,"south lane only")
-     end
- end
--check(seen==2,"essential LowFX body and crest")
-+check(seen==4,"essential LowFX body, crest and foam")
- player:SetAttribute("LowFX",false)
- step(.05)
- check(folder==workspace:FindFirstChild("LocalLargeWaveScalePreview"),"stable no rebuild on LowFX toggle")
-diff --git a/tools/sim/outer_life.luau b/tools/sim/outer_life.luau
-index ff0a24a..faf6680 100644
---- a/tools/sim/outer_life.luau
-+++ b/tools/sim/outer_life.luau
-@@ -1,10 +1,11 @@
- -- Nature on the bigger map: on land, off the routes and out of every built thing, moving, and only near the player.
- if not SRC.MapExpansionPolicy then print("SKIPPED: the bigger map is not in this tree") return end
- VERBOSE=false
--for _,n in ipairs({"MapExpansionPolicy","Main1HazardRules","JumpProgressionPolicy","OuterRescueRoute","StormglassRescueRoute"}) do if not shared:FindFirstChild(n) then local m=make("Folder") m.Name=n m.Parent=shared data[m].mod=n end end
-+for _,n in ipairs({"MapExpansionPolicy","Main1HazardRules","JumpProgressionPolicy","OuterRescueRoute","StormglassRescueRoute","FireflyGlade"}) do if not shared:FindFirstChild(n) then local m=make("Folder") m.Name=n m.Parent=shared data[m].mod=n end end
- local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
- runScript("MapExpansion",{}) for _=1,80 do step(1/30) end
- local M=assert(loadstring(SRC.MapExpansionPolicy))()
-+local Glade=SRC.FireflyGlade and assert(loadstring(SRC.FireflyGlade))()
- local p,r=addPlayer("P",844,332,2) runScript("OuterLife",{player=p}) local root=workspace.OuterLife
- local function stay(x,z,sec,each) for _=1,sec*30 do r.CFrame=CFrame.new(x,9,z) step(1/30) if each then each() end end end
- local function solid(m) local o={} for _,x in ipairs(m:GetDescendants()) do if x:IsA("BasePart") then table.insert(o,x) end end return o end
-@@ -22,12 +23,14 @@ for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do
-  stay(q.x,q.z,4) local s=small() check(#s==1,q.title.." has "..#s.." small groups") local all=solid(s[1]) most=math.max(most,#solid(root))
-  local trees for _,m in ipairs(root:GetChildren()) do if m.Name=="Trees" then local a=solid(m)[1].Position if (a.X-q.x)^2+(a.Z-q.z)^2<q.r^2 then trees=m end end end check(trees,"no trees on "..q.title)
-  local was={} local function each(x) return x end for _,x in ipairs(all) do was[x]=x.CFrame.Position end for _,x in ipairs(solid(trees)) do was[x]=x.CFrame.Position table.insert(all,x) end
-- local eyes,shut={},0 for _,x in ipairs(solid(s[1])) do if math.abs(x.Color.R-34/255)<.001 and math.abs(x.Color.B-58/255)<.001 then table.insert(eyes,{x,x.Size.Y}) end end check(#eyes==6,q.title.." eyes "..#eyes)
-+ local eyes,shut={},0 for _,x in ipairs(solid(s[1])) do if math.abs(x.Color.R-34/255)<.001 and math.abs(x.Color.B-58/255)<.001 then table.insert(eyes,{x,x.Size.Y}) end end check(#eyes==(if Glade and q.x==Glade.Center.x and q.z==Glade.Center.z then 4 else 6),q.title.." eyes "..#eyes)
-  local function sane() for _,x in ipairs(all) do local a=x.Position
-+   if Glade and q.x==Glade.Center.x and q.z==Glade.Center.z and a.Y<13 then local half=(if x.Shape==Enum.PartType.Cylinder then x.Size.Y else math.max(x.Size.X,x.Size.Z))/2 for i,f in ipairs(Glade.Spots) do check(math.sqrt((a.X-f.x)^2+(a.Z-f.z)^2)>Glade.Reach+half,"nature in firefly ring "..i) end end
-    check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way") check((a.X-q.x)^2+(a.Z-q.z)^2<(q.r-2)^2,"off "..q.title) check(a.Y>5.9 and a.Y<24,"height "..a.Y)
-    if a.Y<13 then local lateral=if q.route==0 then math.min(math.abs(a.X-q.x),math.abs(a.Z-q.z)) else math.abs(-(a.X-q.x)*zone.routes[q.route].dz+(a.Z-q.z)*zone.routes[q.route].dx) check(lateral>9.2,"on the route of "..q.title.." "..lateral) end end end
-  sane() for _,x in ipairs(all) do local a,b=x.Position,math.max(x.Size.X,x.Size.Y,x.Size.Z)/2 for _,y in ipairs(built) do local h=y.Position local flat=(if y.Shape==Enum.PartType.Cylinder then y.Size.Y else math.min(y.Size.X,y.Size.Z))/2
-    if math.abs(a.Y-h.Y)<b+math.max(y.Size.X,y.Size.Y)/2 then check(math.sqrt((a.X-h.X)^2+(a.Z-h.Z)^2)>math.min(b,1)+flat,"inside "..y.Name.." on "..q.title) end end end
-+ if Glade and q.x==Glade.Center.x and q.z==Glade.Center.z then stay(q.x,q.z,30,sane) end
-  for i=1,8 do stay(q.x,q.z,1,function() for _,e in ipairs(eyes) do if e[1].Size.Y<e[2]*.5 then shut+=1 end end end) sane() end
-  local moved=0 for x,a in pairs(was) do if (x.CFrame.Position-a).Magnitude>.003 then moved+=1 end end check(moved>#all*.8,"only "..moved.." of "..#all.." move") check(shut>0 and shut<8*30*6*.1,"blinks "..shut)
-  held=math.max(held,kept()) first[q.title]=#all print(q.title,"trees",#solid(trees),"small",#solid(s[1]),"moving",moved)
-diff --git a/tools/sim/run.py b/tools/sim/run.py
-index 302e6d3..da33897 100644
---- a/tools/sim/run.py
-+++ b/tools/sim/run.py
-@@ -45,6 +45,8 @@ script_aliases = {
-     "PierDash.client.luau": "PierDashClient",
-     "LanternEcho.server.luau": "LanternEchoServer",
-     "LanternEcho.client.luau": "LanternEchoClient",
-+    "FireflyGlade.server.luau": "FireflyGladeServer",
-+    "FireflyGlade.client.luau": "FireflyGladeClient",
-     "SkyLanterns.client.luau": "SkyLanternsClient",
- }
- for p in pathlib.Path(root,'src').rglob('*.luau'):
-@@ -66,7 +68,7 @@ if a.scene in ('scenery','living','long_visit','beaches','graphics_review','grap
- # coordinate assumption only here, never in shipped source. Actual moved
- # catalog, physical route, hatching and artwork are checked unmodified by
- # main_spawn_hub and egg_map_art with the generated real static geometry.
--if a.scene in ('eggs','pet_inventory','expedition','two_players'):
-+if a.scene in ('eggs','pet_inventory','expedition','two_players','first_trail'):
-     out.append("""local a,b,n
- a,n=SRC.PetCatalog:gsub("Vector3%.new%(106,9,%-182%)","Vector3.new(8,9,8)");assert(n==1)
- b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
-diff --git a/tools/sim/supply_visual.luau b/tools/sim/supply_visual.luau
-index de18695..1901bc0 100644
---- a/tools/sim/supply_visual.luau
-+++ b/tools/sim/supply_visual.luau
-@@ -26,6 +26,7 @@ local ctx={player=p}
- runScript("Cozy",ctx);runScript("Beaches",ctx)
- local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",{Destroying=signal()}))
- local O=f()
-+C.golden=function() return nil,99,0 end
- context=ctx;O.start(C,p,workspace:GetServerTimeNow());context=nil
- local surf=workspace.LocalSurf
- local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
-@@ -57,37 +58,37 @@ local function exactVisibleAtBank(low)
-     for _,id in ipairs(expected) do check(got[id],"missing exact nearby model "..id) end
-     return n,got
- end
--wait(.5)
-+wait(2.5)
- local first,visible=extraCounts()
- local expected=exactVisibleAtBank(false)
- check(first>0 and visible==first and first==expected and first<=36,"normal exact nearby extras bounded at bank")
--p:SetAttribute("LowFX",true);wait(.3)
-+p:SetAttribute("LowFX",true);wait(2.5)
- local owned,low=extraCounts()
- check(owned==low and low==exactVisibleAtBank(true) and low<=14 and low<visible,"LowFX exact bounded nearby extras")
--p:SetAttribute("LowFX",false);wait(.3)
--local old=created;wait(.5)
-+p:SetAttribute("LowFX",false);wait(2.5)
-+local old=created;wait(2.5)
- check(created==old,"stationary extra renderer does not allocate")
--p:SetAttribute("Taken",string.rep("0",24).."1"..string.rep("0",#C.Spots-25));wait(.15)
-+p:SetAttribute("Taken",string.rep("0",24).."1"..string.rep("0",#C.Spots-25));wait(2.5)
- local _,after=extraCounts()
- local expectedAfter,setAfter=exactVisibleAtBank(false)
- check(after==expectedAfter and not setAfter[25],"personal refilling extra hides, next nearest may replace at cap")
--p:SetAttribute("Taken",string.rep("0",#C.Spots));wait(.15)
-+p:SetAttribute("Taken",string.rep("0",#C.Spots));wait(2.5)
- local _,restored=extraCounts();local expectedRestored,setRestored=exactVisibleAtBank(false);check(restored==visible and restored==expectedRestored and setRestored[25],"private refill visual restored")
- -- Test remote portal presentation with a mirrored flock (fixture only; server
- -- independently enforces bank-before-transit and 24 maximum).
- local flock={};for i=1,120 do flock[i]="1" end
- p:SetAttribute("Flock",table.concat(flock,","));peer:SetAttribute("Flock","2,2,2,2")
- p:SetAttribute("MapZone","stormglass");peer:SetAttribute("MapZone","stormglass")
--r.CFrame=CFrame.new(1680,9,1200);pr.CFrame=CFrame.new(1687,9,1200);wait(.3)
-+r.CFrame=CFrame.new(1680,9,1200);pr.CFrame=CFrame.new(1687,9,1200);wait(2.5)
- local n,v=extraCounts();check(n==0 and v==0,"portal destroys extra starter duck cache")
- check(#surf:GetChildren()==27,"24 representative local +3 remote, no starter wave/marker/lagoon remnants")
- check(r["Flock overflow"]["Actual flock count"].Text=="120 ducks  /  +96 more","actual 120 shown with normal visual budget")
--p:SetAttribute("LowFX",true);wait(.2)
-+p:SetAttribute("LowFX",true);wait(2.5)
- check(#surf:GetChildren()==13,"LowFX keeps 12 representative local +1 remote only")
- check(r["Flock overflow"]["Actual flock count"].Text=="120 ducks  /  +108 more","actual 120 shown with LowFX budget")
--local stable=created;wait(.5);check(created==stable,"stationary remote flock has no new allocations")
-+local stable=created;wait(2.5);check(created==stable,"stationary remote flock has no new allocations")
- p:SetAttribute("Flock","");peer:SetAttribute("Flock","");p:SetAttribute("MapZone","starter");peer:SetAttribute("MapZone","starter")
--r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(.3)
-+r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(2.5)
- local own,again=extraCounts();check(own==first and again==visible,"return rebuild exact waiting duck density")
- check(not r:FindFirstChild("Flock overflow"),"bank/departure destroys overflow indicator")
- 
-@@ -108,7 +109,7 @@ local function supported(x,z)
-     return false
- end
- for lane,d in ipairs(C.Lanes) do
--    r.CFrame=CFrame.new(d.x*94,9,d.z*94);wait(.6)
-+    r.CFrame=CFrame.new(d.x*94,9,d.z*94);wait(2.5)
-     for sample=1,24 do
-         for i,s in ipairs(C.Spots) do
-             if i>C.CoreSpotCount and i<=C.LegacySpotCount and s.lane==lane then
-@@ -131,20 +132,20 @@ for lane,d in ipairs(C.Lanes) do
-                 end
-             end
-         end
--        wait(.25)
-+        wait(2.5)
-     end
- end
- -- Exercise the 16 newly authored resource cells as presentation only.
- -- Real movement/banking and generated deck clearance is a distinct fixture.
- local L=require("./RescueCellLayout")
- for _,cell in ipairs(L.StarterCells) do
--    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(.2)
-+    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(2.5)
-     local own,n=extraCounts()
-     check(own==n and n==36,"normal starter waiting budget "..cell.id)
--    p:SetAttribute("LowFX",true);wait(.2)
-+    p:SetAttribute("LowFX",true);wait(2.5)
-     local lowOwn,lowN=extraCounts()
-     check(lowOwn==lowN and lowN==14,"LowFX starter waiting budget "..cell.id)
--    local stationary=created;wait(.3);check(created==stationary,"stationary cell creates nothing")
-+    local stationary=created;wait(2.5);check(created==stationary,"stationary cell creates nothing")
-     p:SetAttribute("LowFX",false)
- end
- for _,name in ipairs({"OuterRescueRoute","StormglassRescueRoute"}) do
-@@ -160,16 +161,16 @@ local function outerCount()
- end
- local O=require("./OuterRescueRoute")
- for _,cell in ipairs(L.OuterCells) do
--    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(.3)
-+    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(2.5)
-     local expected=C.nearest(O.Spots,cell.x,cell.z,110,36,function() return true end)
-     check(outerCount()==#expected and #expected>10,"outer waiting count "..cell.id)
--    p:SetAttribute("LowFX",true);wait(.3)
-+    p:SetAttribute("LowFX",true);wait(2.5)
-     local expectedLow=C.nearest(O.Spots,cell.x,cell.z,65,14,function() return true end)
-     check(outerCount()==#expectedLow,"outer LowFX budget "..cell.id)
--    local stationary=created;wait(.4);check(created==stationary,"stationary outer creates nothing")
-+    local stationary=created;wait(2.5);check(created==stationary,"stationary outer creates nothing")
-     p:SetAttribute("LowFX",false)
- end
--p:SetAttribute("MapZone","stormglass");r.CFrame=CFrame.new(1680,9,1200);wait(.3)
-+p:SetAttribute("MapZone","stormglass");r.CFrame=CFrame.new(1680,9,1200);wait(2.5)
- check(not workspace:FindFirstChild("LocalOuterRescue"),"outer portal removes all waiting art")
- print("PASS 16 expanded cells nearby dry-site presentation; normal36/LowFX14, exact private bits, no stationary allocations; true 120 flock overflow")
- print("PASS actual authored 23 additional dry duck footprints + current four beaches/Cozy visual clearance; normal",visible,"LowFX",low,"portal 24+3, cleanup")
++return table.freeze(M)
 diff --git a/tools/world.py b/tools/world.py
-index 22a2dc7..2d76e36 100644
+index 22a2dc7..550f247 100644
 --- a/tools/world.py
 +++ b/tools/world.py
 @@ -280,10 +280,10 @@ def main_hub(root):
@@ -2666,8 +1809,9 @@ index 22a2dc7..2d76e36 100644
 -        disc(g,label+'Deck',(x,6.025,z),r,.05,'B5E3D3' if x==0 else 'F3DDB0',material='Marble')
 +        disc(g,label+'Deck',(x,6.025,z),r,.05,'E7BE86' if x==0 else 'F3DDB0',material='Marble')
          disc(g,label+'Edge',(x,6.063,z),r-.8,.025,tint)
-         disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'FFF4DF')
+-        disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'FFF4DF')
 -        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'65D6CA' if x==0 else 'E7D5B9')
++        disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'D8BC8E')
 +        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'F0D3A2' if x==0 else 'E7D5B9')
          # Small mosaic panels, not extra collision.
          for i in range(12):
