@@ -158,10 +158,23 @@ book.ZIndex=10
 book.Active=true
 local bs=scale(book)
 local bookTarget=1
-line(book,21,15,30,3,gold)
+local bookPosition=UDim2.fromScale(.5,.5)
+local refreshJournal
+local chatBypass=false
+local bookMark=line(book,21,15,30,3,gold)
 local bookEyebrow=txt(book,21,21,298,16,"HARBOR  /  RESCUE",11,mint,true,Enum.Font.GothamMedium)
 local bookTitle=txt(book,21,40,308,30,"Rescue journal",24,cream,true,Enum.Font.GothamBlack)
 local close=button(book,354,20,65,48,"CLOSE",cream)
+local chatHint=txt(book,16,30,100,26,"Chat open",13,cream,true,Enum.Font.GothamMedium)
+chatHint.Name="JournalChatHint"
+chatHint.Visible=false
+local showAnyway=button(book,16,54,180,44,"SHOW LOG ANYWAY",mint)
+showAnyway.Name="JournalChatOverride"
+showAnyway.Visible=false
+showAnyway.Activated:Connect(function()
+    chatBypass=true
+    if refreshJournal then refreshJournal(true) end
+end)
 -- Keep the journal's controls comfortably sized; long contents scroll independently.
 local pageHeight=608
 local page=make(book,"ScrollingFrame",{
@@ -240,15 +253,16 @@ local function setBook(open)
     if open then toast.Visible=false end
     player:SetAttribute("LocalRescueJournalOpen",open)
     if open then
+        if refreshJournal then refreshJournal(true) end
         shade.Visible=true
         shade.BackgroundTransparency=1
         bs.Scale=bookTarget*.94
-        book.Position=UDim2.new(.5,0,.5,10)
+        book.Position=bookPosition
         animate(shade,.16,{BackgroundTransparency=.58})
         animate(bs,.18,{Scale=bookTarget},Enum.EasingStyle.Quart)
-        animate(book,.18,{Position=UDim2.fromScale(.5,.5)},Enum.EasingStyle.Quart)
         if Input.GamepadEnabled then Select.SelectedObject=close end
     else
+        chatBypass=false
         shade.Visible=false
         if Select.SelectedObject and Select.SelectedObject:IsDescendantOf(book) then Select.SelectedObject=nil end
     end
@@ -307,10 +321,67 @@ local function resize()
     notice.Size=U(a.toastWidth-23,32)
     center(toast,a.toastY); toastRest=toast.Position
     animate(toast,0,{Position=toastRest})
-    -- Journal uses real 2-column phone layout and a scrollable viewport rather than microscopic UIScale.
-    local j=Layout.journal(v.X,v.Y)
-    bookTarget=j.scale; bs.Scale=bookTarget
+    if refreshJournal then refreshJournal(true) end
+end
+local chatService
+pcall(function() chatService=game:GetService("TextChatService") end)
+local function chatBounds(v)
+    -- Public TextChatService geometry only; never change chat or inspect messages.
+    local ok,bounds,ready=pcall(function()
+        if not chatService then return nil,false end
+        local rects={}
+        local available=false
+        for _,class in ipairs({"ChatWindowConfiguration","ChatInputBarConfiguration"}) do
+            local cfg=chatService:FindFirstChildOfClass(class)
+            if cfg then
+                available=true
+                if cfg.Enabled then
+                    local pos,size=cfg.AbsolutePosition,cfg.AbsoluteSize
+                    table.insert(rects,{x=pos.X,y=pos.Y,w=size.X,h=size.Y})
+                end
+            end
+        end
+        return Layout.chatBounds(v.X,v.Y,rects),available
+    end)
+    if ok and ready then return bounds end
+    return Layout.fallbackChat(v.X,v.Y)
+end
+local lastJournalLayout
+refreshJournal=function(force)
+    local v=gui.AbsoluteSize
+    if v.X<24 or v.Y<24 then return end
+    local j=Layout.journalPlacement(v.X,v.Y,if chatBypass then nil else chatBounds(v))
+    -- Only reflow on geometry changes, not every frame of gameplay.
+    local signature=string.format("%.1f:%.1f:%d:%d:%.3f:%s",j.x,j.y,j.width,j.height,j.scale,tostring(j.chatNotice))
+    if not force and signature==lastJournalLayout then return end
+    lastJournalLayout=signature
+    bookTarget=j.scale
+    bookPosition=U(j.x,j.y)
+    animate(bs,0,{Scale=bookTarget})
+    animate(book,0,{Position=bookPosition})
     book.Size=U(j.width,j.height)
+    local paused=j.chatNotice==true
+    bookMark.Visible=not paused
+    bookEyebrow.Visible=not paused
+    page.Visible=not paused
+    chatHint.Visible=paused
+    showAnyway.Visible=paused
+    if paused then
+        bookTitle.Text="Rescue log"
+        bookTitle.TextSize=16
+        bookTitle.Position=U(16,8)
+        bookTitle.Size=U(j.width-96,22)
+        close.Position=U(j.width-74,8)
+        chatHint.Position=U(16,30)
+        chatHint.Size=U(j.width-96,24)
+        showAnyway.Position=U(16,j.height-48)
+        showAnyway.Size=U(j.width-32,44)
+        return
+    end
+    -- Journal uses real 2-column phone layout and a scrollable viewport rather than microscopic UIScale.
+    bookTitle.Text="Rescue journal"
+    bookTitle.TextSize=24
+    bookTitle.Position=U(21,40)
     bookEyebrow.Size=U(j.width-110,16)
     bookTitle.Size=U(j.width-109,30)
     close.Position=U(j.width-74,19)
@@ -505,6 +576,7 @@ end
 local lastAlert=""
 local lastGold,wasBright=0,false
 local lastClose=0
+local nextChatLayout=0
 local function render()
     local t=now()
     if t>=expiry then
@@ -521,7 +593,13 @@ local function render()
     local otherModal=player:GetAttribute("LocalPetPanelOpen")==true
     top.Visible=not (otherModal or book.Visible)
     if otherModal or book.Visible then toast.Visible=false end
-    if book.Visible then refreshBook(total) end
+    if book.Visible then
+        if t>=nextChatLayout then
+            nextChatLayout=t+.25
+            refreshJournal(false)
+        end
+        refreshBook(total)
+    end
     local kinds={}
     for id in (player:GetAttribute("Flock") or ""):gmatch("%d+") do table.insert(kinds,tonumber(id)) end
     for i,pip in ipairs(pips) do

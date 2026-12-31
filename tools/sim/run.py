@@ -36,8 +36,14 @@ out.append('}')
 out.append('ENUMS={'+','.join(f'[{q(e["Name"])}]={{'+','.join(f'[{q(i["Name"])}]=true' for i in e['Items'])+'}' for e in d['Enums'])+'}')
 out.append('SRC={')
 import pathlib
+script_aliases = {
+    "Landscape.server.luau": "LandscapeServer",
+    "WorldEvents.server.luau": "WorldEventsServer",
+    "WorldEvents.client.luau": "WorldEventsClient",
+}
 for p in pathlib.Path(root,'src').rglob('*.luau'):
-    out.append(f'[{q(p.name.split(".")[0]+("Server" if p.name=="Landscape.server.luau" else ""))}]=[=====[\n{p.read_text()}]=====],')
+    name=script_aliases.get(p.name,p.name.split(".")[0])
+    out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 out.append(open(here/'mock.luau').read())
 out.append(open(driver).read())

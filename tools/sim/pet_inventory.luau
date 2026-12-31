@@ -1,6 +1,6 @@
 -- Exercise real Dock entry point and real PetAction server handler. Deterministic RNG fixture only.
 VERBOSE=false
-clock=200 -- GetServerTimeNow() is 1000 + clock: starts exactly in a scheduled event.
+clock=800 -- GetServerTimeNow() is 1000 + clock: starts exactly at UTC cycle 1800.
 local randomCalls=0
 -- Four same-species variant awards at inclusive 20% boundary, then one
 -- boosted hatch just outside the variant boundary and a no-pity boosted hatch.
