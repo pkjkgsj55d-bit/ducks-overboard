@@ -40,6 +40,11 @@ script_aliases = {
     "Landscape.server.luau": "LandscapeServer",
     "WorldEvents.server.luau": "WorldEventsServer",
     "WorldEvents.client.luau": "WorldEventsClient",
+    "FirstTrail.client.luau": "FirstTrailClient",
+    "PierDash.server.luau": "PierDashServer",
+    "PierDash.client.luau": "PierDashClient",
+    "LanternEcho.server.luau": "LanternEchoServer",
+    "LanternEcho.client.luau": "LanternEchoClient",
 }
 for p in pathlib.Path(root,'src').rglob('*.luau'):
     name=script_aliases.get(p.name,p.name.split(".")[0])
