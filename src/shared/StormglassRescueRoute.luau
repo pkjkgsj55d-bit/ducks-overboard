@@ -74,7 +74,7 @@ function S.step(p,crew,t,x,z,supported)
         end
         return "Home",n,score,finale
     end
-    if #p.flock>=C.Limit then return end
+    if R.full(p,C) then return end
     for i,s in ipairs(S.Spots) do
         if (s.x-x)^2+(s.z-z)^2<=C.Radius^2 then
             local kind=R.capture(p,S.All,crew,S.StartId+i)
