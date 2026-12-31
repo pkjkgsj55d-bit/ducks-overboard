@@ -85,6 +85,8 @@ walk(A,0,0) middle(A) check(untilPhase("Watch",3),"third game did not start") wa
 middle(B) check(untilPhase("Watch",3) and board:GetAttribute("Player")=="B","B got no turn") B.p.Parent=nil Players.PlayerRemoving:Fire(B.p) tick(2) check(phase()=="Over","stuck after leaving") check(untilPhase("Idle",5),"stuck after leaving")
 for _,e in ipairs(events) do check(e[1]~="Splash" and e[1]~="Wave","a wave reached the game") end
 check((A.p:GetAttribute("Saved") or 0)==0 and (A.p:GetAttribute("Score") or 0)==0,"the game changed harbor progress")
+-- Thrown off the middle just before it begins: no game.
+walk(A,0,0) check(untilPhase("Idle",20),"not ready") do local q=E.Center while true do local at=A.r.Position if E.inMiddle(at.X,at.Z) then break end local dx,dz=q.x-at.X,q.z-at.Z local d=math.sqrt(dx*dx+dz*dz) local go=math.min(d,.6) A.r.CFrame=CFrame.new(at.X+dx/d*go,9,at.Z+dz/d*go) step(1/30) end tick(12) check(phase()=="Idle","began too soon to test") A.r.CFrame=CFrame.new(100,60,100) for _=1,30 do step(1/30) check(phase()=="Idle","began for a player who was not there") end end
 -- Warping onto the tiles never counts, and a new body ends the game.
 walk(A,0,0) middle(A) check(untilPhase("Walk",8),"no game to cheat in") local go=seen seen={} local before=board:GetAttribute("Round") A.r.CFrame=CFrame.new(90,60,90) step(1/30) for _=1,10 do A.r.CFrame=CFrame.new(E.Pads[go[1]].x,9,E.Pads[go[1]].z) step(1/30) end check(phase()~="Watch","a warp pressed a tile") A.r.CFrame=CFrame.new(0,9,0) check(untilPhase("Idle",20),"stuck after a warp") walk(A,0,0)
 middle(A) check(untilPhase("Watch",3),"no game before the new body") body(A) wait(.6) check(phase()=="Over" or phase()=="Idle","a new body kept the game")

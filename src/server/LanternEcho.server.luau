@@ -88,7 +88,7 @@ Run.Heartbeat:Connect(function()
             watches[player]=w
         end
         local seen,at=Watch.look(w,t)
-        if seen=="gone" then w.at=nil elseif at then w.at=if seen=="air" then nil else at end
+        if seen=="gone" or seen=="lost" then w.at=nil elseif at then w.at=if seen=="air" then nil else at end
         looks[player]={seen,at,w.at}
     end
     if game1 then

@@ -72,7 +72,7 @@ Run.Heartbeat:Connect(function()
         if run then
             w.pad=nil
             race(player,run,t,seen,at)
-        elseif seen=="gone" then w.pad=nil
+        elseif seen=="gone" or seen=="lost" then w.pad=nil
         elseif at then
             local on=(seen=="deck" or seen=="step") and P.onPad(at.x,at.z)
             if not on then rested[player]=true end

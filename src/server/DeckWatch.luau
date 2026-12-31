@@ -6,7 +6,8 @@ D.ready=hasEvidence
 D.Patience=1.5       -- seconds without an accepted position before a player counts as gone
 function D.new(player,t) return {player=player,character=player.Character,seen=t} end
 -- "gone": left, died, got a new body, or is somewhere else.
--- nil: nothing new. "air": accepted, but not standing on the deck.
+-- "lost": no accepted position right now, so forget any spot they were standing on.
+-- nil: the same position as last time. "air": accepted, but not standing on the deck.
 -- "step": the first deck position after a break. "deck": two in a row, so the player really is walking there.
 function D.look(w,t)
     local player=w.player
@@ -14,7 +15,7 @@ function D.look(w,t)
     local s=Evidence.read(player)
     if not s then
         w.last=nil
-        return if t-w.seen>D.Patience then "gone" else nil
+        return if t-w.seen>D.Patience then "gone" else "lost"
     end
     if s.zone~="starter" or s.characterIdentity~=w.character then return "gone" end
     w.seen=t

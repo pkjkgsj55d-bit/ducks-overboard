@@ -93,6 +93,13 @@ for _,y in ipairs({9,100}) do
  racing(A) for _=1,3 do A.r.CFrame=CFrame.new(100,60,100) step(1/30) for leg=1,5 do local g=P.target(leg) for _=1,2 do A.r.CFrame=CFrame.new(g.x,y,g.z) step(1/30) end end end check(get(A,"DashLeg")<=1,"a settling warp passed a flag") A.r.CFrame=CFrame.new(0,9,0) wait(1)
 end
 check(board:GetAttribute("Record")==record,"a cheat made a record")
+-- Thrown off the pad by the harbor just before the start: no accepted spot, so no race.
+for _,early in ipairs({.1,.15,.3}) do
+ if get(A,"DashLeg")>0 then wait(P.Limit) end to(A,0,0) wait(.5) to(A,P.Pad.x,P.Pad.z) A.path=nil local go=board:GetAttribute("Go") check(go>0,"no countdown to spoil")
+ while workspace:GetServerTimeNow()<go-early do step(1/30) end A.r.CFrame=CFrame.new(100,60,100) for _=1,30 do step(1/30) check(get(A,"DashLeg")==0,"started a player who was not on the pad") end
+end
+-- A real wave in the middle of a race costs time and keeps the flag count.
+racing(A) to(A,0,0) to(A,0,-40) A.path=nil do local n,from,old=0,get(A,"DashStart"),#events for _=1,60*30 do step(1/30) for i=old+1,#events do local e=events[i] if e.to=="A" and e[1]=="Wave" then n+=1 end end old=#events if n>0 then break end end check(n>0,"no wave came") wait(1) check(get(A,"DashLeg")==1 and math.abs(from-get(A,"DashStart")-P.Washed)<1e-6,"wave penalty "..from-get(A,"DashStart")) print("wave hit costs",from-get(A,"DashStart")) end
 -- A new body, or dying, ends the race.
 racing(A) body(A) wait(.6) check(get(A,"DashLeg")==0,"a new body kept the race")
 racing(A) A.h.Health=0 wait(2) check(get(A,"DashLeg")==0,"a dead racer kept the race") body(A) wait(.8)
