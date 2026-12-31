@@ -310,7 +310,7 @@ check(#(A.p:GetAttribute("Flock") or "")==11,"actual six southern pickups")
 walk(A,0,1298);walk(A,0,1200)
 check(credits(A)==beforeCredits+6 and saved(A)==beforeSaved+6 and tokens(A)==beforeTokens+48,"full challenge normal physical bank exact")
 walk(A,-22,1200);trigger(A,back)
-check(Transit.zone(A.p)=="starter" and A.h.JumpPower==58,"starter legacy baseline restored")
+check(Transit.zone(A.p)=="starter" and A.h.JumpPower==82,"earned starter stage reapplied after fresh support")
 -- Cross-slice: B earned all credit from actual physical outer banks, no obby,
 -- no prestige, no test-granted currency. Spend 15 while lifetime qualifies stage2.
 getFerry(B)
@@ -340,7 +340,7 @@ check(credits(B)==beforeWallet-15 and lifetime(B)==before,"purchase replay canno
 context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"EquipExpeditionItem","signal_pin");context=nil;wait(.35)
 check(B.p:GetAttribute("ExpeditionWearable_signal")=="signal_pin" and Jump.snapshot(B.p).appliedStage>=2,"outer wardrobe equip remains server authoritative")
 walk(B,-22,1200);trigger(B,back)
-check(Transit.zone(B.p)=="starter" and B.h.JumpPower==58 and lifetime(B)==before,"return restores starter baseline, keeps lifetime")
+check(Transit.zone(B.p)=="starter" and B.h.JumpPower==82 and Jump.snapshot(B.p).appliedStage==2 and lifetime(B)==before and credits(B)==26,"fresh supported starter stage2 retains earned lifetime after spend")
 print("PASS cross-slice actual outer physical bank -> spend 15: lifetime",before,"wallet",credits(B),"stage2 preserved, replay denied")
 print("PASS actual Main1 ferry -> two independent dry rescue routes -> exact bank -> return; hostile warp/fall, reset, skill and Main2 locked; actual obby 350; earned outer jump stage",power)
 print("PASS actual Main1 ferry + north/east routes + obby350 + stage2 power",power,"; actual south giant stage1 loss, earned full sweep/landing once, six physical pickups and +48 tokens; no instant wallet reward; return and Main2 locked")
