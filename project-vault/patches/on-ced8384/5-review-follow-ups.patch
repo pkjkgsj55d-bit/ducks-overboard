@@ -23,13 +23,34 @@ index 221e5a7..203f9bc 100644
      end
      -- Water drawn up the face: slow streaks that keep a big wall from looking flat.
 diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
-index 9a30f6e..3e7c8c5 100644
+index 9a30f6e..d40d6d6 100644
 --- a/tools/sim/fair_respawns.luau
 +++ b/tools/sim/fair_respawns.luau
-@@ -173,4 +173,5 @@ local had=flock() for _,s in ipairs(C.Spots) do r.CFrame=CFrame.new(s.x,9,s.z) s
+@@ -166,11 +166,12 @@ place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry)
+ bad[#bad+1]=sweep("outer",edges("outer",-600,600,142,1100,26))>0 and "outer edges" or nil end
+ fresh(0,9,0) wait(.8) expect(p:GetAttribute("MapZone")=="starter" and near(0,0),"not back in the starter harbor") end
+ -- 6. Waves are still waves.
+-walk(A,0,0) wait(.5) pickUp() walk(A,45,0) local waves=eventCount(A,"Wave") for _=1,60*30 do step(1/30) if eventCount(A,"Wave")>waves then break end end expect(eventCount(A,"Wave")>waves and near(45,0,3) and flock()=="","a wave must scatter the duck and leave the player standing, now at "..at()) wait(4) expect(eventCount(A,"Wave")==waves+1,"one crest hit more than once")
++walk(A,0,0) wait(.5) pickUp() walk(A,45,0) local function ducks() return select(2,flock():gsub("%d+","")) end local held=ducks() local waves=eventCount(A,"Wave") for _=1,60*30 do step(1/30) if eventCount(A,"Wave")>waves then break end end expect(eventCount(A,"Wave")>waves and near(45,0,3) and held>0 and ducks()==held-math.ceil(held/3),"a wave must scatter a third and leave the player standing, had "..held..", now "..ducks().." at "..at()) wait(4) expect(eventCount(A,"Wave")==waves+1,"one crest hit more than once")
+ -- 7. Cheats: warping gains no ground and no ducks, and cannot dodge a wave.
+ wait(1) calm(29,0,9) r.CFrame=CFrame.new(0,9,0) wait(.5) walk(A,24,0) for _=1,60 do r.CFrame=CFrame.new(73,9,0) step(1/30) end wait(.6) expect(near(24,0,6) or near(0,0,6),"warping moved the player to "..at()) expect(not string.find(flock(),"1") or near(24,0,7),"warping")
+ local had=flock() for _,s in ipairs(C.Spots) do r.CFrame=CFrame.new(s.x,9,s.z) step(1/30) end wait(.6) expect(#flock()<=#had+2,"warping collected ducks: "..flock())
  walk(A,0,0) wait(.5) walk(A,45,0) waves=eventCount(A,"Wave") local dodged=false
  for _=1,60*30 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local d=C.wave(t,2) if d and d<45+5 and d>45-5 then r.CFrame=CFrame.new(45,60,0) dodged=true end step(1/30) if dodged and (not d or d<30) then break end if eventCount(A,"Wave")>waves then break end end wait(.2)
  expect(near(0,0,4) or eventCount(A,"Wave")>waves or near(45,0,4),"warping dodged a wave, now at "..at())
 -print(#bad==0 and "OK" or "SIM FAILED: "..#bad.." problems")
 +assert(#bad==0,"SIM FAILED: "..#bad.." problems")
 +print("OK")
+diff --git a/tools/sim/harbor_district_visual.luau b/tools/sim/harbor_district_visual.luau
+index 2dc8628..1f8ad48 100644
+--- a/tools/sim/harbor_district_visual.luau
++++ b/tools/sim/harbor_district_visual.luau
+@@ -70,7 +70,7 @@ local function visualWave(low)
+   if x.Transparency<1 then n+=1 end
+  end
+  if low then
+-  check(n==4 and math.abs(body.Position.Y+body.Size.Y/2-crest.Position.Y)<.01 and math.abs(body.Size.Z-w.width)<.01,"LowFX essential full collision silhouette")
++  check(n==4 and math.abs(body.Position.Y+body.Size.Y/2-(6+w.height-1.2))<.01 and math.abs(body.Size.Z-w.width)<.01,"LowFX essential full collision silhouette")
+  else check(n==17,"normal body, crest, foam, round ends and streaks") end
+  return w.id
+ end
