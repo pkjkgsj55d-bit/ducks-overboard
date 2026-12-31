@@ -5,7 +5,7 @@ local me=addPlayer("HatchFx",1366,768,2)
 local cam=Instance.new("Camera"); cam.CFrame=CFrame.new(0,11,0); raw[workspace].p.CurrentCamera=cam
 local parent={}
 function parent:WaitForChild(n) assert(SRC[n]); return {__mod=n,Parent=self} end
-local ctx={player=me,cache={PetMeshes={request=function()end,create=function() return nil end},HatchCinema={prepare=function()end,play=function()return function()end end}}}
+local ctx={player=me,cache={PetMeshes={request=function()end,create=function() return nil end},HatchCinema={prepare=function()end,play=function()return {update=function()end,stop=function()end} end}}}
 local f=assert(loadstring(SRC.PetVisuals,"PetVisuals"))
 local env=envFor(ctx,"PetVisuals",{Parent=parent}); env.os={clock=function() return clock end}; setfenv(f,env)
 context=ctx; local visual=f(); context=nil
@@ -38,5 +38,18 @@ for index,id in ipairs({"ray","nautilus","oracle"}) do
  low(); assert(not effects:FindFirstChild("Hatch_"..id))
  me:SetAttribute("LowFX",false)
 end
+-- Local-owner path is explicitly camera-stable and cancels both injected
+-- cinema overlay lifetime and actual localized group when skipped.
+local before=cam.CFrame
+local cameraType=cam.CameraType
+local closed=0
+ctx.cache.HatchCinema.play=function() return {update=function()end,stop=function()closed+=1 end} end
+local stop,seconds=visual.hatch("oracle",Vector3.new(0,9,0),false,true,me)
+assert(math.abs(seconds-1.7)<1e-6)
+advance(.95)
+assert(cam.CFrame==before and cam.CameraType==cameraType)
+visual.skip(); assert(closed==1 and #effects:GetChildren()==0)
+stop(); assert(closed==1)
+assert(cam.CFrame==before and cam.CameraType==cameraType)
 assert(#effects:GetChildren()==0)
 print("Actual expanded hatch FX: 3 species colors, short bounded 12 beams, 17/20/23 sparks, LowFX4 beams/5 sparks, same camera and cancellation")
