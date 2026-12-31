@@ -252,7 +252,13 @@ def sea(root):
     # Islands and hills are Terrain, see src/shared/Landscape.luau.
     for i in range(4):
         a = (i+.5)*pi/2
-        sailboat(g,a+.24,130,ROUTES[i][1])
+        # Two former north boats are now outside the playable coast; the
+        # original models, sails, wake and color remain unchanged.
+        if i==0 or i==3:
+            side=1 if i==0 else -1
+            sailboat(g,side*1.005,355,ROUTES[i][1])
+        else:
+            sailboat(g,a+.24,130,ROUTES[i][1])
         disc(g,'Buoy',pos(a,65,3.51),2.4,1.9,RED)
         disc(g,'Band',pos(a,65,4.66),2.16,.8,WHITE)
         disc(g,'Cap',pos(a,65,5.47),1.57,.96,RED)
@@ -283,7 +289,7 @@ def main_hub(root):
             a=i*tau/12
             part(g,label+'Paver',(x+sin(a)*(r-8),6.15,z-cos(a)*(r-8)),(4,.045,1.4),
                  tint,yaw(a),material='Marble')
-    spawn=part(g,'GrandSpawn',(0,5.82,-192),(12,.36,12),WHITE,alpha=1,cls='SpawnLocation')
+    spawn=part(g,'GrandSpawn',(0,5.82,-192),(12,.36,12),WHITE,yaw(pi),alpha=1,cls='SpawnLocation')
     spawn['$properties'].update(Neutral=True,Duration=0,Enabled=True)
 
     # Functional districts have distinctive colors but a single accessible y6 deck.
@@ -320,7 +326,7 @@ def main_hub(root):
     for title,px,pz,a,tint in [
             ('PET EGG MARKET',31,-192,pi/2,'C68F31'),
             ('MAP PORTALS',-31,-192,-pi/2,'7561C8'),
-            ('DUCK RESCUE',-32,-169,0,'BF665F')]:
+            ('PIER CHALLENGE',-32,-169,0,'BF665F')]:
         for side in (-1,1):
             post=add((px,10.6,pz),pos(a,0,0,side*11))
             part(g,'WayfindingPost',post,(1.15,9.2,1.15),INK,yaw(a),material='Metal')
@@ -329,7 +335,7 @@ def main_hub(root):
     for label,x,z,a,tint in [
             ('PET EGGS / RESCUE TOKENS',92,-192,pi/2,'C68F31'),
             ('WORLD TRAVEL / BANK FIRST',-92,-192,-pi/2,'7561C8'),
-            ('SAFE RESCUE BANK BRIDGE',-32,-100,pi,'BF665F')]:
+            ('LIGHTHOUSE / WAVE CHALLENGE',-32,-100,pi,'BF665F')]:
         plaque(g,label,(x,17,z),a,tint,23)
     plaque(g,'PLAZA / EGGS / MAPS',(-25,17,-20),pi/2,'BF665F',22)
     # Island-edge garden lamps away from the actual bridge and egg/gate centerlines.
@@ -342,26 +348,130 @@ def main_hub(root):
     part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
 
 
+def near_vista(root):
+    """A real 500-wide shoreline promenade only 10 studs from the spawn,
+    connecting four genuine pickup banks rather than an empty distant island.
+    Iconic art is noncolliding and does not fill the original Poppy channel."""
+    g=group(root,'GrandRescueCoast')
+    part(g,'VistaWalkable',(0,5.5,-164),(500,1,36),BEAM,solid=True,alpha=1)
+    part(g,'VistaFoundation',(0,5.19,-164),(500,.60,36),'9B603E',material='Wood')
+    part(g,'VistaDeck',(0,6.237,-164),(500,.07,36),'E8C28A',material='WoodPlanks')
+    # Visually broad cross promenade and forward access from the Grand Plaza.
+    part(g,'VistaCrossRibbon',(0,6.285,-164),(496,.025,8),'22AFAE',material='Marble')
+    part(g,'VistaForwardRibbon',(0,6.31,-164),(12,.023,36),'FFCC55',material='Marble')
+    for side in (-1,1):
+        tint='38A9EC' if side<0 else 'FFC743'
+        part(g,'CoastRibbon',(side*150,6.312,-164),(198,.022,3),tint,material='Marble')
+        for x in (side*65,side*135,side*205):
+            # Clear raised lettering facing the actual arrival, not a tiny sign.
+            plaque(g,'BLUEBELL RESCUE' if side<0 else 'HONEY RESCUE',(x,19,-157),0,
+                   DEEP if side<0 else 'B97D29',26)
+        for x in (side*100,side*200):
+            # Orange/blue entry bands continue to the genuine local bank.
+            part(g,'CoastEntryRibbon',(x,6.31,-151),(12,.025,10),tint,material='Marble')
+        # Two low rail segments at the seaward central gap; no obstruction to
+        # branch wings or the old safe lighthouse route.
+        part(g,'VistaWaterTrim',(side*26,6.38,-146.7),(35,.16,1.1),tint)
+    # Iconic original arch rises above the Poppy channel. Towers are in the
+    # decorative side-water gap, not on its actual 18-wide rescue pier.
+    for side in (-1,1):
+        x=side*45
+        disc(g,'ArchFoot',(x,3.6,-70),4.1,1.1,DEEP)
+        disc(g,'ArchTowerBase',(x,8.7,-70),3.8,8.7,'F7F0D8')
+        disc(g,'ArchTower',(x,28,-70),2.85,30,'FFF4DF',material='Concrete')
+        for y in (19,31,43):
+            disc(g,'ArchStripe',(x,y,-70),3.02,2.8,'21B7B0')
+        disc(g,'ArchCrown',(x,46,-70),4.6,3.1,GOLD)
+        disc(g,'ArchLantern',(x,49.6,-70),2.7,4,'73FFF3',material='Neon')
+        disc(g,'ArchRoof',(x,52,-70),4.1,.8,INK)
+    for a,b in (((-45,43,-70),(-27,54,-70)),((-27,54,-70),(0,57,-70)),
+                ((0,57,-70),(27,54,-70)),((27,54,-70),(45,43,-70))):
+        rod(g,'ArchBeam',a,b,3.8,'148F9F',5.8,material='Metal')
+        rod(g,'ArchAccent',add(a,(0,2,0)),add(b,(0,2,0)),.7,GOLD,2.0,material='Neon')
+    plaque(g,'GRAND RESCUE COAST',(0,49,-73),0,'176B85',43)
+    # Stylized guardian duck: simple sculptural silhouette, bright bill/eyes.
+    part(g,'GuardianBody',(0,60,-70),(19,11,15),'FFCC55',shape='Ball')
+    part(g,'GuardianWing',(-6.5,60,-69),(9,6,8),'F0A932',yaw(-.3),shape='Ball')
+    part(g,'GuardianWing',(6.5,60,-69),(9,6,8),'F0A932',yaw(.3),shape='Ball')
+    part(g,'GuardianHead',(0,69,-74),(11.8,11.8,11.8),'FFDB72',shape='Ball')
+    part(g,'GuardianBill',(0,66.5,-80),(8,3.4,6.5),'F58B39',shape='Ball')
+    for side in (-1,1):
+        part(g,'GuardianEye',(side*3.3,70,-79),(1.8,2.1,1.4),INK,shape='Ball')
+        part(g,'GuardianGlint',(side*3.3-.3,70.4,-79.6),(.55,.55,.45),WHITE,shape='Ball')
+    # Wing-specific beacons read from spawn and from the boardwalk. Their
+    # bases stay on pickup-free local cross axes; no collision or fake floor.
+    for side in (-1,1):
+        tint='31A5DF' if side<0 else 'F9B841'
+        for x,z,h in ((side*68,-100,45),(side*210,-100,35)):
+            disc(g,'CoastBeaconFoot',(x,6.55,z),3.0,1.05,INK)
+            disc(g,'CoastBeaconTower',(x,6+h/2,z),2.15 if side<0 else 2.8,h-5,tint,material='Concrete')
+            for y in (13,25):
+                disc(g,'CoastBeaconBand',(x,y,z),2.5,1.8,WHITE)
+            disc(g,'CoastBeaconCrown',(x,h+3,z),3.5,1.8,GOLD if side>0 else '73FFF3')
+            disc(g,'CoastBeaconLight',(x,h+5,z),2.25,2.2,'FFF4DF',material='Neon')
+            disc(g,'CoastBeaconRoof',(x,h+7,z),3.25,.75,INK)
+            if side<0:
+                part(g,'BluebellCrystal',(x,h+11,z),(3.5,5.2,3.5),'66F9FF',yaw(pi/4),material='Neon')
+            else:
+                for k in range(3):
+                    disc(g,'HoneyLanternCrown',(x,h+8+k*1.25,z),3.15-k*.8,1.3,'FFCC55',material='Neon' if k==2 else 'SmoothPlastic')
+        # Curved beach planters on the genuinely pickup-free north edge.
+        # Small trees use distinct foliage in the two coasts, no path block.
+        for x in (side*58,side*240):
+            disc(g,'CoastPlanterRim',(x,6.52,-146),3.6,.85,'D9B77C')
+            disc(g,'CoastPlanterGreen',(x,7.0,-146),3.2,.3,'3AB77F')
+            # Low-piece sculptural palm, deliberately not four full legacy
+            # palms so the near vista remains bounded on mobile.
+            rod(g,'CoastPalmTrunk',(x,6.8,-146),(x+side*1.6,19,-146),1.15,'A15D3D',material='Wood')
+            for j in range(4):
+                a=j*pi/2+.35
+                rod(g,'CoastPalmFrond',(x+side*1.6,19,-146),
+                    (x+side*1.6+sin(a)*6.5,17.6,-146-cos(a)*6.5),.8,'2CBF83',2.7,material='Grass')
+        # Coastal cliff silhouettes outside actual land, visibly natural shore
+        # edges. They don't become alternative routes or hide pickup sites.
+        for i,z in enumerate((-140,-100,-60)):
+            x=side*260; h=(25,36,28)[i]
+            part(g,'CoastCliff',(x,3+h/2,z),(16,h,22),'789CA4',yaw(side*.13),material='Slate')
+            part(g,'CoastCliffCap',(x,3+h,z),(17,4,23),'63C68B',yaw(side*.13),material='Grass')
+            part(g,'CoastCliffShoulder',(x+side*7,3+h*.32,z+8),(13,h*.64,15),'A0BFC0',yaw(side*.28),material='Rock')
+            disc(g,'CoastTreeTrunk',(x,3+h+5,z),.8,6,'8D613A',material='Wood')
+            part(g,'CoastCanopy',(x,3+h+11,z),(10,10,10),'42BD84',shape='Ball',material='Grass')
+    # Two layered scenic headlands on each side behind the original
+    # lighthouse, far beyond its actual pier/bridge and site clearances.
+    # They're clearly rocky, nonwalkable scenery, not fake playable land.
+    for side in (-1,1):
+        for x,z,h,w in ((side*125,145,34,30),(side*190,175,48,38)):
+            part(g,'MidgroundHeadland',(x,3+h/2,z),(w,h,32),'789CA4',yaw(side*.15),material='Slate')
+            part(g,'MidgroundHeadlandCap',(x,3+h,z),(w+1,3.2,33),'54BB80',yaw(side*.15),material='Grass')
+            part(g,'MidgroundShoulder',(x+side*w*.45,3+h*.29,z-8),(w*.72,h*.58,25),'A5C6C6',yaw(side*.4),material='Rock')
+            disc(g,'MidgroundTreeTrunk',(x,3+h+4,z),1.1,5.8,'91603C',material='Wood')
+            part(g,'MidgroundCanopy',(x,3+h+10,z),(10,9,10),'3BB47A',shape='Ball',material='Grass')
+    # No center sign at head height or sightline: the arch itself carries
+    # the title. Real bank directions remain on the broad side approaches.
+    for side in (-1,1):
+        plaque(g,'LOCAL BANKS / DUCKS',(side*44,19,-154),0,DEEP if side<0 else 'B97D29',20)
+
+
 def rescue_expanse(root):
     """Eight 100x100 real local-bank starter islands, warm docks preserved.
     Match RescueCellLayout.luau exactly; use large continuous floors rather than
     a dense part lattice. No pickups or terrain hidden beneath decoration."""
     g=group(root,'StarterRescueExpanse')
-    titles=('Bluebell Cove','Bluebell Reach','Bluebell Landing','Bluebell Quay',
-            'Honey Cove','Honey Reach','Honey Landing','Honey Quay')
-    i=0
-    for x in (-300,-180,180,300):
-        for z in (-58,58):
-            i+=1
+    titles=('Bluebell Cliffs','Bluebell Reach','Bluebell Commons','Bluebell Quay',
+            'Honey Commons','Honey Reach','Honey Cliffs','Honey Quay')
+    at=((-200,-100),(-300,58),(-100,-100),(-180,58),
+        (100,-100),(180,58),(200,-100),(300,58))
+    for i,(x,z) in enumerate(at,1):
+        if True:  # retain authored body; north pairs now touch seamlessly
             tint='38A9EC' if x<0 else 'FFC743'
             label='RescueCell%d'%i
             part(g,label+'Foundation',(x,3.4,z),(100,4.5,100),'196A82')
             part(g,label+'Walkable',(x,5.5,z),(100,1,100),'E9CA91',solid=True,alpha=1)
             part(g,label+'Sand',(x,6.025,z),(100,.05,100),'F2D5A0',material='Sand')
-            part(g,label+'Lawn',(x,6.065,z),(88,.03,88),'B5E0A1' if x<0 else 'DDE7A6',material='Grass')
+            part(g,label+'Lawn',(x,6.065,z),(100 if z<0 else 88,.03,88),'85D9A7' if x<0 else 'D5E78A',material='Grass')
             # Crossed routes remain fully visible and free of pickup footprints.
-            part(g,label+'CrossX',(x,6.105,z),(96,.045,11),'E8C18A',material='WoodPlanks')
-            part(g,label+'CrossZ',(x,6.115,z),(11,.045,96),'E8C18A',material='WoodPlanks')
+            part(g,label+'CrossX',(x,6.105,z),(100 if z<0 else 96,.045,11),'DCE9B3' if z<0 else 'E8C18A',material='WoodPlanks')
+            part(g,label+'CrossZ',(x,6.115,z),(11,.045,100 if z<0 else 96),'E1B777' if z<0 else 'E8C18A',material='WoodPlanks')
             disc(g,label+'BankRim',(x,6.16,z),18,.045,'FFF4DF')
             disc(g,label+'BankGold',(x,6.193,z),17.3,.022,'FFCC55')
             disc(g,label+'BankCore',(x,6.217,z),15.8,.024,'21B7B0')
@@ -399,10 +509,18 @@ def rescue_expanse(root):
         for r in (150,210,270,330):
             plaque(g,'RESCUE BANKS',(side*r,16,0),pi/2 if side>0 else -pi/2,
                    '2290C1' if side<0 else 'BF8A26',20)
+    for side in (-1,1):
+        x=side*200
+        part(g,'CoastLinkWalkable',(x,5.5,-25),(36,1,54),BEAM,solid=True,alpha=1)
+        part(g,'CoastLinkBoards',(x,6.21,-25),(36,.07,54),'EAC38D',material='WoodPlanks')
+        for rail in (-1,1):
+            part(g,'CoastLinkTrim',(x+rail*17.3,6.31,-25),(1,.12,54),'38A9EC' if side<0 else 'FFC743')
+    near_vista(root)
     # Invisible real shallow floor for errors/falls, not a fake deck.
     shore=group(root,'ExpanseShallows')
     for side in (-1,1):
         part(shore,'ExpanseSeabed',(side*227,1.1,0),(276,1,240),SAND,solid=True,alpha=1)
+        part(shore,'VistaSeabed',(side*150,1.1,-130),(240,1,100),SAND,solid=True,alpha=1)
 
 
 def generate():

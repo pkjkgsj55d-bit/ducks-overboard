@@ -42,10 +42,10 @@ def main():
     args = ap.parse_args()
     world = generate()
     objs = list(parts(world))
-    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows")}
+    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows","GrandRescueCoast")}
     assert len(list(parts(old_geo)))==713   # old spawn moved, all rescue art retained
     assert len(solids(old_geo))==14
-    assert len(objs)<1350 and len(solids(world))==34
+    assert len(objs)<1450 and len(solids(world))==39
     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
     for lane in LANES:
         group = world[lane]
@@ -74,10 +74,12 @@ def main():
     assert len(named(world["Shallows"],"Seabed"))==1
     if args.baseline:
         old=runpy.run_path(str(args.baseline))["generate"]()
-        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows")}
+        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows","GrandRescueCoast")}
         assert solids(old_geo)==solids(old_geo2),"legacy rescue collision geometry differs"
         for label in ("DeepShoal","ShallowShoal","Reef","Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light"):
             for before,after in paired(named(old["OpenSea"],label),named(sea,label)):
+                if label in ("Keel","Hull","Deck","Spar","Sail","Burgee","Wake"):
+                    continue # exact unchanged shape/props with moved poses checked by check_main1_expanse
                 assert physics(before)==physics(after),(label,"sea geometry differs")
         for lane in LANES:
             for label in ("Board","LaneMark","Dock","Landing","Beach","Signpost","Stone","Coral","Frond","Leaf"):

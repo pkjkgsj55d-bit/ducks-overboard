@@ -5,6 +5,8 @@ local scriptRef=getfenv().script
 local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
 local M={}
 M.RescueCells=Cells
+M.Vista=Cells.Vista
+M.onVista=Cells.onVista
 function M.starterCell(x,z)
     for _,p in ipairs(Cells.StarterCells) do
         if math.abs(x-p.x)<=p.w/2 and math.abs(z-p.z)<=p.d/2 then return p end
@@ -47,6 +49,7 @@ function M.starterEnvelope(x,z)
     return (math.abs(x)<=125 and z>=-125 and z<=125)
         or (math.abs(x)<=150 and z>=-265 and z<=-125)
         or (math.abs(x)<=365 and math.abs(z)<=120)
+        or (math.abs(x)<=260 and z>=-190 and z<=-45)
 end
 local function disk(p,x,z) return (x-p.x)^2+(z-p.z)^2<=p.r*p.r end
 function M.hubDistrict(x,z)
@@ -57,6 +60,7 @@ function M.hubDistrict(x,z)
         local b=H.bridges[i]
         if math.abs(x-b.x)<=b.w/2 and math.abs(z-b.z)<=b.d/2 then return "rescue" end
     end
+    if Cells.onVista(x,z) and z> -182 then return "vista" end
     if disk(H.spawn,x,z) then return "spawn" end
     if disk(H.eggs,x,z) then return "eggs" end
     if disk(H.portals,x,z) then return "portals" end
