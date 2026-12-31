@@ -117,7 +117,29 @@ assert(state().practiceOnly and state().duckMultiplier==1 and state().luckMultip
 -- Primary ability must actually run through the same authority, with cooldown
 -- for the selected species and no wallet/token minting on mere skill activation.
 local priorTokens,priorCredits=state().tokens,state().creditedDucks
-action("Skill",Vector3.new(15,9,0))
-assert(state().cooldownUntil>workspace:GetServerTimeNow() and state().cooldownUntil<=workspace:GetServerTimeNow()+7.1)
-equal(state().tokens,priorTokens);equal(state().creditedDucks,priorCredits)
+-- Actual server skills on all four new owned primaries, each unique cooldown;
+-- 29-stud duckling on the unused north pier is outside the crab/ray radius
+-- when aiming at z15, but inside Oracle's 16-stud radius.
+local function flockCount()
+ local value=p:GetAttribute("Flock") or ""
+ if value=="" then return 0 end
+ local _,commas=value:gsub(",",",")
+ return commas+1
+end
+local initialHeld=flockCount()
+for i,seconds in ipairs({7,9,10,12}) do
+ local ordered={keys[i]}
+ for j,key in ipairs(keys) do if j~=i then table.insert(ordered,key) end end
+ action("EquipSlots",ordered)
+ assert(state().equipped==state().inventory[keys[i]].species)
+ if i==4 then walk(14,14) end
+ local before=workspace:GetServerTimeNow()
+ -- Keep first two far from available ducklings; compare final higher ability.
+ local aim=if i==3 then Vector3.new(0,9,0) else Vector3.new(0,9,15)
+ action("Skill",aim)
+ assert(math.abs(state().cooldownUntil-before-seconds)<.1,"wrong owned skill cooldown")
+ if i<4 then equal(flockCount(),initialHeld) else equal(flockCount(),initialHeld+1) end
+ equal(state().tokens,priorTokens);equal(state().creditedDucks,priorCredits)
+ if i<4 then advance(seconds+.1) end
+end
 print("All four new species genuinely hatched and equipped together through actual server remotes")

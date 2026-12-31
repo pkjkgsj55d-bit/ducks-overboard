@@ -876,12 +876,20 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     reduced=lowFx(reduced)
     local k=kind(id)
     local p=palettes[k]
+    -- High-tier original native companions have their own short localized reveal,
+    -- not the four Mythic cinematic paths or extra camera movement.
+    local rank=({ray=1,nautilus=2,oracle=3})[id]
+    local newHigh=rank~=nil and not reduced
+    if rank then
+        local c=commonColors[id]
+        p={c:Lerp(ink,.62),c,c:Lerp(hex("FFF7D9"),.48)}
+    end
     if localOwner then visuals.skip() end
     local cam=workspace.CurrentCamera
     if not localOwner and cam and (cam.CFrame.Position-origin).Magnitude>100 then return function() end,0 end
     local rare=k~="Common"
-    local duration=if not rare then .90 elseif reduced then 1.3 else Cinema.Length
-    local f,kill=group("Hatch_"..k,duration+.5,owner or (localOwner and player or nil))
+    local duration=if newHigh then 1.22+.16*rank elseif not rare then .90 elseif reduced then 1.3 else Cinema.Length
+    local f,kill=group("Hatch_"..(if rank then id else k),duration+.5,owner or (localOwner and player or nil))
     if not f then return function() end,0 end
     local cancelled=false
     local conn,scene
@@ -1063,7 +1071,13 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
                     outline.Parent=pet.model
                     tween(outline,.48,{FillTransparency=1,OutlineTransparency=.78})
                 end
-                burst(f,origin+V(0,1,0),p[3],reduced and 5 or 14,3.4)
+                if newHigh then
+                    -- Two thin stationary/short-lived beam rings and one bounded emission.
+                    -- No camera cut, postprocessing pulse, or new per-frame allocation.
+                    ring(f,origin+V(0,.07,0),2.75+.22*rank,p[2],12,.48)
+                    ring(f,origin+V(0,.11,0),1.55+.18*rank,p[3],12,.35)
+                end
+                burst(f,origin+V(0,1,0),p[3],if reduced then 5 elseif newHigh then 14+rank*3 else 14,3.4)
                 snd(f,origin,k,2)
             end
         else

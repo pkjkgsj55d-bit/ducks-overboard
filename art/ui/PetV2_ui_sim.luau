@@ -80,12 +80,22 @@ for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find
 assert(selectedGold,"fusion output stack not selected")
 click(button("EGGS"))
 local label,variant=false,false
-for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") then if x.Text:find("Luck%-adjusted") then label=true end; if x.Text:find("20%",1,true) and x.Text:find("separate earned roll",1,true) then variant=true end end end
+for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") then if x.Text:find("Luck-adjusted odds ? active guarantees included",1,true) then label=true end; if x.Text:find("20%",1,true) and x.Text:find("separate earned roll",1,true) then variant=true end end end
 assert(label and variant,"actual adjusted odds or separate active 20% variant label missing")
 local expected=string.format("%.2f%%",state().eggOdds.harbor[3].weight/100)
 local precise=false
 for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text==expected then precise=true end end
 assert(precise,"exact basis-point odds label missing")
+local expectedNames={"Tideglass Crab\nUncommon","Aurora Ray\nEpic","Crown Nautilus\nLegendary","Abyss Oracle\nSecret"}
+for _,name in ipairs(expectedNames) do
+ local seen=false
+ for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text==name then seen=true end end
+ assert(seen,"expanded drop table missing "..name)
+end
+local riftCopy=false
+for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find("ALTERNATE MYTHICS: Moth + Hydra",1,true) and x.Text:find("Same base tier odds",1,true) then riftCopy=true end end
+assert(riftCopy,"Rift cost differentiation not disclosed")
+
 local now=workspace:GetServerTimeNow()
 local E=assert(server.cache.WorldEvents)
 local expiry=E.at(now).endTime

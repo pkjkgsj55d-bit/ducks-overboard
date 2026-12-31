@@ -493,7 +493,7 @@ local function refreshRows()
             local pool,adjusted=Inventory.odds(state,egg)
             local sum=0
             for _,v in ipairs(pool) do sum+=v.weight end
-            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then "CURRENT DROP ODDS" elseif portrait or sideEggs then "BASE DROP ODDS" else "DROP TABLE                 BASE ODDS",11,muted,true,Enum.Font.GothamMedium) end
+            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then (if (state.luckMultiplier or 1)>1 then "LUCK-ADJUSTED ODDS" else "CURRENT DROP ODDS") elseif portrait or sideEggs then "BASE DROP ODDS" else "DROP TABLE                 BASE ODDS",11,muted,true,Enum.Font.GothamMedium) end
             for n,v in ipairs(pool) do
                 local pet=Catalog.Pets[v.id]
                 local y=eggRows.start+(n-1)*eggRows.rowH
@@ -1247,7 +1247,7 @@ local function render()
     if panel.Visible then
         if tab=="Eggs" then
             local _,adjusted=Inventory.odds(state,Catalog.Eggs[1])
-            local oddsText=if adjusted then "Current odds: luck + active guarantees" else "Base odds / both eggs count"
+            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck-adjusted odds ? active guarantees included" else "Current odds ? active guarantees included") else "Base odds / both eggs count"
             if Inventory.v2(state) and state.practiceOnly then
                 local event=Weather.at(server).event
                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
