@@ -4,6 +4,7 @@ local scriptRef=getfenv().script
 local I=if scriptRef then require(scriptRef.Parent.PetInventoryPolicy) else require("./PetInventoryPolicy")
 local E=if scriptRef then require(scriptRef.Parent.WorldEvents) else require("./WorldEvents")
 local X=if scriptRef then require(scriptRef.Parent.ExpeditionEconomy) else require("./ExpeditionEconomy")
+local W=if scriptRef then require(scriptRef.Parent.ExpeditionWearables) else require("./ExpeditionWearables")
 local M={}
 local function whole(n,min)
     return type(n)=="number" and n>=min and n<1e13 and n%1==0
@@ -108,7 +109,14 @@ function M.read(old,starter)
     d.lifetimeCreditedDucks=if old.lifetimeCreditedDucks==nil then d.creditedDucks else old.lifetimeCreditedDucks
     assert(whole(d.lifetimeCreditedDucks,0) and d.lifetimeCreditedDucks>=d.creditedDucks,"Invalid lifetime earned credits")
     d.expedition=X.read(old.expedition)
+    d.wearables=W.read(old.wearables,d.expedition)
     return d
+end
+function M.setWearable(old,starter,slot,id)
+    local d=M.read(old,starter)
+    local slots,ok=W.set(d.wearables,d.expedition,slot,id)
+    if ok then d.wearables=slots end
+    return d,ok
 end
 function M.variants(d)
     local out={}
@@ -189,7 +197,7 @@ function M.apply(old,starter,op)
     elseif op.kind=="obbyCredit" then assert(op.credited==350)
     elseif op.kind=="expedition" then
         assert(type(op.evidence)=="table")
-        if op.action=="claim" then
+        if op.action=="claim" or op.action=="buy" then
             assert(identifier(op.key) and op.roll==nil and op.expectedPrestige==nil and op.confirm==nil)
         elseif op.action=="spin" then
             assert(identifier(op.key) and whole(op.roll,1) and op.roll<=10000 and op.expectedPrestige==nil and op.confirm==nil and type(op.pets)=="table")
@@ -240,11 +248,16 @@ function M.apply(old,starter,op)
     elseif op.kind=="expedition" then
         -- The finite expedition receipt and any exact pet award commit in this
         -- same copied profile. A failed grant throws before caller replaces state.
+        if op.action=="buy" and not W.canBuy(op.key) then return d,"UNAVAILABLE_ITEM" end
         local nextExpedition,balance,receipt,reason,fresh=X.apply(d.expedition,d.creditedDucks,{
             id=op.id,kind=op.action,key=op.key,roll=op.roll,expectedPrestige=op.expectedPrestige,confirm=op.confirm,
         },op.evidence)
         if not receipt then return d,reason end
-        assert(balance==d.creditedDucks,"Unexpected expedition wallet debit")
+        if op.action=="buy" then
+            assert(receipt.kind=="buy" and receipt.key==op.key and W.canBuy(op.key))
+            assert(balance==d.creditedDucks-(if fresh and receipt.currency=="credits" then receipt.amount else 0),"Invalid credit purchase debit")
+        else assert(balance==d.creditedDucks,"Unexpected expedition wallet debit") end
+        d.creditedDucks=balance
         if fresh and receipt.currency=="pet" then
             local info=op.pets[receipt.species]
             assert(info and ((receipt.species=="comet" and info.rarity=="Rare") or (receipt.species=="jackal" and info.rarity=="Mythic"))
