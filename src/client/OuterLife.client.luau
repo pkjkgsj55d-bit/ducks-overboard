@@ -73,7 +73,7 @@ local function scatter(island,zone,spots,used,count,seed,gap,apart)
         local x,z=island.x+r*cos(a),island.z+r*sin(a)
         local ok=clear(island,zone,x,z,gap)
         for _,q in ipairs(used) do if ok and (q.x-x)^2+(q.z-z)^2<(apart+q.gap)^2 then ok=false end end
-        for _,s in ipairs(spots) do if ok and (s.x-x)^2+(s.z-z)^2<(6+gap)^2 then ok=false end end
+        for _,s in ipairs(spots) do if ok and (s.x-x)^2+(s.z-z)^2<((s.room or 6)+gap)^2 then ok=false end end
         if ok then
             table.insert(used,{x=x,z=z,gap=gap})
             table.insert(list,V(x,floor,z))
@@ -172,12 +172,23 @@ local function animal(model,at,look,seed)
     return rig
 end
 local islands={}
+local glade=Shared:FindFirstChild("FireflyGlade")
+if glade then glade=require(glade) end
 for _,zone in pairs(M.Zones) do
     local module=Shared:FindFirstChild(if zone.id=="outer" then "OuterRescueRoute" else "StormglassRescueRoute")
     local route=if module then require(module) else {}
     local own=route.Extras and route.Extras[zone.id] -- the later worlds list their ducks here
     local spots=(own or route).Spots or {}
-    for _,island in ipairs(zone.islands) do table.insert(islands,{island=island,zone=zone,spots=spots}) end
+    for _,island in ipairs(zone.islands) do
+        local keep=spots
+        if glade and (island.x-glade.Center.x)^2+(island.z-glade.Center.z)^2<1 then
+            -- The firefly game needs its pad and its fireflies in plain sight.
+            keep=table.clone(spots)
+            table.insert(keep,glade.Pad)
+            for _,s in ipairs(glade.Spots) do table.insert(keep,{x=s.x,z=s.z,room=3}) end
+        end
+        table.insert(islands,{island=island,zone=zone,spots=keep})
+    end
 end
 local function plantTrees(it)
     local model=Instance.new("Model")

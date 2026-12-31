@@ -4,7 +4,8 @@ local hasEvidence,Evidence=pcall(function() return require(script.Parent.Accepte
 local D={}
 D.ready=hasEvidence
 D.Patience=1.5       -- seconds without an accepted position before a player counts as gone
-function D.new(player,t) return {player=player,character=player.Character,seen=t} end
+-- zone: the map area the game stands in, or nothing for the starter harbor.
+function D.new(player,t,zone) return {player=player,character=player.Character,seen=t,zone=zone or "starter"} end
 -- "gone": left, died, got a new body, or is somewhere else.
 -- "lost": no accepted position right now, so forget any spot they were standing on.
 -- nil: the same position as last time. "air": accepted, but not standing on the deck.
@@ -17,7 +18,7 @@ function D.look(w,t)
         w.last=nil
         return if t-w.seen>D.Patience then "gone" else "lost"
     end
-    if s.zone~="starter" or s.characterIdentity~=w.character then return "gone" end
+    if s.zone~=w.zone or s.characterIdentity~=w.character then return "gone" end
     w.seen=t
     if w.sequence and s.sequence<=w.sequence then return nil end
     local joined=w.last~=nil and Evidence.continues(w.last,s)
