@@ -321,19 +321,30 @@ eq(A.p:GetAttribute("StormBeacons"),"111111000","two actual lamps")
 route(3,7,9)
 eq(A.p:GetAttribute("StormBeacons"),"111111000","west only carried")
 local priorXP,priorSaved,priorTokens=score(A),saved(A),tokens(A)
+local priorWallet,priorLifetime=wallet(A),lifetime(A)
+eq(exp(A).prestige,1,"known ordinary prestige multiplier")
+eq(state(A).duckMultiplier,1,"no equipped event multiplier")
 local priorEvent=#events
 backToBank(3)
 eq(A.p:GetAttribute("StormBeacons"),"111111111","all distinct physically banked")
 eq(saved(A),priorSaved+3,"finale no extra physical")
 eq(tokens(A),priorTokens+24,"finale no extra tokens")
+-- Prestige 1 yields 1.1 credits per physical duck with fractional carry.
+-- Since prestige, the only paid banks were ordinary 3+1+3 (=7; .7 carry).
+-- Final 3 therefore award exactly four credits, lifetime and wallet alike.
+eq(wallet(A),priorWallet+4,"finale no extra wallet credits beyond ordinary 1.1x+carry")
+eq(lifetime(A),priorLifetime+4,"finale no extra lifetime credits")
 eq(eventCount(A,"CitadelKeeper"),keeperEvents+1,"one finale")
-local expectedXP=75
+local ordinaryXP,homeCount,homeScore=0,0,0
 for i=priorEvent+1,#events do
     local e=events[i]
-    if e.to==A.p.Name and e[1]=="Home" then expectedXP+=e[3] end
-    if e.to==A.p.Name and e[1]=="Order" then expectedXP+=e[2] end
+    if e.to==A.p.Name and e[1]=="Home" then ordinaryXP+=e[3];homeCount+=1;homeScore=e[3] end
+    if e.to==A.p.Name and e[1]=="Order" then ordinaryXP+=e[2] end
 end
-eq(score(A),priorXP+expectedXP,"exact ordinary bank and one 75 XP finale")
+eq(homeCount,1,"one ordinary physical bank receipt")
+check(homeScore==6 or homeScore==12,"three-duck ordinary triangular bank with optional crew doubling")
+eq(score(A)-priorXP-ordinaryXP,75,"exact standalone 75 XP finale beyond ordinary bank")
+eq(score(A),priorXP+ordinaryXP+75,"exact ordinary bank and one 75 XP finale")
 eq(B.p:GetAttribute("StormBeacons"),"000000000","no cross player progress")
 eq(eventCount(B,"CitadelKeeper"),0,"no cross player finale")
 wait(.3);eq(eventCount(A,"CitadelKeeper"),keeperEvents+1,"no bank replay")
