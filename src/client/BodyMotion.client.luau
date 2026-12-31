@@ -37,6 +37,7 @@ local function body(character)
         dust=dust(root),lean=0,roll=0,yaw=nil,turn=0,air=0,fall=0,dip=0,dipSpeed=0,step=0,stride=0,offset=Vector3.zero}
 end
 Run.Stepped:Connect(function(_,dt)
+    if dt<=0 then return end
     dt=math.min(dt,.05)
     local low=player:GetAttribute("LowFX")==true
     local camera=workspace.CurrentCamera
@@ -52,7 +53,13 @@ Run.Stepped:Connect(function(_,dt)
             b=body(character)
             bodies[who]=b
         end
-        if b and b.human.Health>0 and (b.root.Position-eye).Magnitude<110 then
+        local active=b~=nil and b.human.Health>0 and (b.root.Position-eye).Magnitude<110
+        if b and not active and b.active then -- out of range or down: hand the pose back untouched
+            if b.joint then b.joint.C0=b.rest end
+            b.lean,b.roll,b.turn,b.yaw,b.air,b.fall=0,0,0,nil,0,0
+        end
+        if b then b.active=active end
+        if active then
             local velocity=b.root.AssemblyLinearVelocity
             local flat=velocity*V(1,0,1)
             local pace=flat.Magnitude

@@ -95,3 +95,5 @@ First-60-seconds and cinematic observations need someone to play these games. Th
 - **Hatch:** `HatchCinema.luau` runs a 7 s full-screen scene for Mythic pets: charge, screen cracks, eye cut-in, one impact flash, hero shot and title. Its textures are painted in code by `HatchArt.luau`. Everyday pets get a half-second ink burst. Skip stays on top, and Light effects skips the scene. If anything fails, the scene closes and the hatch continues.
 - **Motion:** pets follow on a damped spring, bank into turns and match their stride to distance. Characters lean, build up speed, land with weight and kick up dust or water.
 - Simulator renders only. In Studio check load time, phone memory (eight painted textures), lean direction on R6 and R15, and camera sway comfort.
+- **Cost:** about 49,900 triangles across the four pets, up from 27,500. No phone has been measured yet. If one struggles, lower `DETAIL` in `build_pets.py` first.
+- A scene that fails while being built, or is skipped, restores the HUD and stops its sounds at once.
