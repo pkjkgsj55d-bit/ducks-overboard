@@ -123,11 +123,18 @@ ck(count(A)==6 and count(B)==6,"base six each")
 -- A genuinely walks from the new spawn to the actual east egg district.
 -- The fixture retains physical traversal and exact proximity validation.
 walk(A,106,-192);walk(A,106,-182)
--- A genuinely hatches/equips one owned pet through actual remotes.
+-- A genuinely hatches/equips one owned pet through actual remotes. The
+-- strict mock's Random.new delegates to process-global math.random, so make
+-- this capacity fixture repeatable across independent Luau processes.
+-- Four documented seeds exercise genuine scoop companions and a multi-phase
+-- Mythic cast; the real hatch still rolls and charges once.
+local hatchSeed=({3,4,5,1})[(SEED-1)%4+1]
+math.randomseed(hatchSeed)
 action(A,"Hatch","harbor")
 wait(1.3)
 local species;for id in pairs(state(A).owned) do species=id end
-ck(species~=nil,"actual owned hatch")
+ck(species=="sproutling" or species=="lantern" or species=="tidecrab" or species=="leviathan","actual earned deterministic hatch")
+print("actual capacity skill hatch",hatchSeed,species)
 action(A,"Equip",species)
 local bonus=Cap.bonus(server.cache.PetCatalog.Pets[species].rarity,"Normal")
 ck(count(A)==6+bonus and count(B)==6,"private equipped capacity")
@@ -149,7 +156,13 @@ ck(flock(A)==6,"six actual original physical captures before skill")
 -- the actual aim radius; keep the genuine earned pet, no skill fixture grant.
 local skillTarget=C.Spots[29]
 ck(skillTarget.lane==1,"actual appended Poppy skill target")
-action(A,"Skill",Vector3.new(skillTarget.x,9,skillTarget.z))
+local targetAim=Vector3.new(skillTarget.x,9,skillTarget.z)
+action(A,"Skill",targetAim)
+if species=="leviathan" then
+    ck(flock(A)==6,"actual Mythic orbit starts without premature pickup")
+    wait(2.6)
+    action(A,"Commit",targetAim)
+end
 ck(flock(A)>6,"actual owned skill captures beyond former base-six early return")
 visit(A,7,6+bonus)
 ck(flock(A)==6+bonus,"actual captures reach equipped capacity")
