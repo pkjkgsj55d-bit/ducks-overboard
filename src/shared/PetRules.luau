@@ -21,6 +21,32 @@ function M.roll(pool, roll)
     end
     error("Invalid egg pool")
 end
+-- Pick a pet, honoring the guarantees. pets maps id to {rarity=...}. A guaranteed chase pet is a new one if possible.
+function M.pick(pool,pets,d,guarantee,roll)
+    local id=M.roll(pool,roll)
+    local chase=(d.dryChase or 0)+1>=guarantee.chase
+    local rare=(d.dryRare or 0)+1>=guarantee.rare
+    local rarity=pets[id].rarity
+    if rarity=="Mythic" or (rarity=="Rare" and not chase) or not (chase or rare) then return id end
+    local choices,fresh={},{}
+    for _,entry in ipairs(pool) do
+        local r=pets[entry.id].rarity
+        if r=="Mythic" or (r=="Rare" and not chase) then
+            table.insert(choices,entry)
+            if not d.owned[entry.id] then table.insert(fresh,entry) end
+        end
+    end
+    if chase and #fresh>0 then choices=fresh end
+    if #choices==0 then return id end
+    local sum=0
+    for _,entry in ipairs(choices) do sum+=entry.weight end
+    local target=math.ceil(roll*sum/10000)
+    for _,entry in ipairs(choices) do
+        target-=entry.weight
+        if target<=0 then return entry.id end
+    end
+    return choices[#choices].id
+end
 function M.read(old,starter)
     assert(whole(starter,0))
     if old==nil then return {v=1,tokens=starter,owned={},equipped="",receipts={}} end
@@ -29,6 +55,9 @@ function M.read(old,starter)
     for id,n in pairs(old.owned) do assert(identifier(id) and whole(n,1)) end
     for id,t in pairs(old.receipts) do assert(identifier(id) and whole(t,0)) end
     assert(old.equipped=="" or old.owned[old.equipped])
+    -- Added later, so older profiles may not have them.
+    assert(old.dryRare==nil or whole(old.dryRare,0))
+    assert(old.dryChase==nil or whole(old.dryChase,0))
     return old
 end
 function M.apply(old,starter,op)
@@ -48,6 +77,8 @@ function M.apply(old,starter,op)
         assert(whole(count,1))
         d.tokens-=op.cost
         d.owned[op.pet]=count
+        d.dryRare=if op.rarity=="Rare" or op.rarity=="Mythic" then 0 else (d.dryRare or 0)+1
+        d.dryChase=if op.rarity=="Mythic" then 0 else (d.dryChase or 0)+1
     elseif op.kind=="equip" then
         if op.pet~="" and not d.owned[op.pet] then return d end
         d.equipped=op.pet
