@@ -1,0 +1,18 @@
+{
+    "status":  "test-only",
+    "source_branch":  "feature/crew-goals-pet-integration",
+    "source_sha":  "61fd6ff75b39e7c602e1c52817978db502377b6f",
+    "filename":  "DucksOverboard-Anime-UX-PR21-test-candidate.rbxl",
+    "sha256":  "54055ae7f9ffd264f6a3b7afe6198e4cc2cb8300b7ff3bf509862feaa17e17ab",
+    "bytes":  1164776,
+    "validation":  {
+                       "gameplay_groups":  45,
+                       "ux_groups":  7,
+                       "passed":  52,
+                       "compile":  "pass",
+                       "rojo":  "pass",
+                       "simulator":  "pass",
+                       "studio":  "unverified exact candidate; terrain proven in earlier PR16 only; full hatch, mesh, mobile and input pending"
+                   },
+    "date_utc":  "2026-12-31T08:06:53Z"
+}
