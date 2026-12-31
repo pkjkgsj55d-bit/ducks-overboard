@@ -1,10 +1,12 @@
 -- Rebuilds the Blender chase pets from local data with EditableMesh. No uploaded assets.
--- Everything is optional: if the API is off, blocked or out of memory, get() stays nil and the
--- caller keeps its native model. Published games need Allow Mesh / Image APIs switched on.
+-- Everything is optional: if one pet cannot be built, get() stays nil for it and the caller keeps
+-- its native model. Published games need Allow Mesh / Image APIs switched on.
 local AssetService=game:GetService("AssetService")
 local folder=script.Parent:WaitForChild("PetData")
 local sources={leviathan="Leviathan",jackal="Jackal",moth="Moth",hydra="Hydra"}
-local ready,state,blocked={},{},false
+local ready,state={},{}
+local queue,working={},false
+local looseOwner -- At most one pet may keep full-size editable meshes if compaction is unavailable.
 local Meshes={}
 local codes={}
 for i=1,64 do codes[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",i)]=i-1 end
@@ -24,7 +26,15 @@ local function decode(text)
     return out
 end
 local function v3(t) return Vector3.new(t[1],t[2],t[3]) end
-local function build(id)
+local slice=0
+local function breathe()
+    if os.clock()-slice>.003 then
+        task.wait()
+        slice=os.clock()
+    end
+end
+-- made collects every object, so a failure at any point can release all of them.
+local function build(id,made)
     local source=require(folder:WaitForChild(sources[id]))
     local text={}
     for i=1,source.chunks do text[i]=require(folder:WaitForChild(sources[id].."Data"..i)) end
@@ -35,6 +45,7 @@ local function build(id)
         local bone,look,center,size,vertices,faces,at=p[1],source.looks[p[2]],v3(p[3]),v3(p[4]),p[5],p[6],p[7]
         local mesh=AssetService:CreateEditableMesh()
         assert(mesh,"editable mesh budget")
+        table.insert(made,mesh)
         local ids,normals=table.create(vertices),table.create(vertices)
         for i=0,vertices-1 do
             local o=at+i*6
@@ -48,13 +59,19 @@ local function build(id)
             local a,b,c=buffer.readu16(data,o)+1,buffer.readu16(data,o+2)+1,buffer.readu16(data,o+4)+1
             local face=mesh:AddTriangle(ids[a],ids[b],ids[c])
             mesh:SetFaceNormals(face,{normals[a],normals[b],normals[c]})
+            if i%64==63 then breathe() end
         end
         mesh:RemoveUnused()
         -- Opaque content is far smaller than an editable mesh and every copy of the pet shares it.
         local content=Content.fromObject(mesh)
         local result,small=AssetService:CreateDataModelContentAsync(content)
         local compact=result==Enum.CreateContentResult.Success
+        if not compact then
+            assert(looseOwner==nil or looseOwner==id,"no memory left for compact meshes")
+            looseOwner=id
+        end
         local part=AssetService:CreateMeshPartAsync(if compact then small else content,{CollisionFidelity=Enum.CollisionFidelity.Box})
+        table.insert(made,part)
         if compact then mesh:Destroy() end
         part.Name=p[2]
         part.Size=size
@@ -64,22 +81,36 @@ local function build(id)
         part.Anchored,part.CanCollide,part.CanTouch,part.CanQuery=true,false,false,false
         part.CastShadow=look.material~="Neon"
         table.insert(kit.pieces,{part=part,bone=bone,rest=CFrame.new(center),size=size})
-        if #kit.pieces%3==0 then task.wait() end
+        breathe()
     end
     return kit
 end
--- Start loading a pet. Safe to call every frame.
-function Meshes.request(id)
-    if blocked or not sources[id] or state[id] then return end
-    state[id]="loading"
-    task.spawn(function()
-        local ok,result=pcall(build,id)
-        if ok then ready[id]=result else
-            blocked=true
-            warn("[Ducks] Blender pets unavailable, using native models:",result)
+local function work()
+    if working then return end
+    working=true
+    while #queue>0 do
+        local id=table.remove(queue,1)
+        local made={}
+        slice=os.clock()
+        local ok,result=pcall(build,id,made)
+        if ok then
+            ready[id]=result
+            state[id]="ready"
+        else
+            for _,object in ipairs(made) do object:Destroy() end
+            if looseOwner==id then looseOwner=nil end
+            state[id]="failed" -- Never retried. This pet keeps its native model, others still load.
+            warn("[Ducks] Sculpted "..id.." unavailable, using its native model:",result)
         end
-        state[id]=if ok then "ready" else "failed"
-    end)
+    end
+    working=false
+end
+-- Queue a pet. Safe to call every frame. Pets load one at a time to cap memory.
+function Meshes.request(id)
+    if not sources[id] or state[id] then return end
+    state[id]="queued"
+    table.insert(queue,id)
+    task.spawn(work)
 end
 function Meshes.get(id) return ready[id] end
 function Meshes.create(id)
@@ -88,11 +119,12 @@ function Meshes.create(id)
     local model=Instance.new("Model")
     model.Name=id
     model.WorldPivot=CFrame.identity
-    local pet={model=model,kit=kit,pieces={},moving=0}
+    local pet={model=model,kit=kit,pieces={},moving=0,parts={},frames={}}
     for i,p in ipairs(kit.pieces) do
         local part=p.part:Clone()
         part.Parent=model
         pet.pieces[i]={part=part,bone=p.bone,rest=p.rest,size=p.size,scale=1}
+        pet.parts[i]=part
     end
     return pet
 end
@@ -118,7 +150,7 @@ function Meshes.pose(pet,cf,t,moving,action)
     pet.last=t
     pet.moving+=((if moving then 1 else 0)-pet.moving)*(1-math.exp(-dt*9))
     local cache={}
-    for _,p in ipairs(pet.pieces) do
+    for i,p in ipairs(pet.pieces) do
         local pose=cache[p.bone]
         if not pose then
             local at,scale
@@ -139,7 +171,13 @@ function Meshes.pose(pet,cf,t,moving,action)
             p.scale=scale
             p.part.Size=p.size*scale
         end
-        p.part.CFrame=pose[1]*(p.rest.Rotation+p.rest.Position*scale)
+        pet.frames[i]=pose[1]*(p.rest.Rotation+p.rest.Position*scale)
+    end
+    -- One engine call for the whole pet. Card previews live outside workspace, so they move part by part.
+    if pet.model:IsDescendantOf(workspace) then
+        workspace:BulkMoveTo(pet.parts,pet.frames,Enum.BulkMoveMode.FireCFrameChanged)
+    else
+        for i,part in ipairs(pet.parts) do part.CFrame=pet.frames[i] end
     end
 end
 return Meshes

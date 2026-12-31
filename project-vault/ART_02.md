@@ -8,9 +8,10 @@ Issue #6. Base `076a09a`. Owned paths: `art/`, `src/client/PetData/`, `src/clien
 
 - `art/blender/export_runtime.py` writes mesh and animation data to `src/client/PetData/`. `src/client/PetMeshes.luau` rebuilds each pet with `EditableMesh` the first time it is needed.
 - The follower, collection cards and hatch reveal use the sculpted model. Skill start winds up and holds, and release strikes.
-- **Fallback:** if mesh creation fails, the native models stay and one warning is logged. That case was tested.
+- **Loading:** one pet at a time, in small time slices, with at most one editable mesh alive when compaction works.
+- **Fallback, per pet:** a pet that fails keeps its native model, logs one warning, releases everything it built and is never retried. Other pets still load.
 - **Published games** need "Allow Mesh / Image APIs" turned on in Experience Settings, otherwise players see the native models. The owner decides that. Uploaded assets remain the alternative.
-- Tested in a simulated Roblox only: loading, swapping in, idle, move, skill, hatch, and forced failure for the Jackal.
+- Tested in a simulated Roblox only: loading, swapping in, idle, move, skill, hatch, a disabled API, a failure partway through one pet, no compaction, and unequipping or leaving mid-load. **Real phone performance is untested.**
 
 Look for in Studio: load hitches on first hatch, gaps at joints, facing, brightness, and frame rate with several players. The Moth is the heaviest at about 12,000 triangles and 55 pieces.
 

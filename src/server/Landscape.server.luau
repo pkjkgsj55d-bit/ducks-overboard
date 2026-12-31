@@ -12,10 +12,19 @@ if not terrain:FindFirstChildOfClass("Clouds") then
     clouds.Parent=terrain
 end
 local air=Enum.Material.Air
+-- Work in small slices, so the server keeps a steady rate while the first players join.
+local slice=os.clock()
+local function breathe()
+    if os.clock()-slice>.004 then
+        task.wait()
+        slice=os.clock()
+    end
+end
 for _,s in ipairs(L.Islands) do
     local x0,y0,z0,nx,ny,nz=L.bounds(s)
     local materials,occupancy=table.create(nx),table.create(nx)
     for i=1,nx do
+        breathe()
         materials[i],occupancy[i]=table.create(ny),table.create(ny)
         for j=1,ny do materials[i][j],occupancy[i][j]=table.create(nz,air),table.create(nz,0) end
         for k=1,nz do
@@ -33,6 +42,6 @@ for _,s in ipairs(L.Islands) do
     end
     local low=Vector3.new(x0,y0,z0)
     terrain:WriteVoxels(Region3.new(low,low+Vector3.new(nx,ny,nz)*L.Voxel),L.Voxel,materials,occupancy)
-    task.wait() -- One island per frame, so joining players never wait on scenery.
+    breathe()
 end
 print("[Ducks] Landscape ready",#L.Islands)
