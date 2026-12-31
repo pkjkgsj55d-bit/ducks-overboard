@@ -1,0 +1,17 @@
+{
+    "version":  "5",
+    "source_branch":  "feature/crew-goals-pet-integration",
+    "source_sha":  "076a09a16c332c3a86342b578dca79e610a1915a",
+    "filename":  "DucksOverboard-Crew-Pets-v5.rbxl",
+    "sha256":  "dd8f8d1b45526eb9e3b1522bf3d79465ad063b3fe3f4d1fa4125e6a0ffe91298",
+    "bytes":  104020,
+    "validation":  {
+                       "gameplay_groups":  33,
+                       "passed":  33,
+                       "compile":  "pass",
+                       "static_api":  "pass",
+                       "rojo":  "pass",
+                       "studio_v5":  "pending"
+                   },
+    "date_utc":  "2026-12-31T07:22:35Z"
+}
