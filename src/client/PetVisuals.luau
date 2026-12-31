@@ -9,6 +9,7 @@ local Meshes=require(script.Parent:WaitForChild("PetMeshes"))
 local Cinema=require(script.Parent:WaitForChild("HatchCinema"))
 local FollowerPolicy=require(script.Parent:WaitForChild("PetFollowerPolicy"))
 local Framing=require(script.Parent:WaitForChild("PetPreviewFraming"))
+local releaseRibbons=require(script.Parent:WaitForChild("SkillRibbons"))
 local PetNames=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog")).Pets
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
@@ -300,11 +301,31 @@ local function makePet(id,nativeOnly)
     end
     return {model=m,parts=pieces,joints=joints,k=k}
 end
+local HOLD,WINDUP,STRIKE=.44,.9,1.35
 local function pose(pet,cf,t,moving,action,gait)
     if pet.mesh then Meshes.pose(pet.mesh,cf,t,moving,action,gait) return end
     local k=pet.k
     local amplitude=if k=="Leviathan" then .18 elseif k=="Moth" then .30 elseif k=="Jackal" then .035 else .12
     local base=cf*C(0,amplitude*math.sin(t*(k=="Jackal" and 8 or 2.6)),0)
+    -- Procedural companions also anticipate, strike and settle if a sculpt
+    -- hasn't loaded. Keep the follower spring and gameplay position intact.
+    if action and action[1]=="Skill" and not player:GetAttribute("LowFX") then
+        local charge=math.min(1,action[2]/HOLD)
+        local release=math.max(0,(action[2]-HOLD)/(1-HOLD))
+        local lean=charge*math.max(0,1-release*5)
+        local strike=math.sin(PI*release)*(1-release)^2*2.4
+        if k=="Jackal" then
+            base=base*C(0,-.2*lean+.55*strike,.38*lean-1.9*strike)*A(-.18*lean+.21*strike,0,0)
+        elseif k=="Moth" then
+            base=base*C(0,.6*lean+1.35*strike,-.6*strike)*A(.23*lean-.38*strike,0,0)
+        elseif k=="Hydra" then
+            base=base*C(0,.3*lean,-.8*strike)*A(.18*lean-.45*strike,.3*strike*math.sin(release*PI*5),0)
+        elseif k=="Leviathan" then
+            base=base*C(0,.5*lean+.85*strike,-strike)*A(.16*lean-.34*strike,0,.6*strike)
+        else
+            base=base*C(0,.7*strike,.18*lean-.75*strike)*A(.24*lean-.42*strike,0,.21*strike)
+        end
+    end
     if k=="Jackal" and moving then
         base=base*C(0,.06*math.abs(math.sin(t*8)),0)*A(.04*math.cos(t*8),0,0)
     end
@@ -591,7 +612,6 @@ function visuals.follow(plr,id,reduced)
 end
 Players.PlayerRemoving:Connect(visuals.cleanup)
 -- Only the primary companion uses the existing skill animation and server skill contract.
-local HOLD,WINDUP,STRIKE=.44,.9,1.35
 local function skillAction(x,t)
     local a=x.action
     if not a then return nil end
@@ -1103,6 +1123,9 @@ function visuals.skill(id,phase,origin,aim,points,owner)
     if isStart then playSkill(owner,"start") elseif finish then playSkill(owner,"release") end
     local slot=if isStart then phaseFX else markFX
     local rec=owner and phaseData[owner]
+    -- Echo results arrive after Hydra's release. They are not a new cast:
+    -- replacing markFX here used to cut off the three replay heads.
+    if mode:find("mark") and (not rec or rec.k~=k or not rec.folder.Parent) then return end
     local priorPoints=rec and table.clone(rec.points)
     if owner and mode:find("mark") and rec and rec.k==k and rec.folder.Parent then
         -- Mutate persistent bounded marker geometry rather than spawn a group per sample.
@@ -1170,6 +1193,10 @@ function visuals.skill(id,phase,origin,aim,points,owner)
     end
     if (target-origin).Magnitude>45 then target=origin+(target-origin).Unit*45 end
     snd(f,origin,k,finish and 2 or 1)
+    if mode=="skillrelease" then
+        local route=if k=="Jackal" then priorPoints or {} else points or {}
+        releaseRibbons(f,id,origin,target,route,owner)
+    end
     if k=="Leviathan" then
         ring(f,origin+V(0,.16,0),4.5,p[3],n,.25)
         for i=1,(reduced and 4 or 9) do
@@ -1261,8 +1288,18 @@ function visuals.skill(id,phase,origin,aim,points,owner)
             end
         end
     else
-        ring(f,origin+V(0,.12,0),3,p[3],n,.45)
-        burst(f,origin+V(0,.6,0),p[3],reduced and 4 or 8,2.5)
+        -- Aimed scoops resolve at the aim point. Show the real catch radius
+        -- and mark only pickups confirmed in the server's release message.
+        local info=PetNames[id]
+        local radius=info and info.scoopRadius or 8
+        local tint=commonColors[id] or p[3]
+        ring(f,target+V(0,.12,0),radius,tint,n,.42)
+        burst(f,target+V(0,.6,0),tint,reduced and 4 or 8,2.5)
+        if not reduced then
+            for i=1,math.min(5,#(points or {})) do
+                burst(f,points[i]+V(0,1,0),p[3],5,1.3)
+            end
+        end
     end
 end
 -- Paint the hatch art once play has settled, long before a first egg.

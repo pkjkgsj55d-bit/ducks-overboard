@@ -1,4 +1,4 @@
--- ReplicatedFirst: native shapes only, no asset downloads or blocking preload.
+-- ReplicatedFirst: mount native shapes immediately, then try the bundled illustration.
 local RepFirst=game:GetService("ReplicatedFirst")
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -16,6 +16,7 @@ local connections={}
 local finished=false
 local restoreSelection
 local watchdog
+local artwork
 local function finish()
  if finished then return end
  finished=true
@@ -24,6 +25,46 @@ local function finish()
  for _,conn in ipairs(connections) do conn:Disconnect() end
  table.clear(connections)
  if gui then gui:Destroy(); gui=nil end
+ if artwork then artwork:Destroy(); artwork=nil end
+end
+-- Four chunks keep each ModuleScript within the Studio source editor limit.
+-- Decode once, after the first readiness check. Failure leaves the relief visible.
+local function showHarborArt(art)
+ if finished or not art.Visible or player:GetAttribute("LowFX") then return end
+ local image
+ local ok=pcall(function()
+  local encoding=game:GetService("EncodingService")
+  local chunks={}
+  for i=1,4 do
+   local module=script.Parent:FindFirstChild("HarborPlate"..i)
+   if not module then return end
+   chunks[i]=require(module)
+  end
+  if finished then return end
+  local packed=encoding:Base64Decode(buffer.fromstring(table.concat(chunks)))
+  local pixels=encoding:DecompressBuffer(packed,Enum.CompressionAlgorithm.Zstd)
+  if buffer.len(pixels)~=512*288*4 then return end
+  local size=Vector2.new(512,288)
+  image=game:GetService("AssetService"):CreateEditableImage({Size=size})
+  if not image then return end
+  image:WritePixelsBuffer(Vector2.zero,size,pixels)
+  local cover=Instance.new("ImageLabel")
+  cover.Name="HarborRescue"
+  cover.BackgroundTransparency=1
+  cover.Size=UDim2.fromScale(1,1)
+  cover.ScaleType=Enum.ScaleType.Crop
+  cover.ImageContent=Content.fromObject(image)
+  cover.ZIndex=3
+  local corners=Instance.new("UICorner")
+  corners.CornerRadius=UDim.new(.04,0)
+  corners.Parent=cover
+  cover.Parent=art
+ end)
+ if not ok or finished then
+  if image then image:Destroy() end
+ else
+  artwork=image
+ end
 end
 local function listen(signal,callback) table.insert(connections,signal:Connect(callback)) end
 local function make(parent,class,props)
@@ -117,7 +158,9 @@ local function build()
   if v.X<100 or v.Y<150 then return end
   local l=Policy.layout(v.X,v.Y)
   art.Visible=l.artW>0
-  art.Position,art.Size=U(l.artX,l.artY),U(l.artW,l.artH)
+  local artHeight=math.min(l.artH,math.floor(l.artW*.74))
+  art.Position=U(l.artX,l.artY+math.floor((l.artH-artHeight)*.5))
+  art.Size=U(l.artW,artHeight)
   content.Position,content.Size=U(l.x,l.y),U(l.w,l.h)
   eyebrow.Visible=l.eyebrow
   eyebrow.Position,eyebrow.Size=U(0,0),U(l.w,19)
@@ -183,6 +226,7 @@ local function build()
  -- Watchdog covers missing signals or stalled rendering. No claim of successful readiness.
  watchdog=task.delay(Policy.Timeout+1,function() watchdog=nil; if not finished then finish() end end)
  tick(true)
+ if not finished then task.delay(.12,function() showHarborArt(art) end) end
 end
 local good,err=pcall(build)
 if not good then warn("[Ducks] Custom loading unavailable",err); finish() end
