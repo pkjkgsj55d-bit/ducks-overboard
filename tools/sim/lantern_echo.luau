@@ -75,8 +75,8 @@ local seen={} board:GetAttributeChangedSignal("Flash"):Connect(function() if pha
 local function lap(b) check(untilPhase("Watch",2) ,"no pattern shown") check(untilPhase("Walk",40),"pattern never ended") local go=seen seen={} for _,i in ipairs(go) do walk(b,E.Pads[i].x,E.Pads[i].z) tick(2) end return #go end
 middle(A) for round=1,8 do check(lap(A)==round,"round "..round.." showed the wrong length") if round==3 then walk(B,E.Pads[1].x,E.Pads[1].z) end if round==4 then middle(B) end end
 check(board:GetAttribute("Player")=="A","B's steps took over the game") walk(B,0,0)
--- Wrong step ends it and keeps the score.
-check(untilPhase("Walk",40),"no ninth pattern") local wrong=seen[1]%4+1 local q=A.r.Position if E.padAt(q.X,q.Z)==wrong then middle(A) end walk(A,E.Pads[wrong].x,E.Pads[wrong].z) tick(2) check(phase()=="Over","wrong step kept going") check(A.p:GetAttribute("EchoBest")==8,"best is "..tostring(A.p:GetAttribute("EchoBest"))) seen={}
+-- Wrong step ends it and keeps the score. Wait in the middle, because a tile you already stand on can count as the first step.
+check(untilPhase("Watch",2),"no ninth round") middle(A) check(untilPhase("Walk",40),"no ninth pattern") local wrong=seen[1]%4+1 walk(A,E.Pads[wrong].x,E.Pads[wrong].z) tick(2) check(phase()=="Over","wrong step kept going") check(A.p:GetAttribute("EchoBest")==8,"best is "..tostring(A.p:GetAttribute("EchoBest"))) seen={}
 check(untilPhase("Idle",5),"never ready again") check(board:GetAttribute("Player")=="","old player still shown")
 -- Waiting too long, then standing still in the middle must not restart by itself.
 middle(A) check(untilPhase("Walk",6),"second game did not start") seen={} middle(A) tick(30*9) check(phase()~="Walk","no time limit") tick(30*6) check(phase()=="Idle","restarted while standing still") check(A.p:GetAttribute("EchoBest")==8,"a bad game lowered the best")
