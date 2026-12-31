@@ -30,6 +30,17 @@ for j,spec in ipairs({{18,120},{-18,170},{12,220}}) do
     assert(M.onWalkable("outer",spot.x,spot.z))
     table.insert(O.Spots,spot);table.insert(O.All.Spots,spot)
 end
+-- Additional dry island-side pickups away from the original central rescue
+-- paths. Append only: first 15 route indices and all existing site positions
+-- remain stable, including the southern challenge's original six.
+for lane,dir in ipairs(C.Lanes) do
+    for j,spec in ipairs({{130,-25},{130,25},{200,-25},{200,25}}) do
+        local spot=table.freeze({lane=lane,kind=(lane+j-2)%#C.Birds+1,
+            x=dir.x*spec[1]-dir.z*spec[2],z=z0+dir.z*spec[1]+dir.x*spec[2]})
+        assert(M.onWalkable("outer",spot.x,spot.z))
+        table.insert(O.Spots,spot);table.insert(O.All.Spots,spot)
+    end
+end
 table.freeze(O.Spots);table.freeze(O.All.Spots);table.freeze(O.All)
 function O.home(x,z) return x*x+(z-z0)^2<=O.Bank^2 end
 function O.step(p,crew,t,x,z,supported)
