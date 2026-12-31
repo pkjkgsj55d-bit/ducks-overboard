@@ -63,7 +63,7 @@ do
     assert(R.swim(p,C,0,12,-40,false,-1)==nil,"no damage before touching water")
     local soaks=0
     for i=0,79 do if R.swim(p,C,i/10,12,-40,true,-4)=="Soak" then soaks+=1 end end
-    assert(soaks==5 and #p.flock==1,"five soaks in eight seconds, ducks kept, got "..soaks)
+    assert(soaks==7 and #p.flock==1,"seven soaks in eight seconds, ducks kept, got "..soaks)
     local hit=10+(115-40)/C.WaveSpeed
     local event,lost=R.swim(p,C,hit,12,-40,true,-4)
     assert(event=="Wave" and lost==1)

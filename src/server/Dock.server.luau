@@ -5,6 +5,7 @@ local Analytics=game:GetService("AnalyticsService")
 local C=require(Rep.Shared.Config)
 local R=require(Rep.Shared.Rescue)
 local S=require(Rep.Shared.Stamina)
+local Mission=require(Rep.Shared.Mission)
 local Profiles=require(script.Parent.Profiles)
 local Pet=require(script.Parent.PetService)
 local Net=Rep.Dock
@@ -67,14 +68,14 @@ local function scoreboard(player,p)
     if not board then
         board=Instance.new("Folder")
         board.Name="leaderstats"
-        for _,name in ipairs({"Rescued","Stars"}) do
+        for _,name in ipairs({"Rescued","Level"}) do
             local value=Instance.new("IntValue")
             value.Name=name
             value.Parent=board
         end
         board.Parent=player
     end
-    board.Rescued.Value,board.Stars.Value=p.total,p.points
+    board.Rescued.Value,board.Level.Value=p.total,Mission.level(p.points)
 end
 local function bits(data,count)
     local t={}
@@ -279,6 +280,7 @@ local function join(player)
     if held and held.Parent then held.Anchored=false end
     if not player.Parent or roster[player]~=p then return end
     sync(player,p)
+    Mission.start(p)
     p.ready=true
 end
 Pet.install(roster,sync,crew)
@@ -327,7 +329,10 @@ Run.Heartbeat:Connect(function()
     end
     -- After every player has moved, so a shared bonus reaches both screens together.
     for pl,p in pairs(roster) do
-        if p.ready then tellNews(pl,p) end
+        if p.ready then
+            Mission.advance(p,C)
+            tellNews(pl,p)
+        end
     end
 end)
 print("[Ducks] Server ready",#C.Spots)

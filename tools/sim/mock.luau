@@ -153,7 +153,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
 function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
 function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
 local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina"} do local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end
+for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","Mission"} do local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end
 local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
  warn=function(...) print("WARN",...) end,
  require=function(h) local n=if data[h] then data[h].mod else rawget(h,"__mod") ctx.cache=ctx.cache or {} if ctx.cache[n]==nil then local f=assert(loadstring(SRC[n],n)) setfenv(f,envFor(ctx,n,scriptObj)) ctx.cache[n]=f() end return ctx.cache[n] end,

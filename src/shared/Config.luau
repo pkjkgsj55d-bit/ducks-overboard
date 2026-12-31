@@ -5,7 +5,7 @@ local C = {
     -- Push-your-luck extras. A plain six-bird trip still pays exactly 21.
     GoldBonus = 8, DaringCap = 12, BuddyWindow = 4, BuddyStars = 3, BuddyFlock = 3,
     -- Falling in hurts instead of resetting. A hidden seabed lets players wade and jump back up.
-    Sea = 3, WaterLine = 3.6, Wade = 12, SoakShare = .2, SoakEvery = 1.6,
+    Sea = 3, WaterLine = 3.6, Wade = 12, SoakShare = .2, SoakEvery = 1.2,
     SaveEnabled = false, AnalyticsEnabled = false,
     Lanes = {
         {name="Poppy", x=0,z=-1, color="F4504E"},
@@ -21,11 +21,12 @@ local C = {
     },
     -- Index matches Rescue.Unlocks.
     Hats = {"Plain","Visor","Crown","Beanie","Party","Halo"},
+    -- Titles. Each threshold is exactly the start of a level in Mission: 1, 2, 4, 6, 9, 14 and 20.
     Ranks = {
         {name="Paddler",need=0,color="FFF8E4"}, {name="Deckhand",need=15,color="63EDD3"},
-        {name="Lifeguard",need=60,color="FF795E"}, {name="Wave Rider",need=160,color="60D6FF"},
-        {name="Captain",need=400,color="BE9CFF"}, {name="Harbor Hero",need=900,color="FFD045"},
-        {name="Sea Legend",need=2000,color="FF8194"},
+        {name="Lifeguard",need=75,color="FF795E"}, {name="Wave Rider",need=175,color="60D6FF"},
+        {name="Captain",need=400,color="BE9CFF"}, {name="Harbor Hero",need=975,color="FFD045"},
+        {name="Sea Legend",need=1995,color="FF8194"},
     },
     -- One small goal at a time. Any order can be swapped for free in the log.
     Orders = {

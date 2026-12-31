@@ -9,7 +9,9 @@ local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
-local FirstEgg=require(Rep.Shared:WaitForChild("PetCatalog")).Eggs[1]
+local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
+local FirstEgg=Catalog.Eggs[1]
+local Mission=require(Rep.Shared:WaitForChild("Mission"))
 local Net=Rep:WaitForChild("Dock")
 local feedback=Net:WaitForChild("Feedback")
 local trimEvent=Net:WaitForChild("Trim")
@@ -101,7 +103,7 @@ box(album,29,15,9,5,red,3)
 box(album,26,12,3,3,ink,2)
 txt(album,0,30,48,23,"LOG",12,ink,false,Enum.Font.GothamBlack)
 local status=txt(top,76,5,253,21,"Find a duck on any pier",15,cream,true,Enum.Font.GothamBlack)
-local hint=txt(top,76,26,253,17,"Walk up to bring it along",11,mint,true,Enum.Font.GothamMedium)
+local hint=txt(top,76,26,253,17,"Save 3 to light the lighthouse",11,mint,true,Enum.Font.GothamMedium)
 local pips={}
 for i=1,C.Limit do pips[i]=line(top,76+42*(i-1),47,37,5,hex("294557")) end
 local tally=txt(top,76,57,253,14,"",10,mutedText,true,Enum.Font.GothamMedium)
@@ -126,7 +128,7 @@ txt(book,21,21,298,16,"EXPEDITION   /   RESCUE",10,mint,true,Enum.Font.GothamMed
 txt(book,21,40,308,30,"Flock journal",23,cream,true,Enum.Font.GothamBlack)
 local close=button(book,354,20,65,48,"CLOSE",cream)
 -- Keep the journal's controls comfortably sized; long contents scroll independently.
-local pageHeight=608
+local pageHeight=688
 local page=make(book,"ScrollingFrame",{
     Position=U(0,77),Size=UDim2.new(1,0,1,-87),CanvasSize=U(0,pageHeight),BackgroundTransparency=1,
     BorderSizePixel=0,ScrollBarThickness=5,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,
@@ -142,11 +144,19 @@ local orderName=txt(orderCard,20,23,270,28,"",14,cream,true,Enum.Font.GothamBlac
 local orderTip=txt(orderCard,20,53,270,28,"",11,mutedText,true,Enum.Font.GothamMedium)
 local swap=button(orderCard,303,20,85,47,"SWAP",cream)
 swap.Activated:Connect(function() swapEvent:FireServer() end)
-txt(page,20,154,400,22,"RESCUE COLLECTION   /   EIGHT SPECIES",11,mint,true,Enum.Font.GothamMedium)
+-- The mission sits above the collection.
+local lightCard=glass(page,20,154,400,74,10)
+line(lightCard,9,11,3,53,mint)
+local lightStep=txt(lightCard,20,6,360,17,"",11,mint,true,Enum.Font.GothamMedium)
+local lightName=txt(lightCard,20,23,360,24,"",14,cream,true,Enum.Font.GothamBlack)
+line(lightCard,20,55,360,6,hex("294557"))
+local lightBar=line(lightCard,20,55,0,6,gold)
+local lower=make(page,"Frame",{Position=U(0,80),Size=U(440,608),BackgroundTransparency=1})
+txt(lower,20,154,400,22,"RESCUE COLLECTION   /   EIGHT SPECIES",11,mint,true,Enum.Font.GothamMedium)
 local icons={}
 for i,b in ipairs(C.Birds) do
     local x,y=20+(i-1)%4*102,178+math.floor((i-1)/4)*61
-    local tile=box(page,x,y,94,55,hex("0E2639"),9)
+    local tile=box(lower,x,y,94,55,hex("0E2639"),9)
     grad(tile,hex("284A5F"),hex("0B2233"),100)
     local trim=stroke(tile,hex("668A9B"),.7)
     local body=box(tile,31,15,26,13,mid,7)
@@ -155,24 +165,24 @@ for i,b in ipairs(C.Birds) do
     local eye=box(tile,52,11,3,3,ink,2)
     icons[i]={body,txt(tile,4,31,86,19,"?",11,cream),head,beak,eye,trim}
 end
-txt(page,20,298,400,20,"Gold border = golden version rescued",11,gold,true,Enum.Font.GothamMedium)
-line(page,21,329,30,3,gold)
-txt(page,59,318,350,24,"DUCK HATS   /   unlocked by rescues",12,mutedText,true)
+txt(lower,20,298,400,20,"Gold border = golden version rescued",11,gold,true,Enum.Font.GothamMedium)
+line(lower,21,329,30,3,gold)
+txt(lower,59,318,350,24,"DUCK HATS   /   unlocked by rescues",12,mutedText,true)
 local styles={}
 for i in ipairs(C.Hats) do
-    styles[i]=button(page,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream)
+    styles[i]=button(lower,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream)
     styles[i].Activated:Connect(function()
         if (player:GetAttribute("Saved") or 0)>=Unlocks[i] then trimEvent:FireServer(i) end
     end)
 end
-local sound=button(page,20,458,195,46,"Audio • On",mint)
-local effects=button(page,225,458,195,46,"Effects • Full",mint)
-local save=txt(page,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
-line(page,21,542,30,3,gold)
-txt(page,59,533,345,22,"HOW STARS WORK",11,mint,true,Enum.Font.GothamMedium)
-txt(page,20,555,400,16,"Longer lines pay more. Six ducks = 21 stars.",11,cream,true)
-txt(page,20,571,400,16,"Jump a wave with ducks: +1 star for each.",11,cream,true)
-txt(page,20,587,400,16,"Golden duck +8. Home together, 3+ each: +3.",11,cream,true)
+local sound=button(lower,20,458,195,46,"Audio • On",mint)
+local effects=button(lower,225,458,195,46,"Effects • Full",mint)
+local save=txt(lower,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
+line(lower,21,542,30,3,gold)
+txt(lower,59,533,345,22,"HOW XP WORKS",11,mint,true,Enum.Font.GothamMedium)
+txt(lower,20,555,400,16,"Longer lines pay more. Six ducks = 21 XP.",11,cream,true)
+txt(lower,20,571,400,16,"Jump a wave with ducks: +1 XP for each.",11,cream,true)
+txt(lower,20,587,400,16,"Golden duck +8. Home together, 3+ each: +3.",11,cream,true)
 local muted=false
 sound.Activated:Connect(function()
     muted=not muted
@@ -299,7 +309,7 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         end
     elseif event=="Home" then
         banks+=1
-        pop(string.format("%d rescued     +%d stars",n,score),mint)
+        pop(string.format("%d safe    +%d XP    +%d tokens",n,score,n*Catalog.RescueTokens),mint)
         play("volume_slider.ogg",1.85,.4,false)
         confetti()
     elseif event=="Shield" then
@@ -309,13 +319,20 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         pop(if n>0 then string.format("Clean jump!  +%d if you get home",n) else "Clean jump!",mint)
         play("action_jump.mp3",1.5,.34,true)
     elseif event=="Order" then
-        pop("Order done!     +"..n.." stars",gold)
+        pop("Order done!     +"..n.." XP",gold)
         play("volume_slider.ogg",2.2,.4,false)
     elseif event=="Buddy" then
-        pop("Home together!     +"..n.." stars",hex("FF8194"))
+        pop("Home together!     +"..n.." XP",hex("FF8194"))
     elseif event=="Rank" then
-        pop("New rank: "..C.Ranks[n].name.."!",hex(C.Ranks[n].color))
+        pop("Level "..Mission.level(C.Ranks[n].need)..": "..C.Ranks[n].name.."!",hex(C.Ranks[n].color))
         play("volume_slider.ogg",1.6,.45,false)
+        confetti()
+    elseif event=="Level" then
+        pop("Level "..n.."!",mint)
+        play("volume_slider.ogg",1.6,.4,false)
+    elseif event=="Repair" then
+        pop(Mission.Stages[n].done,gold)
+        play("volume_slider.ogg",1.3,.5,false)
         confetti()
     elseif event=="Soak" then
         pop("Cold water!     "..n.."% health left",red)
@@ -332,11 +349,15 @@ local function currentOrder()
 end
 local function refreshBook(total)
     local points=player:GetAttribute("Score") or 0
-    info.Text=string.format("%d rescued    /    %d stars    /    best trip %d",total,points,player:GetAttribute("Best") or 0)
+    info.Text=string.format("%d rescued    /    %d XP    /    best trip %d",total,points,player:GetAttribute("Best") or 0)
     local rank=C.rank(points)
-    local nextRank=C.Ranks[rank+1]
+    local level=Mission.level(points)
     rankInfo.TextColor3=hex(C.Ranks[rank].color)
-    rankInfo.Text=C.Ranks[rank].name..(if nextRank then "    /    "..nextRank.need-points.." stars to "..nextRank.name else "    /    top rank!")
+    rankInfo.Text=string.format("Level %d  %s    /    %d XP to level %d",level,C.Ranks[rank].name,Mission.need(level+1)-points,level+1)
+    local goal,left,share=Mission.goal(total)
+    lightStep.Text="LIGHTHOUSE REPAIR   "..Mission.stage(total).."/"..#Mission.Stages
+    lightName.Text=if goal then goal.name.."   /   "..left..(if left==1 then " more duck" else " more ducks") else "Fully restored. Thank you, Captain!"
+    lightBar.Size=U(360*(share or 1),6)
     local words,o=currentOrder()
     orderName.Text=words.."   +"..o.reward
     orderTip.Text=o.tip
@@ -395,29 +416,30 @@ local function render()
         end
     end
     local boost=(Net:GetAttribute("Bright") or 0)-t
-    local reward=if boost>0 then "2x stars  "..math.ceil(boost).."s" else "Crew  "..(Net:GetAttribute("Tally") or 0).."/"..C.Goal
+    local reward=if boost>0 then "2x XP  "..math.ceil(boost).."s" else "Crew  "..(Net:GetAttribute("Tally") or 0).."/"..C.Goal
     if (boost>0)~=wasBright then
         wasBright=boost>0
         if wasBright then
-            pop("Crew goal! Double stars",gold)
+            pop("Crew goal! Double XP",gold)
             confetti()
         end
     end
-    tally.Text=string.format("%d safe    •    %d stars    •    %s",total,player:GetAttribute("Score") or 0,reward)
+    local goal,left=Mission.goal(total)
+    tally.Text=string.format("%s  •  Level %d  •  %s",if goal then "Lighthouse "..total.."/"..goal.need else total.." safe",Mission.level(player:GetAttribute("Score") or 0),reward)
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root then return end
     local v=root.Position
     local lane,r=C.locate(v.X,v.Z)
     local dist,eta,num=C.wave(t,lane)
     local count=#kinds
-    local title,tip="Find a duck on any pier","Walk up to bring it along"
+    local title,tip="Find a duck on any pier","Save "..(left or 3).." to light the lighthouse"
     local danger=false
     if count>0 then
         title=if count==C.Limit then "Full flock! Head home" else count.."/"..C.Limit.."   •   "
-            ..(if banks==0 then "Back to the ring" else (player:GetAttribute("Worth") or 0).." stars at risk")
-        tip=if banks==0 then "Turn around to rescue your flock" else "Go further for more stars"
+            ..(if banks==0 then "Back to the ring" else (player:GetAttribute("Worth") or 0).." XP at risk")
+        tip=if banks==0 then "Turn around to rescue your flock" else "Go further for more XP"
     elseif banks>0 then
-        title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" else "Choose your next pier"
+        title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" elseif goal then "Save "..left.." "..goal.next else "Choose your next pier"
         tip=currentOrder()
     end
     -- One pointer to the first egg, as soon as the player has banked and can afford it.
