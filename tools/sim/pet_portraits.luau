@@ -62,7 +62,7 @@ for _,id in ipairs(ids) do
  local v=Instance.new("ViewportFrame"); v.Size=UDim2.fromOffset(100,100); v.Parent=gui; setSize(v,100,100)
  context=ctx; local cleanup=visuals.mountPreview(v,id,false,1); context=nil
  compare(v,id,100,100,false)
- if old[id] then
+ if old[id] or id=="oracle" then
   -- Real export loader executes through strict editable-mesh API fixtures.
   for _=1,240 do
    advance(.1)
@@ -71,6 +71,7 @@ for _,id in ipairs(ids) do
   end
   local _,_,meshes=compare(v,id,100,100,false)
   assert(meshes>0,id.." never upgraded to actual exported mesh geometry")
+  if id=="oracle" then assert(meshes==22,"Oracle exact packed parts") end
  end
  setSize(v,80,125); compare(v,id,80,125,false)
  setSize(v,88,43); compare(v,id,88,43,false)
@@ -80,7 +81,7 @@ end
 -- Real animated sculpted heroes for all chase species. Sample a full yaw cycle
 -- and multiple idle clips at two aspect ratios; verify no camera churn.
 os=table.clone(os); os.clock=function() return clock end
-for _,id in ipairs({"leviathan","jackal","moth","hydra"}) do
+for _,id in ipairs({"leviathan","jackal","moth","hydra","oracle"}) do
  local v=Instance.new("ViewportFrame"); v.Size=UDim2.fromOffset(216,218); v.Parent=gui; setSize(v,216,218)
  context=ctx; local cleanup=visuals.mountPreview(v,id,true,216/218); context=nil
  local camera=v.CurrentCamera
@@ -106,4 +107,4 @@ for _,id in ipairs({"leviathan","jackal","moth","hydra"}) do
  cleanup(); assert(not v.CurrentCamera and not v:FindFirstChild("PetPreviewWorld"))
  v:Destroy()
 end
-print("PASS actual procedural and exported geometry fit, viewer-side key, resize, upgrade, all four animated hero full yaw cycle and cleanup; no native render claim")
+print("PASS actual procedural and exported geometry fit, viewer-side key, resize, upgrade, all five animated hero full yaw cycle and cleanup; no native render claim")
