@@ -28,6 +28,14 @@ end
 function Policy.gridWidth(panelW,columns)
     return math.floor((panelW-54-10*(columns-1))/columns)
 end
+-- Each actual drop row has two lines (name/tier); footer never overlaps.
+function Policy.eggRows(count,landscape,sideEggs)
+    assert(count>=1 and count<=64)
+    local start=if landscape then 30 elseif sideEggs then 40 else 55
+    local rowH=27
+    local height=start+count*rowH+94
+    return {start=start,rowH=rowH,height=height,hatchY=height-49,distanceY=height-72}
+end
 function Policy.firstStep(saved,owned,equipped,used)
     if owned==0 then return if saved then "hatch" else "rescue" end
     if equipped==nil or equipped=="" then return "equip" end

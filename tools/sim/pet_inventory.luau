@@ -4,7 +4,7 @@ clock=800 -- GetServerTimeNow() is 1000 + clock: starts exactly at UTC cycle 180
 local randomCalls=0
 -- Four same-species variant awards at inclusive 20% boundary, then one
 -- boosted hatch just outside the variant boundary and a no-pity boosted hatch.
-local rolls={1,2000,1,2000,1,2000,1,2000,3000,2001,3000,2000}
+local rolls={1,2000,1,2000,1,2000,1,2000,1000,2001,1000,2000,6500,2001,8500,2001,9250,2001,9950,2001}
 Random.new=function() return {NextInteger=function(_,a,b)
  assert(a==1 and b==10000); randomCalls+=1; return assert(rolls[randomCalls],"unexpected additional RNG roll")
 end} end
@@ -57,7 +57,7 @@ assert(string.find(p:GetAttribute("EquippedPetSlots"),stack.variant,1,true))
 action("Equip","sproutling"); equal(#state().equippedSlots,4)
 local odds=state().eggOdds.harbor
 local sum=0; for _,e in ipairs(odds) do sum+=e.weight end
-equal(sum,10000); assert(odds[3].weight>1750)
+equal(sum,10000); assert(odds[3].weight>1000)
 action("EquipSlots",{key,key,key,key,key}); equal(#state().equippedSlots,4)
 action("EquipSlots",{[2]=key}); equal(#state().equippedSlots,4)
 action("EquipSlots",{"not-owned"}); equal(#state().equippedSlots,4)
@@ -89,7 +89,7 @@ local boostedVariant=false
 for _,entry in pairs(state().inventory) do
  if entry.species=="comet" and entry.variant==stack.variant then boostedVariant=true end
 end
-assert(boostedVariant,"roll 3000 must choose rare from equipped 10x pool with no active pity; 2000 variant inclusive")
+assert(boostedVariant,"roll 1000 must choose rare from equipped 10x pool with no active pity; 2000 variant inclusive")
 -- Invalid client actions cannot mint credits; the only public obby API is server-side.
 credit=state().creditedDucks; tokens=state().tokens
 assert(not Pet.grantObbyCredits(p,"run1",350),"grant bypassed active course")
@@ -104,3 +104,20 @@ equal(state().tokens,tokens)
 p:SetAttribute("SecretObbyActive",false)
 action("Equip",""); equal(#state().equippedSlots,0); equal(state().duckMultiplier,1)
 print("Pet inventory real server remotes and physical bank passed: 4 slots, variant/luck, exact fusion, 250 credits, obby gate/receipt")
+
+Pet.bank(p,20); advance(.2)
+local keys={}
+for _,species in ipairs({"tidecrab","ray","nautilus","oracle"}) do
+ action("Hatch","harbor",1.25)
+ assert(state().owned[species]==1,"missing actual new species "..species)
+ for key,entry in pairs(state().inventory) do if entry.species==species then table.insert(keys,key) end end
+end
+equal(randomCalls,20); action("EquipSlots",keys); equal(#state().equippedSlots,4)
+assert(state().practiceOnly and state().duckMultiplier==1 and state().luckMultiplier==1)
+-- Primary ability must actually run through the same authority, with cooldown
+-- for the selected species and no wallet/token minting on mere skill activation.
+local priorTokens,priorCredits=state().tokens,state().creditedDucks
+action("Skill",Vector3.new(15,9,0))
+assert(state().cooldownUntil>workspace:GetServerTimeNow() and state().cooldownUntil<=workspace:GetServerTimeNow()+7.1)
+equal(state().tokens,priorTokens);equal(state().creditedDucks,priorCredits)
+print("All four new species genuinely hatched and equipped together through actual server remotes")

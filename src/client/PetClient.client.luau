@@ -250,7 +250,7 @@ for id in pairs(Catalog.Pets) do table.insert(petIds,id) end
 table.sort(petIds,function(a,b)
     local x,y=Catalog.Pets[a],Catalog.Pets[b]
     if x.rarity==y.rarity then return x.name<y.name end
-    local order={Common=1,Rare=2,Mythic=3}
+    local order={Common=1,Uncommon=2,Rare=3,Epic=4,Legendary=5,Mythic=6,Secret=7}
     return (order[x.rarity] or 9)<(order[y.rarity] or 9)
 end)
 local chaseIds={"leviathan","jackal","moth","hydra"}
@@ -289,7 +289,7 @@ local function expeditionBalance()
     if tab=="Expedition" and Expedition.available(state) then
         balance.Text=string.format("%d CREDITS / %d LIFETIME / %d GEMS",state.creditedDucks,state.lifetimeCreditedDucks,state.expedition.gems)
     else
-        balance.Text=string.format("%d TOKENS   /   Rare within %d   /   Mythic within %d",state.tokens or 0,
+        balance.Text=string.format("%d TOKENS   /   Rare+ within %d   /   Mythic+ within %d",state.tokens or 0,
             Policy.remaining(Catalog.Guarantee.rare,state.dryRare),Policy.remaining(Catalog.Guarantee.chase,state.dryChase))
     end
 end
@@ -417,7 +417,7 @@ local function percent(weight,total)
     return string.format("%.2f%%",p)
 end
 local function rarityColor(pet)
-    if pet.rarity=="Mythic" then return hex("F5D690") elseif pet.rarity=="Rare" then return hex("9AD6FF") end
+    local c=({Uncommon="71E4C7",Rare="9AD6FF",Epic="CDA4FF",Legendary="FFB85B",Mythic="F5D690",Secret="FF8FE2"})[pet.rarity]; if c then return hex(c) end
     return hex("BFEAD1")
 end
 local function eggArt(parent,egg,c,x,y,w,h)
@@ -468,7 +468,8 @@ local function refreshRows()
     scroller.Visible=tab~="Collection" and tab~="Team"
     if grid then grid.Parent=nil end
     local sideEggs=not portrait and panelWidth>=620
-    local eggHeight=if landscape then shortCardHeight else 234
+    local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool,landscape,sideEggs)
+    local eggHeight=eggRows.height
     if sideEggs and tab=="Eggs" then
         list.Parent=nil
         if not grid then grid=make(scroller,"UIGridLayout",{CellSize=U(215,272),CellPadding=U(10,10),SortOrder=Enum.SortOrder.LayoutOrder,FillDirectionMaxCells=2}) else grid.Parent=scroller end
@@ -483,7 +484,7 @@ local function refreshRows()
     if tab=="Eggs" then
         for i,egg in ipairs(Catalog.Eggs) do
             local color=if egg.id=="harbor" then gold else hex("BBAAFF")
-            local card=row(if portrait then 240 elseif sideEggs then eggHeight else 216,i,color)
+            local card=row(eggHeight,i,color)
             local artW=if landscape then 76 elseif sideEggs then 94 elseif portrait then 89 else 124
             local left=if landscape then 92 elseif sideEggs then 112 elseif portrait then 106 else 149
             local width=if sideEggs then cardWidth else panelWidth-51
@@ -492,19 +493,19 @@ local function refreshRows()
             local pool,adjusted=Inventory.odds(state,egg)
             local sum=0
             for _,v in ipairs(pool) do sum+=v.weight end
-            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then "LUCK-ADJUSTED ODDS" elseif portrait or sideEggs then "BASE DROP ODDS" else "DROP TABLE                 BASE ODDS",11,muted,true,Enum.Font.GothamMedium) end
+            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then "CURRENT DROP ODDS" elseif portrait or sideEggs then "BASE DROP ODDS" else "DROP TABLE                 BASE ODDS",11,muted,true,Enum.Font.GothamMedium) end
             for n,v in ipairs(pool) do
                 local pet=Catalog.Pets[v.id]
-                local y=(if landscape then 24 elseif sideEggs then 40 else 55)+(n-1)*(if landscape then 13 elseif sideEggs then 21 elseif portrait then 22 else 19)
+                local y=eggRows.start+(n-1)*eggRows.rowH
                 local c=if pet then rarityColor(pet) else cream
-                local lineH=if landscape then 13 elseif sideEggs then 20 elseif portrait then 22 else 18
+                local lineH=eggRows.rowH
                 if n%2==0 then local shade=frame(card,left-4,y,width-left-12,lineH,ink,4); shade.BackgroundTransparency=.38 end
                 stripe(card,left,y+4,2,7,c)
-                text(card,left+7,y,width-left-(if sideEggs or portrait then 59 else 76),lineH,pet and pet.name or v.id,if sideEggs or portrait then 11 else 12,c,true,Enum.Font.GothamMedium)
+                text(card,left+7,y,width-left-(if sideEggs or portrait then 59 else 76),lineH,pet and (pet.name.."\n"..pet.rarity) or v.id,10,c,true,Enum.Font.GothamMedium)
                 text(card,width-(if sideEggs or portrait then 55 else 80),y,if sideEggs or portrait then 48 else 69,lineH,percent(v.weight,sum),12,c)
             end
-            local b=button(card,if sideEggs then 9 else 12,if sideEggs then eggHeight-49 elseif portrait then 188 else 161,if sideEggs then width-18 elseif portrait then 100 else 124,44,"HATCH  /  "..egg.cost,color)
-            local distance=text(card,if sideEggs then 9 elseif portrait then 119 else 150,if landscape then math.max(108,eggHeight-69) elseif sideEggs then 166 elseif portrait then 194 else 172,if sideEggs then width-18 elseif portrait then width-130 else 282,if sideEggs then 17 else 34,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
+            local b=button(card,if sideEggs then 9 else 12,eggRows.hatchY,if sideEggs then width-18 elseif portrait then 100 else 124,44,"HATCH  /  "..egg.cost,color)
+            local distance=text(card,9,eggRows.distanceY,width-18,17,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
             distance.Visible=not landscape or shortCardHeight>=180
             eggButtons[i]={button=b,distance=distance,egg=egg,accent=color}
             b.Activated:Connect(function() requestHatch(egg) end)
@@ -524,7 +525,7 @@ local function refreshRows()
         local g=Policy.collectionLayout(size.X.Offset,size.Y.Offset,portrait)
         heroFrame=glass(collectionRoot,0,0,g.heroW,g.heroH)
         heroFrame.ClipsDescendants=true
-        local wellGrid=make(collectionRoot,"Frame",{Name="BrowseGrid",Position=U(g.gridX,g.gridY),Size=U(g.gridW,g.gridH),BackgroundTransparency=1})
+        local wellGrid=make(collectionRoot,"ScrollingFrame",{Name="BrowseGrid",Position=U(g.gridX,g.gridY),Size=U(g.gridW,g.gridH),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,CanvasSize=U(0,math.ceil(#displayIds/4)*(g.cellH+g.gap)),ScrollingDirection=Enum.ScrollingDirection.Y})
         for i,id in ipairs(displayIds) do
             local pet=Catalog.Pets[id]
             local count=(state.owned or {})[id] or 0
@@ -769,7 +770,7 @@ setTab=function(value)
         entry[1].BackgroundColor3=if active then gold else hex("294B55")
         entry[1].TextColor3=if active then ink else cream
     end
-    sectionTitle.Text=if tab=="Eggs" then "Base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" elseif tab=="Expedition" then "PRACTICE / Earned expedition rewards" else "Studio only  /  Cinematics and skill practice"
+    sectionTitle.Text=if tab=="Eggs" then "Current or base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" elseif tab=="Expedition" then "PRACTICE / Earned expedition rewards" else "Studio only  /  Cinematics and skill practice"
     expeditionBalance()
     scroller.CanvasPosition=Vector2.zero
     if panel.Visible then refreshRows(); if Inputs:GetLastInputType().Name:find("Gamepad") and not GuiService.SelectedObject then GuiService.SelectedObject=close end end
@@ -906,7 +907,7 @@ local function showReveal(id,preview,award)
     local target=if revealPersistent then revealTarget else revealTarget*.7
     revealScale.Scale=target*.91
     ease(revealScale,.22,{Scale=target},Enum.EasingStyle.Back)
-    revealUntil=if revealPersistent then math.huge else os.clock()+(if pet.rarity=="Mythic" then 5 else 3)
+    revealUntil=if revealPersistent then math.huge else os.clock()+(if (pet.rarity=="Mythic" or pet.rarity=="Secret") then 5 else 3)
     if revealPersistent and Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=laterReveal end
 end
 local function showPendingReveal()
@@ -1244,7 +1245,7 @@ local function render()
     if panel.Visible then
         if tab=="Eggs" then
             local _,adjusted=Inventory.odds(state,Catalog.Eggs[1])
-            local oddsText=if adjusted then "Luck-adjusted • before both-egg guarantees" else "Base odds • both eggs count"
+            local oddsText=if adjusted then "Current odds: luck + active guarantees" else "Base odds / both eggs count"
             if Inventory.v2(state) and state.practiceOnly then
                 local event=Weather.at(server).event
                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
@@ -1355,7 +1356,7 @@ local function render()
         skillHint.Text="Recharging • "..string.format("%.1fs",cool)
         cast.Text=string.format("%.1fs",cool)
     else
-        skillHint.Text=if instructions then instructions[1].." • Aim first" elseif not firstSkillDone then "Aim near ducks → "..(if touch then "tap skill" else key) else "Scoop nearby ducks"
+        skillHint.Text=if instructions then instructions[1].." • Aim first" elseif not firstSkillDone then "Aim near ducks → "..(if touch then "tap skill" else key) else (if pet.scoopCap then string.format("Up to %d ducks / %d studs",pet.scoopCap,pet.scoopRadius) else "Scoop nearby ducks")
         cast.Text="SKILL\n"..key
     end
 end

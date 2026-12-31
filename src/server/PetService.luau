@@ -110,7 +110,7 @@ local function send(pl,s,msg)
  pl:SetAttribute("ExpeditionPrestige",s.data.expedition.prestige)
  for _,slot in ipairs(W.Slots) do pl:SetAttribute("ExpeditionWearable_"..slot,s.data.wearables[slot] or "") end
  local eggOdds={}
- for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.earnedPool(egg.pool,P.Pets,s.data) end
+ for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.actualOdds(Rules.earnedPool(egg.pool,P.Pets,s.data),P.Pets,s.data,P.Guarantee) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,
  lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
@@ -523,7 +523,7 @@ function Pet.install(roster,sync,sharedCrew)
      local duration={orbit=P.Budgets.orbitTime,route=P.Budgets.routeTime,shelter=P.Budgets.shelterTime,record=P.Budgets.recordTime}
      local phase=phases[id]
      if not phase then
-       local found={}; capture(p,aim,8,2,found,s.practice); sync(pl,p)
+       local found={}; local info=P.Pets[id]; capture(p,aim,info.scoopRadius or 8,info.scoopCap or 2,found,s.practice); sync(pl,p)
        effect("SkillRelease",pl,id,v,aim,found); s.cooldown=if s.preview then 0 else clock()+P.Pets[id].cooldown; send(pl,s); return
      end
      clear(pl,s); s.phase=phase; s.anchor=if phase=="orbit" or phase=="shelter" then aim else v
