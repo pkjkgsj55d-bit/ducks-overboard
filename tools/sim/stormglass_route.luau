@@ -149,7 +149,7 @@ eq(A.h.JumpPower,128,"actual power128")
 walk(A,12.6,-12.6)
 trigger(A,main2)
 eq(Transit.zone(A.p),"starter","mature actual gate still locked without permit")
-check(string.find(A.p:GetAttribute("MapTransitMessage"),"Tempest"),"lock reason")
+eq(A.p:GetAttribute("MapTransitMessage"),"Stormglass needs all 3 earned certificates and prestige 1.","exact truthful lock reason")
 -- Wrong zone and forged mirror cannot enter, even with gate-shaped position.
 A.p:SetAttribute("MapZone","stormglass")
 A.r.CFrame=CFrame.new(1680,9,1228)
