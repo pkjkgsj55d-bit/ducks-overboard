@@ -1,0 +1,79 @@
+# ART-02 • Blender chase pets
+
+Issue #6. Base `076a09a`. Owned paths: `art/` and this file. No shared game code changed.
+
+**Status:** real Blender source, rigs, animation and exports are done for all four chase pets. **Nothing here is in the game yet.** Import needs a person with Roblox Studio, and the current pets stay until a side-by-side comparison there.
+
+## What is here
+
+| Pet | Triangles | Meshes | Bones | Height in studs |
+|---|---:|---:|---:|---:|
+| Gravestar Leviathan | 5,518 | 5 | 14 | 5.6 |
+| Redline Jackal | 2,832 | 3 | 24 | 4.7 |
+| Cathedral Moth | 10,822 | 7 | 22 | 4.1 |
+| Dead Channel Hydra | 5,560 | 6 | 25 | 4.6 |
+
+- `art/blender/build_pets.py` builds everything from code. No downloaded or generated assets.
+- `art/pets/*.blend` are editable. `art/pets/*.glb` are the exports.
+- `art/pets/character-sheet.jpg` shows Idle, Move, Hatch and Skill for each pet, rendered in Blender. It is not a Roblox screenshot.
+
+Rebuild with Python 3.13:
+
+```sh
+pip install bpy
+python art/blender/build_pets.py art/pets
+```
+
+Add `--render` for preview images or `--only moth` for one pet.
+
+## Animation
+
+Each pet has four clips at 30 fps: `Idle` and `Move` loop, `Hatch` and `Skill` play once. The bodies act, not only the effects: the moth's wings fold down as the ceiling, the jackal gallops through five strikes, the leviathan bites the star, and the hydra's heads strike one after another.
+
+Timing marks for effects and sound, as a fraction of the clip. They are also markers in the `.blend`. Check them after import, since GLB may not carry markers.
+
+| Pet | Hatch | Skill |
+|---|---|---|
+| Leviathan | StarStops .50, Bite .67, Hold .80 | Impact .55, Recovery .70 |
+| Jackal | Appear .28, Tap .46, Ribbons .54, Snap .78 | Impact .28, Strike5 .74, Recovery .85 |
+| Moth | CeilingFolds .30, Lands .50, Ignites .60, Opens .80, ShellTips .90 | Impact .55, Recovery .72 |
+| Hydra | ClawReaches .28, DrawerPull .40, HeadsAppear .62, Tilts .73, StealsShell .94 | EchoA .37, EchoB .54, EchoC .71, Recovery .90 |
+
+## Checked
+
+- Every vertex is weighted to at most four bones. Every mesh has UVs and is under 20,000 triangles.
+- Each GLB was loaded back into a clean Blender scene. All four clips were present and moved the mesh.
+
+Not checked: Roblox import, materials in Roblox lighting, frame rate, phones, or how they read at follower size.
+
+## Import, for a person in Studio
+
+1. Use a disposable copy of the current preview place.
+2. Avatar tab, 3D Importer (or File, Import 3D). Choose one `.glb`. Import as a rigged model, scale in studs.
+3. If the importer offers to upload, that creates assets on the signed-in account. **The owner should approve which account or group owns them first.**
+4. Check facing. The nose should point along Roblox -Z.
+5. Set materials: glow meshes (`Star`, `Core`, `Red`, `Cyan`, `Magenta`, `Acid`, `Furnace`) to Neon, `Pane` meshes to Glass, `Chrome` and `Brass` to Metal.
+6. Import or publish the clips through the Animation Editor under the same owner.
+7. Scale to follower size, about 40% to 50%, next to the current pet. Compare in daylight, at distance, and on a phone.
+
+Mesh and animation IDs must come from that approved upload. None are invented here.
+
+## Known weak spots
+
+- The moth is the heaviest. Drop the pane borders first if phones struggle.
+- Glow colors are plain materials. There are no painted textures yet.
+- The jackal's legs are thin and may disappear at small sizes.
+
+## Trend evidence
+
+Charts were captured 31 Dec 2026 around 06:03 UTC, US, in [ranks.csv](research/ranks.csv). Descriptions come from listings and guides, not from timed play. See [CREW_GOALS](CREW_GOALS.md) for the top ten Top Playing Now games and what we already built from them.
+
+| Game | Chart position | Pattern seen in the listing or guides | Use here |
+|---|---|---|---|
+| Steal An Egg | Top Playing Now 3 | Rare eggs everyone can see and chase | Chase pets must be recognizable from across the map |
+| Blox Fruits | Top Trending desktop 2, Playing 2 | Named powers with a clear signature move | One readable skill pose per pet |
+| Bee Swarm Simulator | Top Trending desktop 3, Playing 8 | Companions show progress in the world | Pets need a strong follower silhouette |
+| Surf Giant Wave | Top Trending low-end phone 4 | A huge simple shape reads on a small screen | Big forms first, small detail second |
+| Adopt Me! | Playing 5 | Pets as identity | Idle behavior with personality |
+
+First-60-seconds and cinematic observations need someone to play these games. They are left open instead of guessed.
