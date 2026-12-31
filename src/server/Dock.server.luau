@@ -31,7 +31,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isTransitioning(player))
+        return p~=nil and p.ready==true and not Profiles.isShadow(p) and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isTransitioning(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -46,7 +46,7 @@ if hasMap and hasEvidence then
     evidenceWriter=Evidence.bind(function(player)
         local p=roster[player]
         local char=player.Character
-        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last
+        if not player.Parent or not p or not p.ready or Profiles.isShadow(p) or p.faultCharacter or not p.last
             or not char or p.character~=char or now()<p.waitUntil
             or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isTransitioning(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
@@ -138,6 +138,7 @@ local function bits(data,count)
     return table.concat(t)
 end
 local function sync(player,p)
+    if not Profiles.shadowReconcile(player,p) then return false end
     local flock={}
     for i,id in ipairs(p.flock) do
         flock[i]=tostring(All.Spots[id].kind)..(if p.carriedGold[id] then "g" else "")
@@ -173,8 +174,10 @@ local function sync(player,p)
     player:SetAttribute("Order",p.order)
     player:SetAttribute("OrderCount",p.orderCount)
     scoreboard(player,p)
+    return true
 end
 local function tellNews(player,p)
+    if not Profiles.shadowReconcile(player,p) then return end
     if #p.news==0 then return end
     for _,item in ipairs(p.news) do
         if item[1]=="Rank" then rankTag(player,p) end
@@ -400,6 +403,7 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
     Net.Feedback:FireClient(player,event,lost)
 end
 local function updateRemote(player,p,root,human,t,current,frameDt)
+    if Profiles.isShadow(p) then Profiles.failShadow(player,p);return end
     local route=remoteRoute(current)
     if not route then return end
     local corrected=recoverHitch(player,p,root,human,t,current,frameDt)
@@ -474,8 +478,10 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
     local event,value,score,finale=route.step(p,crew,t,at.X,at.Z,grounded and kind=="deck")
     if not event then publishEvidence(player,p,root,human);return end
     if event=="Home" then
-        publishCrew()
-        Pet.bank(player,value)
+        if not Profiles.isShadow(p) then publishCrew() end
+        local saved=Pet.bank(player,value)
+        if Profiles.isShadow(p) and saved~=true then Profiles.failShadow(player,p);return end
+        if Profiles.isShadow(p) then publishCrew() end
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
         if value==C.Limit then signal(player,p,"FullFlock") end
@@ -483,7 +489,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
     R.progress(p,C,event,0)
-    sync(player,p)
+    if not sync(player,p) then return end
     Net.Feedback:FireClient(player,event,value,score)
     if current=="stormglass" and finale then
         Net.Feedback:FireClient(player,"CitadelKeeper",Storm.FinaleXP)
@@ -533,7 +539,7 @@ if hasMap then
     Transit.bind({ready=ready,inspect=inspect,
         acceptPosition=function(player,source,e)
             local p=roster[player]
-            if not p or not p.ready or not p.last or now()<p.waitUntil or not e.grounded
+            if not p or not p.ready or Profiles.isShadow(p) or not p.last or now()<p.waitUntil or not e.grounded
                 or zone(player)~=source or now()-p.last.time>.16 then return false end
             local char=player.Character
             local r=char and char:FindFirstChild("HumanoidRootPart")
@@ -601,7 +607,12 @@ local function starterFail(player,p,root,human,t)
     Net.Feedback:FireClient(player,"Splash",lost)
 end
 local function update(player,p,t,frameDt)
-    if R.refresh(p,t) then sync(player,p) end
+    if Profiles.isShadow(p) then
+        if not Profiles.shadowCanMove(p) then return end
+        -- Single-player shadow QA has no cross-profile crew bonus.
+        crew.count,crew.untilTime,crew.last=0,0,nil
+    end
+    if R.refresh(p,t) and not sync(player,p) then return end
     if not player.Character then invalidateEvidence(player);Pet.cancel(player); return end
     if t<p.waitUntil then invalidateEvidence(player);return end
     local root,human=prepare(player,p,player.Character)
@@ -697,18 +708,26 @@ local function update(player,p,t,frameDt)
     end
     if not event then publishEvidence(player,p,root,human);return end
     if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(player,p,root,human,t) end
+    local shadowBank=event=="Home" and Profiles.isShadow(p)
+    if shadowBank then
+        -- Include the accepted bank's order XP in the same durable record
+        -- before any reward publication. Ordinary practice retains its order.
+        R.progress(p,C,event,0)
+    end
     if event=="Home" then
-        publishCrew()
-        Pet.bank(player,value)
+        if not shadowBank then publishCrew() end
+        local saved=Pet.bank(player,value)
+        if shadowBank and saved~=true then Profiles.failShadow(player,p);return end
+        if shadowBank then publishCrew() end
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
         if value==C.Limit then signal(player,p,"FullFlock") end
     end
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
-    R.progress(p,C,event,if event=="Leap" then score else 0)
-    if event=="Home" then R.buddy(p,C,crew,t,value) end
-    sync(player,p)
+    if not shadowBank then R.progress(p,C,event,if event=="Leap" then score else 0) end
+    if event=="Home" and not Profiles.isShadow(p) then R.buddy(p,C,crew,t,value) end
+    if not sync(player,p) then return end
     Net.Feedback:FireClient(player,event,value,score)
     if event~="Splash" and event~="Wave" then publishEvidence(player,p,root,human) end
 end
@@ -750,12 +769,13 @@ local function join(player)
     end
     local holdConnection=player.CharacterAdded:Connect(hold)
     if player.Character then task.spawn(hold,player.Character) end
-    Profiles.load(player,p)
-    Pet.join(player,p)
+    local loaded=Profiles.load(player,p)
+    if loaded~=false then Pet.join(player,p) end
     holdConnection:Disconnect()
-    if held and held.Parent then held.Anchored=false end
+    if held and held.Parent and loaded~=false then held.Anchored=false end
+    if loaded==false then return end
     if not player.Parent or roster[player]~=p then return end
-    sync(player,p)
+    if not sync(player,p) then return end
     Mission.start(p)
     p.ready=true
 end
@@ -774,7 +794,7 @@ Players.PlayerRemoving:Connect(function(player)
         if p.evidenceDeath then p.evidenceDeath:Disconnect() end
         pending+=1
         Pet.leave(player)
-        Profiles.flush(player,p)
+        Profiles.flush(player,p,true)
         pending-=1
     end
 end)
@@ -783,7 +803,7 @@ game:BindToClose(function()
         pending+=1
         task.spawn(function()
             Pet.leave(pl)
-            Profiles.flush(pl,p)
+            Profiles.flush(pl,p,true)
             pending-=1
         end)
     end
@@ -804,7 +824,7 @@ Run.Heartbeat:Connect(function(frameDt)
     local spot,_,number=C.golden(t)
     crew.golden,crew.goldNumber=spot,number
     for pl,p in pairs(roster) do
-        if p.ready and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
+        if p.ready and Profiles.shadowCanMove(p) and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
             local ok,why=pcall(update,pl,p,t,frameDt)
             if not ok then
                 -- Quarantine this character, not every other player; fail
@@ -823,7 +843,7 @@ Run.Heartbeat:Connect(function(frameDt)
     end
     -- After every player has moved, so a shared bonus reaches both screens together.
     for pl,p in pairs(roster) do
-        if p.ready then
+        if p.ready and Profiles.shadowReconcile(pl,p) then
             Mission.advance(p,C)
             tellNews(pl,p)
         end

@@ -6,6 +6,7 @@ local Players=game:GetService("Players")
 local C=require(Rep.Shared.Config)
 local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
+local Profiles=require(script.Parent:WaitForChild("Profiles"))
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
 local W=require(Rep.Shared.ExpeditionWearables)
@@ -84,7 +85,7 @@ local function expeditionState(s)
    table.insert(catalog,{id=item.id,name=item.name,currency=item.currency,cost=item.cost,physical=item.physical,prestige=item.prestige,slot=W.Items[item.id].slot,owned=owned,unlocked=unlocked,affordable=balance>=item.cost,canBuy=not s.failed and not owned and unlocked and balance>=item.cost})
   end
  end
- local permitsAvailable=not s.failed and routeCertificatesAvailable()
+ local permitsAvailable=not s.failed and not Profiles.isShadow(s.rescue) and routeCertificatesAvailable()
  return {version=1,gems=d.gems,prestige=d.prestige,voyage=X.voyage(d,proof),physical=proof.physical,xp=proof.xp,
   achievements=goals,wheelEntitlements=entitlements,wheelRewards=X.WheelRewards,accessories=table.clone(d.accessories),
   lastReceipt=s.lastExpedition,purchasesEnabled=not s.failed,accessoryEffectsAvailable=not s.failed,crewPairsAvailable=false,
@@ -94,6 +95,10 @@ local function expeditionState(s)
 end
 local function send(pl,s,msg)
  if not pl.Parent then return end
+ if Profiles.isShadow(s.rescue) then
+  s.data=Profiles.shadowData(s.rescue) or s.data
+  if Profiles.shadowFailed(s.rescue) then s.failed=true;msg="Shadow QA unavailable - rejoin" end
+ end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
  pl:SetAttribute("PetTokens",s.data.tokens)
  local stats=Rules.stats(s.data)
@@ -133,6 +138,23 @@ end
 local function op(pl,s,kind,data,serverReceipt)
  if not s.ready or s.busy or s.failed then return false end
  s.busy=true
+ if Profiles.isShadow(s.rescue) then
+  if not Profiles.shadowReconcile(pl,s.rescue) then s.busy=false;s.failed=true;return false end
+  local request
+  if kind=="hatch" then request={kind="hatch",egg=data.eggId,roll=data.roll,variantRoll=data.variantRoll,eventTime=data.eventTime}
+  elseif kind=="expedition" then request={kind=data.action,key=data.key,roll=data.roll,expectedPrestige=data.expectedPrestige,confirm=data.confirm}
+  elseif kind=="equipSlots" then request={kind=kind,slots=table.clone(data.slots)}
+  elseif kind=="equip" then request={kind=kind,pet=data.pet}
+  elseif kind=="fuse" then request={kind=kind,key=data.key}
+  end
+  if not request then s.busy=false;return false end
+  local record,why,accepted,receiptId=Profiles.shadowRequest(pl,s.rescue,request)
+  s.busy=false
+  if not record then s.failed=true;send(pl,s,"Shadow QA unavailable - rejoin");return false end
+  s.data=record.pets
+  if kind=="expedition" then return accepted,record.pets.expedition.receipts[receiptId],why,receiptId end
+  return if accepted then (record.pets.awards[receiptId] or true) else false,record.pets.awardDetails[receiptId]
+ end
  data.id=serverReceipt or Http:GenerateGUID(false); data.kind=kind; data.time=os.time()
  -- Same pure atomic transition used by a future UpdateAsync callback; practice only.
  local ok,d,why=pcall(Rules.apply,s.data,P.StarterTokens,data)
@@ -143,11 +165,11 @@ local function op(pl,s,kind,data,serverReceipt)
  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
 end
 function Pet.join(pl,p)
- local s={data=fresh(),rescue=p,ready=false,failed=liveBlocked,marks={},generation=0,cooldown=0,nextAction=0}
+ local s={data=Profiles.shadowData(p) or fresh(),rescue=p,ready=false,failed=liveBlocked,marks={},generation=0,cooldown=0,nextAction=0}
  states[pl]=s
  if states[pl]~=s or not pl.Parent then return end
  s.ready=true
- pl:SetAttribute("PetStorage",if s.failed then "Unavailable" else "Practice")
+ pl:SetAttribute("PetStorage",if s.failed then "Unavailable" elseif Profiles.isShadow(p) then "Shadow QA (test only)" else "Practice")
  send(pl,s,if s.failed then "Pet storage unavailable" else nil)
 end
 function Pet.leave(pl)
@@ -163,6 +185,14 @@ function Pet.bank(pl,n)
  if pl:GetAttribute("SecretObbyActive")==true then return end
  local s=states[pl]
  if not s or not s.ready or s.failed or s.leaving then return end
+ if Profiles.isShadow(s.rescue) then
+  local before=Profiles.shadowData(s.rescue)
+  local record,_,accepted=Profiles.shadowBank(pl,s.rescue,n)
+  if not record or not accepted then s.failed=true;return false end
+  s.data=record.pets
+  send(pl,s,"+"..(s.data.tokens-before.tokens).." pet tokens / +"..(s.data.creditedDucks-before.creditedDucks).." duck credits")
+  return true
+ end
  -- Practice transitions have no yielding storage callback. Capture one exact
  -- loadout/prestige/carry snapshot and commit the same physical bank immediately.
  -- Do not aggregate snapshots across equip/prestige changes.
@@ -176,7 +206,7 @@ function Pet.grantObbyCredits(pl,runId,amount)
  if pl:GetAttribute("SecretObbyActive")~=true then return false end
  if amount~=350 or type(runId)~="string" or #runId==0 or #runId>100 or not string.match(runId,"^[%w_%-]+$") then return false end
  local s=states[pl]
- if not s or s.leaving then return false end
+ if not s or s.leaving or Profiles.isShadow(s.rescue) then return false end
  if op(pl,s,"obbyCredit",{credited=350},"obby:"..runId) then send(pl,s,"+350 secret obby duck credits"); return true end
  return false
 end
@@ -380,7 +410,7 @@ function Pet.install(roster,sync,sharedCrew)
  Net.PetAction.OnServerEvent:Connect(function(pl,action,arg,mode)
    if pl:GetAttribute("SecretObbyActive")==true then return end
    local p=roster[pl]; local s=states[pl]
-   if not p or not p.ready or not s or not s.ready or s.leaving then return end
+   if not p or not p.ready or not Profiles.shadowCanMove(p) or not s or not s.ready or s.leaving then return end
    if type(action)~="string" or clock()<s.nextAction then return end
    s.nextAction=clock()+.15
    if action=="State" then send(pl,s); return end
@@ -400,7 +430,13 @@ function Pet.install(roster,sync,sharedCrew)
      else
        if not W.validSlot(arg) then return end; slot,id=arg,""
      end
-     local nextData,ok=Rules.setWearable(s.data,P.StarterTokens,slot,id)
+     local nextData,ok
+     if Profiles.isShadow(p) then
+       if not Profiles.shadowReconcile(pl,p) then s.failed=true;return end
+       local record,_,accepted=Profiles.shadowRequest(pl,p,{kind="wearable",slot=slot,item=id})
+       if not record then s.failed=true;return end
+       nextData,ok=record.pets,accepted
+     else nextData,ok=Rules.setWearable(s.data,P.StarterTokens,slot,id) end
      if not ok then send(pl,s,"Wearable not owned"); return end
      s.data=nextData
      send(pl,s,if id=="" then "Wearable removed" else "Wearable equipped")
@@ -411,7 +447,7 @@ function Pet.install(roster,sync,sharedCrew)
      if action=="BuyExpeditionItem" then
        if type(arg)~="string" or #arg>128 or mode~=nil then return end
        if Q.canBuy(arg) then
-         if not routeCertificatesAvailable() then send(pl,s,"Stormglass certificates unavailable"); return end
+         if Profiles.isShadow(p) or not routeCertificatesAvailable() then send(pl,s,"Stormglass certificates unavailable"); return end
        elseif not W.canBuy(arg) then return end
        request.action,request.key="buy",arg
      elseif action=="ClaimAchievement" then
