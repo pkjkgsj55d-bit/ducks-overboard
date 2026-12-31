@@ -4,6 +4,7 @@ local Run=game:GetService("RunService")
 local Analytics=game:GetService("AnalyticsService")
 local C=require(Rep.Shared.Config)
 local R=require(Rep.Shared.Rescue)
+local S=require(Rep.Shared.Stamina)
 local Profiles=require(script.Parent.Profiles)
 local Pet=require(script.Parent.PetService)
 local Net=Rep.Dock
@@ -132,6 +133,7 @@ local function prepare(player,p,model)
         p.last,p.inAirSince=nil,nil
         p.ground=nil
         human.WalkSpeed=C.Speed
+        p.stamina,p.sprinted,p.tired=S.new(),nil,nil
         human.UseJumpPower=true
         human.JumpPower=58
         R.release(p,C,now(),false)
@@ -141,6 +143,22 @@ local function prepare(player,p,model)
     end
     return root,human
 end
+-- Fatigue is decided here. A client can only ask to sprint.
+local function exert(player,p,human,t,x,z,previous)
+    local s=p.stamina
+    local dt=if previous then t-previous.time else 0
+    local moving=previous~=nil and dt>0 and math.sqrt((x-previous.x)^2+(z-previous.z)^2)/dt>3
+    if S.step(s,dt,p.wantsSprint,moving,#p.flock,x*x+z*z<=C.Bank^2) then p.sprinted=t end
+    human.WalkSpeed=S.speed(s)
+    if p.tired~=s.winded then
+        p.tired=s.winded
+        player:SetAttribute("Winded",s.winded)
+    end
+    if t>=(p.nextStamina or 0) then
+        p.nextStamina=t+.3
+        player:SetAttribute("Stamina",math.floor(s.value+.5))
+    end
+end
 local function update(player,p,t)
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then Pet.cancel(player); return end
@@ -149,7 +167,7 @@ local function update(player,p,t)
     if not root then Pet.cancel(player); return end
     local pos=root.Position
     local x,y,z=pos.X,pos.Y,pos.Z
-    local ok,credit=R.validStep(p.last,x,y,z,t)
+    local ok,credit=R.validStep(p.last,x,y,z,t,if p.sprinted and t-p.sprinted<1 then S.Allowance else S.WalkAllowance)
     if not ok or y>23 then
         Pet.cancel(player)
         local lost=R.release(p,C,t,false)
@@ -160,6 +178,7 @@ local function update(player,p,t)
     end
     local previous=p.last
     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
+    exert(player,p,human,t,x,z,previous)
     if human.FloorMaterial~=Enum.Material.Air and y>=7 and y<11 then p.ground=y end
     -- Every walkable surface is at C.Floor, so body size gives a safe standing height for any avatar.
     local legs=if human.RigType==Enum.HumanoidRigType.R6 then 2+human.HipHeight else human.HipHeight
@@ -205,6 +224,10 @@ Net.Swap.OnServerEvent:Connect(function(player)
     p.nextSwap=now()+.6
     R.skip(p)
     sync(player,p)
+end)
+Net.Sprint.OnServerEvent:Connect(function(player,wants)
+    local p=roster[player]
+    if p and type(wants)=="boolean" then p.wantsSprint=wants end
 end)
 local function join(player)
     if roster[player] then return end

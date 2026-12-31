@@ -46,12 +46,12 @@ function R.refresh(p,t)
     end
     return dirty
 end
-function R.validStep(last,x,y,z,t)
+function R.validStep(last,x,y,z,t,allowance)
     if not (math.abs(x)<=125 and math.abs(z)<=125 and y>=-10 and y<=54) then return false end
     if not last then return x*x+z*z<=24^2 end
     local d=math.clamp(t-last.time,0,1)
     -- Small burst budget for batched character replication, not a per-frame allowance.
-    local nextCredit=math.min(11,last.credit+d*26)-math.sqrt((last.x-x)^2+(last.z-z)^2)
+    local nextCredit=math.min(11,last.credit+d*(allowance or 26))-math.sqrt((last.x-x)^2+(last.z-z)^2)
     if nextCredit < 0 or math.abs(y-last.y)>12+70*d then return false end
     return true,nextCredit
 end
