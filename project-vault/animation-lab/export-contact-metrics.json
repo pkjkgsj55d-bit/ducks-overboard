@@ -1,0 +1,191 @@
+{
+  "bones": 24,
+  "boneOrder": [
+    "Root",
+    "Hips",
+    "Chest",
+    "Neck",
+    "Head",
+    "Jaw",
+    "EarL",
+    "EarR",
+    "FL1",
+    "FL2",
+    "FL3",
+    "FR1",
+    "FR2",
+    "FR3",
+    "BL1",
+    "BL2",
+    "BL3",
+    "BR1",
+    "BR2",
+    "BR3",
+    "Tail1",
+    "Tail2",
+    "Tail3",
+    "Tail4"
+  ],
+  "pieces": 43,
+  "triangles": 11870,
+  "uniqueCrossBoneCoords": 513,
+  "thresholdStuds": -0.005,
+  "cases": {
+    "A-24Hz": {
+      "clip": "Skill",
+      "seconds": 2.0,
+      "samples": 49,
+      "packedBytes": 18816,
+      "sha256": "28f4a74fd1fa12870a461fda7efaa70656f1f71e6686e7ee6a38b848b6157338",
+      "file": "RedlineJackal-A-24Hz.skill.bin",
+      "paws": {
+        "FL3": {
+          "minY": -0.243658,
+          "maxY": 0.612014,
+          "belowFloorSamples": 50
+        },
+        "FR3": {
+          "minY": -0.244025,
+          "maxY": 0.593764,
+          "belowFloorSamples": 54
+        },
+        "BL3": {
+          "minY": -0.295209,
+          "maxY": 0.476477,
+          "belowFloorSamples": 50
+        },
+        "BR3": {
+          "minY": -0.295168,
+          "maxY": 0.461282,
+          "belowFloorSamples": 54
+        }
+      },
+      "holdFraction": 0.44,
+      "holdPawMinY": {
+        "FL3": 0.126689,
+        "FR3": 0.175215,
+        "BL3": 0.14686,
+        "BR3": 0.15291
+      },
+      "sharedJointCoordinateMaxSeparation": 0.237432,
+      "sharedJointCoordinateMeanSeparation": 0.036878
+    },
+    "A-60Hz": {
+      "clip": "Skill",
+      "seconds": 2.0,
+      "samples": 121,
+      "packedBytes": 46464,
+      "sha256": "70af25622a29c647a1033ff7a7427e7191af2e2ddcdbcb0c19237169bfa0b249",
+      "file": "RedlineJackal-A-60Hz.skill.bin",
+      "paws": {
+        "FL3": {
+          "minY": -0.250863,
+          "maxY": 0.644359,
+          "belowFloorSamples": 52
+        },
+        "FR3": {
+          "minY": -0.250863,
+          "maxY": 0.630422,
+          "belowFloorSamples": 55
+        },
+        "BL3": {
+          "minY": -0.298022,
+          "maxY": 0.477931,
+          "belowFloorSamples": 51
+        },
+        "BR3": {
+          "minY": -0.298045,
+          "maxY": 0.461282,
+          "belowFloorSamples": 58
+        }
+      },
+      "holdFraction": 0.44,
+      "holdPawMinY": {
+        "FL3": 0.130865,
+        "FR3": 0.18011,
+        "BL3": 0.142034,
+        "BR3": 0.160193
+      },
+      "sharedJointCoordinateMaxSeparation": 0.240016,
+      "sharedJointCoordinateMeanSeparation": 0.036849
+    },
+    "B2-24Hz": {
+      "clip": "Skill",
+      "seconds": 2.0,
+      "samples": 49,
+      "packedBytes": 18816,
+      "sha256": "99257565ebf1cd6dfcce1a4097f3c1490f06e61edb2e51756c18cbfc829728cf",
+      "file": "RedlineJackal-B2-24Hz.skill.bin",
+      "paws": {
+        "FL3": {
+          "minY": 0.0002,
+          "maxY": 0.1862,
+          "belowFloorSamples": 0
+        },
+        "FR3": {
+          "minY": -0.004573,
+          "maxY": 0.00024,
+          "belowFloorSamples": 0
+        },
+        "BL3": {
+          "minY": 0.0008,
+          "maxY": 0.00081,
+          "belowFloorSamples": 0
+        },
+        "BR3": {
+          "minY": 0.0008,
+          "maxY": 0.00081,
+          "belowFloorSamples": 0
+        }
+      },
+      "holdFraction": 0.44,
+      "holdPawMinY": {
+        "FL3": 0.0002,
+        "FR3": 0.0002,
+        "BL3": 0.0008,
+        "BR3": 0.0008
+      },
+      "sharedJointCoordinateMaxSeparation": 0.298728,
+      "sharedJointCoordinateMeanSeparation": 0.025217
+    },
+    "B2-60Hz": {
+      "clip": "Skill",
+      "seconds": 2.0,
+      "samples": 121,
+      "packedBytes": 46464,
+      "sha256": "e34e80214d71bcf6357f656963dc771609795941b3f2a1a26395ee7a82ebfa75",
+      "file": "RedlineJackal-B2-60Hz.skill.bin",
+      "paws": {
+        "FL3": {
+          "minY": 0.0002,
+          "maxY": 0.1912,
+          "belowFloorSamples": 0
+        },
+        "FR3": {
+          "minY": 0.0002,
+          "maxY": 0.0002,
+          "belowFloorSamples": 0
+        },
+        "BL3": {
+          "minY": 0.0008,
+          "maxY": 0.0008,
+          "belowFloorSamples": 0
+        },
+        "BR3": {
+          "minY": 0.0008,
+          "maxY": 0.0008,
+          "belowFloorSamples": 0
+        }
+      },
+      "holdFraction": 0.44,
+      "holdPawMinY": {
+        "FL3": 0.0002,
+        "FR3": 0.0002,
+        "BL3": 0.0008,
+        "BR3": 0.0008
+      },
+      "sharedJointCoordinateMaxSeparation": 0.298728,
+      "sharedJointCoordinateMeanSeparation": 0.025527
+    }
+  }
+}

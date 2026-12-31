@@ -1,0 +1,108 @@
+{
+  "sourceSha256": "7a39d4e765e614990c4e2e2e6e2c5e1aee32bae0624d32ce17415a5963d68d3f",
+  "prefixSha256": "59839978f33b17e3b714ef271ae173a0ce7a94056ccba1240d07a7a4b91a7819",
+  "prefixBytes": 216399,
+  "sourceBytes": 235215,
+  "chunks": 2,
+  "pieces": 43,
+  "triangles": 11870,
+  "cases": {
+    "CURRENT-24Hz": {
+      "clipSha256": "28f4a74fd1fa12870a461fda7efaa70656f1f71e6686e7ee6a38b848b6157338",
+      "clipBytes": 18816,
+      "samples": 49,
+      "paws": {
+        "11": {
+          "minY": -0.243658,
+          "maxY": 0.612014,
+          "belowFloorSamples": 50,
+          "holdY": 0.126689
+        },
+        "14": {
+          "minY": -0.244024,
+          "maxY": 0.593764,
+          "belowFloorSamples": 54,
+          "holdY": 0.175216
+        },
+        "17": {
+          "minY": -0.29521,
+          "maxY": 0.476477,
+          "belowFloorSamples": 50,
+          "holdY": 0.14686
+        },
+        "20": {
+          "minY": -0.295169,
+          "maxY": 0.461282,
+          "belowFloorSamples": 54,
+          "holdY": 0.15291
+        }
+      }
+    },
+    "B2-24Hz": {
+      "clipSha256": "99257565ebf1cd6dfcce1a4097f3c1490f06e61edb2e51756c18cbfc829728cf",
+      "clipBytes": 18816,
+      "samples": 49,
+      "syntheticPayloadBytes": 235215,
+      "syntheticSha256": "fec52df0094e3b1b8476bb6198e3a3f21742a6a98bfae590a37bd1ad5d8b60ae",
+      "paws": {
+        "11": {
+          "minY": 0.0002,
+          "maxY": 0.1862,
+          "belowFloorSamples": 0,
+          "holdY": 0.0002
+        },
+        "14": {
+          "minY": -0.004573,
+          "maxY": 0.00024,
+          "belowFloorSamples": 0,
+          "holdY": 0.0002
+        },
+        "17": {
+          "minY": 0.0008,
+          "maxY": 0.00081,
+          "belowFloorSamples": 0,
+          "holdY": 0.0008
+        },
+        "20": {
+          "minY": 0.0008,
+          "maxY": 0.00081,
+          "belowFloorSamples": 0,
+          "holdY": 0.0008
+        }
+      }
+    },
+    "B2-60Hz": {
+      "clipSha256": "e34e80214d71bcf6357f656963dc771609795941b3f2a1a26395ee7a82ebfa75",
+      "clipBytes": 46464,
+      "samples": 121,
+      "syntheticPayloadBytes": 262863,
+      "syntheticSha256": "9c5aa2431bd0db50d41b077117ad7d22f01790b1815b8467ffddbcb086fdd157",
+      "paws": {
+        "11": {
+          "minY": 0.0002,
+          "maxY": 0.1912,
+          "belowFloorSamples": 0,
+          "holdY": 0.0002
+        },
+        "14": {
+          "minY": 0.0002,
+          "maxY": 0.0002,
+          "belowFloorSamples": 0,
+          "holdY": 0.0002
+        },
+        "17": {
+          "minY": 0.0008,
+          "maxY": 0.0008,
+          "belowFloorSamples": 0,
+          "holdY": 0.0008
+        },
+        "20": {
+          "minY": 0.0008,
+          "maxY": 0.0008,
+          "belowFloorSamples": 0,
+          "holdY": 0.0008
+        }
+      }
+    }
+  }
+}
