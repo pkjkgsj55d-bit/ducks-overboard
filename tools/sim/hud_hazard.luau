@@ -41,4 +41,31 @@ for _,x in ipairs(gui:GetDescendants()) do
     if x:IsA("TextLabel") and x.Text=="Get out of the water!" and x.Parent.Visible then found=true end
 end
 assert(found,"visible water cue missing")
-print("PASS real Lookout journal auto-close and visible water warning")
+assert(gui.DisplayOrder==5,"urgent water warning must elevate above ordinary HUD")
+-- The strict client mock does not mount PetClient. Match its actual ScreenGui
+-- order and modal attribute so this catches cross-ScreenGui overlap regressions.
+local petOrder=tonumber(SRC.PetClient:match("DisplayOrder=(%d+)"))
+assert(petOrder==4,"PetLookout layering changed; re-review urgent overlap")
+local petGui=Instance.new("ScreenGui") petGui.Name="PetLookout" petGui.DisplayOrder=petOrder petGui.Parent=p.PlayerGui
+p:SetAttribute("LocalPetPanelOpen",true)
+for _=1,4 do put(12,-36,1.6) end
+assert(gui.Enabled and gui.DisplayOrder>petGui.DisplayOrder,"pet modal covers physical hazard")
+local warning
+for _,x in ipairs(gui:GetDescendants()) do
+    if x:IsA("TextLabel") and x.Text=="Get out of the water!" and x.Parent.Visible then warning=x end
+end
+assert(warning,"water warning hidden with pet modal open")
+-- A real hatch cinematic owns its own visual layer and temporarily disables Lookout.
+local cinema=Instance.new("ScreenGui") cinema.Name="HatchCinema" cinema.Parent=p.PlayerGui
+gui.Enabled=false
+for _=1,4 do put(12,-36,1.6) end
+assert(not gui.Enabled and gui.DisplayOrder==3,"danger must not enable or overdraw cinematic")
+cinema:Destroy() gui.Enabled=true
+for feet=1.6,6,.6 do put(10,-36,feet) end
+for _=1,10 do put(9,-36,6) end
+assert(gui.DisplayOrder==3,"normal display order did not restore on dry deck")
+assert(not warning.Parent.Visible,"normal pet modal should hide nonurgent HUD")
+p:SetAttribute("LocalPetPanelOpen",false)
+for _=1,4 do put(9,-36,6) end
+assert(gui.DisplayOrder==3 and warning.Parent.Visible,"normal HUD did not restore after modal close")
+print("PASS real Lookout journal auto-close, pet-modal hazard layering, cinematic exclusion and dry recovery")

@@ -561,7 +561,10 @@ local function render()
     crew.Text=reward
     crew.TextColor3=if boost>0 then gold else mint
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    if not root then
+        if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
+        return
+    end
     local v=root.Position
     local lane,r=C.locate(v.X,v.Z)
     local dist,eta,num=C.wave(t,lane)
@@ -613,7 +616,12 @@ local function render()
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
         if closeJournal then setBook(false); lastClose=t end
         top.Visible=showHud
+        toast.Visible=false
     end
+    -- PetLookout is layer 4 and can cover the upper HUD on short screens.
+    -- Elevate only urgent physical warnings; never interrupt a hatch cinematic.
+    local order=if danger and gui.Enabled and not gui.Parent:FindFirstChild("HatchCinema") then 5 else 3
+    if gui.DisplayOrder~=order then gui.DisplayOrder=order end
     if player:GetAttribute("Storage")=="Loading" and not danger then
         title,tip="Opening rescue log…","Your crew will be ready soon"
     end
