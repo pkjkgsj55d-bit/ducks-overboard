@@ -16,7 +16,8 @@ P.Gates=table.freeze({
     table.freeze({x=0,z=P.Along}),table.freeze({x=-P.Along,z=0}),
 })
 function P.onPad(x,z) return (x-P.Pad.x)^2+(z-P.Pad.z)^2<=P.Pad.r^2 end
-function P.new(start) return {leg=1,start=start} end
+-- Every path starts on the pad itself, never at the first position that happens to arrive.
+function P.new(start) return {leg=1,start=start,x=P.Pad.x,z=P.Pad.z,t=start,credit=P.Pad.r,deck=true} end
 function P.target(leg) return P.Gates[leg] or P.Pad end
 -- Checks the whole step since the last look, so nobody can run past a flag between two checks.
 local function passes(ax,az,x,z,at,reach)
@@ -30,7 +31,6 @@ end
 function P.step(run,x,y,z,t)
     if not (x==x and y==y and z==z) then run.held=true return nil end
     local deck=y>=P.Low and y<=P.High
-    if not run.x then run.x,run.z,run.t,run.credit,run.deck=x,z,t,P.Burst,deck return nil end
     -- The budget keeps filling from the last counted spot, so waiting is never faster than running.
     local credit=math.min(P.Burst,run.credit+math.max(0,t-run.t)*P.Pace)-math.sqrt((x-run.x)^2+(z-run.z)^2)
     if credit<0 or y>P.Sky then

@@ -36,4 +36,6 @@ go(run,P.Gates[2].x,P.Gates[2].z,20) check("and the race goes on from there",run
 run=start() go(run,0,0,20) go(run,0,-20,20) P.step(run,0,9,-50,run.now+.05) P.step(run,0,9,-20,run.now+.5) run.now+=.5
 check("a harbor correction back to the same spot is free",run.start==0 and not run.held)
 run=start() P.step(run,0/0,9,0,1) check("broken numbers are ignored",run.leg==1 and run.x==P.Pad.x)
+run=P.new(0) for i=1,4 do P.step(run,P.Gates[1].x,9,P.Gates[1].z,i*.05) end
+check("the first position to arrive cannot be the first flag",run.leg==1 and run.x==P.Pad.x)
 check("clock reads well",P.clock(65.27)=="1:05.2" and P.clock(9.99)=="0:09.9")
