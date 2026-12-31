@@ -57,20 +57,20 @@ local function sign(parent,x,y,z,title,subtitle,tint,range)
         Font=Enum.Font.Gotham,TextColor3=Color3.fromHex("E8F3FF"),Text=subtitle,TextScaled=true})
 end
 local palettes={
-    harbor={land="D6BA91",inner="C5A77A",water="79C4BE",trim="FFD27A",rock="777A77"},
-    coral={land="E0C49B",inner="C8AB7F",water="76C5BA",trim="E88779",rock="A47E6C"},
-    market={land="E1BD88",inner="C5A26D",water="76C6C2",trim="F7CA6B",rock="927E68"},
-    mangrove={land="D6BB93",inner="A1B58C",water="66BCAF",trim="78D9AD",rock="738A72"},
-    moon={land="D7C0A7",inner="A9A7BC",water="7CB9CD",trim="BDACEA",rock="868CA1"},
-    storm={land="454C68",inner="353F5D",water="5363A6",trim="ABB7FF",rock="262C48"},
+    harbor={land="F1D2A0",inner="C7E49B",water="6DE7D6",trim="FFCC55",rock="AABAA0"},
+    coral={land="F2D5A4",inner="F0B78B",water="58DDC6",trim="F56D77",rock="C3907A"},
+    market={land="F4CD87",inner="DDAB64",water="6FE6CE",trim="FFC743",rock="B89C78"},
+    mangrove={land="EBD3A0",inner="6DCD7D",water="4DD8BB",trim="24CA9D",rock="A0BC84"},
+    moon={land="F0D2C2",inner="C4ACDF",water="75DBE0",trim="AC7CF0",rock="A9A6C9"},
+    storm={land="8B9CE4",inner="626BC0",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
 }
 local function shelter(parent,x,z,tint,storm)
     disc(parent,"Rest pavilion inlay",x,6.06,z,9,.08,tint,false)
     for _,dx in ipairs({-6,6}) do for _,dz in ipairs({-5,5}) do
-        board(parent,"Pavilion column",x+dx,9.5,z+dz,.85,7,.85,if storm then "333B56" else "947759",false,Enum.Material.Wood)
+        board(parent,"Pavilion column",x+dx,9.5,z+dz,.85,7,.85,if storm then "4658A5" else "B28052",false,Enum.Material.Wood)
     end end
-    board(parent,"Pavilion roof",x,13.1,z,15,.8,13,if storm then "485A90" else tint,false,Enum.Material.SmoothPlastic)
-    board(parent,"Bench",x,7.5,z+3,8,.9,1.6,if storm then "7D88C7" else "B99362",false,Enum.Material.Wood)
+    board(parent,"Pavilion roof",x,13.1,z,15,.8,13,if storm then "7D85D8" else tint,false,Enum.Material.SmoothPlastic)
+    board(parent,"Bench",x,7.5,z+3,8,.9,1.6,if storm then "A9A2F0" else "DDA76D",false,Enum.Material.Wood)
 end
 local function palm(parent,x,z,tint)
     beam(parent,"Palm trunk",V(x,6,z),V(x+1.4,17,z),1.0,"9E7852",Enum.Material.Wood)
@@ -111,7 +111,7 @@ local function landmark(parent,p,pal,zone)
     elseif p.palette=="market" then
         for s=-1,1 do shelter(parent,lx+sideX*s*15,lz+sideZ*s*15,pal.trim,false) end
     elseif p.palette=="mangrove" then
-        for s=-1,1 do palm(parent,lx+sideX*s*11,lz+sideZ*s*11,"5A9279") end
+        for s=-1,1 do palm(parent,lx+sideX*s*11,lz+sideZ*s*11,"45C98A") end
     elseif p.palette=="moon" then
         for s=-1,1 do
             board(parent,"Moon lookout pillar",lx+sideX*s*5,11,lz+sideZ*s*5,2,10,2,"A6A0C9",false)
@@ -127,8 +127,8 @@ local function buildZone(zone)
     local w,d=sea.maxX-sea.minX,sea.maxZ-sea.minZ
     local cx,cz=(sea.maxX+sea.minX)/2,(sea.maxZ+sea.minZ)/2
     local isStorm=zone.id=="stormglass"
-    board(model,"Sea surface",cx,0,cz,w,6,d,if isStorm then "334B82" else "2D7187",false)
-    local bottom=board(model,"Wade floor",cx,1.1,cz,w,1,d,"A79A84",true)
+    board(model,"Sea surface",cx,0,cz,w,6,d,if isStorm then "349EE4" else "19B7DF",false)
+    local bottom=board(model,"Wade floor",cx,1.1,cz,w,1,d,"CBB99D",true)
     bottom.Transparency=1
     for _,p in ipairs(zone.islands) do
         local island=group(model,p.id)
@@ -141,7 +141,7 @@ local function buildZone(zone)
         if p.route~=0 then
             local d0=zone.routes[p.route]
             local size=if d0.dx==0 then V(18,.055,p.r*1.7) else V(p.r*1.7,.055,18)
-            part(island,"Central route inlay",V(p.x,6.10,p.z),size,if isStorm then "6877B3" else "C8A879",false,Enum.Material.WoodPlanks)
+            part(island,"Central route inlay",V(p.x,6.10,p.z),size,if isStorm then "9A9FF1" else "E9B980",false,Enum.Material.WoodPlanks)
         end
         for i=0,7 do
             local a=(i+.5)*math.pi/4
@@ -153,14 +153,14 @@ local function buildZone(zone)
     end
     for _,b in ipairs(zone.bridges) do
         local bridgeModel=group(model,b.id)
-        board(bridgeModel,"Walkable bridge",b.x,5.5,b.z,b.w,1,b.d,if isStorm then "4D5272" else "98704C",true,
+        board(bridgeModel,"Walkable bridge",b.x,5.5,b.z,b.w,1,b.d,if isStorm then "7779CD" else "DAA66A",true,
             if isStorm then Enum.Material.Slate else Enum.Material.WoodPlanks)
         local alongZ=b.dz~=0
         for _,s in ipairs({-1,1}) do
             local sx=b.x+(if alongZ then s*(b.w/2-.35) else 0)
             local sz=b.z+(if alongZ then 0 else s*(b.d/2-.35))
             board(bridgeModel,"Route fascia",sx,5.92,sz,if alongZ then .65 else b.w,.23,
-                if alongZ then b.d else .65,if isStorm then "9CA8FF" else "E5B879",false)
+                if alongZ then b.d else .65,if isStorm then "C39BFF" else "F5C579",false)
         end
         for _,s in ipairs({-.35,.35}) do
             local x=b.x+(if alongZ then 0 else s*b.w)
@@ -168,8 +168,8 @@ local function buildZone(zone)
             for _,side in ipairs({-1,1}) do
                 local px=x+(if alongZ then side*(b.w/2-1) else 0)
                 local pz=z+(if alongZ then 0 else side*(b.d/2-1))
-                disc(bridgeModel,"Bridge piling",px,4,pz,1.0,6,"795C46",false,Enum.Material.Wood)
-                disc(bridgeModel,"Bridge nav cap",px,7.15,pz,1.1,.3,if isStorm then "ABB7FF" else "EBC47B",false)
+                disc(bridgeModel,"Bridge piling",px,4,pz,1.0,6,"A96F43",false,Enum.Material.Wood)
+                disc(bridgeModel,"Bridge nav cap",px,7.15,pz,1.1,.3,if isStorm then "D1A4FF" else "FFC743",false)
             end
         end
     end
@@ -180,16 +180,16 @@ for _,zoneId in ipairs({"outer","stormglass"}) do buildZone(M.Zones[zoneId]) end
 local function ferry(name,x,z)
     local boat=group(root,name)
     board(boat,"Ferry keel",x,3.3,z,7.7,1.8,19,"1B3D57",false,Enum.Material.Wood)
-    board(boat,"Ferry hull",x,4.2,z,9,1.1,20,"357D8A",false,Enum.Material.SmoothPlastic)
-    board(boat,"Ferry deck",x,4.87,z,9.4,.26,20.3,"E1BC88",false,Enum.Material.WoodPlanks)
+    board(boat,"Ferry hull",x,4.2,z,9,1.1,20,"29B0C6",false,Enum.Material.SmoothPlastic)
+    board(boat,"Ferry deck",x,4.87,z,9.4,.26,20.3,"EDBE80",false,Enum.Material.WoodPlanks)
     board(boat,"Ferry cabin",x,6.4,z-3.5,6.4,2.8,6.8,"F0DFBA",false)
     board(boat,"Cabin windows",x,6.8,z-3.5,6.6,1.1,6.95,"5D9FBA",false,Enum.Material.Glass)
     board(boat,"Ferry roof",x,8.1,z-3.5,7.1,.6,7.8,"B68B58",false,Enum.Material.Wood)
     for _,s in ipairs({-1,1}) do
         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
     end
-    disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFD27A",false,Enum.Material.Neon)
-    sign(boat,x,11,z,"MAIN MAP FERRY","Short transit preview", "FFD27A",72)
+    disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFCC55",false,Enum.Material.Neon)
+    sign(boat,x,11,z,"MAIN MAP FERRY","Short transit preview", "FFCC55",72)
 end
 ferry("Starter Outer Harbor Ferry Boat",-29,101)
 ferry("Outer Harbor Return Ferry Boat",-43,1162)
@@ -200,7 +200,7 @@ for _,gate in ipairs(M.Gates) do
     local g=group(root,gate.id)
     g:SetAttribute("GateId",gate.id)
     g:SetAttribute("GateEnabled",false)
-    local tint=if gate.requiresEarnedUnlock or gate.from=="stormglass" then "ABB7FF" else "FFD27A"
+    local tint=if gate.requiresEarnedUnlock or gate.from=="stormglass" then "D1A4FF" else "FFCC55"
     local center=V(gate.x,6,gate.z)
     local cf=CFrame.lookAt(center,center+V(gate.nx,0,gate.nz))
     local function localAt(x,y,z) return (cf*CFrame.new(x,y,z)).Position end
@@ -208,10 +208,10 @@ for _,gate in ipairs(M.Gates) do
     for _,s in ipairs({-1,1}) do
         local x=s*(w/2-1.8)
         local at=localAt(x,(h-5)/2,0)
-        part(g,"Gate column",at,V(3.6,h-5,3.5),"333D59",false,Enum.Material.Metal,nil,cf*CFrame.new(x,(h-5)/2,0))
+        part(g,"Gate column",at,V(3.6,h-5,3.5),"32458A",false,Enum.Material.Metal,nil,cf*CFrame.new(x,(h-5)/2,0))
         local accent=localAt(x-s*.85,(h-5)/2,-1.79)
         part(g,"Column inlay",accent,V(.35,h-6,.15),tint,false,Enum.Material.Neon,nil,cf*CFrame.new(x-s*.85,(h-5)/2,-1.79))
-        part(g,"Pier foot",localAt(x,1.0,0),V(4.2,2,4.2),"59667B",false,Enum.Material.Slate,nil,cf*CFrame.new(x,1,0))
+        part(g,"Pier foot",localAt(x,1.0,0),V(4.2,2,4.2),"8792CD",false,Enum.Material.Slate,nil,cf*CFrame.new(x,1,0))
     end
     local function archPoint(i)
         local a=math.pi*(1-i/8)
@@ -219,7 +219,7 @@ for _,gate in ipairs(M.Gates) do
     end
     for i=0,7 do
         local a,b=archPoint(i),archPoint(i+1)
-        beam(g,"Arch segment",a,b,2.5,"53627F",Enum.Material.Metal,2.5)
+        beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5)
         beam(g,"Arch accent",a+V(0,.8,0),b+V(0,.8,0),.28,tint,Enum.Material.Neon)
     end
     sign(g,gate.x,6+h+3,gate.z,gate.title,
