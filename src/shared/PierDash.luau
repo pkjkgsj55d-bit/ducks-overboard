@@ -26,23 +26,20 @@ local function passes(ax,az,x,z,at,reach)
     return (ax+dx*s-at.x)^2+(az+dz*s-at.z)^2<=reach*reach
 end
 -- A racer's path must be unbroken. A move nobody could run is never counted, and neither is anything after it,
--- until the player is back where they were or the harbor has set them down in its middle.
+-- until the player is back near their last counted spot or the harbor has set them down in its middle.
 function P.step(run,x,y,z,t)
     if not (x==x and y==y and z==z) then run.held=true return nil end
     local deck=y>=P.Low and y<=P.High
     if not run.x then run.x,run.z,run.t,run.credit,run.deck=x,z,t,P.Burst,deck return nil end
-    if run.held then
-        local home=deck and x*x+z*z<=64
-        if not home and not (deck and (x-run.x)^2+(z-run.z)^2<=36) then return nil end
-        if home and run.x^2+run.z^2>64 then run.start-=P.Washed end
+    -- The budget keeps filling from the last counted spot, so waiting is never faster than running.
+    local credit=math.min(P.Burst,run.credit+math.max(0,t-run.t)*P.Pace)-math.sqrt((x-run.x)^2+(z-run.z)^2)
+    if credit<0 or y>P.Sky then
+        if not (deck and x*x+z*z<=64) then run.held=true return nil end
+        run.start-=P.Washed
         run.held,run.x,run.z,run.t,run.credit,run.deck=false,x,z,t,3,deck
         return nil
     end
-    local credit=math.min(P.Burst,run.credit+math.max(0,t-run.t)*P.Pace)-math.sqrt((x-run.x)^2+(z-run.z)^2)
-    if credit<0 or y>P.Sky then
-        run.held=true
-        return if y>P.Sky then nil else P.step(run,x,y,z,t)
-    end
+    run.held=false
     local hit=deck and run.deck and passes(run.x,run.z,x,z,P.target(run.leg),if run.leg>#P.Gates then P.Pad.r else P.Reach)
     run.x,run.z,run.t,run.credit,run.deck=x,z,t,credit,deck
     if not hit then return nil end
