@@ -172,10 +172,20 @@ for _,b in ipairs(group) do
 end
 -- Dry, pickup-free bypass along the old east pier, then the new safe
 -- horizontal connector and local bank axis. No forced transition/warp.
-for _,q in ipairs({{22,-5.7},{49,-5.7},{49,0},{61,0},{61,-5.7},
-    {110,-5.7},{110,0},{180,0},{180,58}}) do walk(group,q[1],q[2]) end
-for _,b in ipairs(group) do
-    check(held(b)==0 and saved(b)==before[b].saved,"new cell arrival bypass has no pickup/receipt")
+local calm=false
+for _=1,1800 do
+    local front,eta=C.wave(clock,2)
+    if not front and eta>=9 then calm=true;break end
+    step(1/30)
+end
+check(calm,"actual east pier calm route available")
+for _,q in ipairs({{19,-5.7},{47,-5.7},{49,0},{61,0},{64,-5.7},
+    {102,-5.7},{126,0},{180,0},{180,58}}) do
+    walk(group,q[1],q[2])
+    for _,b in ipairs(group) do
+        check(held(b)==0 and saved(b)==before[b].saved,
+            "new cell arrival bypass has no pickup/receipt at "..q[1]..","..q[2])
+    end
 end
 local id
 for i,s in ipairs(C.Spots) do if s.x==166 and s.z==33.5 then id=i end end
