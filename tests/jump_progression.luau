@@ -12,7 +12,7 @@ local function inv(species,variant,tier,n)
  end
  return s
 end
-local rarity={a="Common",b="Rare",m="Mythic"}
+local rarity={a="Common",b="Rare",m="Mythic",u="Uncommon",e="Epic",l="Legendary",s="Secret"}
 local bounds={minX=-125,maxX=125,minZ=-125,maxZ=125}
 local function ballistic(power,t) return power*t-.5*J.Gravity*t*t end
 test("baseline fixed gravity apex; beginner even max pets cannot reach giant",function()
@@ -44,6 +44,16 @@ test("verified four slots strongest-only cap 160; economy multipliers never affe
  assert(not J.entitlement(15,1500,p,rarity))
  assert(not J.entitlement(15,1500,inv("fake","Normal","Normal",1),rarity))
  assert(not J.entitlement(15,1500,inv("m","fake","Normal",1),rarity))
+end)
+test("new rarity boost preserves stage thresholds, strongest and 15 percent cap",function()
+ for id,bps in pairs({u=200,e=600,l=700,s=1000}) do
+  local normal=assert(J.entitlement(3,40,inv(id,"Normal","Normal",4),rarity))
+  assert(normal.stage==2 and normal.petBoostBps==bps)
+  local high=assert(J.entitlement(15,1500,inv(id,"eclipse","Prismatic",4),rarity))
+  assert(high.petBoostBps<=1500 and high.power<=160)
+ end
+ local beginner=assert(J.entitlement(1,100000,inv("s","eclipse","Prismatic",4),rarity))
+ assert(beginner.stage==1 and not J.crossingWindow(beginner.power,"giant",34))
 end)
 test("whole crest walking/sprint windows and landing: giant 2, breaker 3, tsunami 4/5",function()
  for _,v in ipairs({{82,"giant"},{104,"breaker"},{128,"tsunami"},{145,"tsunami"}}) do
@@ -116,5 +126,5 @@ test("horizontal burst budget unchanged; server-selected region required",functi
  assert(J.horizontal(edge,129,0,10.1,26,large))
  assert(not J.horizontal(edge,129,0,10.1,26,bounds))
 end)
-assert(count==9)
-print("Jump progression groups: "..count.."/9")
+assert(count==10)
+print("Jump progression groups: "..count.."/10")

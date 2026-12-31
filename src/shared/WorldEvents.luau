@@ -113,7 +113,7 @@ function E.hatchPool(pool, rarities, earnedTokenHatch, verifiedVariantSlots)
         assert(type(entry)=="table" and type(entry.id)=="string" and #entry.id>0 and not seen[entry.id])
         assert(whole(entry.weight,10000) and entry.weight>=1)
         local rarity=rarities[entry.id]
-        assert(rarity=="Common" or rarity=="Rare" or rarity=="Mythic","unknown rarity")
+        assert(rarity=="Common" or rarity=="Uncommon" or rarity=="Rare" or rarity=="Epic" or rarity=="Legendary" or rarity=="Mythic" or rarity=="Secret","unknown rarity")
         seen[entry.id]=true
         baseTotal+=entry.weight
         local weight=entry.weight*(if rarity=="Common" then 1 else luck)

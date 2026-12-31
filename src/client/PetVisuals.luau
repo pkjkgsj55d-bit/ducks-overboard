@@ -16,7 +16,7 @@ local PI=math.pi
 local ball,disc=Enum.PartType.Ball,Enum.PartType.Cylinder
 local metal,neon=Enum.Material.Metal,Enum.Material.Neon
 local ink=hex("10283D")
-local commonColors={sproutling=hex("76C979"),lantern=hex("FFD36A"),comet=hex("72ADF7"),gull=hex("E5E9F1")}
+local commonColors={tidecrab=hex("55C9C1"),ray=hex("C179FF"),nautilus=hex("E6A653"),oracle=hex("DF7DCC"),sproutling=hex("76C979"),lantern=hex("FFD36A"),comet=hex("72ADF7"),gull=hex("E5E9F1")}
 local palettes={
     Leviathan={hex("17264F"),hex("3F6BCE"),hex("B8F9FF")},
     Jackal={hex("202630"),hex("A1203E"),hex("FF5167")},
@@ -218,6 +218,58 @@ local function makePet(id,nativeOnly)
         for _,s in {-1,1} do
             wedge(p[2],V(s*.70,1.02,.47),V(.38,.36,.65),A(0,s*.65,s*.22),metal)
         end
+    elseif id=="tidecrab" then
+        orb(p[1],V(0,.72,.1),V(1.45,.70,1.12))
+        orb(p[2],V(0,.96,.08),V(1.30,.49,.98))
+        for _,s in {-1,1} do
+            local tag=joint("wing"..s,C(s*.60,.70,-.08))
+            orb(p[2],V(s*.93,.76,-.39),V(.63,.50,.56),nil,tag)
+            wedge(p[3],V(s*1.03,.88,-.64),V(.22,.36,.35),A(0,0,s*.35),nil,tag)
+            orb(black,V(s*.31,1.19,-.36),V(.19,.27,.18))
+            orb(cream,V(s*.31,1.25,-.44),V(.065,.065,.035))
+            for j=1,3 do
+                wedge(p[1],V(s*.83,.26,.23+j*.20-.4),V(.60,.28,.26),A(0,s*.35,s*.19),metal)
+            end
+        end
+    elseif id=="ray" then
+        orb(p[1],V(0,1.18,0),V(.92,.48,1.4))
+        orb(p[2],V(0,1.34,-.28),V(.85,.28,.81))
+        for _,s in {-1,1} do
+            local tag=joint("wing"..s,C(s*.32,1.2,0))
+            wedge(p[2],V(s*.88,1.19,.10),V(1.36,.22,1.25),A(0,s*.65,s*.13),nil,tag)
+            wedge(p[3],V(s*1.29,1.20,.29),V(.67,.12,.52),A(0,s*.4,s*.13),neon,tag)
+            orb(black,V(s*.24,1.42,-.54),V(.14,.12,.12))
+        end
+        local tag=joint("tail",C(0,1.18,.63))
+        wedge(p[2],V(0,1.14,1.03),V(.19,.18,1.04),A(.12,0,0),nil,tag)
+        orb(p[3],V(0,1.14,1.47),V(.20,.16,.22),neon,tag)
+    elseif id=="nautilus" then
+        orb(p[1],V(0,1.04,.08),V(1.48,1.43,1.58))
+        for j=1,8 do
+            local a=j*PI/4
+            orb(p[2],V(math.cos(a)*.61,1.04+math.sin(a)*.62,.33),V(.47,.39,.49),metal)
+        end
+        orb(p[3],V(0,1.06,.78),V(.54,.54,.18),neon)
+        orb(p[2],V(0,.69,-.63),V(.94,.64,.72))
+        for _,s in {-1,1} do
+            orb(black,V(s*.29,.83,-.91),V(.17,.18,.13))
+            for j=1,3 do
+                local tag=joint("head"..(s*3+j+4),C(s*.2,.58,-.83))
+                orb(p[2],V(s*(.12+j*.17),.42,-.98-j*.10),V(.21,.48,.24),nil,tag)
+            end
+        end
+    elseif id=="oracle" then
+        orb(p[1],V(0,1.35,0),V(.84,1.05,.82))
+        orb(p[3],V(0,1.54,-.43),V(.57,.39,.15),neon)
+        orb(black,V(0,1.54,-.53),V(.22,.17,.07))
+        for _,s in {-1,1} do
+            local tag=joint("wing"..s,C(s*.34,1.4,.08))
+            wedge(p[2],V(s*.68,1.7,.08),V(.72,.98,.35),A(0,s*.25,-s*.50),metal,tag)
+            wedge(p[3],V(s*.78,1.00,.16),V(.18,.69,.20),A(.3,0,s*.35),neon,tag)
+        end
+        local tag=joint("star",C(0,1.37,0))
+        for j=1,6 do local a=j*PI/3; orb(p[3],V(math.cos(a)*.91,.92+math.sin(a)*.32,math.sin(a)*.81),V(.16,.16,.16),neon,tag) end
+        wedge(p[2],V(0,.59,0),V(.47,.74,.43),A(0,PI/4,PI),metal)
     else
         -- Rounder, friendlier collection silhouettes provide contrast to the mythic rigs.
         orb(p[1],V(0,.80,.12),V(1.38,.98,1.42))
@@ -824,12 +876,20 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     reduced=lowFx(reduced)
     local k=kind(id)
     local p=palettes[k]
+    -- High-tier original native companions have their own short localized reveal,
+    -- not the four Mythic cinematic paths or extra camera movement.
+    local rank=({ray=1,nautilus=2,oracle=3})[id]
+    local newHigh=rank~=nil and not reduced
+    if rank then
+        local c=commonColors[id]
+        p={c:Lerp(ink,.62),c,c:Lerp(hex("FFF7D9"),.48)}
+    end
     if localOwner then visuals.skip() end
     local cam=workspace.CurrentCamera
     if not localOwner and cam and (cam.CFrame.Position-origin).Magnitude>100 then return function() end,0 end
     local rare=k~="Common"
-    local duration=if not rare then .90 elseif reduced then 1.3 else Cinema.Length
-    local f,kill=group("Hatch_"..k,duration+.5,owner or (localOwner and player or nil))
+    local duration=if newHigh then 1.22+.16*rank elseif not rare then .90 elseif reduced then 1.3 else Cinema.Length
+    local f,kill=group("Hatch_"..(if rank then id else k),duration+.5,owner or (localOwner and player or nil))
     if not f then return function() end,0 end
     local cancelled=false
     local conn,scene
@@ -1011,7 +1071,13 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
                     outline.Parent=pet.model
                     tween(outline,.48,{FillTransparency=1,OutlineTransparency=.78})
                 end
-                burst(f,origin+V(0,1,0),p[3],reduced and 5 or 14,3.4)
+                if newHigh then
+                    -- Two thin stationary/short-lived beam rings and one bounded emission.
+                    -- No camera cut, postprocessing pulse, or new per-frame allocation.
+                    ring(f,origin+V(0,.07,0),2.75+.22*rank,p[2],12,.48)
+                    ring(f,origin+V(0,.11,0),1.55+.18*rank,p[3],12,.35)
+                end
+                burst(f,origin+V(0,1,0),p[3],if reduced then 5 elseif newHigh then 14+rank*3 else 14,3.4)
                 snd(f,origin,k,2)
             end
         else

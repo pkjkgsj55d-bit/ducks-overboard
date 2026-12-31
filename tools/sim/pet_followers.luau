@@ -119,6 +119,19 @@ for i=2,4 do assert(fakeMeshActions[activeModels["Slot"..i.."_leviathan_Gold_met
 visuals.cancelSkill(me); advance(.2)
 assert(fakeMeshActions[activeModels.Slot1_leviathan_Gold_meteor]==nil,"cancel did not clear primary skill")
 publish(me,{gold,gold,diamond,prism}); advance(.3); equal(count(),4)
+-- Four distinct expanded species use bounded native geometry, not renamed ducks.
+local newSlots={copy("tidecrab","Normal","Normal"),copy("ray","meteor","Gold"),copy("nautilus","Normal","Diamond"),copy("oracle","eclipse","Prismatic")}
+publish(me,newSlots); advance(.3); equal(count(),4)
+for i,slot in ipairs(newSlots) do
+ local model=assert(names()["Slot"..i.."_"..slot.species.."_"..slot.tier.."_"..slot.variant])
+ local parts=0
+ for _,part in ipairs(model:GetDescendants()) do
+  if part:IsA("BasePart") then parts+=1; assert(part.Anchored and not part.CanCollide and not part.CanTouch and not part.CanQuery) end
+ end
+ assert(parts>=9 and parts<=32,slot.species)
+end
+local stable=created; advance(1); equal(created,stable)
+publish(me,{gold,gold,diamond,prism}); advance(.3); equal(count(),4)
 -- Legacy fallback and authoritative empty both work. Remove player and update old
 -- metadata afterwards: disconnected watchers cannot resurrect the models.
 local legacy,legacyRoot=addPlayer("Old",390,844,2); raw[legacy].p.UserId=99

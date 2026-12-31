@@ -10,10 +10,16 @@ local player=Players.LocalPlayer
 local folder=nil
 local shown=nil
 local ducks={}
+local beacons={}
+local beaconColors={Color3.fromHex("88EFFF"),Color3.fromHex("5EF1BF"),Color3.fromHex("FFD58A")}
+local beaconDark=Color3.fromHex("637294")
+local lastMarks,lastLow=nil,nil
 local function cleanup()
     for _,m in ipairs(ducks) do m:Destroy() end
     if folder then folder:Destroy(); folder=nil end
     table.clear(ducks)
+    table.clear(beacons)
+    lastMarks,lastLow=nil,nil
     shown=nil
 end
 local function shape(group,name,color,size,at,kind)
@@ -74,6 +80,17 @@ local function build(current,route)
     label.Font=Enum.Font.GothamBold;label.TextColor3=Color3.fromHex("FFF8E4");label.BackgroundColor3=Color3.fromHex(if storm then "32365E" else "16374A")
     label.BackgroundTransparency=.15;label.Parent=billboard
     local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,12);corner.Parent=label
+    if storm then
+        -- Three static, non-interfering local indicators north/east/west of bank.
+        -- No expensive lighting/particles; no attachment to movement or reward.
+        for i,routeDef in ipairs(zone.routes) do
+            local anchor=Vector3.new(zone.x+routeDef.dx*22,6,zone.z+routeDef.dz*22)
+            shape(folder,"Beacon pedestal "..i,Color3.fromHex("394175"),Vector3.new(3,1.2,3),anchor+Vector3.new(0,.6,0))
+            local gem=shape(folder,"Beacon signal "..i,Color3.fromHex("637294"),Vector3.new(2,2,2),anchor+Vector3.new(0,2.4,0))
+            gem.CFrame*=CFrame.Angles(0,math.pi/4,math.pi/4)
+            beacons[i]=gem
+        end
+    end
 end
 local last=0
 local connection=Run.Heartbeat:Connect(function()
@@ -86,6 +103,17 @@ local connection=Run.Heartbeat:Connect(function()
     last=t
     local bits=player:GetAttribute(if current=="stormglass" then "StormTaken" else "OuterTaken") or ""
     local low=player:GetAttribute("LowFX")==true
+    if current=="stormglass" then
+        local mark=player:GetAttribute("StormBeacons") or ""
+        if mark~=lastMarks or low~=lastLow then
+            for i,gem in ipairs(beacons) do
+                local lit=S.beaconRoute(mark,i)
+                gem.Color=if lit then beaconColors[i] else beaconDark
+                gem.Material=if lit and not low then Enum.Material.Neon else Enum.Material.SmoothPlastic
+            end
+            lastMarks,lastLow=mark,low
+        end
+    end
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     for i,s in ipairs(route.Spots) do
         local m=ducks[i]

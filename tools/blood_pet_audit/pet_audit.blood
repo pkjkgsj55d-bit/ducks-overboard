@@ -1,9 +1,9 @@
 namespace pet_audit
 
-pub fn harbor_weights() -> Vec<u64> { [3000,3000,1750,1750,250,250] }
-pub fn rift_weights() -> Vec<u64> { [2500,2500,2000,2000,500,500] }
-pub fn harbor_luck_weights() -> Vec<u64> { [652,652,3804,3804,544,544] }
-pub fn rift_luck_weights() -> Vec<u64> { [455,455,3636,3636,909,909] }
+pub fn harbor_weights() -> Vec<u64> { [1500,1500,1000,1000,3000,1000,500,200,200,100] }
+pub fn rift_weights() -> Vec<u64> { [1500,1500,1000,1000,3000,1000,500,200,200,100] }
+pub fn harbor_luck_weights() -> Vec<u64> { [205,205,1370,1370,4110,1370,685,274,274,137] }
+pub fn rift_luck_weights() -> Vec<u64> { [205,205,1370,1370,4110,1370,685,274,274,137] }
 
 pub fn event_odds() -> u64 { 2000 }
 pub fn duck_multiplier() -> u64 { 250 }
@@ -12,7 +12,7 @@ pub fn max_slots() -> u64 { 4 }
 pub fn fusion_cost() -> u64 { 3 }
 
 pub fn valid_pool(weights: Vec<u64>) -> bool {
-    if weights.len() != 6 { return false }
+    if weights.len() != 10 { return false }
     let total: u64 = 0
     for i in 0..weights.len() {
         let w = weights[i]
@@ -41,22 +41,22 @@ pub fn rescue_count(balance: u64, cost: u64, per_rescue: u64) -> Option<u64> {
     .Some(whole + 1)
 }
 
-// Independent rational allocation for the two actual six-species earned pools.
-// First two entries are Common; the next four are Rare/Mythic.
+// Independent rational allocation for the two actual ten-species earned pools.
+// First two entries are Common; the remaining eight are non-Common.
 priv fn adjusted_pool(weights: Vec<u64>, earned: bool, event_equipped: bool) -> Option<Vec<u64>> {
     if !valid_pool(weights) { return .None }
     let factor = if earned && event_equipped { luck_multiplier() } else { 1 }
-    let raw: Vec<u64> = Vec.filled(6, 0)
+    let raw: Vec<u64> = Vec.filled(10, 0)
     let total: u64 = 0
-    for i in 0..6 {
+    for i in 0..10 {
         raw[i] = weights[i] * (if i < 2 { 1 } else { factor })
         total += raw[i]
     }
-    let result: Vec<u64> = Vec.filled(6, 0)
-    let remainder: Vec<u64> = Vec.filled(6, 0)
-    let used: Vec<bool> = Vec.filled(6, false)
+    let result: Vec<u64> = Vec.filled(10, 0)
+    let remainder: Vec<u64> = Vec.filled(10, 0)
+    let used: Vec<bool> = Vec.filled(10, false)
     let allocated: u64 = 0
-    for i in 0..6 {
+    for i in 0..10 {
         let numerator = raw[i] * 10000
         result[i] = std.num.max(1, numerator / total)
         remainder[i] = numerator % total
@@ -64,7 +64,7 @@ priv fn adjusted_pool(weights: Vec<u64>, earned: bool, event_equipped: bool) -> 
     }
     while allocated < 10000 {
         let selected: u64 = 0
-        for i in 1..6 {
+        for i in 1..10 {
             if !used[i] && (used[selected] || remainder[i] > remainder[selected]) { selected = i }
         }
         if used[selected] { return .None }
@@ -74,7 +74,7 @@ priv fn adjusted_pool(weights: Vec<u64>, earned: bool, event_equipped: bool) -> 
     }
     while allocated > 10000 {
         let selected: u64 = 0
-        for i in 1..6 {
+        for i in 1..10 {
             if result[i] > result[selected] { selected = i }
         }
         if result[selected] <= 1 { return .None }
@@ -124,32 +124,32 @@ pub fn fusion_remaining(owned: u64, equipped: u64, tier: u64) -> Option<u64> {
 test "both eggs contain exactly ten thousand positive odds" {
     assert valid_pool(harbor_weights())
     assert valid_pool(rift_weights())
-    assert !valid_pool([0,1,2,3,4,9990])
-    assert !valid_pool([1,1,1,1,1,9994])
-    assert !valid_pool([1,1,1,1,1,9996])
+    assert !valid_pool([0,1,2,3,4,1,1,1,1,9986])
+    assert !valid_pool([1,1,1,1,1,1,1,1,1,9990])
+    assert !valid_pool([1,1,1,1,1,1,1,1,1,9992])
 }
 
 test "all forty thousand base and boosted roll outcomes match fixtures" {
     for pool in [harbor_weights(),rift_weights(),harbor_luck_weights(),rift_luck_weights()] {
-        let counts: Vec<u64> = Vec.filled(6, 0)
+        let counts: Vec<u64> = Vec.filled(10, 0)
         for roll in 1..=10000 {
             let .Some(slot) = roll_slot(pool, roll) else { assert false
                 return
             }
             counts[slot] += 1
         }
-        for i in 0..6 { assert counts[i] == pool[i] }
+        for i in 0..10 { assert counts[i] == pool[i] }
     }
 }
 
-test "interim actual rarity rates and last slots correct" {
+test "expanded actual rarity rates and last slots correct" {
     assert roll_slot(harbor_weights(), 0) == .None
     assert roll_slot(harbor_weights(), 10001) == .None
-    assert roll_slot(harbor_weights(), 9500) == .Some(3)
-    assert roll_slot(harbor_weights(), 9501) == .Some(4)
-    assert roll_slot(harbor_weights(), 9751) == .Some(5)
-    assert roll_slot(rift_weights(), 9001) == .Some(4)
-    assert roll_slot(rift_weights(), 9501) == .Some(5)
+    assert roll_slot(harbor_weights(), 9500) == .Some(6)
+    assert roll_slot(harbor_weights(), 9501) == .Some(7)
+    assert roll_slot(harbor_weights(), 9751) == .Some(8)
+    assert roll_slot(rift_weights(), 9001) == .Some(6)
+    assert roll_slot(rift_weights(), 9901) == .Some(9)
 }
 
 test "starter can hatch once and rescue path to next egg" {

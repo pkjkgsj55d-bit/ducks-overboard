@@ -33,17 +33,19 @@ function M.roll(pool, roll)
     end
     error("Invalid egg pool")
 end
+local rank={Common=1,Uncommon=2,Rare=3,Epic=4,Legendary=5,Mythic=6,Secret=7}
+local function qualifies(r,limit) return (rank[r] or 0)>=limit end
 function M.pick(pool,pets,d,guarantee,roll)
     local id=M.roll(pool,roll)
     local chase=(d.dryChase or 0)+1>=guarantee.chase
     local rare=(d.dryRare or 0)+1>=guarantee.rare
     local rarity=pets[id].rarity
-    if not chase and not (rare and rarity=="Common") then return id end
-    if chase and rarity=="Mythic" and not d.owned[id] then return id end
+    if not chase and not (rare and not qualifies(rarity,3)) then return id end
+    if chase and (rarity=="Secret" or (rarity=="Mythic" and not d.owned[id])) then return id end
     local choices,fresh={},{}
     for _,entry in ipairs(pool) do
         local r=pets[entry.id].rarity
-        if r=="Mythic" or (r=="Rare" and not chase) then
+        if r=="Mythic" or (qualifies(r,3) and not chase) then
             table.insert(choices,entry)
             if not d.owned[entry.id] then table.insert(fresh,entry) end
         end
@@ -58,6 +60,43 @@ function M.pick(pool,pets,d,guarantee,roll)
         if target<=0 then return entry.id end
     end
     return choices[#choices].id
+end
+-- Exact integer distribution of M.pick, including its pity remapping.
+-- Mapping is piecewise constant at base and proportional-choice boundaries.
+function M.actualOdds(pool,pets,d,guarantee)
+    local chase=(d.dryChase or 0)+1>=guarantee.chase
+    local rare=(d.dryRare or 0)+1>=guarantee.rare
+    if not chase and not rare then return pool end
+    local cuts={0,10000}
+    local choices,fresh={},{}
+    local acc=0
+    for _,entry in ipairs(pool) do
+        acc+=entry.weight; table.insert(cuts,acc)
+        local r=pets[entry.id].rarity
+        if r=="Mythic" or (qualifies(r,3) and not chase) then
+            table.insert(choices,entry)
+            if not d.owned[entry.id] then table.insert(fresh,entry) end
+        end
+    end
+    if chase and #fresh>0 then choices=fresh end
+    local total=0
+    for _,entry in ipairs(choices) do total+=entry.weight end
+    acc=0
+    for _,entry in ipairs(choices) do
+        acc+=entry.weight; table.insert(cuts,math.floor(acc*10000/total))
+    end
+    table.sort(cuts)
+    local counts={}
+    for i=2,#cuts do
+        local lo,hi=cuts[i-1],cuts[i]
+        if hi>lo then
+            local id=M.pick(pool,pets,d,guarantee,lo+1)
+            counts[id]=(counts[id] or 0)+hi-lo
+        end
+    end
+    local result={}
+    for _,entry in ipairs(pool) do table.insert(result,{id=entry.id,weight=counts[entry.id] or 0}) end
+    return result
 end
 local function mirror(inv)
     I.validate(inv)
@@ -287,8 +326,8 @@ function M.apply(old,starter,op)
         d.tokens-=op.cost
         d.awards[op.id]=pet
         d.awardDetails[op.id]={species=pet,variant=variant,tier="Normal",key=key}
-        d.dryRare=if rarity=="Rare" or rarity=="Mythic" then 0 else (d.dryRare or 0)+1
-        d.dryChase=if rarity=="Mythic" then 0 else (d.dryChase or 0)+1
+        d.dryRare=if qualifies(rarity,3) then 0 else (d.dryRare or 0)+1
+        d.dryChase=if qualifies(rarity,6) then 0 else (d.dryChase or 0)+1
     elseif op.kind=="equip" or op.kind=="equipSlots" then
         local slots=if op.kind=="equip" then legacySlots(d,op.pet) else op.slots
         if not slots then return d end

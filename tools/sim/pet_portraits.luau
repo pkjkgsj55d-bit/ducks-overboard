@@ -57,7 +57,7 @@ local function compare(view,id,w,h,animated)
  print("FIT",id,w,h,meshes,if a then string.format("%.3f/%.3f",a.width,a.height) else "inside camera",string.format("%.3f/%.3f",b.width,b.height))
  return a,b,meshes
 end
-local ids={"sproutling","lantern","comet","gull","leviathan","jackal","moth","hydra"}
+local ids={"sproutling","lantern","comet","gull","leviathan","jackal","moth","hydra","tidecrab","ray","nautilus","oracle"}
 for _,id in ipairs(ids) do
  local v=Instance.new("ViewportFrame"); v.Size=UDim2.fromOffset(100,100); v.Parent=gui; setSize(v,100,100)
  context=ctx; local cleanup=visuals.mountPreview(v,id,false,1); context=nil
