@@ -1,0 +1,12 @@
+# Crew goals + cinematic pet integration
+
+Merge inputs: polished pet branch at 9467962, teammate crew goals develop at af3fa21 (PR #5). Local isolated feature/crew-goals-pet-integration branch only; no direct main/develop writes or Roblox release.
+
+- Preserve all incoming gold schedule, wave jump bonuses and stars-at-risk, Orders/Swap, ranks, living lagoon, paired returns and six hats; compact rescue journal and cinematic pets/harbor remain.
+- Merge remotes: Swap alongside PetAction/PetState/PetEffect. QA-01 safety-loss feedback now uses actual lost count, while phase cancellation still runs. Buddy cleanup, news, save schema and rank progression retained.
+- Shared server-authoritative capture helper handles physical contact and bounded pet skill pickups consistently, including active golden arrival refill, per-player availability, carriedGold and lastGold, capacity/dedup. Existing pet tokens remain eight per banked bird, independent of golden/wave/order/buddy star bonuses. Preview targets remain isolated.
+- Initial merged verification: 25/25 base+crew groups, 8/8 pet groups including shared golden skill capture, all-source compile (4 KLOC), shared analyze, 11 constructor aliases/6 exports, Harbor 889 parts/13 walkable, binary header, actual catalog independent Blood fixtures. World source, PetCatalog and PetRules byte hashes match polished branch. Real Studio rendering, networking, mobile controls and live DataStore behavior still require tests.
+
+Second merge: latest polish 1e8a8c5 (PR #7) added FIX-01.md, now preserved; its loss feedback already matched the combined server. Read-only review of draft PR #8 f8eb497 identified equivalent golden capture logic and a useful outer lagoon parade; adopted the 14.8-stud visual radius to clear both egg altars. Kept the stricter shared capture helper (valid spot, cap, dedup) and broader regression, preserved FIX-01 and our compact journal. Draft not merged. No live Studio pass claimed.
+
+Final combined check after both merges: all 25 crew/rescue + 8 pet test groups pass, 4 KLOC compile, shared static analysis, 11 alias/6 exported method regressions, Harbor 889/13, Rojo build & place header exit 0. Local preview DucksOverboard-Crew-Pets-v5.rbxl (104020 bytes, SHA256 DD8F8D1B45526EB9E3B1522BF3D79465AD063B3FE3F4D1FA4125E6A0FFE91298). V4.1 preserved. Review branch only; V5 actual Studio playtest, low-device frame pacing and live save still pending.

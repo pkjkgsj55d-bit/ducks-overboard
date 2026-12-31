@@ -4,13 +4,19 @@
     "$className": "DataModel",
     "Workspace": {"$className": "Workspace", "$properties": {"StreamingEnabled":false,"Gravity":196.2,"FallenPartsDestroyHeight":-60}, "Harbor":{"$path":"Harbor.project.json"}},
     "Lighting": {"$className":"Lighting","$properties":{
-      "ClockTime":14.3,"Brightness":2.2,"Ambient":[0.45,0.47,0.55],"OutdoorAmbient":[0.65,0.67,0.7],
-      "GlobalShadows":true,"GeographicLatitude":25,"FogColor":[0.68,0.92,1],"FogStart":150,"FogEnd":570},
-      "IslandGrade":{"$className":"ColorCorrectionEffect","$properties":{"Saturation":0.1,"Contrast":0.04}}
+      "ClockTime":16.15,"Brightness":2.0,"Ambient":[0.29,0.34,0.44],"OutdoorAmbient":[0.44,0.51,0.60],
+      "LightingStyle":"Realistic","PrioritizeLightingQuality":true,"EnvironmentDiffuseScale":0.52,"EnvironmentSpecularScale":0.8,
+      "GlobalShadows":true,"ShadowSoftness":0.34,"GeographicLatitude":25,"ExposureCompensation":-0.14,
+      "FogColor":[0.68,0.92,1],"FogStart":150,"FogEnd":570},
+      "CoastalAtmosphere":{"$className":"Atmosphere","$properties":{"Density":0.285,"Offset":0.09,"Haze":1.15,"Glare":0.08,"Color":[0.77,0.86,0.93],"Decay":[0.58,0.72,0.82]}},
+      "IslandGrade":{"$className":"ColorCorrectionEffect","$properties":{"Saturation":-0.075,"Contrast":0.10,"Brightness":-0.025,"TintColor":[1,0.97,0.93]}},
+      "HighlightBloom":{"$className":"BloomEffect","$properties":{"Intensity":0.095,"Size":16,"Threshold":1.83}},
+      "LateSun":{"$className":"SunRaysEffect","$properties":{"Intensity":0.035,"Spread":0.54}}
     },
+
     "ReplicatedStorage":{
       "$className":"ReplicatedStorage","Shared":{"$path":"src/shared"},
-      "Dock":{"$className":"Folder","Feedback":{"$className":"RemoteEvent"},"Trim":{"$className":"RemoteEvent"}}
+      "Dock":{"$className":"Folder","Feedback":{"$className":"RemoteEvent"},"Trim":{"$className":"RemoteEvent"},"Swap":{"$className":"RemoteEvent"},"Sprint":{"$className":"RemoteEvent"},"PetAction":{"$className":"RemoteEvent"},"PetState":{"$className":"RemoteEvent"},"PetEffect":{"$className":"RemoteEvent"}}
     },
     "ServerScriptService":{"$className":"ServerScriptService","RescueService":{"$path":"src/server"}},
     "StarterPlayer":{

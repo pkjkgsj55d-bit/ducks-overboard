@@ -1,0 +1,75 @@
+namespace pet_audit
+
+pub fn harbor_weights() -> Vec<u64> { [5200,3500,800,450,25,25] }
+pub fn rift_weights() -> Vec<u64> { [4300,3900,1000,700,50,50] }
+
+pub fn valid_pool(weights: Vec<u64>) -> bool {
+    if weights.len() != 6 { return false }
+    let total: u64 = 0
+    for i in 0..weights.len() {
+        let w = weights[i]
+        if w == 0 || w > 10000 - total { return false }
+        total += w
+    }
+    total == 10000
+}
+
+pub fn roll_slot(weights: Vec<u64>, roll: u64) -> Option<u64> {
+    if !valid_pool(weights) || roll == 0 || roll > 10000 { return .None }
+    let end: u64 = 0
+    for i in 0..weights.len() {
+        end += weights[i]
+        if roll <= end { return .Some(i) }
+    }
+    .None
+}
+
+pub fn rescue_count(balance: u64, cost: u64, per_rescue: u64) -> Option<u64> {
+    if cost <= balance { return .Some(0) }
+    if per_rescue == 0 { return .None }
+    let missing = cost - balance
+    let whole = missing / per_rescue
+    if missing % per_rescue == 0 { return .Some(whole) }
+    .Some(whole + 1)
+}
+
+test "both eggs contain exactly ten thousand positive odds" {
+    assert valid_pool(harbor_weights())
+    assert valid_pool(rift_weights())
+    assert !valid_pool([0,1,2,3,4,9990])
+    assert !valid_pool([1,1,1,1,1,9994])
+    assert !valid_pool([1,1,1,1,1,9996])
+}
+
+test "all ten thousand roll outcomes match displayed weights" {
+    let harbor = harbor_weights()
+    let rift = rift_weights()
+    for pool in [harbor,rift] {
+        let counts: Vec<u64> = Vec.filled(6, 0)
+        for roll in 1..=10000 {
+            let .Some(slot) = roll_slot(pool, roll) else { assert false
+                return
+            }
+            counts[slot] += 1
+        }
+        for i in 0..6 { assert counts[i] == pool[i] }
+    }
+}
+
+test "invalid roll rejected and last two slots correct" {
+    assert roll_slot(harbor_weights(), 0) == .None
+    assert roll_slot(harbor_weights(), 10001) == .None
+    assert roll_slot(harbor_weights(), 9950) == .Some(3)
+    assert roll_slot(harbor_weights(), 9951) == .Some(4)
+    assert roll_slot(harbor_weights(), 9976) == .Some(5)
+    assert roll_slot(rift_weights(), 9901) == .Some(4)
+    assert roll_slot(rift_weights(), 9951) == .Some(5)
+}
+
+test "starter can hatch once and rescue path to next egg" {
+    assert rescue_count(40,40,8) == .Some(0)
+    assert rescue_count(40,90,8) == .Some(7)
+    assert rescue_count(0,40,8) == .Some(5)
+    assert rescue_count(0,90,8) == .Some(12)
+    assert rescue_count(0,1,0) == .None
+}
