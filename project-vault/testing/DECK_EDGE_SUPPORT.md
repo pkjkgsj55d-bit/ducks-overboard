@@ -1,0 +1,9 @@
+# Bounded physical deck-edge movement
+
+A current-game simulator regression reproduced an incorrect reset on a legal pier-edge pose: after collecting a real duck, the player's center stood 0.6 studs outside the authored pier, at the same deck height. The old center-only ray found no support and the stationary pose was rejected.
+
+The correction permits a server raycast at eight fixed horizontal foot offsets (radius at most 0.75 studs), only when the center lies outside the authored walkable region and the observed feet are within the existing 0.65-stud vertical tolerance of the true deck. The offset itself must be inside the current map's policy and the ray must hit actual same-zone collidable deck at the authorized height. It does not enlarge pickup, bank, portal, jump entitlement or safe rollback positions; recovery still needs a real center-deck point and the existing true-server-hitch proof.
+
+No synthetic touchdown or between-sample bounce is accepted. If the server never observes physical support, an immediate relaunch is indistinguishable from a fabricated airborne jump under the existing movement evidence model. That case remains fail-closed pending native server-observed landing evidence. This is not a claim that all held-jump cases or native network/physics issues are fixed.
+
+Actual simulator: tools/sim/deck_edge_support.luau. Genuine starter and Outer Harbor pickups, bounded supported edges, sampled jumps, exact bank/peer isolation, oversized off-edge hover denial, and unobserved relaunch denial. Existing movement, wave, carry, portal and minigame tests remain unchanged.

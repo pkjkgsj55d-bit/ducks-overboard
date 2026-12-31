@@ -226,6 +226,23 @@ function M.onWalkable(zoneId,x,z)
     end
     return false
 end
+-- Fixed small foot-footprint margin. This is only a geometric prefilter:
+-- the server must raycast actual same-zone collision at the chosen offset.
+-- Ordinary map bounds, sites, gates and bank checks remain center-based.
+M.FootOffsets=table.freeze({
+    table.freeze({x=.75,z=0}),table.freeze({x=-.75,z=0}),
+    table.freeze({x=0,z=.75}),table.freeze({x=0,z=-.75}),
+    table.freeze({x=.53,z=.53}),table.freeze({x=-.53,z=.53}),
+    table.freeze({x=.53,z=-.53}),table.freeze({x=-.53,z=-.53}),
+})
+function M.onFooting(zone,x,z)
+    if M.onWalkable(zone,x,z) then return true end
+    if not(finite(x) and finite(z)) then return false end
+    for _,o in ipairs(M.FootOffsets) do
+        if M.onWalkable(zone,x+o.x,z+o.z) then return true end
+    end
+    return false
+end
 -- Camera region for visual previews only, NOT verified player tenancy.
 function M.visualZone(x,z)
     if not(finite(x) and finite(z)) then return nil end

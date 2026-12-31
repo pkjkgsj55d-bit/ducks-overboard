@@ -299,7 +299,21 @@ local function supportAt(at,feet,current)
         cast={model=model,linked=linked,params=params}
         supportCasts[current]=cast
     end
-    local hit=workspace:Raycast(at,Vector3.new(0,-math.max(.25,at.Y-feet+.85),0),cast.params)
+    local down=Vector3.new(0,-math.max(.25,at.Y-feet+.85),0)
+    local hit=workspace:Raycast(at,down,cast.params)
+    -- The root center may sit just outside a deck while a real foot is still
+    -- on it. Accept only a bounded lateral ray at the SAME observed height.
+    -- No inferred landing, extended vertical dip or arbitrary air support.
+    if math.abs(feet-Map.Floor)<=.65 and not Map.onWalkable(current,at.X,at.Z) then
+        for _,o in ipairs(Map.FootOffsets) do
+            local x,z=at.X+o.x,at.Z+o.z
+            if Map.onWalkable(current,x,z) then
+                local edge=workspace:Raycast(Vector3.new(x,at.Y,z),down,cast.params)
+                if edge and edge.Instance.CanCollide and math.abs(edge.Position.Y-Map.Floor)<=.15
+                    and math.abs(feet-edge.Position.Y)<=.65 then return true,"deck",edge.Position.Y end
+            end
+        end
+    end
     if not hit or not hit.Instance.CanCollide or math.abs(feet-hit.Position.Y)>.65 then return false,"air",nil end
     local y=hit.Position.Y
     if math.abs(y-Map.Floor)<=.15 and Map.onWalkable(current,at.X,at.Z) then return true,"deck",y end
@@ -311,6 +325,8 @@ local function support(root,human,current)
 end
 local function rememberDeck(p,root,current,t)
     local at=root.Position
+    -- The hitch rollback target remains a real body-center deck point.
+    if not Map.onWalkable(current,at.X,at.Z) then return end
     local safe=p.safeDeck or {}
     safe.x,safe.z,safe.time,safe.zone,safe.character=at.X,at.Z,t,current,p.character
     p.safeDeck=safe
@@ -540,7 +556,7 @@ if hasMap then
         local j=Jump.snapshot(player)
         local m=p.motion
         local freshDeck=m~=nil and m.character==player.Character and m.zone==current
-            and m.supported==true and m.supportKind=="deck" and j.zone==current
+            and m.supported==true and m.supportKind=="deck" and Map.onWalkable(current,m.x,m.z) and j.zone==current
             and not j.flightActive and math.abs(workspace:GetServerTimeNow()-m.t)<=.16
         return {ready=true,movementReady=p.last~=nil and now()>=p.waitUntil,zone=current,
             emptyFlock=#p.flock==0,activeObby=hasObby and Obby.shouldSuspendHarbor(player) or false,
@@ -567,7 +583,8 @@ if hasMap then
             if not r or not hum or char~=p.character or hum.Health<=0 or r.Anchored then return false end
             local grounded,kind=support(r,hum,source)
             local m=p.motion
-            if not grounded or kind~="deck" or not m or m.character~=char or m.zone~=source
+            if not grounded or kind~="deck" or not Map.onWalkable(source,r.Position.X,r.Position.Z)
+                or not m or m.character~=char or m.zone~=source or not Map.onWalkable(source,m.x,m.z)
                 or m.supported~=true or m.supportKind~="deck" or math.abs(workspace:GetServerTimeNow()-m.t)>.16 then return false end
             return math.abs(e.x-r.Position.X)<=.25 and math.abs(e.z-r.Position.Z)<=.25
                 and math.abs(e.feetY-C.feet(r,hum))<=.25 and math.abs(e.x-p.last.x)<=1.5

@@ -1,0 +1,134 @@
+-- Actual OuterRescue renderer lifecycle fixture. Pure presentation only;
+-- no server pickups, grants, client-side authority or native FPS assertions.
+VERBOSE=false
+for _,n in ipairs({"MapExpansionPolicy","OuterRescueRoute","StormglassRescueRoute"}) do
+    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
+end
+local C=require("./Config")
+local M=require("./MapExpansionPolicy")
+local O=require("./OuterRescueRoute")
+local S=require("./StormglassRescueRoute")
+local p,r=addPlayer("Nearest",844,390,2)
+local a,b=M.RescueCells.OuterCells[1],M.RescueCells.OuterCells[8]
+local function position(x,z) r.CFrame=CFrame.new(x,9,z) end
+local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
+local function check(ok,why) assert(ok,"OUTER RESCUE POOL: "..why.." @"..clock) end
+local function parts(m)
+    for _,d in ipairs(m:GetDescendants()) do if d:IsA("BasePart") then
+        check(d.Anchored and not d.CanCollide and not d.CanQuery and not d.CanTouch,"cosmetic part authority")
+    end end
+end
+local function modelObjects()
+    local all={}
+    for m,d in pairs(raw) do
+        if d.cls=="Model" and not d.dead and (m.Name:find(" - outer rescue",1,true) or m.Name:find(" - Stormglass rescue",1,true)) then all[m]=true end
+    end
+    return all
+end
+local function active(zone)
+    local f=workspace:FindFirstChild(if zone=="outer" then "LocalOuterRescue" else "LocalStormglassRescue")
+    local ids={}
+    if f then for _,m in ipairs(f:GetChildren()) do
+        if m:IsA("Model") then
+            local id=m:GetAttribute("RescueVisualSite")
+            check(type(id)=="number" and not ids[id],"exact unique visible site attribute")
+            ids[id]=m
+        end
+    end end
+    return ids,f
+end
+local function expected(zone,low)
+    local route=if zone=="outer" then O else S
+    local bits=p:GetAttribute(if zone=="outer" then "OuterTaken" else "StormTaken")
+    return C.nearest(route.Spots,r.Position.X,r.Position.Z,if low then 65 else 110,if low then 14 else 36,
+        function(i)return bits:sub(i,i)=="0" end)
+end
+local function validate(zone,low,complete,prefix)
+    local route=if zone=="outer" then O else S
+    local ids,f=active(zone)
+    check(f~=nil,"actual visible zone root")
+    local wanted=expected(zone,low)
+    local set={}
+    for i,id in ipairs(wanted) do set[id]=i end
+    local n=0
+    for id,m in pairs(ids) do
+        n+=1
+        local s=route.Spots[id]
+        check(set[id]~=nil and s~=nil,"visible model outside exact nearest selection")
+        check(m.Name==C.Birds[s.kind].name..(if zone=="outer" then " - outer rescue" else " - Stormglass rescue"),"reused species identity")
+        local body=m:FindFirstChild("Body")
+        check(body and (Vector3.new(body.Position.X,0,body.Position.Z)-Vector3.new(s.x,0,s.z)).Magnitude<.18,"reused model correct site pivot "..id)
+        if low then check(math.abs(body.Position.Y-6.95)<1e-5,"LowFX settled exact floor, not frozen normal bob "..id.." at "..body.Position.Y)
+        else check(body.Position.Y>=6.95 and body.Position.Y<=7.15,"normal bounded bob") end
+        check((m:FindFirstChild("Stormglass crest")~=nil)==(zone=="stormglass"),"zone-specific crest not leaked")
+        parts(m)
+    end
+    check(n<= (if low then 14 else 36),"active budget")
+    if complete then check(n==#wanted,"eventual exact nearest models") end
+    if prefix then
+        for i=1,n do check(ids[wanted[i]]~=nil,"cold nearest-first prefix") end
+    end
+    local parked=0
+    for m in pairs(modelObjects()) do
+        if m.Parent==nil then parked+=1;check(m:GetAttribute("RescueVisualSite")==nil,"hidden pooled model retained stale site attribute") end
+    end
+    check(parked<=48,"bounded spare species pool")
+    return ids,n
+end
+p:SetAttribute("MapZone","outer");p:SetAttribute("OuterTaken",string.rep("0",#O.Spots));p:SetAttribute("LowFX",false)
+position(a.x,a.z)
+local obj=runScript("OuterRescue",{player=p})
+wait(1/30)
+local _,cold=validate("outer",false,false,true)
+check(cold>0 and cold<=14,"first tick builds at most14 nearest")
+wait(.9)
+local original=validate("outer",false,true,false)
+local before=created
+-- LowFX must settle existing models exactly once, not freeze mid-bob.
+p:SetAttribute("LowFX",true);wait(.15);validate("outer",true,true,false)
+local settled=pivots or 0;wait(.4)
+check((pivots or 0)==settled,"stationary LowFX keeps zero pivot writes")
+p:SetAttribute("LowFX",false);wait(.9)
+validate("outer",false,true,false)
+check(created==before,"warm mode transition reuses parked models")
+-- Move nearest set within the same island, then switch distant islands;
+-- the visible IDs, species and positions must always track actual catalog.
+position(a.x+65,a.z+28);wait(.15);validate("outer",false,false,false);wait(.9)
+validate("outer",false,true,false)
+local old=modelObjects()
+position(b.x,b.z);wait(.15);validate("outer",false,false,false);wait(.9)
+local newly=validate("outer",false,true,false)
+local reused=0
+for _,m in pairs(newly) do if old[m] then reused+=1 end end
+check(reused>0,"model identities reused across same species sites")
+for i=1,8 do
+    local low=i%2==1
+    p:SetAttribute("LowFX",low);wait(.15)
+    validate("outer",low,low,false)
+end
+p:SetAttribute("LowFX",false);wait(.9)
+local ids=validate("outer",false,true,false)
+local picked=next(ids)
+local bits=p:GetAttribute("OuterTaken")
+p:SetAttribute("OuterTaken",bits:sub(1,picked-1).."2"..bits:sub(picked+1))
+wait(.9)
+local after=validate("outer",false,true,false)
+check(not after[picked],"taken site never visible")
+local oldOuter=modelObjects()
+-- Zone-specific cleanup must destroy both active and spare models.
+p:SetAttribute("MapZone","stormglass")
+p:SetAttribute("StormTaken",string.rep("0",#S.Spots))
+position(M.Zones.stormglass.x,M.Zones.stormglass.z-145);wait(.9)
+validate("stormglass",false,true,false)
+check(not workspace:FindFirstChild("LocalOuterRescue"),"outer zone folder gone")
+for m in pairs(oldOuter) do check(raw[m].dead,"old zone's active/spare model survived") end
+p:SetAttribute("LowFX",true);wait(.15);validate("stormglass",true,true,false)
+p:SetAttribute("MapZone","starter");wait(.15)
+check(not workspace:FindFirstChild("LocalStormglassRescue") and not next(modelObjects()),"all zone models destroyed leaving remote")
+-- Reentry starts with clean new models; script Destroying disconnects updates.
+p:SetAttribute("MapZone","outer");p:SetAttribute("LowFX",false);position(a.x,a.z);wait(.9)
+validate("outer",false,true,false)
+obj.Destroying:Fire();wait(.1)
+check(not workspace:FindFirstChild("LocalOuterRescue") and not next(modelObjects()),"script destruction cleans whole pool")
+local count=created;wait(.6);check(created==count,"no allocation after destruction")
+print("PASS exact nearest cold prefix, mode settlement, zero LowFX writes, moving/reused species, private taken, full pool cleanup; reused",reused)
