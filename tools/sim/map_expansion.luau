@@ -31,14 +31,18 @@ for _,p in ipairs(root:GetDescendants()) do
                 check(math.abs(p.Position.Y+p.Size.Y/2-6)<.001,"bridge top")
                 local q=expected[p.Parent.Name]
                 check(q and p.Position.X==q.x and p.Position.Z==q.z and p.Size.X==q.w and p.Size.Z==q.d,"bridge exact geometry")
+            elseif p.Name=="Walkable promenade" or p.Name=="Walkable arrival plaza" then
+                walks+=1
+                local top=if p.Name=="Walkable arrival plaza" then p.Position.Y+p.Size.X/2 else p.Position.Y+p.Size.Y/2
+                check(math.abs(top-6)<.001,"linked support top")
             elseif p.Name=="Wade floor" then
                 check(p.Transparency==1 and math.abs(p.Position.Y+p.Size.Y/2-1.6)<.001,"hidden floor")
             else error("unexpected collision "..p.Name) end
         else check(not p.CanQuery,"decorative query disabled") end
     end
 end
-check(parts==root:GetAttribute("GeometryParts") and parts<600,"bounded part budget")
-check(walks==16 and solids==18,"nine islands, seven bridges, two wade floors")
+check(parts==root:GetAttribute("GeometryParts") and parts<650,"bounded part budget")
+check(walks==19 and solids==21,"nine islands, seven bridges, two promenade spans, arrival plaza, two wade floors")
 for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return"}) do
     local gate=root:FindFirstChild(id)
     check(gate and gate:GetAttribute("GateEnabled")==false,"locked gate "..id)
@@ -68,7 +72,7 @@ setfenv(f,envFor(ctx,"MapExpansionWaves",{Destroying={Connect=function() end}}))
 resume(coroutine.create(f),ctx)
 step(.05)
 check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"starter has no extra waves")
-camera.CFrame=CFrame.new(0,20,1200)
+camera.CFrame=CFrame.new(0,20,420)
 clock=24 -- mocked server UTC 1024 = exact 64s cycle start
 step(.05)
 local folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
@@ -98,7 +102,7 @@ root:SetAttribute("HazardsWired",true)
 player:SetAttribute("MapZone","outer")
 player:SetAttribute("LowFX",true)
 camera.CameraType=Enum.CameraType.Custom
-camera.CFrame=CFrame.new(0,20,1340)
+camera.CFrame=CFrame.new(0,20,560)
 clock=42
 step(.05)
 folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
@@ -110,7 +114,7 @@ for _,part in ipairs(folder:GetChildren()) do
         seen+=1
         check(part.Size.Z==6.4 and part.Size.X==104,"exact giant band")
         check(math.abs(part.Position.Y+part.Size.Y/2-20)<.001,"exact giant top")
-        check(part.Position.Z>1400,"south lane only")
+        check(part.Position.Z>620,"south lane only")
     end
 end
 check(seen==2,"essential LowFX body and crest")

@@ -3,7 +3,7 @@ local M=require("../src/shared/MapExpansionPolicy")
 local L=require("../src/shared/Landscape")
 local groups=0
 local function test(name,f) f(); groups+=1; print("PASS",name) end
-test("three complete scalloped rings and bounded part budget",function()
+test("two complete scalloped rings and bounded part budget",function()
     local parts=0
     for _,zone in ipairs(B.Zones) do
         local heights,foliage={},0
@@ -19,7 +19,7 @@ test("three complete scalloped rings and bounded part budget",function()
         for _ in pairs(heights) do n+=1 end
         assert(n>=5 and foliage==6)
     end
-    assert(parts==252)
+    assert(parts==168)
 end)
 test("all segment corners lie inside assigned visual seas and outside play",function()
     for _,zone in ipairs(B.Zones) do
@@ -29,26 +29,27 @@ test("all segment corners lie inside assigned visual seas and outside play",func
             for _,p in ipairs(B.corners(s)) do
                 assert(p.x>=zone.sea.minX and p.x<=zone.sea.maxX and p.z>=zone.sea.minZ and p.z<=zone.sea.maxZ,"boundary outside visual sea")
                 assert((p.x-zone.x)^2+(p.z-zone.z)^2>zone.landRadius^2)
-                assert(not M.onWalkable(zone.id,p.x,p.z))
+                assert(not M.onWalkable("starter",p.x,p.z) and not M.onWalkable("outer",p.x,p.z) and not M.onWalkable("stormglass",p.x,p.z))
             end
         end
     end
 end)
 test("starter boat lanes and all actual route/wave extents stay clear",function()
     local starter=B.Zones[1]
-    for _,r in ipairs(L.Lanes) do assert(r+14<starter.r-B.Depth/2) end
-    for _,zone in ipairs({B.Zones[2],B.Zones[3]}) do
-        local geometry=M.Zones[zone.id]
+    for _,r in ipairs(L.Lanes) do assert(r+14+starter.z<starter.r-B.Depth/2) end
+    for _,id in ipairs({"outer","stormglass"}) do
+        local zone=if id=="outer" then B.Zones[1] else B.Zones[2]
+        local geometry=M.Zones[id]
         for _,p in ipairs(geometry.islands) do
             local reach=math.sqrt((p.x-zone.x)^2+(p.z-zone.z)^2)+p.r
             assert(reach<=zone.landRadius)
         end
         for _,route in ipairs(geometry.routes) do
-            assert(route.start+M.WaveBand/2<zone.r-B.Depth/2)
+            assert(route.start+M.WaveBand/2+math.abs(geometry.z-zone.z)<zone.r-B.Depth/2)
         end
     end
     for _,g in ipairs(M.Gates) do
-        local zone=if g.from=="starter" then starter else (if g.from=="outer" then B.Zones[2] else B.Zones[3])
+        local zone=if g.from=="stormglass" then B.Zones[2] else starter
         local radial=math.sqrt((g.x-zone.x)^2+(g.z-zone.z)^2)
         assert(radial+g.width/2<zone.r-B.Depth/2-20)
     end

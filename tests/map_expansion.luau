@@ -17,8 +17,15 @@ test("physical walkable union is approximately 10x, not 10x each axis",function(
     local added=area("outer",M.Zones.outer.bounds,.5)
     local ratio=(starter+added)/starter
     print("area sq studs starter",starter,"outer",added,"main map total",starter+added,"ratio",ratio)
-    assert(math.abs(starter-10800.5)<1)
-    assert(ratio>=9.5 and ratio<=10.5)
+    assert(starter>10800.5 and starter<11250)
+    local original=10800.5
+    local originalRatio=(starter+added)/original
+    print("physical linked union versus original",originalRatio)
+    assert(originalRatio>=9.5 and originalRatio<=10.5)
+    for z=0,M.Zones.outer.z,.25 do
+        local id=if z<M.Link.seamZ then "starter" else "outer"
+        assert(M.onWalkable(id,0,z),"physical centerline gap z="..z)
+    end
     local second=area("stormglass",M.Zones.stormglass.bounds,1)
     print("second map physical area",second)
     assert(second>60000)
@@ -46,10 +53,10 @@ test("every route bridge is fully connected, hub and shores are walkable",functi
         eq(M.onWalkable(id,zone.sea.minX+3,zone.sea.minZ+3),false)
     end
 end)
-test("actual Terrain voxel bounds, original sea and expansion seas are disjoint",function()
+test("linked Main1 shares original sea, scenery remains outside playable district",function()
     local outer=M.Zones.outer.sea
     local storm=M.Zones.stormglass.sea
-    eq(outer.minZ,900)
+    eq(outer.minZ,120)
     assert(storm.minX>900 and storm.minX>outer.maxX)
     for _,s in ipairs(L.Islands) do
         local x,_,z,nx,_,nz=L.bounds(s)
@@ -58,7 +65,7 @@ test("actual Terrain voxel bounds, original sea and expansion seas are disjoint"
             assert(x1<=sea.minX or x>=sea.maxX or z1<=sea.minZ or z>=sea.maxZ,"Terrain overlap")
         end
     end
-    eq(M.visualZone(0,1200),"outer")
+    eq(M.visualZone(0,420),"outer")
     eq(M.visualZone(1680,1200),"stormglass")
     eq(M.visualZone(0,0),nil)
 end)

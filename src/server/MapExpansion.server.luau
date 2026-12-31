@@ -127,7 +127,8 @@ local function buildZone(zone)
     local w,d=sea.maxX-sea.minX,sea.maxZ-sea.minZ
     local cx,cz=(sea.maxX+sea.minX)/2,(sea.maxZ+sea.minZ)/2
     local isStorm=zone.id=="stormglass"
-    board(model,"Sea surface",cx,0,cz,w,6,d,if isStorm then "349EE4" else "19B7DF",false)
+    -- Main1 shares the original water sheet; no coplanar Z-fighting.
+    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,"349EE4",false) end
     local bottom=board(model,"Wade floor",cx,1.1,cz,w,1,d,"CBB99D",true)
     bottom.Transparency=1
     for _,p in ipairs(zone.islands) do
@@ -175,6 +176,61 @@ local function buildZone(zone)
     end
 end
 for _,zoneId in ipairs({"outer","stormglass"}) do buildZone(M.Zones[zoneId]) end
+-- Each half meets on one plane without a teleport gap.
+local L=M.Link
+local starterLink=group(root,"StarterLink")
+local outerLink=group(root.outer,"LinkedHarborPromenade")
+local function promenade(parent,a,b)
+    local mid=(a+b)/2
+    board(parent,"Walkable promenade",0,5.5,mid,L.halfWidth*2,1,b-a,"DEA96B",true,Enum.Material.WoodPlanks)
+    for _,s in ipairs({-1,1}) do
+        board(parent,"Honey edge rail",s*(L.halfWidth-.22),6.12,mid,.44,.18,b-a,"F8CE83",false,Enum.Material.Wood)
+        board(parent,"Teal route ribbon",s*(L.halfWidth-.85),6.07,mid,.28,.07,b-a,"37D5C2",false,Enum.Material.Neon)
+        for z=a+4,b-2,8 do
+            disc(parent,"Promenade piling",s*(L.halfWidth-1.1),4,z,.77,5.5,"8A583F",false,Enum.Material.Wood)
+            disc(parent,"Lantern cap",s*(L.halfWidth-1.1),7.05,z,.82,.36,"FFE9A3",false,Enum.Material.Neon)
+        end
+    end
+    for z=a+6,b-2,12 do
+        board(parent,"Route arrow stem",0,6.055,z,1.5,.035,2.5,"FFF1BD",false)
+        beam(parent,"Arrow arm west",V(0,6.065,z+2),V(-1.6,6.065,z+.3),.4,"FFF1BD",Enum.Material.SmoothPlastic)
+        beam(parent,"Arrow arm east",V(0,6.065,z+2),V(1.6,6.065,z+.3),.4,"FFF1BD",Enum.Material.SmoothPlastic)
+    end
+end
+promenade(starterLink,L.startZ,L.seamZ)
+promenade(outerLink,L.seamZ,L.endZ)
+disc(outerLink,"Decorative lagoon rim",0,3.18,L.plazaZ,L.plazaR+4,.3,"62E1C8",false)
+disc(outerLink,"Stone plaza skirt",0,3.8,L.plazaZ,L.plazaR+1,1.25,"A5AC92",false,Enum.Material.Slate)
+disc(outerLink,"Walkable arrival plaza",0,4.55,L.plazaZ,L.plazaR,2.9,"F7DDA7",true,Enum.Material.Sand)
+disc(outerLink,"Green plaza inlay",0,6.025,L.plazaZ,L.plazaR-3,.05,"9DD975",false,Enum.Material.Grass)
+board(outerLink,"Promenade plaza center path",0,6.10,L.plazaZ,L.halfWidth*2,.06,2*(L.plazaR-2),"DEAF77",false,Enum.Material.WoodPlanks)
+for _,s in ipairs({-1,1}) do
+    local x=s*13
+    palm(outerLink,x,L.plazaZ+5,"39CD84")
+    disc(outerLink,"Flower bed",x,6.12,L.plazaZ-6,4.5,.22,"55BD93",false,Enum.Material.Grass)
+    for i=0,4 do
+        local a=i*math.pi*2/5
+        part(outerLink,"Coral flower",V(x+math.cos(a)*2.4,6.9,L.plazaZ-6+math.sin(a)*2.4),V(.85,1.4,.85),
+            "FF8888",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball)
+    end
+    board(outerLink,"Lookout bench",x,7.1,L.plazaZ-1,5,.75,1.7,"B98157",false,Enum.Material.WoodPlanks)
+end
+for _,s in ipairs({-1,1}) do
+    local x=s*(L.halfWidth+1.7)
+    board(starterLink,"Promenade arch column",x,12,L.startZ+3,1.7,12,1.7,"34666D",false,Enum.Material.Wood)
+    disc(starterLink,"Promenade column lantern",x,18.8,L.startZ+3,1.1,1.7,"FFE5A4",false,Enum.Material.Neon)
+end
+beam(starterLink,"Promenade arch beam",V(-9.7,18,L.startZ+3),V(9.7,18,L.startZ+3),1.2,"2CA9AC",Enum.Material.Wood,1.9)
+sign(starterLink,0,23,L.startZ+3,"WALK TO OUTER HARBOR","Free boardwalk / bank flock first","FFE3A6",135)
+sign(outerLink,0,15,L.seamZ+15,"LINKED HARBOR / CORAL WATCH","Continue to exchange / bank before returning","FFE3A6",95)
+sign(outerLink,0,14,L.endZ-2,"STARTER HARBOR BOARDWALK","Walk back north / bank flock first","FFE3A6",82)
+-- The first marker is inside the legacy 44-stud player camera envelope,
+-- not at the distant ferry. High anchor avoids covering a ground pickup.
+sign(root,0,16,27,"OUTER HARBOR / SOUTH PIER","Four districts / walk or free ferry","FFE3A6",85)
+for _,s in ipairs({-1,1}) do
+    board(root,"South promenade wayfinder",s*6.8,6.15,25,.5,.16,6,"37D5C2",false,Enum.Material.Neon)
+    disc(root,"South promenade marker",s*7.2,7.4,27,.43,.5,"FFE9A3",false,Enum.Material.Neon)
+end
 -- Visible matched ferry vessels explain the short within-Main1 transit.
 -- Both stay outside walkable surfaces, noninteractive until authority binds.
 local function ferry(name,x,z)
@@ -192,7 +248,7 @@ local function ferry(name,x,z)
     sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / bank first" else "Starter Harbor / free / bank first", "FFCC55",72)
 end
 ferry("Starter Outer Harbor Ferry Boat",-29,101)
-ferry("Outer Harbor Return Ferry Boat",-43,1162)
+ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
 -- Full-sized open arches. No opaque force-field plane, prompt, touch or remote.
 -- The original starter gate is entirely noncollidable and placed off the
 -- radial route centers; the visual frame is never movement authority.
@@ -226,4 +282,4 @@ for _,gate in ipairs(M.Gates) do
         if gate.requiresEarnedUnlock then "3 certificates + jump 4 / free gate" else "Free travel / bank first",tint,100)
 end
 root:SetAttribute("GeometryParts",pieces)
-print("[Ducks] Map expansion geometry ready",pieces,"portals and huge-wave hazards disabled")
+print("[Ducks] Linked harbor geometry ready",pieces,"parts; authority binds separately")
