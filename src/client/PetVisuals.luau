@@ -435,7 +435,7 @@ function visuals.mountPreview(viewport,id,animated,aspectHint)
         world:Destroy(); cam:Destroy()
     end
     -- Cards open with the native model and upgrade when the sculpted one has loaded.
-    if not pet.mesh and pet.k~="Common" then
+    if not pet.mesh and (pet.k~="Common" or id=="oracle") then
         task.spawn(function()
             for _=1,80 do
                 task.wait(.25)
