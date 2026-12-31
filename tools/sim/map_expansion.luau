@@ -43,6 +43,47 @@ for _,p in ipairs(root:GetDescendants()) do
 end
 check(parts==root:GetAttribute("GeometryParts") and parts<650,"bounded part budget")
 check(walks==19 and solids==21,"nine islands, seven bridges, two promenade spans, arrival plaza, two wade floors")
+-- Actual visible overlap correction, separate from the exact collision layer.
+-- Two boards meet at the exact seam rather than occupying the same footprint.
+local link=root.outer.LinkedHarborPromenade
+local deckA,deckB=root.StarterLink["Visible promenade deck"],link["Visible promenade deck"]
+local function near(a,b) return math.abs(a-b)<.001 end
+for _,pair in ipairs({{root.StarterLink,deckA},{link,deckB}}) do
+    local physical,visible=pair[1]["Walkable promenade"],pair[2]
+    check(physical.Transparency==1 and physical.CanCollide and physical.CanQuery,"hidden exact support")
+    check(visible.Transparency==0 and not visible.CanCollide and not visible.CanQuery,"visual deck not authority")
+    check(near(physical.Size.X,visible.Size.X) and near(physical.Size.Z,visible.Size.Z)
+        and near(physical.Position.X,visible.Position.X) and near(physical.Position.Z,visible.Position.Z),"same deck footprint")
+    check(near(physical.Position.Y+physical.Size.Y/2,6) and near(visible.Position.Y+visible.Size.Y/2,6.08)
+        and near(visible.Position.Y-visible.Size.Y/2,5),"render layer raised .08 with full body to Y5")
+    local ribbon=pair[1]:FindFirstChild("Teal route ribbon")
+    local arrow=pair[1]:FindFirstChild("Route arrow stem")
+    check(ribbon and ribbon.Position.Y+ribbon.Size.Y/2>6.08 and arrow and arrow.Position.Y+arrow.Size.Y/2>6.08,"wayfinding remains above rendered wood")
+end
+check(near(deckA.Position.Z+deckA.Size.Z/2,P.Link.seamZ) and near(deckB.Position.Z-deckB.Size.Z/2,P.Link.seamZ),"exact visible seam no gap/overlap")
+local plaza,art,green=link["Walkable arrival plaza"],link["Visible arrival plaza"],link["Green plaza inlay"]
+check(plaza.CanCollide and plaza.CanQuery and plaza.Transparency==1 and near(plaza.Position.Y+plaza.Size.X/2,6),"plaza original physical top Y6")
+check(not art.CanCollide and not art.CanQuery and art.Transparency==0 and near(art.Position.Y+art.Size.X/2,6.03)
+    and near(art.Position.Y-art.Size.X/2,3.1) and art.Size.Y==plaza.Size.Y and art.Size.Z==plaza.Size.Z
+    and art.Position.X==plaza.Position.X and art.Position.Z==plaza.Position.Z,"visible sand body same footprint, full original depth")
+check(near(green.Position.Y+green.Size.X/2,6.06) and not green.CanCollide and not green.CanQuery,"inlay separate height")
+check(not link:FindFirstChild("Promenade plaza center path"),"no redundant overlapping center path")
+local north=P.Zones.outer.islands[2]
+local tower=root.outer.outer_north["Coral watch base"]
+check(tower and not tower.CanCollide and not tower.CanQuery,"decorative Coral Watch base")
+local dx,dz=tower.Position.X-north.x,tower.Position.Z-north.z
+local rad=tower.Size.Y/2
+check(math.sqrt(dx*dx+dz*dz)+rad<north.r-1,"tower complete base within actual island")
+check(math.abs(tower.Position.X)-rad>P.Link.halfWidth+12,"tower clear of the center entry route")
+for j,d in ipairs({105,145,190}) do
+    local x,z=(j-2)*9,P.Zones.outer.z-d
+    check(math.sqrt((tower.Position.X-x)^2+(tower.Position.Z-z)^2)>rad+4.7+5,"tower clear of north rescue spots")
+end
+for _,name in ipairs({"Coral watch tower","Coral watch band","Watch light"}) do
+    local part=root.outer.outer_north[name]
+    check(part and near(part.Position.X,tower.Position.X) and near(part.Position.Z,tower.Position.Z),"entire decorative tower shifted together")
+end
+print("PASS linked render heights 6.03/6.06/6.08, no board overlap, actual Y6 support, relocated tower clear of route/pickups")
 for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return"}) do
     local gate=root:FindFirstChild(id)
     check(gate and gate:GetAttribute("GateEnabled")==false,"locked gate "..id)

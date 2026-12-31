@@ -104,6 +104,10 @@ local function landmark(parent,p,pal,zone)
     sign(parent,innerX,14,innerZ,string.upper(p.title),"Rescue route / bank your flock",pal.trim)
     local lx,lz=x+d.dx*(p.r*.57),z+d.dz*(p.r*.57)
     if p.palette=="coral" then
+        -- The linked north approach now runs through this old centerline.
+        -- Shift the whole decorative tower onto the side of Coral Watch,
+        -- still fully inside its island and clear of the actual pickup lane.
+        lx,lz=lx+sideX*34,lz+sideZ*34
         disc(parent,"Coral watch base",lx,8.5,lz,8,5,pal.rock,false)
         disc(parent,"Coral watch tower",lx,17,lz,4.8,17,"F1DFCD",false,Enum.Material.SmoothPlastic)
         disc(parent,"Coral watch band",lx,17,lz,5,5,pal.trim,false)
@@ -182,7 +186,12 @@ local starterLink=group(root,"StarterLink")
 local outerLink=group(root.outer,"LinkedHarborPromenade")
 local function promenade(parent,a,b)
     local mid=(a+b)/2
-    board(parent,"Walkable promenade",0,5.5,mid,L.halfWidth*2,1,b-a,"DEA96B",true,Enum.Material.WoodPlanks)
+    local support=board(parent,"Walkable promenade",0,5.5,mid,L.halfWidth*2,1,b-a,"DEA96B",true,Enum.Material.WoodPlanks)
+    support.Transparency=1
+    -- Keep collision precisely at Y6; one continuous visible wood layer
+    -- tops out at Y6.08 rather than fighting old sand or the arrival plaza.
+    -- Same physical footprint, full-height fascia down to Y5, no floating skin.
+    board(parent,"Visible promenade deck",0,5.54,mid,L.halfWidth*2,1.08,b-a,"DEA96B",false,Enum.Material.WoodPlanks)
     for _,s in ipairs({-1,1}) do
         board(parent,"Honey edge rail",s*(L.halfWidth-.22),6.12,mid,.44,.18,b-a,"F8CE83",false,Enum.Material.Wood)
         board(parent,"Teal route ribbon",s*(L.halfWidth-.85),6.07,mid,.28,.07,b-a,"37D5C2",false,Enum.Material.Neon)
@@ -192,18 +201,20 @@ local function promenade(parent,a,b)
         end
     end
     for z=a+6,b-2,12 do
-        board(parent,"Route arrow stem",0,6.055,z,1.5,.035,2.5,"FFF1BD",false)
-        beam(parent,"Arrow arm west",V(0,6.065,z+2),V(-1.6,6.065,z+.3),.4,"FFF1BD",Enum.Material.SmoothPlastic)
-        beam(parent,"Arrow arm east",V(0,6.065,z+2),V(1.6,6.065,z+.3),.4,"FFF1BD",Enum.Material.SmoothPlastic)
+        board(parent,"Route arrow stem",0,6.10,z,1.5,.035,2.5,"FFF1BD",false)
+        beam(parent,"Arrow arm west",V(0,6.11,z+2),V(-1.6,6.11,z+.3),.4,"FFF1BD",Enum.Material.SmoothPlastic,.035)
+        beam(parent,"Arrow arm east",V(0,6.11,z+2),V(1.6,6.11,z+.3),.4,"FFF1BD",Enum.Material.SmoothPlastic,.035)
     end
 end
 promenade(starterLink,L.startZ,L.seamZ)
 promenade(outerLink,L.seamZ,L.endZ)
 disc(outerLink,"Decorative lagoon rim",0,3.18,L.plazaZ,L.plazaR+4,.3,"62E1C8",false)
 disc(outerLink,"Stone plaza skirt",0,3.8,L.plazaZ,L.plazaR+1,1.25,"A5AC92",false,Enum.Material.Slate)
-disc(outerLink,"Walkable arrival plaza",0,4.55,L.plazaZ,L.plazaR,2.9,"F7DDA7",true,Enum.Material.Sand)
-disc(outerLink,"Green plaza inlay",0,6.025,L.plazaZ,L.plazaR-3,.05,"9DD975",false,Enum.Material.Grass)
-board(outerLink,"Promenade plaza center path",0,6.10,L.plazaZ,L.halfWidth*2,.06,2*(L.plazaR-2),"DEAF77",false,Enum.Material.WoodPlanks)
+disc(outerLink,"Walkable arrival plaza",0,4.55,L.plazaZ,L.plazaR,2.9,"F7DDA7",true,Enum.Material.Sand,1)
+-- Mutually stagger the visible sand/inlay/wood surfaces (Y6.03/.06/.08).
+-- The original north island is Y6. Preserve all actual collision below.
+disc(outerLink,"Visible arrival plaza",0,4.565,L.plazaZ,L.plazaR,2.93,"F7DDA7",false,Enum.Material.Sand)
+disc(outerLink,"Green plaza inlay",0,6.045,L.plazaZ,L.plazaR-3,.03,"9DD975",false,Enum.Material.Grass)
 for _,s in ipairs({-1,1}) do
     local x=s*13
     palm(outerLink,x,L.plazaZ+5,"39CD84")

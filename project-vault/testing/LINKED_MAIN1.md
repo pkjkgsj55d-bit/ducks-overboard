@@ -86,3 +86,17 @@ screens/performance/mobile, group publish, real persistent migration, paid
 random or fixed-price Robux production. Separate art consolidation explicitly
 owns these visual variants; do not merge broad old source or claim native
 quality based on these source/simulator results.
+
+## Follow-up independent visual geometry QA
+The independently verified 5888dbb gameplay had coplanar visible floor overlaps
+where new promenade met original starter beach and north island, and where
+arrival plaza met the north island. Those may cause native depth flicker.
+Also the old Coral Watch decorative base was on the newly connected entry.
+Narrow source fix: same actual collision and support at Y6, hidden physical
+promenade/plaza; full-depth render-only sand top Y6.03, green inlay top Y6.06,
+wood top Y6.08, raised trim/arrows; no duplicate center-path plane. Exact
+meeting edge at z124, no gap or overlapping visible deck halves. North island
+and starter geometry unchanged. Tower shifted laterally +34 studs, all four
+tower parts moved together, radius8 base entirely inside island and separated
+from the actual centerline and rescue spots. Actual strict builder checks
+visual top heights and unchanged collision footprint/count, no native claim.
