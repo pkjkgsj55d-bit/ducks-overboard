@@ -164,6 +164,7 @@ local function dock(player,p,root,human,t)
     root.CFrame=CFrame.new(0,y,0)
     p.last,p.inAirSince,p.ground=nil,nil,nil
     p.motion=nil
+    p.safeDeck=nil
     p.waitUntil=t+.42
 end
 local function prepare(player,p,model)
@@ -179,6 +180,7 @@ local function prepare(player,p,model)
         p.last,p.inAirSince=nil,nil
         p.ground=nil
         p.motion=nil
+        p.safeDeck=nil
         p.challengeContact=nil
         if hasMap then
             if zone(player)~="starter" then Transit.reset(player,"new_character") end
@@ -221,12 +223,10 @@ end
 -- establish deck/water support. The policy's circle/bridge envelope is also
 -- checked independently. No broad Y or region bypass for either zone.
 local supportCasts={}
-local function support(root,human,current)
+local function supportAt(at,feet,current)
     local geometry=workspace:FindFirstChild("MapExpansionPreview")
     local model=if current=="starter" then workspace:FindFirstChild("Harbor") else geometry and geometry:FindFirstChild(current)
     if not model then return false,"air",nil end
-    local at=root.Position
-    local feet=C.feet(root,human)
     if not (feet==feet and feet>=0 and feet<=7 and math.abs(at.X)<1e6 and math.abs(at.Y)<1e6 and math.abs(at.Z)<1e6) then return false,"air",nil end
     local cast=supportCasts[current]
     if not cast or cast.model~=model then
@@ -243,6 +243,82 @@ local function support(root,human,current)
     if math.abs(y-1.6)<=.15 then return true,"water",y end
     return false,"air",nil
 end
+local function support(root,human,current)
+    return supportAt(root.Position,C.feet(root,human),current)
+end
+local function rememberDeck(p,root,current,t)
+    local at=root.Position
+    local safe=p.safeDeck or {}
+    safe.x,safe.z,safe.time,safe.zone,safe.character=at.X,at.Z,t,current,p.character
+    p.safeDeck=safe
+end
+-- Server Heartbeat duration is not client-controlled. A missing replicated
+-- pose on ordinary Heartbeats is deliberately NOT a server hitch.
+-- Bound every possible intervening path, not just the claimed endpoints.
+local function hitchHazardFree(current,previous,safe,gap)
+    if current=="stormglass" then return true end -- currently calm
+    local radius=11+S.Allowance*gap+math.sqrt((safe.x-previous.x)^2+(safe.z-previous.z)^2)
+    local steps=math.ceil((gap+.1)/.04)
+    for i=0,steps do
+        local at=previous.time+i*(gap+.1)/steps
+        if current=="starter" then
+            for lane,dir in ipairs(C.Lanes) do
+                local front=C.wave(at,lane)
+                local along=previous.x*dir.x+previous.z*dir.z
+                local side=math.abs(previous.x*dir.z-previous.z*dir.x)
+                if front and math.abs(along-front)<=radius+3.2+2 and side<=radius+19 then return false end
+            end
+        elseif current=="outer" then
+            local w=Map.waveAt("outer",Hazard.Lane,epoch+at)
+            local z=previous.z-Map.Zones.outer.z
+            if w and math.abs(z-w.front)<=radius+Map.WaveBand/2+2 and math.abs(previous.x-Map.Zones.outer.x)<=radius+w.span/2 then return false end
+        else return false end
+    end
+    return true
+end
+local function recoverHitch(player,p,root,human,t,current,frameDt)
+    local previous,safe,motion=p.last,p.safeDeck,p.motion
+    if type(frameDt)~="number" or frameDt<=.25 or frameDt>.65 or not previous or not safe or not motion
+        or safe.zone~=current or safe.character~=player.Character or motion.zone~=current or motion.character~=player.Character
+        or motion.supportKind=="water" or motion.feetY<5.5
+        or p.challengeContact~=nil or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
+    local gap=t-previous.time
+    if gap<=.25 or gap>.70 or math.abs(gap-frameDt)>.08 or math.abs(motion.t-(epoch+previous.time))>.02 then return false end
+    local at=root.Position
+    local feet=C.feet(root,human)
+    local jump=Jump.snapshot(player)
+    if jump.zone~=current or t-safe.time>JPolicy.airtime(jump.power)+.8
+        or not (feet==feet and feet>=5.5 and feet<=Map.Floor+JPolicy.apex(jump.power)+JPolicy.HeightSlop)
+        or not (math.abs(at.X)<1e6 and math.abs(at.Z)<1e6 and math.abs(at.Y)<1e6) then return false end
+    local bounds=if current=="starter" then StarterMovementBounds else Map.Zones[current].sea
+    local allowance=if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance
+    local ok,credit=JPolicy.horizontal(previous,at.X,at.Z,t,allowance,bounds)
+    if not ok then return false end
+    -- Only a short rollback to a recently supported deck, never a distant
+    -- island/route jump. No water, invalid Y, new zone or nearby live crest.
+    if (at.X-safe.x)^2+(at.Z-safe.z)^2>8^2 or (previous.x-safe.x)^2+(previous.z-safe.z)^2>8^2 then return false end
+    if not Map.onWalkable(current,at.X,at.Z) or not hitchHazardFree(current,previous,safe,gap) then return false end
+    local offset=at.Y-feet
+    if not (offset>=1 and offset<=8) then return false end
+    local restoreFeet=Map.Floor+.18
+    local target=Vector3.new(safe.x,restoreFeet+offset,safe.z)
+    local grounded,kind,y=supportAt(target,restoreFeet,current)
+    if not grounded or kind~="deck" then return false end
+    -- No blind settling window and no credit refill. Discard incomplete
+    -- flight only after safe no-crest proof; existing cleared cycles remain.
+    root.AssemblyLinearVelocity=Vector3.zero
+    root.AssemblyAngularVelocity=Vector3.zero
+    root.CFrame=CFrame.new(target)
+    p.last={x=safe.x,y=target.Y,z=safe.z,time=t,credit=math.min(previous.credit,credit)}
+    p.motion={accepted=true,character=player.Character,zone=current,x=safe.x,z=safe.z,feetY=restoreFeet,
+        t=workspace:GetServerTimeNow(),supported=true,supportKind="deck",supportY=y}
+    Jump.reset(player)
+    if not Jump.step(player) then return "authority_failed" end
+    rememberDeck(p,root,current,t)
+    -- No Pet.tick, rescue, bank, XP, skill, wave contact or landing receipt
+    -- on the rejected sample. Next ordinary sample receives full checks.
+    return true
+end
 local function seedRemote(player,p,root,human,t,current)
     local arrival=if remoteRoute(current) then Map.arrival(current) else nil
     if not arrival then return false end
@@ -255,6 +331,7 @@ local function seedRemote(player,p,root,human,t,current)
     human.JumpPower=58
     p.last={x=arrival.x,y=root.Position.Y,z=arrival.z,time=t,credit=3}
     p.motion=nil
+    p.safeDeck=nil
     p.challengeContact=nil
     p.waitUntil=t+.1
     p.inAirSince,p.ground=nil,nil
@@ -277,9 +354,12 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
     if event=="Wave" then signal(player,p,event) end
     Net.Feedback:FireClient(player,event,lost)
 end
-local function updateRemote(player,p,root,human,t,current)
+local function updateRemote(player,p,root,human,t,current,frameDt)
     local route=remoteRoute(current)
     if not route then return end
+    local corrected=recoverHitch(player,p,root,human,t,current,frameDt)
+    if corrected=="authority_failed" then remoteFail(player,p,root,human,t,current,nil,true);return end
+    if corrected then return end
     local at=root.Position
     local feet=C.feet(root,human)
     local previous=p.last
@@ -332,6 +412,7 @@ local function updateRemote(player,p,root,human,t,current)
         end
         if grounded then p.challengeContact=nil end
     end
+    if grounded and kind=="deck" then rememberDeck(p,root,current,t) end
     exert(player,p,human,t,at.X,at.Z,previous)
     -- Same ordinary water/soak policy in either expanded zone; Stormglass
     -- is a calm route foundation until its own real hazards are implemented.
@@ -425,6 +506,7 @@ if hasMap then
             -- separate debug teleport, permit grant, or client request here.
             Pet.cancel(player)
             p.motion=nil
+            p.safeDeck=nil
             p.challengeContact=nil
             Jump.reset(player)
             return true
@@ -441,6 +523,7 @@ if hasMap then
             if receipt.to~="starter" then return false end
             hum.JumpPower=58
             p.last,p.motion,p.ground,p.inAirSince=nil,nil,nil,nil
+            p.safeDeck=nil
             p.challengeContact=nil
             p.waitUntil=now()+.1
             return true
@@ -451,6 +534,7 @@ if hasMap then
             Pet.cancel(player)
             R.release(p,All,now(),false)
             p.last,p.motion,p.ground,p.inAirSince=nil,nil,nil,nil
+            p.safeDeck=nil
             p.challengeContact=nil
             p.waitUntil=now()+.1
             Jump.reset(player)
@@ -468,7 +552,7 @@ local function starterFail(player,p,root,human,t)
     sync(player,p)
     Net.Feedback:FireClient(player,"Splash",lost)
 end
-local function update(player,p,t)
+local function update(player,p,t,frameDt)
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then Pet.cancel(player); return end
     if t<p.waitUntil then return end
@@ -478,6 +562,7 @@ local function update(player,p,t)
     if hasObby and Obby.shouldSuspendHarbor(player) then
         p.last,p.inAirSince,p.ground=nil,nil,nil
         p.motion=nil
+        p.safeDeck=nil
         if hasMap and not p.wasObby then Jump.reset(player) end
         p.wasObby=true
         if not human.UseJumpPower then human.UseJumpPower=true end
@@ -489,8 +574,11 @@ local function update(player,p,t)
     if hasMap then
         if Transit.isTransitioning(player) then return end
         local current=zone(player)
-        if remoteRoute(current) then updateRemote(player,p,root,human,t,current); return end
+        if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end
         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
+        local corrected=recoverHitch(player,p,root,human,t,"starter",frameDt)
+        if corrected=="authority_failed" then starterFail(player,p,root,human,t);return end
+        if corrected then return end
     end
     local pos=root.Position
     local x,y,z=pos.X,pos.Y,pos.Z
@@ -526,6 +614,7 @@ local function update(player,p,t)
         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
         if not Jump.step(player) then starterFail(player,p,root,human,t);return end
+        if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
     end
     exert(player,p,human,t,x,z,previous)
     local jump=feet-C.Floor
@@ -656,14 +745,28 @@ task.spawn(function()
     end
 end)
 local last=0
-Run.Heartbeat:Connect(function()
+Run.Heartbeat:Connect(function(frameDt)
     local t=now()
     if t-last<1/30 then return end
     last=t
     local spot,_,number=C.golden(t)
     crew.golden,crew.goldNumber=spot,number
     for pl,p in pairs(roster) do
-        if p.ready then update(pl,p,t) end
+        if p.ready and (not p.faultCharacter or p.faultCharacter~=pl.Character) then
+            local ok,why=pcall(update,pl,p,t,frameDt)
+            if not ok then
+                -- Quarantine this character, not every other player; fail
+                -- closed without retrying a partially accepted pose.
+                p.faultCharacter=pl.Character
+                p.last,p.motion,p.safeDeck=nil,nil,nil
+                p.challengeContact=nil
+                pcall(Pet.cancel,pl)
+                pcall(R.release,p,All,t,false)
+                if hasMap then pcall(Jump.reset,pl) end
+                pcall(sync,pl,p)
+                warn("[Ducks] Player movement quarantined",why)
+            else p.faultCharacter=nil end
+        end
     end
     -- After every player has moved, so a shared bonus reaches both screens together.
     for pl,p in pairs(roster) do
