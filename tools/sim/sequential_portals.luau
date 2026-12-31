@@ -3,6 +3,7 @@
 -- Actual Dock + PetService + transit prompt + generated geometry in the strict Roblox mock.
 assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
 VERBOSE=false
+local networkIntegration=INTEGRATED_TRAVEL==true
 for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby"}) do
     if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
 end
@@ -42,12 +43,17 @@ local server,parent={},{}
 for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
-    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
+    local f=assert(loadstring(SRC[n],n))
+    local env=envFor(server,n,{Parent=parent,Destroying=signal()})
+    if networkIntegration and n=="FastTravelServer" then env.os=table.clone(os);env.os.clock=function()return clock end end
+    setfenv(f,env);resume(coroutine.create(f),server)
 end
 local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
 serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
 local function new(n)
-    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+    local p,r,h=addPlayer(n,844,390,2)
+    if networkIntegration then raw[p].p.UserId=if n=="A" then 101 else 202 end
+    Players.PlayerAdded:Fire(p)
     return {p=p,r=r,h=h}
 end
 -- Isolated imported-profile fixture only. No test branch, injected permit,
@@ -86,6 +92,23 @@ PetFixture.zoneEvidence=function(pl)
     return table.freeze(copy)
 end
 local A,B=new("A"),new("B")
+local networkOwners={[101]=false,[202]=false}
+local networkState={}
+local networkAction
+local clientLoaders={}
+local function mountLoader(player)
+    local parent={}
+    function parent:WaitForChild(name) assert(SRC[name]);return {__mod=name,Parent=parent} end
+    local obj={Parent=parent,Destroying=signal()}
+    local ctx={player=player}
+    local env=envFor(ctx,"PortalLoading",obj)
+    env.os={clock=function()return clock end}
+    local f=assert(loadstring(SRC.PortalLoading));setfenv(f,env);resume(coroutine.create(f),ctx)
+    return obj
+end
+if networkIntegration then
+    clientLoaders[A.p]=mountLoader(A.p);clientLoaders[B.p]=mountLoader(B.p)
+end
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.6)
@@ -158,14 +181,17 @@ local function approach(b,g,side,lateral)
     -- If the coordinated spawn hub has relocated the main gate, follow its
     -- real north bridge and west bridge instead of cutting across water.
     if g.id=="main2_gate" and math.abs(g.z)>100 then
-        walk(b,-8,-20);walk(b,-32,-20);walk(b,-32,-162);walk(b,0,-192)
+        if b.r.Position.Z>-100 then
+            walk(b,-8,-20);walk(b,-32,-20);walk(b,-32,-162)
+        end
+        walk(b,0,-192)
     end
     walk(b,x,z)
 end
 local function cross(b,g,side,lateral,expect)
     side=side or -1;lateral=lateral or 0
     local startZone=Transit.zone(b.p)
-    local seenLoading=false
+    local seenLoading,seenOverlay=false,false
     local targetX=g.x-g.nx*side*4+g.nz*lateral
     local targetZ=g.z-g.nz*side*4-g.nx*lateral
     for _=1,70 do
@@ -179,7 +205,9 @@ local function cross(b,g,side,lateral,expect)
                 context={player=b.p};Rep.Dock.PetAction.OnServerEvent:Fire(b.p,"Skill",Vector3.new(b.r.Position.X+3,9,b.r.Position.Z));context=nil
                 check(Pet.zoneEvidence(b.p).skillIdle and petState[b.p.Name].message=="Finish travelling first","real preview and skill denied during portal lead")
             end
-            seenLoading=true;step(1/30)
+            seenLoading=true
+            if networkIntegration and b.p.PlayerGui:FindFirstChild("PortalTravel") then seenOverlay=true end
+            step(1/30)
         else
             local p=b.r.Position
             local dx,dz=targetX-p.X,targetZ-p.Z
@@ -197,6 +225,10 @@ local function cross(b,g,side,lateral,expect)
     eq(Transit.zone(b.p),expect,"accepted aperture "..g.id)
     if expect~=startZone then
         check(seenLoading,"actual loading lead before zone commit")
+        if networkIntegration then
+            check(seenOverlay,"real client PortalTravel overlay mounted from server receipt")
+            check(not b.p.PlayerGui:FindFirstChild("PortalTravel"),"real client dismissed after actual support arrival")
+        end
         check((b.p:GetAttribute("PortalTransition") or ""):find("|arrived|"..expect,1,true)~=nil,"arrival marker")
         local a=M.arrival(expect)
         check(math.abs(b.r.Position.X-a.x)<.3 and math.abs(b.r.Position.Z-a.z)<.3,"exact destination")
@@ -205,12 +237,16 @@ end
 -- Real walkthrough requires a valid progression proof. Near the aperture is
 -- not the same as crossing, even when all numeric progress is sufficient.
 local mainGate=gate("main2_gate")
-approach(B,mainGate);cross(B,mainGate,-1,0,"starter")
+local mainApproach=if math.abs(mainGate.z)>100 then 1 else -1
+approach(B,mainGate,mainApproach);cross(B,mainGate,mainApproach,0,"starter")
 eq(Transit.zone(B.p),"starter","other player without valid certificates cannot enter")
-approach(A,mainGate);wait(.4)
+-- Return the still-locked peer to the near side before later granting its
+-- lawful imported proof, so a later approach never accidentally crosses.
+if mainApproach==1 then cross(B,mainGate,-1,0,"starter") end
+approach(A,mainGate,mainApproach);wait(.4)
 eq(Transit.zone(A.p),"starter","near but not through")
 local oldWallet,oldToken,oldSaved=credits(A),tokens(A),saved(A)
-cross(A,mainGate,-1,0,"stormglass")
+cross(A,mainGate,mainApproach,0,"stormglass")
 eq(credits(A),oldWallet,"no portal credit");eq(tokens(A),oldToken,"no portal token");eq(saved(A),oldSaved,"no portal physical")
 local function state(id)
     for _,d in ipairs(Transit.travelDestinations(A.p)) do if d.id==id then return d end end
@@ -220,7 +256,37 @@ check(state("stormglass").unlocked and not state("embervault").unlocked and not 
 local pass=false
 local authCalls=0
 local delayAuth=false
-Transit.bindFastTravelAuthorizer(function(pl) authCalls+=1;if delayAuth then task.wait(.5) end;return pl==A.p and pass end)
+if networkIntegration then
+    -- Explicit isolated simulation of a configured published platform. The
+    -- shipped product remains zero; no real purchase or entitlement is made.
+    assert(assert(loadstring(SRC.FastTravelProduct))().GamePassId==0)
+    local market={PromptGamePassPurchaseFinished=signal()}
+    function market:UserOwnsGamePassAsync(uid,id)
+        assert(id==999999);return networkOwners[uid]
+    end
+    function market:PromptGamePassPurchase() error("no purchase prompt in this fixture") end
+    game.GameId=123;methods.IsStudio=function() return false end
+    local oldGet=game.GetService
+    game.GetService=function(self,n) if n=="MarketplaceService" then return market end return oldGet(self,n) end
+    server.cache.FastTravelProduct={GamePassId=999999}
+    for _,name in ipairs({"FastTravelProduct","FastTravelService"}) do parent[name]={__mod=name,Parent=parent} end
+    serve("FastTravelServer")
+    networkAction=net.FastTravelAction
+    for _,b in ipairs({A,B}) do
+        resume(coroutine.create(function()
+            net.FastTravelState.OnClientEvent:Connect(function(state)networkState[b.p]=state end)
+        end),{player=b.p})
+    end
+    wait(.8)
+else
+    Transit.bindFastTravelAuthorizer(function(pl) authCalls+=1;if delayAuth then task.wait(.5) end;return pl==A.p and pass end)
+end
+local function networkRequest(b,destination)
+    wait(.8)
+    networkAction.OnServerEvent:Fire(b.p,"travel",destination)
+    wait(.8)
+    check(networkState[b.p]~=nil,"actual FastTravelState response")
+end
 local function pos(b)
     local m=E.read(b.p)
     return {x=b.r.Position.X,z=b.r.Position.Z,feetY=C.feet(b.r,b.h),grounded=m and m.supportKind=="deck" and m.supported==true}
@@ -233,12 +299,23 @@ local function mover(b)
         return true
     end
 end
-pass=true
-eq(Transit.fastTravel(A.p,"aurora",pos(A),mover(A)),false,"pass cannot skip unvisited map")
-eq(authCalls,0,"locked destination needs no authorization")
-pass=false
-eq(Transit.fastTravel(A.p,"starter",pos(A),mover(A)),false,"unowned pass denies visited destination")
-eq(authCalls,1,"one-use authorizer once")
+if networkIntegration then
+    networkOwners[A.p.UserId]=true
+    networkRequest(A,"aurora")
+    eq(Transit.zone(A.p),"stormglass","owned platform pass cannot skip unvisited map")
+    check(networkState[A.p].notice:find("Unlock"),"actual network locked destination notice")
+    networkOwners[A.p.UserId]=false
+    networkRequest(A,"starter")
+    eq(Transit.zone(A.p),"stormglass","unowned platform pass cannot return visited")
+    check(networkState[A.p].notice:find("required"),"actual network ownership notice")
+else
+    pass=true
+    eq(Transit.fastTravel(A.p,"aurora",pos(A),mover(A)),false,"pass cannot skip unvisited map")
+    eq(authCalls,0,"locked destination needs no authorization")
+    pass=false
+    eq(Transit.fastTravel(A.p,"starter",pos(A),mover(A)),false,"unowned pass denies visited destination")
+    eq(authCalls,1,"one-use authorizer once")
+end
 -- Numeric eligibility is insufficient: actual Citadel site marks are earned.
 local ember=gate("ember_gate")
 approach(A,ember,-1,0);cross(A,ember,-1,0,"stormglass")
@@ -350,19 +427,30 @@ visual.Destroying:Fire()
 for _,id in ipairs({"starter","stormglass","embervault","aurora"}) do check(state(id).unlocked,"session earned visit retained "..id) end
 eq(Transit.zone(B.p),"starter","other player fully isolated")
 -- Actual entitled fast travel to visited only; private adapter owns real pass.
-pass=true
-local done,result=nil,nil
-delayAuth=true
-local ox,oz=A.r.Position.X,A.r.Position.Z
-task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
-walk(A,ox+7.2,oz);wait(.6)
-eq(done,false,"yielding entitlement rejects changed accepted position")
-eq(Transit.zone(A.p),"starter","stale authorization never resets or moves")
-check(math.abs(A.r.Position.X-(ox+7.2))<.3,"legal walking position retained")
-delayAuth=false;done,result=nil,nil
-task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
-wait(.6)
-eq(done,true,"actual visited fast travel")
-eq(Transit.zone(A.p),"aurora","fast travel exact destination")
-eq(authCalls,3,"exact once authorization per request")
+if networkIntegration then
+    networkOwners[A.p.UserId]=true
+    networkRequest(A,"aurora")
+    eq(Transit.zone(A.p),"aurora","actual entitled network travel to visited area")
+    check(networkState[A.p].notice:find("Arrived"),"actual network arrival notice")
+    check(not A.p.PlayerGui:FindFirstChild("PortalTravel"),"fast travel loading dismissed on real deck")
+    eq(Transit.zone(B.p),"starter","unentitled peer remained in starter")
+    for _,loader in pairs(clientLoaders) do loader.Destroying:Fire() end
+    print("PASS actual FastTravelServer RemoteEvents + canonical real Dock/session movement + platform entitlement fixture + actual PortalLoading client overlay across four physically entered maps")
+else
+    pass=true
+    local done,result=nil,nil
+    delayAuth=true
+    local ox,oz=A.r.Position.X,A.r.Position.Z
+    task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
+    walk(A,ox+7.2,oz);wait(.6)
+    eq(done,false,"yielding entitlement rejects changed accepted position")
+    eq(Transit.zone(A.p),"starter","stale authorization never resets or moves")
+    check(math.abs(A.r.Position.X-(ox+7.2))<.3,"legal walking position retained")
+    delayAuth=false;done,result=nil,nil
+    task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
+    wait(.6)
+    eq(done,true,"actual visited fast travel")
+    eq(Transit.zone(A.p),"aurora","fast travel exact destination")
+    eq(authCalls,3,"exact once authorization per request")
+end
 print("PASS actual four-map walk-through sequence, nine banked-site gates, no skip, isolated peer, truthful loading, returns, native-independent client art cleanup and privileged visited fast travel")

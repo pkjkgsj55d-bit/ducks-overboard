@@ -12,7 +12,7 @@ a=argparse.ArgumentParser(); a.add_argument('scene'); a.add_argument('--seed',de
 api=root/'build'/'api.json'; api.parent.mkdir(exist_ok=True)
 if not api.exists():
     urllib.request.urlretrieve('https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json',api)
-driver=here/(a.scene+".luau")
+driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else a.scene)+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
@@ -76,6 +76,7 @@ if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
 if a.scene in ('main_spawn_hub','egg_map_art'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
+if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)

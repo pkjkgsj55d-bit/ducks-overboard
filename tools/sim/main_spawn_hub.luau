@@ -1,6 +1,12 @@
 local A,B=once("A"),once("B")
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.6)
+for _=1,90 do
+    local g=workspace:FindFirstChild("MapExpansionPreview")
+    if g and g:GetAttribute("PortalsWired")==true then break end
+    step(1/30)
+end
+wait(.2)
 local Transit=server.cache.MapExpansionSession
 local E=server.cache.AcceptedMovementEvidence
 local P=server.cache.PetCatalog
