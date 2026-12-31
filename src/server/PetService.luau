@@ -22,9 +22,13 @@ local function effect(event,pl,id,pos,aim,points,preview)
  Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true})
 end
 local function fresh() return Rules.read(nil,P.StarterTokens) end
+local function cancelEffect(pl,s,id)
+ local origin=s.anchor or s.replayOrigin
+ if origin then local key=id or s.preview or s.data.equipped; if P.Pets[key] then effect("SkillCancel",pl,key,origin) end end
+end
 local function clear(pl,s)
  s.phase=nil; s.expires=nil; s.marks={}; s.anchor=nil; s.shield=0
- s.castChar=nil; s.replayChar=nil; s.generation=(s.generation or 0)+1; s.recordNext=0
+ s.castChar=nil; s.replayChar=nil; s.replayOrigin=nil; s.generation=(s.generation or 0)+1; s.recordNext=0
  if s.targets then s.targets:Destroy(); s.targets=nil end; s.practice=nil
 end
 local function op(pl,s,kind,data)
@@ -63,7 +67,7 @@ end
 function Pet.leave(pl)
  local s=states[pl]
  if s then
-   clear(pl,s); s.leaving=true
+   cancelEffect(pl,s); clear(pl,s); s.leaving=true
    local deadline=os.clock()+10
    while (s.busy or s.draining) and os.clock()<deadline do task.wait(.05) end
  end
@@ -88,7 +92,7 @@ function Pet.bank(pl,n)
 end
 function Pet.cancel(pl)
  local s=states[pl]
- if s and (s.phase or s.preview or s.replayChar or s.targets) then if s.phase and not s.preview then local id=s.data.equipped; if P.Pets[id] then s.cooldown=math.max(s.cooldown,clock()+P.Pets[id].cooldown) end end; clear(pl,s); s.preview=nil; send(pl,s) end
+ if s and (s.phase or s.preview or s.replayChar or s.targets) then if s.phase and not s.preview then local id=s.data.equipped; if P.Pets[id] then s.cooldown=math.max(s.cooldown,clock()+P.Pets[id].cooldown) end end; cancelEffect(pl,s); clear(pl,s); s.preview=nil; send(pl,s) end
 end
 function Pet.shield(pl,p)
  local s=states[pl]
@@ -199,10 +203,10 @@ local function finish(pl,p,s,id,v,aim,expired,sync)
        end
        sync(pl,p)
        effect("SkillMark",pl,id,anchor,current,result)
-       if echo==3 then s.replayChar=nil; if s.targets then s.targets:Destroy(); s.targets=nil end end
+       if echo==3 then s.replayChar=nil; s.replayOrigin=nil; if s.targets then s.targets:Destroy(); s.targets=nil end end
      end)
    end
-   s.replayChar=pl.Character
+   s.replayChar=pl.Character; s.replayOrigin=anchor
    return
  end
  clear(pl,s)
@@ -265,12 +269,13 @@ function Pet.install(roster,sync)
      s.nextAction=clock()+1.2
    elseif action=="Equip" then
      if type(arg)~="string" or (arg~="" and (not P.Pets[arg] or not s.data.owned[arg])) then return end
+     local oldId=s.preview or s.data.equipped
      if op(pl,s,"equip",{pet=arg}) then
-       if s.phase and not s.preview then s.cooldown=math.max(s.cooldown,clock()+26) end; clear(pl,s); s.preview=nil; pl:SetAttribute("EquippedPet",arg); send(pl,s)
+       if s.phase and not s.preview then s.cooldown=math.max(s.cooldown,clock()+26) end; cancelEffect(pl,s,oldId); clear(pl,s); s.preview=nil; pl:SetAttribute("EquippedPet",arg); send(pl,s)
      end
    elseif action=="Preview" and Run:IsStudio() then
      if type(arg)~="string" or not P.Pets[arg] or P.Pets[arg].rarity~="Mythic" then return end
-     clear(pl,s); s.preview=nil; s.cooldown=0
+     cancelEffect(pl,s); clear(pl,s); s.preview=nil; s.cooldown=0
      if mode=="Hatch" then effect("Hatch",pl,arg,v,nil,nil,true); send(pl,s,"Preview hatch")
      elseif mode=="Skill" then s.preview=arg; send(pl,s,"Preview: aim and press skill")
      end

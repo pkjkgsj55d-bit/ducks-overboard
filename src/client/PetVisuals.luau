@@ -289,6 +289,10 @@ local function burst(f,origin,color,count,range)
         tween(p,.55,{Position=origin+V(math.cos(a)*range,1.5+(i%3)*.3,math.sin(a)*range),Transparency=1})
     end
 end
+function visuals.cancelSkill(owner)
+    if not owner then return end
+    clearOwner(owner)
+end
 function visuals.skip()
     if ownerCancel then ownerCancel() end
 end

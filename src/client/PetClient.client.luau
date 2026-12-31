@@ -352,6 +352,7 @@ end
 State.OnClientEvent:Connect(updateState)
 Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
     if not Catalog.Pets[id] or typeof(position)~="Vector3" then return end
+    if event=="SkillCancel" then Visuals.cancelSkill(owner); return end
     local reduced=player:GetAttribute("LowFX")==true
     local mine=owner==player
     local r=root()

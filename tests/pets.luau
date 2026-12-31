@@ -81,5 +81,34 @@ test("bad operation cannot mint currency or mark a receipt",function()
     eq(pcall(Rules.apply,d,40,op("","earn",{amount=8})),false)
     eq(d.tokens,40)
 end)
+test("sanctuary catches one wave without scattering flock and deduplicates crest",function()
+    local C=require("../src/shared/Config")
+    local R=require("../src/shared/Rescue")
+    local p,team=R.new(),{count=0,untilTime=0}
+    local s=C.Spots[1]
+    eq(R.step(p,C,team,0,s.x,9,s.z,0),"Found")
+    local t=10+(115-45)/C.WaveSpeed
+    local charged=0
+    local function shield()
+        charged+=1
+        return true
+    end
+    eq(R.step(p,C,team,t,0,9,-45,0,nil,shield),"Shield")
+    eq(#p.flock,1)
+    eq(charged,1)
+    R.step(p,C,team,t+.01,0,9,-45,0,nil,shield)
+    eq(charged,1)
+    eq(R.step(p,C,team,t+15,0,9,-45,0,nil,function() return false end),"Wave")
+    eq(#p.flock,0)
+end)
+test("malformed weight pools reject instead of silently changing odds",function()
+    for _,pool in ipairs({
+        {{id="jackal",weight=9999}},
+        {{id="jackal",weight=10001}},
+        {{id="jackal",weight=10001},{id="gull",weight=-1}},
+        {{id="jackal",weight=0},{id="gull",weight=10000}},
+    }) do eq(pcall(Rules.roll,pool,1),false) end
+end)
+
 print(string.format("Pet checks: %d/%d passed",cases-failures,cases))
 assert(failures==0,"pet test failures")

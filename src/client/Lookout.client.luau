@@ -176,6 +176,9 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         pop(string.format("%d rescued     +%d stars",n,score),mint)
         play("volume_slider.ogg",1.85,.4,false)
         confetti()
+    elseif event=="Shield" then
+        pop("Sanctuary caught the wave! Flock safe",mint)
+        play("volume_slider.ogg",.92,.34,true)
     elseif event=="Leap" then
         pop("Clean jump!",mint)
         play("action_jump.mp3",1.5,.34,true)

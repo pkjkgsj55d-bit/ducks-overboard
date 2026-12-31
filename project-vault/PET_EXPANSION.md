@@ -10,7 +10,7 @@ Date: 2026-12-31. Feature branch `feature/collectible-chase-pets`, based on orig
 - `tools/blood_pet_audit/` optional Blood 0.0.28 offline verifier; runtime remains Luau because Blood does not target Roblox.
 
 ## Reproducible verification
-- Portable Luau compile (all src and tests), shared static analysis, 17/17 pre-existing deterministic groups, 5/5 new pet rule groups including 20,000 roll boundaries, debit/receipt, ownership, malformed storage and invalid operations.
+- Portable Luau compile (all src and tests), shared static analysis, 17/17 pre-existing deterministic groups, 7/7 new pet rule groups including 20,000 roll boundaries, debit/receipt, ownership, malformed storage, invalid operations, shield wave deduplication and malformed pools.
 - Harbor generator verified 887 parts and 13 walkable surfaces; Rojo build and Roblox binary header PASS.
 - Blood check, 4/4 VM tests, lint clean, actual catalog cross-check PASS (optional audit).
 - Build: `build/DucksOverboard.rbxl`. No live Studio multiplayer, mobile/controller, frame budget, actual camera/animation/sound playback or DataStore validation was performed. Do not equate static compilation/build success to a verified playtest. Test two clients, hatch skip/death/unequip/rejoin, controller/mobile controls, proximity/aim, cooldown, wave protection, route recording, practice isolation, save failures/retry with disposable test place before enabling saves/publication.
