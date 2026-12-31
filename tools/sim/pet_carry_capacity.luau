@@ -143,8 +143,8 @@ local function collect(b,target)
     for lane,dir in ipairs(C.Lanes) do
         lastLane=lane
         if lane>1 then arc(b,lane-1) end
-        for _,s in ipairs(C.Spots) do
-            if s.lane==lane then
+        for i,s in ipairs(C.Spots) do
+            if i<=C.LegacySpotCount and s.lane==lane then
                 local along=s.x*dir.x+s.z*dir.z
                 walk(b,dir.x*along,dir.z*along)
                 walk(b,s.x,s.z)
