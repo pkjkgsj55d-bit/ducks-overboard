@@ -154,6 +154,8 @@ print("cross result",Transit.zone(A.p),A.r.Position.X,A.r.Position.Z,flock(A),A.
 check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-128)<.1,"ordinary no-prompt crossing did not teleport")
 check(Transit.snapshot(A.p).generation==Astart+1,"exact one crossing generation")
 check(Transit.zone(B.p)=="starter" and B.r.Position.Z<124 and B.r.Position.Z>121,"carried starter flock blocked at seam only")
+check(A.p:GetAttribute("DuckRefillSeconds")==7 and B.p:GetAttribute("DuckRefillSeconds")==7,
+    "each live player in a separate verified zone receives solo refill")
 check(flock(B)>0 and saved(B)==0 and credits(B)==0 and eventCount(B,"Splash")==0,"blocked walk preserves held flock with no payout")
 check(B.p:GetAttribute("MapTransitMessage")=="Bank your flock before crossing the boardwalk.","truthful bank-first notice")
 check(saved(A)==initSaved and score(A)==initScore and credits(A)==initCredits and tokens(A)==initTokens,"crossing no synthetic rewards")
@@ -220,3 +222,17 @@ check(Transit.zone(Cc.p)=="starter" and Cc.r.Position.Z<40 and saved(Cc)==0 and 
 print("PASS reverse physical crossing, no grant, hostile direct warp and forged zone rejected")
 check(Transit.zone(B.p)=="starter" and flock(B)>0,"B not affected by A travel/banks")
 print("PASS all actual linked Main1 routes isolated; no teleport, cross-zone carry, or reward exploit")
+
+-- Standalone linked fixture can continue on the north island without changing
+-- the exact endpoint used by the combined visual integration fixture.
+if not HARBOR then
+    local index
+    for i,spot in ipairs(O.Spots) do if i>15 and spot.x==25 and spot.z==220 then index=i end end
+    check(index~=nil,"new Outer dry site")
+    walk(A,5.5,180);walk(A,25,220)
+    check(flock(A)==1 and A.p:GetAttribute("OuterTaken"):sub(index,index)=="2","actual appended Outer site captured")
+    walk(A,12,250);walk(A,12,322);walk(A,0,420)
+    check(flock(A)==0 and saved(A)==bank+1 and credits(A)==bankCredits+1 and tokens(A)==bankTokens+8,
+        "real new Outer physical bank exact, no synthetic multiplier")
+    print("PASS actual appended Outer dry site capture/bank +1 physical/+1 credit/+8 tokens")
+end
