@@ -29,6 +29,11 @@ test("physical collectable union approximately ninefold, prior linked map retain
     end
     for x=-256.5,257,1 do for z=124.5,677,1 do if oldOuter(x,z) then beforeOuter+=1 end end end
     assert((legacy+beforeOuter)/10800.5>=9.5 and (legacy+beforeOuter)/10800.5<=10.5,"prior linked map retained")
+    for _,c in ipairs(M.RescueCells.StarterCells) do
+        for x=c.x-c.w/2,c.x+c.w/2,4 do for z=c.z-c.d/2,c.z+c.d/2,4 do
+            assert(L.height(x,z)==L.Floor,"terrain on new starter rescue floor")
+        end end
+    end
     local starterRescue=0
     for x=-349.5,350,1 do for z=-111.5,124,1 do
         if M.onLegacyStarter(x,z) or M.RescueCells.starterDeck(x,z) then starterRescue+=1 end

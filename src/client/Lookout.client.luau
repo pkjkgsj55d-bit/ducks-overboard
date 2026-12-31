@@ -710,7 +710,9 @@ local function render()
     local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
     local localCell=hasHub and not inRemote and Hub.starterCell(v.X,v.Z)
     local localOuter=inOuter and hasHub and Hub.outerCell(v.X,v.Z)
-    if r>C.Bank and not inRemote and not hub and not localCell then
+    local localTrunk=hasHub and not inRemote and not localCell and math.abs(v.X)>115 and Hub.RescueCells.starterDeck(v.X,v.Z)
+    local outerTrunk=inOuter and hasHub and not localOuter and Hub.RescueCells.outerDeck(v.X,v.Z)
+    if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -734,6 +736,10 @@ local function render()
         title=localCell.title..(if count>0 then " / bank your flock" else " / rescue ducks")
         tip=if count>0 then "Return to this island's golden bank ring" else "Follow the paths to waiting ducklings"
     end
+    if localTrunk and not inWater then
+        title="Rescue bank causeway"
+        tip=if count>0 then "Bank at the next island's golden ring" else "Turn north or south into a rescue district"
+    end
     if hub and not inWater then
         local d=Hub.hubDistrict(v.X,v.Z)
         title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="rescue" then "Duck Rescue Bridge" else "Grand Harbor Plaza"
@@ -741,7 +747,7 @@ local function render()
     end
     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
         title="Outer Harbor boardwalk"
-        tip=if count>0 then "Bank your flock before crossing" else "Walk south to four new districts - free"
+        tip=if count>0 then "Bank your flock before crossing" else "Walk south to Outer Harbor - free"
     end
     if inOuter and not inWater then
         title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
@@ -749,6 +755,10 @@ local function render()
         if localOuter then
             title=localOuter.title..(if count>0 then " / bank your flock" else " / rescue ducks")
             tip=if count>0 then "Return to this island's golden bank ring" else "Wide rescue grounds / local bank"
+        end
+        if outerTrunk then
+            title="Outer rescue causeway"
+            tip=if count>0 then "Bank at the next island's golden ring" else "Follow the bridge to the next rescue island"
         end
         local g=workspace:FindFirstChild("MapExpansionPreview")
         if hasHazard and g and g:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then

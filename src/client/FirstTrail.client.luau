@@ -56,10 +56,14 @@ local function goal(x,z,t)
         end
         local cell=hasHub and Map.starterCell(x,z)
         if cell then
+            local picked=target and C.Spots[target]
+            if picked and picked.cell==cell.id and string.sub(taken,target,target)=="0" then
+                return picked.x,picked.z,gold,true
+            end
             local best,nearest=nil,math.huge
             for i,s in ipairs(C.Spots) do
                 local d=(x-s.x)^2+(z-s.z)^2
-                if d<nearest and string.sub(taken,i,i)=="0" and math.abs(s.x-cell.x)<=cell.w/2 and math.abs(s.z-cell.z)<=cell.d/2 then
+                if d<nearest and s.cell==cell.id and string.sub(taken,i,i)=="0" then
                     best,nearest=i,d
                 end
             end

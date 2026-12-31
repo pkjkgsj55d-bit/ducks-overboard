@@ -7,6 +7,8 @@ local Menu=game:GetService("GuiService")
 local player=Players.LocalPlayer
 local S=require(Rep:WaitForChild("Shared"):WaitForChild("Stamina"))
 local C=require(Rep.Shared:WaitForChild("Config"))
+local mapPolicy=Rep.Shared:FindFirstChild("MapExpansionPolicy")
+local M=if mapPolicy then require(mapPolicy) else nil
 local event=Rep:WaitForChild("Dock"):WaitForChild("Sprint")
 local hex=Color3.fromHex
 local mint,gold,red,ink,cream=hex("6DE9D9"),hex("F3CC79"),hex("FF777C"),hex("0A182A"),hex("F5F6F5")
@@ -133,7 +135,14 @@ Run.Heartbeat:Connect(function(dt)
     end
     local _,ducks=string.gsub(player:GetAttribute("Flock") or "","%d+","")
     local flat=root.Position
-    local running=S.step(stamina,dt,wants and not wading,moving,ducks,C.onBank(flat.X,flat.Z))
+    local zone=player:GetAttribute("MapZone") or "starter"
+    local home=C.onBank(flat.X,flat.Z)
+    if M and zone~="starter" and M.Zones[zone] then
+        local p=M.Zones[zone]
+        home=(flat.X-p.x)^2+(flat.Z-p.z)^2<=C.Bank^2
+            or (zone=="outer" and M.RescueCells.outerBank(flat.X,flat.Z))
+    end
+    local running=S.step(stamina,dt,wants and not wading,moving,ducks,home)
     -- Build up speed over a few steps instead of snapping to it. Slowing down stays instant.
     local goal=S.speed(stamina,wading,C.Wade)
     speed=if moving then speed+(goal-speed)*(1-math.exp(-dt*8)) else math.min(goal,11)
