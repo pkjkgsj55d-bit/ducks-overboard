@@ -37,7 +37,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -120,6 +120,7 @@ for i=1,3 do local t=i/30; A.r.CFrame=CFrame.new(0,9+58*t-98.1*t*t,-29);step(1/3
 local t=clock-launch+.3
 A.r.CFrame=CFrame.new(0,9+58*t-98.1*t*t,-29);step(.3)
 expected("starter airborne true server hitch .3",before,A)
+eq(server.cache.AcceptedMovementEvidence.read(A.p),nil,"corrected air no sample")
 -- After correction/old loss, get to actual ferry empty.
 wait(.5);walk(A,0,0);wait(.5)
 for i=1,10 do
@@ -133,6 +134,7 @@ check(#flock(A)>0,"outer carried pickup")
 before=flock(A)
 step(.3)
 expected("outer stationary true server hitch .3",before,A)
+eq(server.cache.AcceptedMovementEvidence.read(A.p),nil,"corrected remote ground no sample")
 wait(.15);step(.5);expected("outer stationary true server hitch .5",before,A)
 if failed>0 then error("BASELINE losses "..failed,0) end
 local function count(b)

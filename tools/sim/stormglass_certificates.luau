@@ -37,7 +37,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -276,6 +276,8 @@ eq(Transit.zone(B.p),"starter","other player cannot enter")
 local beforeGate=wallet(A)
 walk(A,12.6,-12.6);trigger(A,main2)
 eq(Transit.zone(A.p),"stormglass","actual bought chain unlock")
+local acceptedStorm=server.cache.AcceptedMovementEvidence.read(A.p)
+check(acceptedStorm and acceptedStorm.zone=="stormglass" and acceptedStorm.supported and acceptedStorm.supportKind=="deck","actual Stormglass evidence only after accepted arrival")
 check(math.abs(A.r.Position.X-1680)<1 and math.abs(A.r.Position.Z-1200)<1,"real arrival")
 eq(wallet(A),beforeGate,"no charge at gate")
 check(Jump.snapshot(A.p).appliedStage>=4,"spending does not revoke jump")
