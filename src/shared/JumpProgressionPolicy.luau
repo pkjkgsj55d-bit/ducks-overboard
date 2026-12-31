@@ -24,7 +24,7 @@ J.Waves=table.freeze({
  breaker=table.freeze({clearance=24}),
  tsunami=table.freeze({clearance=38}),
 })
-local rarityBps={Common=0,Rare=400,Mythic=800}
+local rarityBps={Common=0,Uncommon=200,Rare=400,Epic=600,Legendary=700,Mythic=800,Secret=1000}
 local tierBps={Normal=0,Gold=200,Diamond=400,Prismatic=600}
 local function finite(n)
  return type(n)=="number" and n==n and math.abs(n)<1e13
