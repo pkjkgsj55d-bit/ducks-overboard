@@ -133,7 +133,7 @@ Run.Heartbeat:Connect(function(dt)
     end
     local _,ducks=string.gsub(player:GetAttribute("Flock") or "","%d+","")
     local flat=root.Position
-    local running=S.step(stamina,dt,wants and not wading,moving,ducks,flat.X^2+flat.Z^2<=C.Bank^2)
+    local running=S.step(stamina,dt,wants and not wading,moving,ducks,C.onBank(flat.X,flat.Z))
     -- Build up speed over a few steps instead of snapping to it. Slowing down stays instant.
     local goal=S.speed(stamina,wading,C.Wade)
     speed=if moving then speed+(goal-speed)*(1-math.exp(-dt*8)) else math.min(goal,11)

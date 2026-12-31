@@ -52,6 +52,24 @@ end
 -- bridge has a bank-side bend, not a crossing through live duckling sites.
 function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{number}}
     if not M then return legacyPath(C,x,z,tx,tz) end
+    -- From a satellite, use its centerline to the dry cross-connector before
+    -- returning to the original bank/hub. Same-cell targets stay on its deck.
+    local cell,goal=M.starterCell(x,z),M.starterCell(tx,tz)
+    if cell and goal and cell.id==goal.id then return {{x,z},{tx,tz}} end
+    if cell then
+        local points={{x,z},{cell.x,z},{cell.x,0}}
+        if goal then
+            if math.sign(cell.x)~=math.sign(goal.x) then table.insert(points,{0,0}) end
+            table.insert(points,{goal.x,0});table.insert(points,{goal.x,tz});table.insert(points,{tx,tz})
+        else
+            for _,p in ipairs(T.path(C,cell.x,0,tx,tz,M)) do table.insert(points,p) end
+        end
+        return points
+    elseif goal then
+        local points=T.path(C,x,z,goal.x,0,M)
+        table.insert(points,{goal.x,tz});table.insert(points,{tx,tz})
+        return points
+    end
     local from,to=M.hubDistrict(x,z),M.hubDistrict(tx,tz)
     if not from and not to then return legacyPath(C,x,z,tx,tz) end
     if from=="rescue" and not to and x*x+z*z<=24^2 then return legacyPath(C,x,z,tx,tz) end
@@ -113,7 +131,9 @@ function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{numb
     add(tx,tz);return points
 end
 -- Closest point on the bank ring, for the way home.
-function T.home(C,x,z)
+function T.home(C,x,z,M)
+    local cell=M and M.starterCell(x,z)
+    if cell then return cell.x,cell.z end
     local lane=C.locate(x,z)
     return C.Lanes[lane].x*T.Home,C.Lanes[lane].z*T.Home
 end

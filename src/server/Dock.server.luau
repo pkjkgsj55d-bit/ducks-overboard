@@ -270,7 +270,7 @@ local function exert(player,p,human,t,x,z,previous)
     local wants=p.wantsSprint or p.pace>(S.Walk+S.Sprint)/2
     local wading=C.feet(player.Character.HumanoidRootPart,human)<C.WaterLine
     local route=if hasMap then remoteRoute(zone(player)) else nil
-    if S.step(s,dt,wants and not wading,moving,#p.flock,if route then route.home(x,z) else x*x+z*z<=C.Bank^2) then p.sprinted=t end
+    if S.step(s,dt,wants and not wading,moving,#p.flock,if route then route.home(x,z) else C.onBank(x,z)) then p.sprinted=t end
     human.WalkSpeed=S.speed(s,wading,C.Wade)
     if p.tired~=s.winded then
         p.tired=s.winded
@@ -820,7 +820,7 @@ local function update(player,p,t,frameDt)
     if hasMap and feet>=C.WaterLine and Map.onHubSafe(x,z) then
         publishEvidence(player,p,root,human);return
     end
-    if feet<C.WaterLine or not C.onPath(along,side) then
+    if feet<C.WaterLine or not C.onPath(along,side,x,z) then
         event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield)
         if event=="Soak" then
             -- A fifth of full health each time. The fifth soak ends the trip like a wave would.

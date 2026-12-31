@@ -42,7 +42,7 @@ for lane,dir in ipairs(C.Lanes) do
     end
 end
 table.freeze(O.Spots);table.freeze(O.All.Spots);table.freeze(O.All)
-function O.home(x,z) return x*x+(z-z0)^2<=O.Bank^2 end
+function O.home(x,z) return x*x+(z-z0)^2<=O.Bank^2 or M.RescueCells.outerBank(x,z) end
 function O.step(p,crew,t,x,z,supported)
     if not supported or not M.onWalkable("outer",x,z) then return end
     if O.home(x,z) then

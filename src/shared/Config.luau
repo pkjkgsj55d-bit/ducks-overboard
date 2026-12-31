@@ -1,4 +1,7 @@
 -- All distances in studs, times in seconds relative to a replicated round epoch.
+--!nolint UnknownGlobal
+local scriptRef=getfenv().script
+local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
 local C = {
     Bank = 18, Limit = 6, Refill = 7, Goal = 24, Boost = 12,
     Floor = 6, Radius = 4.7, Speed = 20, WaveSpeed = 14, JumpClearance = 2.8,
@@ -104,7 +107,11 @@ function C.locate(x,z)
     return if z<0 then 1 else 3, math.abs(z),math.abs(x)
 end
 -- Everything a player can stand on, with a little edge tolerance.
-function C.onPath(along,side)
+function C.onBank(x,z)
+    return x*x+z*z<=C.Bank^2 or Cells.starterBank(x,z)
+end
+function C.onPath(along,side,x,z)
+    if x and z and Cells.starterDeck(x,z) then return true end
     return along<=23 or (along<=95 and side<=10) or
         (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)
 end

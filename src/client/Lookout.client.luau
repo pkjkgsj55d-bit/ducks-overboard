@@ -708,7 +708,9 @@ local function render()
         danger=true
     end
     local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
-    if r>C.Bank and not inRemote and not hub then
+    local localCell=hasHub and not inRemote and Hub.starterCell(v.X,v.Z)
+    local localOuter=inOuter and hasHub and Hub.outerCell(v.X,v.Z)
+    if r>C.Bank and not inRemote and not hub and not localCell then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
@@ -728,6 +730,10 @@ local function render()
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
     end
+    if localCell and not inWater then
+        title=localCell.title..(if count>0 then " / bank your flock" else " / rescue ducks")
+        tip=if count>0 then "Return to this island's golden bank ring" else "Follow the paths to waiting ducklings"
+    end
     if hub and not inWater then
         local d=Hub.hubDistrict(v.X,v.Z)
         title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="rescue" then "Duck Rescue Bridge" else "Grand Harbor Plaza"
@@ -740,6 +746,10 @@ local function render()
     if inOuter and not inWater then
         title=if count>0 then "Outer Harbor: bank your flock" else "Outer Harbor: rescue route"
         tip=if count>0 then "Return to the coral bank ring" else "Three calm routes; south challenge"
+        if localOuter then
+            title=localOuter.title..(if count>0 then " / bank your flock" else " / rescue ducks")
+            tip=if count>0 then "Return to this island's golden bank ring" else "Wide rescue grounds / local bank"
+        end
         local g=workspace:FindFirstChild("MapExpansionPreview")
         if hasHazard and g and g:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
             local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)

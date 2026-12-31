@@ -52,5 +52,5 @@ for round=1,3 do
         end
     end
 end
-assert(visited==51,"exact four-zone 17 islands x3 arrival scenarios")
+assert(visited==75,"exact four-zone 25 islands x3 arrival scenarios")
 print("PASS",visited,"actual cold underfoot arrivals: Normal, LowFX, Normal return; no visible far-away art or physical changes")

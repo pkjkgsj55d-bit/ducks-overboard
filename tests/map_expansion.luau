@@ -12,21 +12,33 @@ local function area(id,bounds,step)
     end
     return n*step*step
 end
-test("physical walkable union is approximately 10x, not 10x each axis",function()
-    local starter=area("starter",M.StarterBounds,.25)
-    local added=area("outer",M.Zones.outer.bounds,.5)
-    local ratio=(starter+added)/starter
-    print("area sq studs starter",starter,"outer",added,"main map total",starter+added,"ratio",ratio)
+test("physical collectable union approximately ninefold, prior linked map retained",function()
+    -- Compare source-geometry union, never sea/bounds rectangle or nonrescue hub.
     local legacy=0
     for x=-111.0+.125,111,.25 do for z=-111.0+.125,M.Link.seamZ,.25 do
         if M.onLegacyStarter(x,z) then legacy+=.25*.25 end
     end end
     assert(legacy>10800.5 and legacy<11250)
-    local original=10800.5
-    assert((legacy+added)/original>=9.5 and (legacy+added)/original<=10.5,"prior linked map retained")
-    local originalRatio=(starter+added)/original
-    print("physical linked union plus grand hub versus original",originalRatio)
-    assert(starter>26000 and originalRatio>11.5)
+    local beforeOuter=0
+    local old=M.Zones.outer
+    local function oldOuter(x,z)
+        if M.onLink("outer",x,z) then return true end
+        for i=1,5 do local p=old.islands[i];if (x-p.x)^2+(z-p.z)^2<=p.r^2 then return true end end
+        for i=1,4 do local b=old.bridges[i];if math.abs(x-b.x)<=b.w/2 and math.abs(z-b.z)<=b.d/2 then return true end end
+        return false
+    end
+    for x=-256.5,257,1 do for z=124.5,677,1 do if oldOuter(x,z) then beforeOuter+=1 end end end
+    assert((legacy+beforeOuter)/10800.5>=9.5 and (legacy+beforeOuter)/10800.5<=10.5,"prior linked map retained")
+    local starterRescue=0
+    for x=-349.5,350,1 do for z=-111.5,124,1 do
+        if M.onLegacyStarter(x,z) or M.RescueCells.starterDeck(x,z) then starterRescue+=1 end
+    end end
+    local added=area("outer",M.Zones.outer.bounds,1)
+    local ratio=(starterRescue+added)/(legacy+beforeOuter)
+    print("physical dry collectable sq studs before",legacy+beforeOuter,"new",starterRescue+added,"ratio",ratio)
+    assert(ratio>=8.5 and ratio<=9.5)
+    assert((M.Zones.outer.bounds.maxX-M.Zones.outer.bounds.minX)/514>=3)
+    print("starter rescue union",starterRescue,"outer rescue union",added)
     for x=-106,106,.25 do assert(M.onWalkable("starter",x,M.Hub.spawn.z),"egg/portal bridge gap") end
     for z=-162,-20,.25 do assert(M.onWalkable("starter",-32,z),"dry rescue spine gap") end
     for x=-32,-8,.25 do assert(M.onWalkable("starter",x,-20),"bank elbow gap") end
@@ -60,6 +72,16 @@ test("every route bridge is fully connected, hub and shores are walkable",functi
             end
         end
         eq(M.onWalkable(id,zone.sea.minX+3,zone.sea.minZ+3),false)
+        if id=="outer" then
+            for _,sign in ipairs({-1,1}) do
+                for x=0,600,.25 do for _,side in ipairs({-6,0,6}) do
+                    assert(M.onWalkable(id,sign*x,420+side),"outer satellite connector gap")
+                end end
+                for z=420,1500,.25 do for _,side in ipairs({-6,0,6}) do
+                    assert(M.onWalkable(id,sign*600+side,z),"outer satellite spine gap")
+                end end
+            end
+        end
     end
 end)
 test("linked Main1 shares original sea, scenery remains outside playable district",function()

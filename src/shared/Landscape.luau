@@ -18,14 +18,24 @@ L.Islands = {
 }
 -- Scenic boats drift in the northern gulf; the former full circles would
 -- send cosmetic boats through the new playable southern district.
-L.Lanes = {245,265,285}
+L.Lanes = {385,405,425}
 function L.boatAt(radius,phase)
     -- Clear east/west channels outside the expanded north plaza and old piers.
-    local side=if radius>=255 and radius<=275 then -1 else 1
-    local x,z=side*radius,-10+75*math.sin(phase)
+    local side=if radius>=395 and radius<=415 then -1 else 1
+    local x,z=side*radius,75*math.sin(phase)
     return x,z,0,if math.cos(phase)>=0 then 1 else -1
 end
+-- Preserve all twenty authored terrain silhouettes and their named scenery,
+-- moving their centers to the north gulf instead of overlapping the real
+-- 3x rescue expanse. Hills, villages and prop indices stay stable.
+local centers={{-300,-335},{-220,-380},{-120,-365},{120,-365},
+    {220,-380},{300,-335},{-380,-250},{380,-250},
+    {0,-600},{-420,-480},{540,-230},{875,-80},{0,-760},{-875,-80},
+    {-540,-230},{420,-480},{0,-1000},{1100,-330},{-1100,-330},{-700,-760}}
 for i,s in ipairs(L.Islands) do
+    local at=centers[i]
+    s.r=math.sqrt(at[1]^2+at[2]^2)
+    s.deg=math.deg(math.atan2(at[1],-at[2]))
     local a = math.rad(s.deg)
     s.seed = i*17.31
     s.outX,s.outZ = math.sin(a),-math.cos(a)

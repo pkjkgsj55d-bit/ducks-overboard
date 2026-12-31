@@ -142,12 +142,12 @@ function R.swim(p,c,t,x,z,wet,jump,previous,shield)
 end
 function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local lane,along,side=c.locate(x,z)
-    local r2=x*x+z*z
-    if y<4.8 or not c.onPath(along,side) then
+    local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
+    if y<4.8 or not c.onPath(along,side,x,z) then
         local lost=R.release(p,c,t,false)
         return "Splash",lost
     end
-    if r2<=c.Bank^2 then
+    if bank then
         if #p.flock>0 and y<15 then
             local worth,gold=R.worth(p,c)
             local lanes={}

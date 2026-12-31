@@ -46,13 +46,24 @@ local function goal(x,z,t)
     if #(player:GetAttribute("Flock") or "")>0 then
         target=nil
         if saved>0 then return nil end
-        local hx,hz=T.home(C,x,z)
+        local hx,hz=T.home(C,x,z,if hasHub then Map else nil)
         return hx,hz,mint,false
     end
     if saved==0 then
         if hasHub and Map.hubDistrict(x,z) and x*x+z*z>22^2 then
             target=nil
             return 0,0,gold,false
+        end
+        local cell=hasHub and Map.starterCell(x,z)
+        if cell then
+            local best,nearest=nil,math.huge
+            for i,s in ipairs(C.Spots) do
+                local d=(x-s.x)^2+(z-s.z)^2
+                if d<nearest and string.sub(taken,i,i)=="0" and math.abs(s.x-cell.x)<=cell.w/2 and math.abs(s.z-cell.z)<=cell.d/2 then
+                    best,nearest=i,d
+                end
+            end
+            if best then target=best;local s=C.Spots[best];return s.x,s.z,gold,true end
         end
         local lane,along=C.locate(x,z)
         if target then
