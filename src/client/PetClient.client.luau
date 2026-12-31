@@ -184,7 +184,7 @@ reveal.Visible=false
 local revealScale=make(reveal,"UIScale",{Scale=1})
 local revealStripe=stripe(reveal,10,16,3,218,gold)
 local revealWell=frame(reveal,20,16,216,218,ink,10)
-Art.portrait(revealWell,216,218,gold,true)
+Art.petPortrait(revealWell,216,218,gold,hex("294A66"),"Mythic",false)
 local revealViewport=make(revealWell,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
 local revealRarity=text(reveal,250,20,251,24,"",14,gold,true,Enum.Font.GothamBlack)
 local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.FredokaOne)
@@ -386,9 +386,9 @@ local function row(height,order,accentColor)
     if accentColor then stripe(r,0,13,3,height-26,accentColor) end
     return r
 end
-local function mount(viewport,id,animated)
+local function mount(viewport,id,animated,aspectHint)
     if type(Visuals.mountPreview)=="function" then
-        local success,cleanup=pcall(Visuals.mountPreview,viewport,id,animated)
+        local success,cleanup=pcall(Visuals.mountPreview,viewport,id,animated,aspectHint)
         if success and type(cleanup)=="function" then table.insert(previewCleanups,cleanup) end
     end
 end
@@ -535,11 +535,10 @@ local function refreshRows()
             selectionBorders[id]={border=activeBorder,color=c,equipped=equipped}
             local imageH=math.max(22,g.cellH-37)
             local well=frame(b,5,5,g.cellW-10,imageH,ink,5)
-            gradient(well,pet.color:Lerp(ink,.80),ink,115)
-            Art.portrait(well,g.cellW-10,imageH,pet.color,pet.rarity=="Mythic")
+            Art.petPortrait(well,g.cellW-10,imageH,c,pet.color,pet.rarity,count==0)
             local view=make(well,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
-            mount(view,id,false)
-            if count==0 then view.ImageColor3=hex("172B37") end
+            mount(view,id,false,(g.cellW-10)/imageH)
+            if count==0 then view.ImageColor3=hex("637D8B") end
             -- Compact cards remain selectable even when undiscovered, but only the hero can equip.
             Art.medal(b,6,6,14,c,pet.rarity)
             local label=text(b,4,imageH+5,g.cellW-8,16,if count>0 then pet.name else "???",if g.cellW>=88 then 12 else 10,cream,false,Enum.Font.GothamBold)
@@ -582,8 +581,10 @@ local function refreshRows()
             if pet then
                 local imgH=if l.cellH<150 then math.max(25,l.cellH-96) else math.max(45,l.cellH-125)
                 local imgW=if l.cellH<150 then math.floor(l.cellW*.36) else l.cellW-16
-                local view=make(card,"ViewportFrame",{Position=U(8,24),Size=U(imgW,imgH),BackgroundTransparency=1})
-                mount(view,stack.species,false)
+                local well=frame(card,8,24,imgW,imgH,ink,5)
+                Art.petPortrait(well,imgW,imgH,c,pet.color,pet.rarity,false)
+                local view=make(well,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+                mount(view,stack.species,false,imgW/imgH)
                 local tx=if l.cellH<150 then imgW+13 else 8
                 local ty=if l.cellH<150 then 21 else imgH+21
                 local tw=l.cellW-tx-7
@@ -697,12 +698,11 @@ refreshHero=function()
     local horizontal=h<220 or portrait
     local pw,ph=if horizontal then math.clamp(math.floor(w*.40),80,125) else w-18,if horizontal then h-18 else math.max(84,h-136)
     local preview=frame(heroFrame,9,9,pw,ph,ink,9)
-    gradient(preview,pet.color:Lerp(ink,.70),ink,120)
     edge(preview,c,.26,1)
-    Art.portrait(preview,pw,ph,pet.color,pet.rarity=="Mythic")
+    Art.petPortrait(preview,pw,ph,c,pet.color,pet.rarity,count==0)
     local view=make(preview,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
-    if count==0 then view.ImageColor3=hex("192D39") end
-    local ok,cleanup=pcall(Visuals.mountPreview,view,id,not player:GetAttribute("LowFX") and count>0)
+    if count==0 then view.ImageColor3=hex("637D8B") end
+    local ok,cleanup=pcall(Visuals.mountPreview,view,id,not player:GetAttribute("LowFX") and count>0,pw/ph)
     if ok and type(cleanup)=="function" then heroCleanup=cleanup end
     local x=if horizontal then pw+17 else 11
     local y=if horizontal then 8 else ph+12
@@ -867,6 +867,7 @@ local function showReveal(id,preview,award)
     local c=rarityColor(pet)
     revealStripe.BackgroundColor3=c
     revealRarity.TextColor3=c
+    Art.tintPortrait(revealWell,pet.color,pet.rarity,false)
     revealRarity.Text=string.upper(pet.rarity).."   /   "..(if preview then "PREVIEW" else "DISCOVERED")
     revealName.Text=pet.name
     revealId=if preview then nil else id
@@ -881,7 +882,7 @@ local function showReveal(id,preview,award)
     laterReveal.Visible=revealPersistent
     revealStatus.Text=if preview then "Practice • no collection change" elseif revealStackKey then Inventory.label(award.variant).." • "..tostring(award.tier).."\nSkill: "..pet.skill elseif equipReveal.Visible then "Rescue skill: "..pet.skill else "Added to your collection"
     if type(Visuals.mountPreview)=="function" then
-        local success,cleanup=pcall(Visuals.mountPreview,revealViewport,id,not player:GetAttribute("LowFX"))
+        local success,cleanup=pcall(Visuals.mountPreview,revealViewport,id,not player:GetAttribute("LowFX"),216/218)
         if success and type(cleanup)=="function" then revealCleanup=cleanup end
     end
     notice.Visible=false
