@@ -1,21 +1,20 @@
 {
     "status":  "test-only",
-    "provenance":  "Noncanonical Rescue Expanse 702 and earned carry practice. Exact independently verified tree; no native Studio or live game claim.",
-    "source_branch":  "draft/main1-rescue-expanse-earned-carry-702",
-    "source_sha":  "66ff2054727fb46197fd2a0bdd3ceec9ddac219d",
-    "source_tree":  "2b310f9ea423ca57601438ef62cf6f2ae4bd1abf",
+    "provenance":  "Noncanonical Grand Rescue Coast, direct owner perceptual scale correction. Exact independently reviewed source and matched source-geometry projection; no native visual/FPS claim.",
+    "source_branch":  "draft/near-rescue-vista-ced8384",
+    "source_sha":  "ced8384c91052b0737256e71b0a39ab18bcf6ea4",
     "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
-    "practice_parent":  "3e96a7d9d935fb9fae87df210305801c87bba550",
-    "previous_candidate":  "ae13be5822804139aaf8b9301708510c37f5acb0",
-    "filename":  "DucksOverboard-Rescue-Expanse-702-Earned-Carry-test-candidate.rbxl",
-    "sha256":  "b82b27f235772e53317dda1e8a847701b69922acb44a91ebfbe3af6ae8efdfbf",
-    "bytes":  2852914,
-    "practice_features":  "3.016x Outer Harbor width; 8.916x measured dry collection area; 702 independent sites (423 starter, 279 outer); 16 connected new districts/local banks; earned carry upgrades 30 to 120 levels0-50; per-species 1.3x to 10,000x with additive four-slot excess, event credit x250 and earned luck x10; new upgrade UI; existing four sequential maps, loader and test-only fast travel preserved; nearby art bounded; expanded supported same-cell skills.",
+    "practice_parent":  "66ff2054727fb46197fd2a0bdd3ceec9ddac219d",
+    "previous_candidate":  "797d2ec9f13a01d39a8332095b7c51fe6fc5e684",
+    "filename":  "DucksOverboard-Grand-Rescue-Coast-test-candidate.rbxl",
+    "sha256":  "4041a42376c0357c8c6c6f97cef7a8dd8fd3199a9de05434fcbc05d3732e410c",
+    "bytes":  2860401,
+    "practice_features":  "Actual immediate playable coasts: four existing 47-site cells relocated into two 200x100 wings; 500x36 physical connected waterfront promenade; 9,038 collectable square studs within140 of spawn vs0 earlier; original giant guardian skyline, distinct wings/headland silhouettes, forward spawn facing, optional max zoom76 no forced default. Actual default first rescue leads directly into new playable coast then local bank and real egg. Total 702 personal sites, 50 carry upgrades, 1.3x to 10,000x pet credits and old four world/hazards retained.",
     "validation":  {
-                       "author":  "Full checker, deterministic two builds, 24 actual regression scenes including old obby, weather, giant, portal, minigame, inventory, and actual new map/skill/carry/season rules.",
-                       "independent":  "Exact reviewed tree and matching build. 34 standalone pure tests, 22,416 fixed-point economy/receipt assertions, real Oracle hatch and four 30-duck banks earn 1.2M, all50 real purchases cost total1,043,750, funded stale quotes rejected. Three actual supported new starter cells yield 47+47+26 distinct physical pickups; 121st denied; real120 bank gives +120 base credits/+960 tokens, peer unaffected and 120/120 HUD. Four→two player independent pickup/bank/refill, all new sites support/clearance, actual farthest outer route/1080-stud return, exact real normal/charged skills and previous cross-boundary Oracle attempt denied, actual four world network UI/loader. Ten responsive touch viewports and genuine UI purchases. Old legacy tests corrected only for explicit new coordinate/cap/multiplier semantics.",
-                       "visual":  "Source-derived map, 25-island local scenery and75 cold arrivals, source geometry/mesh/proxy checks only. No native player screenshot or measured device FPS; actual engine StreamingEnabled false."
+                       "author":  "Full checker, 361 guide route pairs, all376 generated footprint support/clearance, preserved old geometry/wave/egg/gate, actual first route and far local bank/multiplayer/702 budgets, true earned50 and120 bank after exact moved cells, repeat deterministic build.",
+                       "independent":  "Exact final full checker+matching repeat build, actual fresh near rescue8.4s of movement then bank0.93s and egg3.73s, no accidental pickup/gate bypass, old alternate guide, all376 site footprints, exact spatial member visual caps36/14 and actual120 overflow, earned Oracle four30 banks/all50/47+47+26/121st denied/real120 bank, exact four-map network and portal loader/no skip. Prior original giant stage3/4 and 402 certificate chain pass.",
+                       "visual":  "Independent matched source projection reviewed 3 views; corrected guardian framing (full face/head), low central sign no longer occludes original lighthouse, actual new coast entrance replaces water. Not actual Roblox pixels or native lighting; user Play visual acceptance pending. No native performance/engine streaming claim."
                    },
-    "exclusions":  "No paid pass or live entitlement; real group/experience setup unfinished. No live saves, public game publication, main/canonical merge, unreviewed Firefly Glade import or native acceptance.",
-    "date_utc":  "2026-12-31T22:18:26Z"
+    "exclusions":  "No real pass or live saves, no release, no main/canonical merge; previous candidate and All-In-One retained.",
+    "date_utc":  "2026-12-31T22:42:20Z"
 }
