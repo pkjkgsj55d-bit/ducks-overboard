@@ -55,7 +55,24 @@ function R.validStep(last,x,y,z,t)
     if nextCredit < 0 or math.abs(y-last.y)>12+70*d then return false end
     return true,nextCredit
 end
-function R.step(p,c,team,t,x,y,z,jump,previous)
+-- A golden arrival refills its own spot, unless this player is already carrying that bird.
+-- Returns whether spot i can be collected, and whether it is golden.
+function R.open(p,team,i)
+    local shiny=team.golden==i and p.lastGold~=team.goldNumber and p.taken[i]~=math.huge
+    return shiny or not p.taken[i],shiny
+end
+function R.take(p,team,i)
+    local open,shiny=R.open(p,team,i)
+    if not open then return false end
+    p.taken[i]=math.huge
+    table.insert(p.flock,i)
+    if shiny then
+        p.carriedGold[i]=true
+        p.lastGold=team.goldNumber
+    end
+    return true,shiny
+end
+function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local lane,along,side=c.locate(x,z)
     local r2=x*x+z*z
     local onPath=along<=23 or (along<=95 and side<=10) or
@@ -102,20 +119,14 @@ function R.step(p,c,team,t,x,y,z,jump,previous)
             p.daring+=gain
             return "Leap",gain,#p.flock
         end
+        if shield and shield() then return "Shield",1 end
         return "Wave",R.release(p,c,t,false)
     end
     if #p.flock>=c.Limit or y>13 then return end
     for i,s in ipairs(c.Spots) do
-        -- A golden arrival refills its own spot, unless this player is already carrying that bird.
-        local shiny=team.golden==i and p.lastGold~=team.goldNumber and p.taken[i]~=math.huge
-        if (shiny or not p.taken[i]) and (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
-            p.taken[i]=math.huge
-            table.insert(p.flock,i)
-            if shiny then
-                p.carriedGold[i]=true
-                p.lastGold=team.goldNumber
-            end
-            return "Found",s.kind,shiny
+        if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
+            local taken,shiny=R.take(p,team,i)
+            if taken then return "Found",s.kind,shiny end
         end
     end
     return

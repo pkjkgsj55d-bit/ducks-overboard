@@ -463,6 +463,22 @@ test("golden duck pays once, is personal, refills its spot and can be retried af
     equal(#c.flock,1)
 end)
 
+test("pet skills and walking share one pickup rule for golden ducks",function()
+    local p,team=R.new(),crew()
+    equal(R.take(p,team,2),true)
+    equal(bank(p,team,1),"Home")
+    equal(R.open(p,team,2),false)
+    equal(R.take(p,team,2),false)
+    team.golden,team.goldNumber=2,1
+    local ok,shiny=R.take(p,team,2)
+    equal(ok,true)
+    equal(shiny,true)
+    equal(R.take(p,team,2),false)
+    equal(#p.flock,1)
+    local _,_,score=bank(p,team,2)
+    equal(score,1+C.GoldBonus)
+end)
+
 test("wave bonus needs passengers, is capped, doubles with the crew and is lost with the flock",function()
     local function leapOver(p,team,cycle)
         local t=10+48*cycle+70/C.WaveSpeed

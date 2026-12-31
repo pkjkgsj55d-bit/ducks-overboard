@@ -1,6 +1,6 @@
 # Crew goals • reasons to take the next trip
 
-Proposal for integration review, 31 Dec 2026 UTC. Built on `b66f353`. **Not yet played in Roblox Studio.** Nothing here is evidence that players stay longer. That needs the playtest gate in [PLAYTEST](testing/PLAYTEST.md).
+Proposal for integration review, 31 Dec 2026 UTC. Combined with `feature/collectible-chase-pets-polish` at `9467962`, keeping its visual style, pets, eggs and world. **Not yet played in Roblox Studio.** Nothing here is evidence that players stay longer. That needs the playtest gate in [PLAYTEST](testing/PLAYTEST.md).
 
 ## The case against our own game
 
@@ -40,6 +40,15 @@ Rankings differ by source and by day. Other December trackers also put Steal An 
 - Ranks: 0, 15, 60, 160, 400, 900 and 2,000 stars.
 - A plain six-duck trip still pays 21. Lane waves, map, pickups and the 24-duck goal are unchanged.
 
+## Fitting with the pet expansion
+
+- Walking and pet skills now use one pickup rule (`R.take`), so a skill brings a golden duckling home as golden.
+- Lagoon ducks swim one lap near the rim, clear of both egg altars.
+- The compact rescue HUD is kept. The journal keeps its style, and its body now scrolls to fit orders, ranks and six hats.
+- Stars and pet tokens stay separate. Golden, wave, order and paired bonuses pay stars only, so egg pacing is unchanged.
+
+**Open question for the owner:** eggs are random, with 0.25% to 0.5% chances for each top pet. They use earned tokens and show their odds, which is good. Consider a guaranteed pick after a set number of hatches, so an unlucky player still gets there. Never sell tokens without reviewing Roblox's paid random item rules first.
+
 ## Deliberately left out
 
 Stealing, trading, paid luck, daily streaks, restock timers and penalties for leaving. They hold attention by making people anxious, and many players here are young. Someone should be able to stop after one good trip and feel finished.
@@ -47,16 +56,17 @@ Stealing, trading, paid luck, daily streaks, restock timers and penalties for le
 ## Fixes included
 
 - A flock lost to a server safety check now shows the "flock scattered" message (QA-01 finding 1).
-- Phone text and log buttons are larger. The log scrolls (QA-01 finding 4).
+- Journal buttons keep their size on short phones because the page scrolls (part of QA-01 finding 4). The compact HUD text is still small on phones and needs a real device check.
 - Ducks use sphere meshes. Ball parts are documented only as spheres, so stretched ones may have drawn as plain balls.
 - Standing height now falls back to the avatar's own size. `FloorMaterial` is documented as not replicated, and a tall avatar could have been treated as always airborne.
 - Saves also trigger when only stars change. Golden finds are an optional field, so older profiles still load. Saving remains off.
 
 ## Evidence
 
-- `python tools/check.py` passes. The original 17 groups are unchanged and 8 are new.
+- `python tools/check.py` passes. The original 17 groups and 7 pet groups are unchanged, and 9 are new.
 - The real server and two real clients ran in a simulated Roblox that rejects unknown properties and wrong types. Bots walked at game speed and jumped when the screen said to. No script errors, a tall avatar played normally, and one player leaving did not stop the other.
-- In those runs a strong bot reached Captain in roughly 3 to 4 minutes and a casual bot reached Lifeguard in about 2. Bots do not get bored or confused, so treat this as pacing arithmetic.
+- Before the pet merge, a strong bot reached Captain in roughly 3 to 4 minutes and a casual bot reached Lifeguard in about 2. Bots do not get bored or confused, so treat this as pacing arithmetic.
+- After the merge, shorter runs also hatched and equipped a pet, and used its skill to rescue a golden duckling. The pet panel and pet visuals were not part of that simulation.
 - Not covered: real networking, collisions, controls, sound, frame rate, real rendering and real people.
 
 ## Ask in the playtest

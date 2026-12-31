@@ -10,8 +10,10 @@ def check(*cmd):
     run(list(map(str,cmd)),check=True)
 
 check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau')
+check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau')
 check('luau','tests/run.luau')
+check('luau','tests/pets.luau')
+check(sys.executable,'tools/check_client_api.py')
 check(sys.executable,'tools/build.py')
 with open('build/DucksOverboard.rbxl','rb') as f:
     assert f.read(8)==b'<roblox!'

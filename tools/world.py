@@ -2,15 +2,15 @@
 from math import cos, sin, pi, sqrt, tau
 from random import Random
 
-WHITE = 'FFF8E0'
-INK = '163B56'
-TEAL = '00C9B5'
-DEEP = '006C87'
-GOLD = 'FFBC37'
-RED = 'F4504E'
-SAND = 'FFE09B'
-BEAM = '96553D'
-ROUTES = [('Poppy', RED), ('Honey', 'FFB522'), ('Lilac', 'A275F3'), ('Bluebell', '318CFA')]
+WHITE = 'EDE8D6'
+INK = '142F40'
+TEAL = '347F87'
+DEEP = '214E61'
+GOLD = 'E4B45D'
+RED = 'C86558'
+SAND = 'CDB790'
+BEAM = '76513B'
+ROUTES = [('Poppy', RED), ('Honey', 'D9A64D'), ('Lilac', '9680BC'), ('Bluebell', '568FB1')]
 UP = (0, 1, 0)
 VERTICAL = (0,-1,0, 1,0,0, 0,0,1)
 
@@ -94,11 +94,11 @@ def home(root):
     g = group(root, 'RescueStation')
     disc(g,'Footing',(0,3,0),23,4.6,DEEP)
     disc(g,'Whitewall',(0,5.13,0),24.1,.6,WHITE)
-    disc(g,'Apron',(0,5.68,0),24,.64,'E2AB74',solid=True,material='Wood')
+    disc(g,'Apron',(0,5.68,0),24,.64,'B99568',solid=True,material='Wood')
     disc(g,'BankLine',(0,6.02,0),18,.045,WHITE)
     disc(g,'Bank',(0,6.055,0),17.35,.035,TEAL)
-    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'0599A6')
-    disc(g,'Inlay',(0,6.1,0),9,.022,TEAL)
+    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'286E78')
+    disc(g,'Inlay',(0,6.1,0),9,.022,'4B9096')
     for i in range(12):
         a = i*tau/12
         part(g,'Band',pos(a,16.38,6.1),(3.35,.04,1.79),WHITE,yaw(a))
@@ -113,7 +113,7 @@ def home(root):
     # Keep the whole floor accessible, even at the four diagonal legs.
     for i in range(4):
         a = pi/4 + i*pi/2
-        rod(g,'Stilt',pos(a,8.4,6),pos(a,5.45,21),1.2,INK)
+        rod(g,'Stilt',pos(a,8.4,6),pos(a,5.45,21),1.2,INK,material='Metal',shadow=True)
         disc(g,'Shoe',pos(a,8.2,6.8),1.14,1.5,WHITE)
         disc(g,'Collar',pos(a,8.05,7.7),.97,.55,RED)
         plaque(g,'DROP OFF',pos(a-pi/4,6.6,18.55),a-pi/4,DEEP,10.6)
@@ -126,13 +126,13 @@ def home(root):
         ('Cap',46.75,4.95,1.3,RED),('Cap',47.95,3.8,1.1,RED),
         ('Cap',48.92,2.55,.86,RED),('Finial',50,1,1.65,GOLD),
         ('Mast',53.7,.22,7.2,INK)]:
-        disc(g,label,(0,y,0),r,h,c,material='Neon' if label=='Lantern' else 'SmoothPlastic')
+        disc(g,label,(0,y,0),r,h,c,material='Neon' if label=='Lantern' else ('Concrete' if label in ('Wall','Stripe','Foundation') else 'Metal'), shadow=label in ('Base','Foundation','Wall','Stripe','Walk','Roof','Cap'))
     for i in range(8):
         a = i*pi/4
         disc(g,'Pillar',pos(a,4.43,43),.27,5,INK)
         if i%2 == 0:
             rod(g,'PortRim',pos(a,6.1,31),pos(a,6.65,31),3.25,INK,shape='Cylinder')
-            rod(g,'Window',pos(a,6.6,31),pos(a,6.78,31),2.36,'5AD7EC',shape='Cylinder')
+            rod(g,'Window',pos(a,6.6,31),pos(a,6.78,31),2.36,'9AC7D1',shape='Cylinder',material='Glass')
     part(g,'Pennant',(3,55,0),(6,3,.28),RED)
     part(g,'PennantTip',(7.2,54.55,0),(2.5,2.15,.28),GOLD)
 
@@ -149,7 +149,7 @@ def palm(g, base, a, scale=1):
         b = a + tau*j/7
         knee = add(crown,pos(b,3.8*scale,(1.3+j%2)*scale))
         tip = add(crown,pos(b,(7.95-j%2)*scale,(-1.7+j%3)*scale))
-        tint = ('38BD6E','6BDB59','23A970')[j%3]
+        tint = ('44966D','659D64','377C56')[j%3]
         rod(g,'Frond',crown,knee,.84*scale,tint,3.1*scale,shadow=True)
         rod(g,'Leaf',knee,tip,.72*scale,tint,2.28*scale,shadow=True)
     for s in (-1,1):
@@ -157,9 +157,9 @@ def palm(g, base, a, scale=1):
 
 
 def beach(g,a,tint,title):
-    disc(g,'Shoal',pos(a,94,3.03),20,.09,'6BE5CD')
+    disc(g,'Shoal',pos(a,94,3.03),20,.09,'569F9A')
     disc(g,'Foam',pos(a,94,3.11),17.96,.09,WHITE)
-    disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'E9A35F')
+    disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'A98760')
     disc(g,'Beach',pos(a,94,5.15),17,1.7,SAND,solid=True,material='Sand')
     palm(g,pos(a,100,5.8,-11),a-1.27,1.03)
     for s in (-1,1):
@@ -176,7 +176,7 @@ def beach(g,a,tint,title):
              WHITE if j%2 else tint,yaw(a))
     for i in range(3):
         b = a+.35+i*.11
-        disc(g,'Stone',pos(b,110+i%2*3,3.53),1.6+i*.48,2.1+i,'518497')
+        part(g,'Stone',pos(b,110+i%2*3,3.53),(3.2+i*.96,2.1+i,2.8+i*.8),'64777D',yaw(b),shape='Ball',material='Slate')
     for i in range(3):
         b = a-.26-i*.035
         rod(g,'Coral',pos(b,107,2.32),pos(b,108.5,7-i,(-1)**i),1.15,
@@ -195,7 +195,7 @@ def route(root, i, title, tint):
         r = 22+j*2
         width = 36 if 45 < r < 65 else 18
         part(g,'Board',pos(a,r,5.79 if r <= 24 or r >= 78 else 5.82),(width,.36,1.92),
-             ('E7AF78','EFC28A','DFA46B','EAB47D','E4AA72')[j%5],yaw(a),material='Wood')
+             ('BA9366','C4A076','AC845B','BE986B','B28D63')[j%5],yaw(a),material='WoodPlanks')
     for s in (-1,1):
         for r,w,length in ((34.5,8.56,20.8),(55,17.56,20),(71.5,8.56,13)):
             part(g,'Paint',pos(a,r,6.046,s*w),(.86,.07,length),tint,yaw(a))
@@ -225,25 +225,28 @@ def sailboat(g, a, r, tint):
 
 def sea(root):
     g = group(root,'OpenSea')
-    part(g,'Water',(0,0,0),(1800,6,1800),'18B6CB')
-    disc(g,'Reef',(0,3.01,0),27,.08,'63DFD5')
+    water=part(g,'Water',(0,0,0),(1800,6,1800),'265F78')
+    water['$properties']['Reflectance']=.10
+    disc(g,'DeepShoal',(0,3.004,0),36,.012,'377F89')
+    disc(g,'ShallowShoal',(0,3.013,0),31,.014,'4D9898')
+    disc(g,'Reef',(0,3.01,0),27,.08,'6CA9A3')
     rng = Random(1539)
     for i in range(72):
         p = pos(tau*rng.random(),rng.uniform(27,172),3.04)
         part(g,'Ripple',p,(rng.uniform(2,8),.06,rng.uniform(.26,.82)),
-             '7AE6E0' if i%4 else 'D9FAF3',yaw(.2),alpha=.19)
+             '7BA7AC' if i%4 else 'BCD0CF',yaw(.2),alpha=.42)
     for i in range(12):
         a = (i+.5)*tau/12
         r = 159+rng.uniform(0,45)
         size = rng.uniform(12,24)
-        disc(g,'Reef',pos(a,r,3.1),size+3,.16,'67DCCD')
+        disc(g,'Reef',pos(a,r,3.1),size+3,.16,'508D8F')
         disc(g,'Beach',pos(a,r,3.8),size,1.6,SAND)
         for k in range(3):
-            height = rng.uniform(5,26) * (1.5 if i%3 == 0 else .7)
+            height = rng.uniform(5,17) * (1.20 if i%3 == 0 else .7)
             p = pos(a,r,4+height/2,(k-1)*size*.55)
             radius = size*(.58 if k==1 else .42)
-            disc(g,'Basalt',p,radius,height,'46758B' if k%2 else '598CA2')
-            disc(g,'Grass',add(p,(0,height/2,0)),radius+.35,2,'63CC7D')
+            part(g,'WeatheredRock',p,(radius*2,height,radius*1.65),'485967' if k%2 else '586976',yaw(a+k*.47),shape='Ball',material='Rock',shadow=i<4)
+            part(g,'CoastalGrass',add(p,(0,height*.34,0)),(radius*1.48,max(1.8,height*.30),radius*1.28),'69856B' if k%2 else '77916C',yaw(a+k*.47),shape='Ball',material='Grass')
         if i%3 == 1:
             palm(g,pos(a,r-size*.57,4.5),a+.5,1.7)
     for i in range(4):

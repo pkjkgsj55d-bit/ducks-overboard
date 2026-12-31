@@ -1,0 +1,369 @@
+-- Server-authoritative pet economy and skill controller.
+local Rep=game:GetService("ReplicatedStorage")
+local DSS=game:GetService("DataStoreService")
+local Run=game:GetService("RunService")
+local Http=game:GetService("HttpService")
+local Players=game:GetService("Players")
+local C=require(Rep.Shared.Config)
+local R=require(Rep.Shared.Rescue)
+local P=require(Rep.Shared.PetCatalog)
+local Rules=require(Rep.Shared.PetRules)
+local Pet={}
+local Net=Rep.Dock
+local states={}
+local store=if C.SaveEnabled and game.GameId~=0 and not Run:IsStudio() then DSS:GetDataStore("DockPets_1") else nil
+local rng=Random.new()
+local crew={} -- Shared with Dock at install, so skills see the same golden duckling.
+local function clock() return workspace:GetServerTimeNow() end
+local function send(pl,s,msg)
+ if not pl.Parent then return end
+ Net.PetState:FireClient(pl,{tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
+ cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
+end
+local function effect(event,pl,id,pos,aim,points,preview)
+ Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true})
+end
+local function fresh() return Rules.read(nil,P.StarterTokens) end
+local function cancelEffect(pl,s,id)
+ local origin=s.anchor or s.replayOrigin
+ if origin then local key=id or s.preview or s.data.equipped; if P.Pets[key] then effect("SkillCancel",pl,key,origin) end end
+end
+local function clear(pl,s)
+ s.phase=nil; s.expires=nil; s.marks={}; s.anchor=nil; s.shield=0
+ s.castChar=nil; s.replayChar=nil; s.replayOrigin=nil; s.generation=(s.generation or 0)+1; s.recordNext=0
+ if s.targets then s.targets:Destroy(); s.targets=nil end; s.practice=nil
+end
+local function op(pl,s,kind,data)
+ if not s.ready or s.busy or s.failed then return false end
+ s.busy=true
+ data.id=Http:GenerateGUID(false); data.kind=kind; data.time=os.time()
+ local ok,d
+ if store then
+   for i=1,3 do
+     ok,d=pcall(function() return store:UpdateAsync("p"..pl.UserId,function(old) return Rules.apply(old,P.StarterTokens,data) end) end)
+     if ok then break end
+     if i<3 then task.wait(i) end
+   end
+ else
+   ok,d=pcall(Rules.apply,s.data,P.StarterTokens,data)
+ end
+ if ok then s.data=d end
+ s.busy=false
+ if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
+ return d.receipts[data.id]~=nil
+end
+function Pet.join(pl,p)
+ local s={data=fresh(),ready=false,marks={},generation=0,cooldown=0,nextAction=0}
+ states[pl]=s
+ if store then
+   local ok,d=pcall(function() return Rules.read(store:GetAsync("p"..pl.UserId),P.StarterTokens) end)
+   if not ok then s.failed=true else s.data=d end
+ end
+ if states[pl]~=s or not pl.Parent then return end
+ if not P.Pets[s.data.equipped] then s.data.equipped="" end
+ s.ready=true
+ pl:SetAttribute("EquippedPet",s.data.equipped)
+ pl:SetAttribute("PetStorage",if s.failed then "Unavailable" elseif store then "Online" else "Practice")
+ send(pl,s,if s.failed then "Pet storage unavailable" else nil)
+end
+function Pet.leave(pl)
+ local s=states[pl]
+ if s then
+   cancelEffect(pl,s); clear(pl,s); s.leaving=true
+   local deadline=os.clock()+10
+   while (s.busy or s.draining) and os.clock()<deadline do task.wait(.05) end
+ end
+ states[pl]=nil
+end
+function Pet.bank(pl,n)
+ local s=states[pl]
+ if not s or not s.ready or s.failed or s.leaving then return end
+ s.pendingEarn=(s.pendingEarn or 0)+n*P.RescueTokens
+ if s.draining then return end
+ s.draining=true
+ task.spawn(function()
+   while s.pendingEarn>0 and not s.failed and states[pl]==s do
+     while s.busy and states[pl]==s do task.wait(.05) end
+     if states[pl]~=s then break end
+     local amount=s.pendingEarn; s.pendingEarn=0
+     if op(pl,s,"earn",{amount=amount}) then send(pl,s,"+"..amount.." pet tokens")
+     else s.pendingEarn+=amount; break end
+   end
+   s.draining=false
+ end)
+end
+function Pet.cancel(pl)
+ local s=states[pl]
+ if s and (s.phase or s.preview or s.replayChar or s.targets) then if s.phase and not s.preview then local id=s.data.equipped; if P.Pets[id] then s.cooldown=math.max(s.cooldown,clock()+P.Pets[id].cooldown) end end; cancelEffect(pl,s); clear(pl,s); s.preview=nil; send(pl,s) end
+end
+function Pet.shield(pl,p)
+ local s=states[pl]
+ if s and not s.preview and s.phase=="shelter" and s.expires>clock() and s.shield<3 and p.last and (Vector3.new(p.last.x,9,p.last.z)-s.anchor).Magnitude<=12 then
+    s.shield+=1
+    effect("SkillMark",pl,"moth",s.anchor,s.anchor,{s.anchor})
+    send(pl,s,"Sanctuary charge "..s.shield.."/3")
+    return true
+ end
+ return false
+end
+local function pos(p,pl)
+ local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+ local hum=pl.Character and pl.Character:FindFirstChildOfClass("Humanoid")
+ if not root or not hum or hum.Health<=0 or not p.last then return end
+ local v=Vector3.new(p.last.x,p.last.y,p.last.z)
+ if (v-root.Position).Magnitude>10 then return end
+ return v
+end
+local function finite(v)
+ return typeof(v)=="Vector3" and v.X==v.X and v.Y==v.Y and v.Z==v.Z
+  and math.abs(v.X)<150 and math.abs(v.Y)<100 and math.abs(v.Z)<150
+end
+local function validAim(a,v)
+ if not finite(a) then return nil end
+ local ground=Vector3.new(a.X,9,a.Z)
+ if (ground-Vector3.new(v.X,9,v.Z)).Magnitude>P.AimDistance then return nil end
+ local _,along,side=C.locate(ground.X,ground.Z)
+ if not (along<=23 or (along<=95 and side<=10) or (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)) then return nil end
+ return ground
+end
+local function candidates(p,center,radius)
+ local out={}
+ for i,spot in ipairs(C.Spots) do
+   local v=Vector3.new(spot.x,9,spot.z)
+   local distance=(v-center).Magnitude
+   if distance<=radius and R.open(p,crew,i) then table.insert(out,{id=i,pos=v,dist=distance}) end
+ end
+ table.sort(out,function(a,b) return a.dist<b.dist end)
+ return out
+end
+local function capture(p,center,radius,max,points,practice)
+ if practice then
+   local n=0
+   for _,part in ipairs(practice) do
+     if n>=max then break end
+     if part.Parent and (part.Position-center).Magnitude<=radius then
+       table.insert(points,part.Position); part:Destroy(); n+=1
+     end
+   end
+   return n
+ end
+ local n=0
+ for _,target in ipairs(candidates(p,center,radius)) do
+   if #p.flock>=C.Limit or n>=max then break end
+   if R.take(p,crew,target.id) then
+     table.insert(points,target.pos); n+=1
+   end
+ end
+ return n
+end
+local function practiceTargets(pl,s,center)
+ if not Run:IsStudio() then return end
+ local folder=Instance.new("Folder"); folder.Name="PetPractice_"..pl.UserId; folder.Parent=workspace; s.targets=folder; s.practice={}
+ for i=1,5 do
+  local part=Instance.new("Part"); part.Name="Practice pickup"; part.Shape=Enum.PartType.Ball
+  part.Size=Vector3.new(1.3,1.3,1.3); part.Position=center+Vector3.new(math.cos(i*1.26)*6,0,math.sin(i*1.26)*6)
+  part.Anchored=true; part.CanCollide=false; part.CanTouch=false; part.Material=Enum.Material.Neon; part.Color=Color3.fromRGB(255,220,80); part.Parent=folder; table.insert(s.practice,part)
+ end
+end
+local function finish(pl,p,s,id,v,aim,expired,sync)
+ local anchor=s.anchor or v
+ local points={}
+ local practice=s.practice
+ local phase=s.phase
+ local marks=s.marks or {}
+ if phase=="orbit" then
+   local elapsed=clock()-s.started
+   local timed=not expired and math.abs(elapsed-2.8)<=.65
+   capture(p,anchor,if expired then 13 else 10,if timed then 3 else 2,points,practice)
+   if not expired then capture(p,aim or v,if timed then 10 else 6,math.min(P.Budgets.maxCapture-#points,if timed then 2 else 1),points,practice) end
+ elseif phase=="route" then
+   for _,mark in ipairs(marks) do capture(p,mark,6,1,points,practice) end
+   if #marks==0 then capture(p,aim or v,9,2,points,practice) end
+ elseif phase=="shelter" then
+   if not expired then
+     local endpoint=aim or v
+     for i=1,math.min(4,1+s.shield) do capture(p,anchor:Lerp(endpoint,i/math.min(4,1+s.shield)),7,1,points,practice) end
+   end
+ elseif phase=="record" then
+   -- Echoes replay only points sampled from the authoritative accepted movement.
+   local generation=s.generation+1
+   local practiceFolder=s.targets; s.targets=nil; s.practice=nil
+   clear(pl,s); s.targets=practiceFolder
+   s.generation=generation
+   s.cooldown=if practice then 0 else clock()+P.Pets[id].cooldown
+   effect("SkillRelease",pl,id,anchor,aim,marks)
+   send(pl,s,"Echo route released")
+   for echo=1,3 do
+     task.delay(echo*.42,function()
+       if states[pl]~=s or s.generation~=generation or pl.Character~=s.replayChar then return end
+       local current=pos(p,pl); if not current then return end
+       local result={}
+       for _,mark in ipairs(marks) do
+         if (mark-current).Magnitude<=40 then capture(p,mark,4,1,result,practice) end
+         if #result>=2 then break end
+       end
+       sync(pl,p)
+       effect("SkillMark",pl,id,anchor,current,result)
+       if echo==3 then s.replayChar=nil; s.replayOrigin=nil; if s.targets then s.targets:Destroy(); s.targets=nil end end
+     end)
+   end
+   s.replayChar=pl.Character; s.replayOrigin=anchor
+   return
+ end
+ clear(pl,s)
+ s.cooldown=clock()+P.Pets[id].cooldown
+ if practice then s.cooldown=0 end
+ sync(pl,p)
+ effect(if expired then "SkillExpire" else "SkillRelease",pl,id,anchor,aim,points)
+ send(pl,s,if #points>0 then "Skill collected "..#points.." pickups" else "Skill resolved")
+end
+function Pet.tick(pl,p,sync)
+ local s=states[pl]
+ if not s or not s.phase then return end
+ local v=pos(p,pl)
+ if not v or s.castChar~=pl.Character then Pet.cancel(pl); return end
+ local id=s.preview or s.data.equipped
+ local t=clock()
+ if s.phase=="record" and t>=s.recordNext and #s.marks<P.Budgets.maxReplaySamples then
+   s.recordNext=t+.22
+   table.insert(s.marks,v)
+   effect("SkillMark",pl,id,s.anchor,v,{v})
+   send(pl,s)
+ end
+ if s.phase=="shelter" and s.preview and s.shield<3 and t-s.started>=s.shield+1 and (v-s.anchor).Magnitude<=12 then s.shield+=1; effect("SkillMark",pl,id,s.anchor,s.anchor,{s.anchor}); send(pl,s,"Practice charge "..s.shield.."/3") end
+ if (v-s.anchor).Magnitude>45 then Pet.cancel(pl); return end
+ if t>=s.expires then finish(pl,p,s,id,v,v,true,sync) end
+end
+function Pet.install(roster,sync,team)
+ crew=team
+ -- Two readable, non-colliding altar sculptures. Only the server grants hatch awards.
+ local holder=Instance.new("Folder"); holder.Name="PetEggs"; holder.Parent=workspace
+ local function sculpt(parent,name,size,cf,color,material,shape)
+   local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf
+   p.Color=color; p.Material=material; p.Shape=shape or Enum.PartType.Block
+   p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false; p.CastShadow=false
+   p.Parent=parent; return p
+ end
+ local function disk(parent,name,base,height,r,color,material)
+   return sculpt(parent,name,Vector3.new(height,r*2,r*2),CFrame.new(base)*CFrame.Angles(0,0,math.pi/2),color,material,Enum.PartType.Cylinder)
+ end
+ for _,egg in ipairs(P.Eggs) do
+   local group=Instance.new("Model"); group.Name=egg.name.." Reliquary"; group.Parent=holder
+   local harbor=egg.id=="harbor"
+   local metal=Color3.fromHex(if harbor then "BE8F49" else "6A729B")
+   local dark=Color3.fromHex(if harbor then "1E414B" else "181E39")
+   local accent=Color3.fromHex(if harbor then "F7C96E" else "8B9DFF")
+   local body=Color3.fromHex(if harbor then "F4DCAA" else "252C5A")
+   local base=Vector3.new(egg.position.X,6.13,egg.position.Z)
+   local function at(y) return base+Vector3.new(0,y,0) end
+   disk(group,"Stone plinth",at(.13),.26,2.8,dark,Enum.Material.Slate)
+   disk(group,"Brushed edge",at(.32),.12,2.6,metal,Enum.Material.Metal)
+   disk(group,"Octagonal riser",at(.59),.43,2.1,dark,Enum.Material.Slate)
+   disk(group,"Polished collar",at(.84),.09,2.15,metal,Enum.Material.Metal)
+   disk(group,"Inset glazing",at(.91),.04,1.93,accent,Enum.Material.Neon)
+   disk(group,"Cradle",at(1.00),.13,1.71,dark,Enum.Material.Marble)
+   local shell=sculpt(holder,egg.name,Vector3.new(2.2,3.1,2.2),CFrame.new(at(2.55)),body,if harbor then Enum.Material.Marble else Enum.Material.Metal,Enum.PartType.Ball)
+   shell.CastShadow=true
+   for i=0,7 do
+     local a=i*math.pi/4; local n=Vector3.new(math.cos(a),0,math.sin(a))
+     local p=at(.86)+n*2.4
+     sculpt(group,"Inlaid star",Vector3.new(.25,.09,.25),CFrame.new(p)*CFrame.Angles(0,a+math.pi/4,0),accent,Enum.Material.Neon)
+   end
+   for i=0,5 do
+     local a=i*math.pi/3; local n=Vector3.new(math.cos(a),0,math.sin(a))
+     local p=at(1.48)+n*1.53
+     sculpt(group,"Cradle fin",Vector3.new(.13,1.15,.40),CFrame.lookAt(p,p+n)*CFrame.Angles(math.rad(16),0,0),metal,Enum.Material.Metal)
+   end
+   -- A restrained luminous segmented equator keeps the rarer silhouette legible without making the entire shell neon.
+   for i=0,11 do
+     local a=i*math.pi/6
+     local p=at(2.62)+Vector3.new(math.cos(a)*1.04,0,math.sin(a)*1.04)
+     sculpt(group,"Shell inlay",Vector3.new(.10,.075,.42),CFrame.lookAt(p,p+Vector3.new(math.cos(a),0,math.sin(a)))*CFrame.Angles(0,math.pi/2,0),accent,Enum.Material.Neon)
+   end
+   local light=Instance.new("PointLight"); light.Color=accent; light.Range=8; light.Brightness=.85; light.Shadows=false; light.Parent=shell
+   local bill=Instance.new("BillboardGui"); bill.Name="Egg plaque"; bill.Size=UDim2.fromOffset(174,52); bill.StudsOffset=Vector3.new(0,3.15,0); bill.AlwaysOnTop=false; bill.MaxDistance=28; bill.Parent=shell
+   local card=Instance.new("Frame"); card.Size=UDim2.fromScale(1,1); card.BackgroundColor3=dark; card.BackgroundTransparency=.12; card.Parent=bill
+   local corner=Instance.new("UICorner"); corner.CornerRadius=UDim.new(0,7); corner.Parent=card
+   local rim=Instance.new("UIStroke"); rim.Color=metal; rim.Thickness=1; rim.Transparency=.2; rim.Parent=card
+   local label=Instance.new("TextLabel"); label.Size=UDim2.new(1,-8,0,26); label.Position=UDim2.fromOffset(4,2); label.BackgroundTransparency=1; label.Font=Enum.Font.GothamBold; label.TextSize=15; label.TextColor3=Color3.fromRGB(255,247,226); label.Text=egg.name:upper(); label.Parent=card
+   local price=Instance.new("TextLabel"); price.Size=UDim2.new(1,-8,0,18); price.Position=UDim2.fromOffset(4,28); price.BackgroundTransparency=1; price.Font=Enum.Font.GothamMedium; price.TextSize=12; price.TextColor3=accent; price.Text=egg.cost.." RESCUE TOKENS"; price.Parent=card
+ end
+
+ Net.PetAction.OnServerEvent:Connect(function(pl,action,arg,mode)
+   local p=roster[pl]; local s=states[pl]
+   if not p or not p.ready or not s or not s.ready or s.leaving then return end
+   if type(action)~="string" or clock()<s.nextAction then return end
+   s.nextAction=clock()+.15
+   if action=="State" then send(pl,s); return end
+   if s.busy then send(pl,s,"Please wait"); return end
+   local v=pos(p,pl)
+   if not v then return end
+   if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
+   if action=="Hatch" then
+     local egg
+     for _,e in ipairs(P.Eggs) do if e.id==arg then egg=e; break end end
+     if not egg or (egg.position-v).Magnitude>P.EggDistance then send(pl,s,"Move closer to the egg"); return end
+     if s.data.tokens<egg.cost then send(pl,s,"Not enough pet tokens"); return end
+     if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
+     local id=Rules.roll(egg.pool,rng:NextInteger(1,10000))
+     if not op(pl,s,"hatch",{cost=egg.cost,pet=id}) then send(pl,s,"Hatch not saved"); return end
+     send(pl,s,"Hatched "..P.Pets[id].name)
+     effect("Hatch",pl,id,egg.position)
+     s.nextAction=clock()+1.2
+   elseif action=="Equip" then
+     if type(arg)~="string" or (arg~="" and (not P.Pets[arg] or not s.data.owned[arg])) then return end
+     local oldId=s.preview or s.data.equipped
+     if op(pl,s,"equip",{pet=arg}) then
+       if s.phase and not s.preview then s.cooldown=math.max(s.cooldown,clock()+26) end; cancelEffect(pl,s,oldId); clear(pl,s); s.preview=nil; pl:SetAttribute("EquippedPet",arg); send(pl,s)
+     end
+   elseif action=="Preview" and Run:IsStudio() then
+     if type(arg)~="string" or not P.Pets[arg] or P.Pets[arg].rarity~="Mythic" then return end
+     cancelEffect(pl,s); clear(pl,s); s.preview=nil; s.cooldown=0
+     if mode=="Hatch" then effect("Hatch",pl,arg,v,nil,nil,true); send(pl,s,"Preview hatch")
+     elseif mode=="Skill" then s.preview=arg; send(pl,s,"Preview: aim and press skill")
+     end
+   elseif action=="Skill" or action=="Commit" then
+     local id=s.preview or s.data.equipped
+     if not P.Pets[id] or (not s.preview and not s.data.owned[id]) then return end
+     local aim=validAim(arg,v)
+     if not aim then send(pl,s,"Aim at the nearby harbor path"); return end
+     if s.phase then
+       if s.castChar~=pl.Character or (v-s.anchor).Magnitude>45 then Pet.cancel(pl); return end
+       if s.phase=="route" and action=="Skill" then
+         if #s.marks>=P.Budgets.maxMarks then send(pl,s,"Route full; commit"); return end
+         local list=candidates(p,aim,8)
+         local mark=if list[1] then list[1].pos else nil
+         if s.preview then
+           mark=nil; local distance=8
+           for _,part in ipairs(s.practice or {}) do
+             if part.Parent and (part.Position-aim).Magnitude<=distance then mark=part.Position; distance=(part.Position-aim).Magnitude end
+           end
+         end
+         if not mark then send(pl,s,"Aim at a pickup"); return end
+         for _,m in ipairs(s.marks) do if (m-mark).Magnitude<2 then send(pl,s,"Already marked"); return end end
+         table.insert(s.marks,mark)
+         effect("SkillMark",pl,id,s.anchor,mark,s.marks); send(pl,s,"Marked "..#s.marks.."/5")
+       else finish(pl,p,s,id,v,aim,false,sync) end
+       return
+     end
+     if action=="Commit" or clock()<(s.cooldown or 0) then return end
+     local phases={leviathan="orbit",jackal="route",moth="shelter",hydra="record"}
+     local duration={orbit=P.Budgets.orbitTime,route=P.Budgets.routeTime,shelter=P.Budgets.shelterTime,record=P.Budgets.recordTime}
+     local phase=phases[id]
+     if not phase then
+       local found={}; capture(p,aim,8,2,found,s.practice); sync(pl,p)
+       effect("SkillRelease",pl,id,v,aim,found); s.cooldown=if s.preview then 0 else clock()+P.Pets[id].cooldown; send(pl,s); return
+     end
+     clear(pl,s); s.phase=phase; s.anchor=if phase=="orbit" or phase=="shelter" then aim else v
+     s.castChar=pl.Character; s.started=clock(); s.expires=s.started+duration[phase]
+     if s.preview then practiceTargets(pl,s,s.anchor) end
+     if phase=="route" then
+       local list=candidates(p,aim,8)
+       if s.preview then local closest=nil; local distance=8; for _,part in ipairs(s.practice or {}) do if (part.Position-aim).Magnitude<=distance then closest=part.Position; distance=(part.Position-aim).Magnitude end end; if closest then table.insert(s.marks,closest) end elseif list[1] then table.insert(s.marks,list[1].pos) end
+     end
+     effect("SkillStart",pl,id,s.anchor,aim,s.marks)
+     send(pl,s,"Skill active")
+   end
+ end)
+end
+return Pet
