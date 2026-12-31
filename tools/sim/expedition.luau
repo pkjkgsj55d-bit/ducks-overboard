@@ -95,14 +95,14 @@ credit=state().creditedDucks; local earned=state().lifetimeCreditedDucks
 action("BuyExpeditionItem","signal_pin"); eq(state().creditedDucks,credit-15); eq(state().lifetimeCreditedDucks,earned)
 action("BuyExpeditionItem","signal_pin"); eq(state().creditedDucks,credit-15)
 action("EquipExpeditionItem","signal_pin"); eq(exp().wearables.signal,"signal_pin")
--- Actual earned hatch and primary equip activates exactly 250x, not prestige stacking.
+-- Actual earned hatch and primary equip activates species 1.3 x event 250, not prestige stacking.
 action("Hatch","harbor",nil,1.25); eq(rng,6)
 local variantKey
 for key,stack in pairs(state().inventory) do if stack.species=="sproutling" and stack.variant~="Normal" then variantKey=key end end
 assert(variantKey)
-action("EquipSlots",{variantKey}); eq(state().duckMultiplier,250); eq(state().luckMultiplier,10)
+action("EquipSlots",{variantKey}); eq(state().duckMultiplier,325); eq(state().eventMultiplier,250); eq(state().speciesMultiplier,1.3);eq(state().luckMultiplier,10)
 credit=state().creditedDucks; tokens=state().tokens
-Pet.bank(pl,1); eq(state().creditedDucks,credit+250); eq(state().lifetimeCreditedDucks,credit+250+15); eq(state().tokens,tokens+8)
+Pet.bank(pl,1); eq(state().creditedDucks,credit+325); eq(state().lifetimeCreditedDucks,credit+325+15); eq(state().tokens,tokens+8)
 -- Fixed obby remains fixed, and does count toward lifetime-earned balance.
 pl:SetAttribute("SecretObbyActive",true)
 credit=state().creditedDucks; tokens=state().tokens

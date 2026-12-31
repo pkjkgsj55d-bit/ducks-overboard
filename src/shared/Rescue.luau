@@ -15,28 +15,28 @@ function R.setTrim(p,n)
 end
 -- Only a server-installed synchronous callback may raise the ordinary limit.
 -- Re-read at capture time (including a skill callback between heartbeats):
--- stale equip proof or replicated attributes cannot grant capacity.
+-- private purchased carry level only; replicated attributes cannot grant capacity.
 function R.capacity(p,c)
     local base=c.Limit
     if type(p.readCarryLimit)=="function" then
         local ok,limit=pcall(p.readCarryLimit)
-        if ok and type(limit)=="number" and limit%1==0 and limit>=base and limit<=24 then return limit end
+        if ok and type(limit)=="number" and limit%1==0 and limit>=base and limit<=120 then return limit end
     end
     return base
 end
--- Base capacity never falls below six. Avoid recreating equip proof for
+-- Base capacity never falls below thirty. Avoid recreating profile proof for
 -- ordinary early-tier captures; above-base capture still re-reads it.
 function R.full(p,c)
     local held=#p.flock
     return held>=c.Limit and held>=R.capacity(p,c)
 end
--- Original triangular XP through the base limit, then a capped marginal
--- reward for additional actual ducks. Large pet flocks don't create synthetic XP.
+-- Original triangular XP through six actual ducks, then a capped marginal
+-- reward for additional actual ducks. Larger carry flocks don't change XP per duck.
 function R.worth(p,c)
     local n,gold=#p.flock,0
     for _ in pairs(p.carriedGold) do gold+=1 end
-    local normal=math.min(n,c.Limit)
-    return normal*(normal+1)/2+math.max(0,n-normal)*c.Limit+p.daring+gold*c.GoldBonus, gold
+    local normal=math.min(n,6)
+    return normal*(normal+1)/2+math.max(0,n-normal)*6+p.daring+gold*c.GoldBonus, gold
 end
 -- Personal refill supply; only server Dock supplies a ready/live same-zone
 -- population. Existing outstanding cooldown deadlines do not change when

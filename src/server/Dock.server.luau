@@ -730,7 +730,7 @@ local function linkedCross(player,p,root,human,t,current)
 end
 local function update(player,p,t,frameDt)
     -- UI only: ordinary capture always checks current proof independently.
-    -- Poll lightly when equip changes without a rescue sync.
+    -- Poll lightly when a carry upgrade changes without a rescue sync.
     if not p.nextCarryUI or t>=p.nextCarryUI then
         p.nextCarryUI=t+.1
         publishCarry(player,p)
@@ -879,8 +879,8 @@ local function join(player)
     if roster[player] then return end
     local p=R.new()
     if hasCarry then
-        -- Capacity derives from freshly verified private inventory, never
-        -- client attributes, previews or a persisted capacity number.
+        -- Capacity derives from validated private purchased carry level, never
+        -- equipped pets, client attributes or previews.
         p.readCarryLimit=function() return Carry.limit(Pet.zoneEvidence(player),C.Limit) end
     end
     p.waitUntil,p.nextTrim,p.nextSwap,p.trips,p.logged=0,0,0,0,{}
