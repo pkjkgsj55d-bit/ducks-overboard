@@ -220,17 +220,17 @@ check(credits(A)==credit0+350 and saved(A)==saved0 and score(A)==xp0 and tokens(
 -- Earn actual physical XP with full outer flocks and apply stage 2 from the
 -- actual PetService lifetime evidence (no forged attributes or test grants).
 getFerry(A)
-local function fullTrip()
-    walk(A,0,1102)
-    for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
-    walk(A,0,1102);walk(A,0,1160);walk(A,40,1200);walk(A,98,1200)
-    for i=4,6 do local s=O.Spots[i];walk(A,s.x,s.z) end
-    check(#(A.p:GetAttribute("Flock") or "")==11 or A.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","six carried")
-    walk(A,98,1200);walk(A,0,1200)
+local function fullTrip(b)
+    walk(b,0,1102)
+    for i=1,3 do local s=O.Spots[i];walk(b,s.x,s.z) end
+    walk(b,0,1102);walk(b,0,1160);walk(b,40,1200);walk(b,98,1200)
+    for i=4,6 do local s=O.Spots[i];walk(b,s.x,s.z) end
+    check(#(b.p:GetAttribute("Flock") or "")==11 or b.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","six carried")
+    walk(b,98,1200);walk(b,0,1200)
 end
 for _=1,3 do
     if Jump.snapshot(A.p).appliedStage>=2 then break end
-    wait(12);fullTrip()
+    wait(12);fullTrip(A)
 end
 check(Jump.snapshot(A.p).appliedStage>=2 and A.h.JumpPower>=82,"earned outer stage 2 actually applied")
 local power=A.h.JumpPower
@@ -243,4 +243,28 @@ end
 check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and A.h.JumpPower==power and not Jump.snapshot(A.p).flightActive,"actual entitled flight landed")
 walk(A,-22,1200);trigger(A,back)
 check(Transit.zone(A.p)=="starter" and A.h.JumpPower==58,"starter legacy baseline restored")
+-- Cross-slice: B earned all credit from actual physical outer banks, no obby,
+-- no prestige, no test-granted currency. Spend 15 while lifetime qualifies stage2.
+getFerry(B)
+local function lifetime(b) return petState[b.p.Name].lifetimeCreditedDucks end
+for _=1,8 do
+    if lifetime(B)>=40 then break end
+    wait(12);fullTrip(B)
+end
+local before=lifetime(B);local beforeWallet=credits(B)
+check(before>=40 and before<55 and beforeWallet==before and Jump.snapshot(B.p).appliedStage>=2,"cross-slice physical lifetime threshold")
+local priorSaved,priorXP,priorTokens=saved(B),score(B),tokens(B)
+context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"BuyExpeditionItem","signal_pin");context=nil;wait(.35)
+local state=petState[B.p.Name]
+check(state.expedition.ownedItems.signal_pin and credits(B)==beforeWallet-15 and lifetime(B)==before and credits(B)<40,"real outer bank funds spent, lifetime retained")
+check(state.expedition.lastReceipt.receipt.kind=="buy" and state.expedition.lastReceipt.receipt.amount==15,"actual purchase receipt")
+check(saved(B)==priorSaved and score(B)==priorXP and tokens(B)==priorTokens,"purchase cannot change physical rescue/XP/tokens")
+check(Pet.zoneEvidence(B.p).lifetimeCreditedDucks==before and Jump.snapshot(B.p).appliedStage>=2 and B.h.JumpPower>=82,"earned jump persists below spendable threshold")
+context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"BuyExpeditionItem","signal_pin");context=nil;wait(.35)
+check(credits(B)==beforeWallet-15 and lifetime(B)==before,"purchase replay cannot spend twice")
+context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"EquipExpeditionItem","signal_pin");context=nil;wait(.35)
+check(B.p:GetAttribute("ExpeditionWearable_signal")=="signal_pin" and Jump.snapshot(B.p).appliedStage>=2,"outer wardrobe equip remains server authoritative")
+walk(B,-22,1200);trigger(B,back)
+check(Transit.zone(B.p)=="starter" and B.h.JumpPower==58 and lifetime(B)==before,"return restores starter baseline, keeps lifetime")
+print("PASS cross-slice actual outer physical bank -> spend 15: lifetime",before,"wallet",credits(B),"stage2 preserved, replay denied")
 print("PASS actual Main1 ferry -> two independent dry rescue routes -> exact bank -> return; hostile warp/fall, reset, skill and Main2 locked; actual obby 350; earned outer jump stage",power)

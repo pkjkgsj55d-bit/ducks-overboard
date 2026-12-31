@@ -1,7 +1,7 @@
 -- Earned-only Practice shop/wardrobe presentation. Every grant/equip is server-authoritative.
 local M={}
 local supported={
- signal_pin={slot="signal",label="Signal Pin",desc="Gold chest pin and personal harbor direction pulse; standard cues remain free.",color="EBC27A"},
+ signal_pin={slot="signal",label="Signal Pin",desc="Gold chest pin and starter-harbor compass pulse. Standard cues remain free.",color="EBC27A"},
  copper_trail={slot="trail",label="Copper Trail",desc="Warm copper-colored movement ribbon.",color="DE9872"},
  cobalt_badge={slot="badge",label="Cobalt Badge",desc="Cobalt chest badge.",color="85B5EA"},
  solar_trail={slot="trail",label="Solar Trail",desc="Sunlit gold movement ribbon.",color="FFD27D"},

@@ -23,6 +23,7 @@ def main():
     ap.add_argument("--world-baseline", required=True)
     ap.add_argument("--expansion-baseline", required=True)
     ap.add_argument("--terrain-baseline", required=True)
+    ap.add_argument("--allow-practice-labels", action="store_true", help="verify only two exact display-label corrections; no geometry or authority")
     args=ap.parse_args()
     here=Path(__file__).resolve().parents[1]
     before=runpy.run_path(str(args.world_baseline))["generate"]()
@@ -38,10 +39,22 @@ def main():
         for board in named(after[lane],"Board"):
             r,g,b=board["$properties"]["Color"]
             assert r>g>b and r>.78 and g>.55, "warm wood"
-    assert without_hex(args.expansion_baseline)==without_hex(here/"src/server/MapExpansion.server.luau"),"expanded builder changed beyond colors"
+    expansion_before=without_hex(args.expansion_baseline)
+    if args.allow_practice_labels:
+        label_changes=(
+            ('sign(boat,x,11,z,"MAIN MAP FERRY","Short transit preview", "HEXRGB",72)',
+             'sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / bank first" else "Starter Harbor / bank first", "HEXRGB",72)'),
+            ('sign(g,gate.x,6+h+3,gate.z,gate.title,',
+             'sign(g,gate.x,6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / LOCKED" else gate.title,'),
+        )
+        for old,new in label_changes:
+            assert expansion_before.count(old)==1, "unexpected display label baseline"
+            expansion_before=expansion_before.replace(old,new)
+        print("PASS only two explicitly approved ferry/locked title copy corrections")
+    assert expansion_before==without_hex(here/"src/server/MapExpansion.server.luau"),"expanded builder changed beyond colors and exact opt-in labels"
     assert without_hex(args.terrain_baseline)==without_hex(here/"src/server/Landscape.server.luau"),"Terrain changed beyond colors"
     print("PASS exact all 714 original part transforms/properties (except color), 13 walkables + seabed")
     print("PASS strong cyan water, warm deck, 4 distinct saturated route hues")
-    print("PASS exact expanded builder and Terrain source outside RGB literals")
+    print("PASS exact expanded builder and Terrain source outside RGB literals and opted-in display text")
 if __name__=="__main__":
     main()

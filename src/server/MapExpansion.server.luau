@@ -189,7 +189,7 @@ local function ferry(name,x,z)
         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
     end
     disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFCC55",false,Enum.Material.Neon)
-    sign(boat,x,11,z,"MAIN MAP FERRY","Short transit preview", "FFCC55",72)
+    sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / bank first" else "Starter Harbor / bank first", "FFCC55",72)
 end
 ferry("Starter Outer Harbor Ferry Boat",-29,101)
 ferry("Outer Harbor Return Ferry Boat",-43,1162)
@@ -222,7 +222,7 @@ for _,gate in ipairs(M.Gates) do
         beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5)
         beam(g,"Arch accent",a+V(0,.8,0),b+V(0,.8,0),.28,tint,Enum.Material.Neon)
     end
-    sign(g,gate.x,6+h+3,gate.z,gate.title,
+    sign(g,gate.x,6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / LOCKED" else gate.title,
         if gate.requiresEarnedUnlock then "Earned unlock - preview locked" else "Transit preview - not wired",tint,100)
 end
 root:SetAttribute("GeometryParts",pieces)
