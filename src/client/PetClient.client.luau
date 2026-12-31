@@ -14,15 +14,15 @@ local Effects=Dock:WaitForChild("PetEffect")
 local Shared=Rep:WaitForChild("Shared")
 local Catalog=require(Shared:WaitForChild("PetCatalog"))
 local CarryCredit=require(Shared:WaitForChild("CarryCapacity"))
-local function creditLabel(id,tier,compact)
-    local bps=type(CarryCredit.speciesBps)=="function" and CarryCredit.speciesBps(id,tier or "Normal")
-    return if type(bps)=="number" and bps>=10000 then string.format("%.3g",bps/10000)..(if compact then "x" else "x credit") else (if compact then "—" else "Credit pending")
-end
 local Config=require(Shared:WaitForChild("Config"))
 local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
 local Art=require(script.Parent:WaitForChild("PetUiArt"))
 local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
 local Inventory=require(script.Parent:WaitForChild("PetUiInventory"))
+local function creditLabel(id,tier,compact)
+    local bps=type(CarryCredit.speciesBps)=="function" and CarryCredit.speciesBps(id,tier or "Normal")
+    return Inventory.creditLabel(bps,compact)
+end
 local Weather=require(Shared:WaitForChild("WorldEvents"))
 local Expedition=require(script.Parent:WaitForChild("ExpeditionUi"))
 local Shop=require(script.Parent:WaitForChild("ExpeditionShopUi"))
@@ -373,7 +373,7 @@ local function activeId()
     return state.equipped
 end
 local function castSkill(commitNow,buttonPress)
-    if skip.Visible or panel.Visible or reveal.Visible or not received then return end
+    if skip.Visible or panel.Visible or reveal.Visible or not received or player:GetAttribute("LocalUpgradeOpen")==true then return end
     local pet=Catalog.Pets[activeId()]
     if not pet then return end
     if commitNow then
@@ -386,7 +386,7 @@ end
 cast.Activated:Connect(function() castSkill(false,true) end)
 commit.Activated:Connect(function() castSkill(true,true) end)
 local function undoRoute()
-    if state.phase=="route" and not panel.Visible and not skip.Visible then send("Undo",aim()) end
+    if state.phase=="route" and not panel.Visible and not skip.Visible and player:GetAttribute("LocalUpgradeOpen")~=true then send("Undo",aim()) end
 end
 undo.Activated:Connect(undoRoute)
 local previewCleanups={}
@@ -604,7 +604,7 @@ local function refreshRows()
                 local ty=if l.cellH<150 then 21 else imgH+21
                 local tw=l.cellW-tx-7
                 text(card,tx,ty,tw,26,pet.name,if l.cellH<150 then 11 else 14,cream,true,Enum.Font.FredokaOne)
-                text(card,tx,ty+26,tw,17,Inventory.label(stack.variant).." • "..stack.tier.." / "..creditLabel(stack.species,stack.tier),10,c,true,Enum.Font.GothamMedium)
+                text(card,tx,ty+26,tw,17,Inventory.label(stack.variant).." • "..stack.tier.." / "..creditLabel(stack.species,stack.tier,true),10,c,true,Enum.Font.GothamMedium)
             else
                 text(card,8,26,l.cellW-16,30,"EMPTY",17,muted,false,Enum.Font.FredokaOne)
                 if l.cellH>=150 then Art.bearing(card,math.floor(l.cellW/2)-20,65,40,muted) end
@@ -726,7 +726,7 @@ refreshHero=function()
     local y=if horizontal then 8 else ph+12
     local tw=w-x-9
     Art.medal(heroFrame,x,y,16,c,pet.rarity)
-    text(heroFrame,x+20,y,tw-20,18,string.upper(pet.rarity).." / "..creditLabel(id,stack and stack.tier),11,c,true,Enum.Font.GothamBold)
+    text(heroFrame,x+20,y,tw-20,18,string.upper(pet.rarity).." / "..creditLabel(id,stack and stack.tier,true),11,c,true,Enum.Font.GothamBold)
     local name=text(heroFrame,x,y+18,tw,if horizontal then 30 else 28,if count>0 then pet.name else "Uncharted companion",if horizontal then 16 else 21,cream,true,Enum.Font.FredokaOne)
     local status=if isV2 and stack then Inventory.label(stack.variant).." • "..stack.tier.." ×"..stack.count elseif equipped then "Equipped • ×"..count elseif count>0 then "Owned ×"..count else "Not discovered"
     text(heroFrame,x,y+(if horizontal then 48 else 45),tw,15,status,11,if equipped then mint else muted,true,Enum.Font.GothamMedium)
@@ -936,19 +936,19 @@ skip.Activated:Connect(finishHatch)
 local function inputAction(_,phase)
     if phase~=Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
     if Inputs:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
-    if panel.Visible or skip.Visible or reveal.Visible then return Enum.ContextActionResult.Pass end
+    if panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
     if not Catalog.Pets[activeId()] then return Enum.ContextActionResult.Pass end
     castSkill(false)
     return Enum.ContextActionResult.Sink
 end
 Context:BindAction("PetCast",inputAction,false,Enum.KeyCode.Q,Enum.KeyCode.ButtonX)
 Context:BindAction("PetRouteCommit",function(_,phase)
-    if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or activeId()~="jackal" or state.phase=="" or panel.Visible or skip.Visible or reveal.Visible then return Enum.ContextActionResult.Pass end
+    if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or activeId()~="jackal" or state.phase=="" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
     castSkill(true)
     return Enum.ContextActionResult.Sink
 end,false,Enum.KeyCode.R,Enum.KeyCode.ButtonR1)
 Context:BindAction("PetUndoRoute",function(_,phase)
-    if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or state.phase~="route" or panel.Visible or skip.Visible or reveal.Visible then return Enum.ContextActionResult.Pass end
+    if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or state.phase~="route" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
     undoRoute()
     return Enum.ContextActionResult.Sink
 end,false,Enum.KeyCode.T,Enum.KeyCode.ButtonL2)
@@ -1314,7 +1314,7 @@ local function render()
     end
     local id=activeId()
     local pet=Catalog.Pets[id]
-    skillDock.Visible=not panel.Visible and not skip.Visible and not reveal.Visible and pet~=nil
+    skillDock.Visible=not panel.Visible and not skip.Visible and not reveal.Visible and pet~=nil and player:GetAttribute("LocalUpgradeOpen")~=true
     local fighting=state.phase and state.phase~=""
     local input=Inputs:GetLastInputType()
     local controller=input.Name:find("Gamepad")~=nil

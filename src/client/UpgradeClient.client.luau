@@ -70,7 +70,7 @@ local function sanitize(s)
     if s.carryLevel==50 and (s.carryCapacity~=120 or s.carryNextCapacity~=0 or s.carryUpgradeCost~=0) then return nil end
     if s.carryLevel<50 and (s.carryNextCapacity<=s.carryCapacity or s.carryUpgradeCost<1) then return nil end
     return {level=s.carryLevel,cap=s.carryCapacity,nextCap=s.carryNextCapacity,cost=s.carryUpgradeCost,
-        wallet=s.creditedDucks,available=s.carryUpgradeAvailable,message=if type(s.message)=="string" then s.message:sub(1,150) else ""}
+        wallet=s.creditedDucks,available=s.carryUpgradeAvailable,skillActive=type(s.phase)=="string" and s.phase~="",message=if type(s.message)=="string" then s.message:sub(1,150) else ""}
 end
 local function formatted(n)
     local s=tostring(n)
@@ -80,7 +80,7 @@ end
 local function blocked()
     local lookout=pg:FindFirstChild("Lookout")
     local transition=player:GetAttribute("PortalTransition")
-    return player:GetAttribute("MapTransitActive")==true or (type(transition)=="string" and transition:find("|loading|",1,true)~=nil) or player:GetAttribute("SecretObbyActive")==true
+    return (data~=nil and data.skillActive) or player:GetAttribute("MapTransitActive")==true or (type(transition)=="string" and transition:find("|loading|",1,true)~=nil) or player:GetAttribute("SecretObbyActive")==true
         or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
         or player:GetAttribute("LocalFastTravelOpen")==true or pg:FindFirstChild("HatchCinema")~=nil
         or pg:FindFirstChild("HarborLoading")~=nil or pg:FindFirstChild("PortalTravel")~=nil
@@ -207,7 +207,7 @@ State.OnClientEvent:Connect(function(s)
             lastNotice=if refreshed then "Balance verified. Review the current quote." else clean.message
         end
     end
-    data=clean;render()
+    data=clean;render();sync()
 end)
 Input.InputBegan:Connect(function(k,consumed)
     if not consumed and panel.Visible and (k.KeyCode==Enum.KeyCode.Escape or k.KeyCode==Enum.KeyCode.ButtonB) then hide();sync() end

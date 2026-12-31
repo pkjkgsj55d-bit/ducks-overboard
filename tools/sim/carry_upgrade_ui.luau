@@ -102,4 +102,12 @@ P:SetAttribute("MapTransitActive",false);click("UpgradeButton")
 local lookout=Instance.new("ScreenGui");lookout.Name="Lookout";lookout.DisplayOrder=5;lookout.Parent=P.PlayerGui;step(.2)
 assert(not named("UpgradeModal").Visible and not named("UpgradeButton").Visible)
 lookout.DisplayOrder=3;step(.2);assert(named("UpgradeButton").Visible and not named("UpgradeModal").Visible)
+lookout.DisplayOrder=3;step(.2);click("UpgradeButton")
+assert(named("UpgradeModal").Visible)
+send({carryLevel=50,carryCapacity=120,carryNextCapacity=0,carryUpgradeCost=0,carryUpgradeMax=50,
+    creditedDucks=90000,carryUpgradeAvailable=false,phase="orbit"})
+assert(not named("UpgradeModal").Visible and not named("UpgradeButton").Visible)
+send({carryLevel=50,carryCapacity=120,carryNextCapacity=0,carryUpgradeCost=0,carryUpgradeMax=50,
+    creditedDucks=90000,carryUpgradeAvailable=false,phase=""})
+assert(named("UpgradeButton").Visible and not named("UpgradeModal").Visible)
 print("PASS Upgrade actual UI: eight safe viewport reflows, expected-level quote purchase, pending/poor/max, focus, modal and urgent warning coexistence")
