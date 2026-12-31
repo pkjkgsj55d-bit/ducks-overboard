@@ -41,10 +41,18 @@ local themes={
     mangrove={"75553B",{"2FA36B","48BE7C","258C5E"},"BFF0A0",{"8C6BE8","E7F7B0"},"37D0C8","frog","59C24E","E9F7B8"},
     moon={"D9CFEA",{"B79BEA","CDB6F5","9F84DB"},"FFF6C9",{"E9DDFF","FFF3B0"},"FFF0A8","rabbit","F3EEFB","FFFFFF"},
     storm={"3D4684",{"57C7F0","8E9BFF","45A9E8"},"D9B8FF",{"8CF0FF","C9A0FF"},"A9F4FF","frog","6E7BE0","C9D2FF"},
+    ember={"6B4038",{"FF9A4D","FFB861","F0783F"},"FFE088",{"FF6A4D","FFD98A"},"FFC24D","crab","D9503A","FFC08A"},
+    aurora={"E6F1FA",{"8FE3D4","A9D8FF","6FCFC4"},"FFFFFF",{"D6B8FF","F4FBFF"},"C9FFF2","rabbit","F7FBFF","DCEBFA"},
 }
+local function themeOf(island) return themes[island.palette] or themes.harbor end -- a new world still gets nature
 -- Even, repeatable scatter: the same for every player and every visit.
 local function hash(n) local v=sin(n*12.9898+4.1414)*43758.5453 return v-math.floor(v) end
 local function clear(island,zone,x,z,gap)
+    -- Gates and the ground people step onto from them.
+    for _,g in ipairs(M.Gates) do
+        local gx,gz=x-g.x,z-g.z
+        if abs(gx*g.nx+gz*g.nz)<16+gap and abs(gx*g.nz-gz*g.nx)<g.width/2+4+gap then return false end
+    end
     local dx,dz=x-island.x,z-island.z
     if island.route==0 then
         -- Bridges leave the hub in all four directions, with the exchange in the middle.
@@ -166,7 +174,9 @@ end
 local islands={}
 for _,zone in pairs(M.Zones) do
     local module=Shared:FindFirstChild(if zone.id=="outer" then "OuterRescueRoute" else "StormglassRescueRoute")
-    local spots=if module then require(module).Spots else {}
+    local route=if module then require(module) else {}
+    local own=route.Extras and route.Extras[zone.id] -- the later worlds list their ducks here
+    local spots=(own or route).Spots or {}
     for _,island in ipairs(zone.islands) do table.insert(islands,{island=island,zone=zone,spots=spots}) end
 end
 local function plantTrees(it)
@@ -176,7 +186,7 @@ local function plantTrees(it)
     local p=it.island
     local seed=p.x*.013+p.z*.017
     for i,at in ipairs(scatter(p,it.zone,it.spots,it.used,if p.route==0 then 4 else 7,seed,3,8)) do
-        table.insert(it.treeRigs,tree(model,at,themes[p.palette],p.palette,seed+i))
+        table.insert(it.treeRigs,tree(model,at,themeOf(p),p.palette,seed+i))
     end
 end
 local function fill(it)
@@ -184,7 +194,7 @@ local function fill(it)
     model.Name="Small"
     it.small,it.plants,it.flyers,it.animals=model,{},{},{}
     local used=table.clone(it.used) -- the trees' places, so a rebuilt island looks the same as before
-    local p,look=it.island,themes[it.island.palette]
+    local p,look=it.island,themeOf(it.island)
     local seed=p.x*.011+p.z*.019+40
     -- Animals first, so they keep open ground to roam.
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,3,seed+7,4.2,3)) do table.insert(it.animals,animal(model,at,look,seed+i*3)) end

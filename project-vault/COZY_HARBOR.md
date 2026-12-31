@@ -43,3 +43,5 @@ Light effects turns off wildlife and plant movement. `python tools/sim/run.py li
 ## Nature on the bigger map
 
 `src/client/OuterLife.client.luau` adds trees, swaying plants, butterflies and small animals (crabs, frogs and rabbits that hop, rest and blink) to every island in `MapExpansionPolicy`, colored to match each one. It keeps clear of routes, shelters, landmarks and duck spots. Trees show from about 210 studs away. Plants and animals are drawn only on the nearest island, and each island is built when it is needed. Only the current and previous islands keep their small things, and islands more than 420 studs away are freed, so under 800 parts stay in memory. A rebuilt island looks the same as before. It is local and never collidable, with no remotes or rewards. Light effects hides the small things and holds the trees still. Scene: `tools/sim/outer_life.luau`, which skips when the bigger map is not in the tree. Not seen in Roblox Studio.
+
+The later worlds (Embervault, Aurora) have their own nature themes in `OuterLife.client.luau`. A palette without a theme falls back to the harbor one. Nothing grows near an entry in `MapExpansionPolicy.Gates`.
