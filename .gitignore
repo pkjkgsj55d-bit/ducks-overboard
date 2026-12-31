@@ -1,0 +1,12 @@
+*.rbxl
+*.rbxlx
+*.lock
+*.rbxm
+*.rbxmx
+*.blend1
+.env*
+.vscode/
+.DS_Store
+__pycache__/
+Harbor.project.json
+build/
