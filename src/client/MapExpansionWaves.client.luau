@@ -89,8 +89,9 @@ local connection=Run.Heartbeat:Connect(function()
     local low=player:GetAttribute("LowFX")==true
     local root=workspace:FindFirstChild("MapExpansionPreview")
     local inOuter=player:GetAttribute("MapZone")=="outer"
+    local inStorm=player:GetAttribute("MapZone")=="stormglass"
     local live=inOuter and root and root:GetAttribute("HazardsWired")==true
-    local id=if live and cam then "outer" elseif not inOuter and p and cam.CameraType~=Enum.CameraType.Scriptable and not low then M.visualZone(p.X,p.Z) else nil
+    local id=if live and cam then "outer" elseif not inOuter and not inStorm and p and cam.CameraType~=Enum.CameraType.Scriptable and not low then M.visualZone(p.X,p.Z) else nil
     if not id then
         if folder then cleanup() end
         return

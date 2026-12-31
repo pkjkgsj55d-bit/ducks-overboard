@@ -1,7 +1,7 @@
 -- Actual Dock + PetService + transit prompt + generated geometry in the strict Roblox mock.
 assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
 VERBOSE=false
-for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","Main1HazardRules","SecretObby"}) do
+for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby"}) do
     if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
 end
 local C=assert(loadstring(SRC.Config))()

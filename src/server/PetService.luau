@@ -9,6 +9,8 @@ local Rules=require(Rep.Shared.PetRules)
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
 local W=require(Rep.Shared.ExpeditionWearables)
+local Q=require(Rep.Shared.RoutePermitPolicy)
+local hasTransit,Transit=pcall(function() return require(script.Parent.MapExpansionSession) end)
 local crew
 local Pet={}
 local Net=Rep.Dock
@@ -26,17 +28,32 @@ function Pet.zoneEvidence(pl)
  local s=states[pl]
  if not s or not s.ready or s.failed or s.leaving or s.busy then return nil end
  local inv=s.data.inventory
- -- Only verified equipped rows and their actual counts, not the entire collection
- -- or receipt ledger. No mutable profile object escapes this module.
+ -- Cache an immutable validated expedition copy keyed to the private profile
+ -- table. Every accepted transition copies the profile; no client data enters.
+ if s.expProofSource~=s.data.expedition then
+  local ok,proof=pcall(Q.snapshot,s.data.expedition)
+  if not ok then return nil end
+  s.expProofSource,s.expProof=s.data.expedition,proof
+ end
+ -- Only verified equipped rows and their actual counts, not private inventory
+ -- receipts. The validated permit proof stays within the server callback.
  local copy={version=2,stacks={},slots=table.clone(inv.slots),receipts={}}
  for _,key in ipairs(copy.slots) do copy.stacks[key]=table.freeze(table.clone(inv.stacks[key])) end
  table.freeze(copy.stacks);table.freeze(copy.slots);table.freeze(copy.receipts);table.freeze(copy)
  return table.freeze({ready=true,skillIdle=not(s.phase or s.preview or s.replayChar or s.targets),
-   lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap})
+   lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap,expedition=s.expProof})
 end
 -- V2 inventory migration must not write existing live saves until explicit migration QA/approval.
 local liveBlocked=C.SaveEnabled and game.GameId~=0 and not Run:IsStudio()
 if liveBlocked then warn("[Ducks] Pet v2 migration blocked: live storage unavailable") end
+local function routeCertificatesAvailable()
+ -- A real installed private transit binding and actual route geometry must
+ -- exist before accepting a certificate purchase. No replicated client
+ -- assertion, debug token, or live-storage enablement can grant access.
+ if liveBlocked or not hasTransit or not zoneOf or not Transit.ready() then return false end
+ local root=workspace:FindFirstChild("MapExpansionPreview")
+ return root~=nil and root:FindFirstChild("stormglass")~=nil and root:FindFirstChild("main2_gate")~=nil and root:FindFirstChild("storm_return")~=nil
+end
 local rng=Random.new()
 local function clock() return workspace:GetServerTimeNow() end
 -- Read the server-owned rescue roster itself, never client proof or wallet.
@@ -67,10 +84,12 @@ local function expeditionState(s)
    table.insert(catalog,{id=item.id,name=item.name,currency=item.currency,cost=item.cost,physical=item.physical,prestige=item.prestige,slot=W.Items[item.id].slot,owned=owned,unlocked=unlocked,affordable=balance>=item.cost,canBuy=not s.failed and not owned and unlocked and balance>=item.cost})
   end
  end
+ local permitsAvailable=not s.failed and routeCertificatesAvailable()
  return {version=1,gems=d.gems,prestige=d.prestige,voyage=X.voyage(d,proof),physical=proof.physical,xp=proof.xp,
   achievements=goals,wheelEntitlements=entitlements,wheelRewards=X.WheelRewards,accessories=table.clone(d.accessories),
   lastReceipt=s.lastExpedition,purchasesEnabled=not s.failed,accessoryEffectsAvailable=not s.failed,crewPairsAvailable=false,
   catalog=catalog,wearables=table.clone(s.data.wearables),ownedItems=table.clone(d.owned),
+  permits=Q.rows(d,proof.physical,s.data.creditedDucks,permitsAvailable),permitChainCount=Q.chainCount(d),routeCertificatesAvailable=permitsAvailable,
   walletLifetime=s.data.lifetimeCreditedDucks}
 end
 local function send(pl,s,msg)
@@ -390,7 +409,10 @@ function Pet.install(roster,sync,sharedCrew)
      local proof=evidence(p)
      local request={evidence=proof}
      if action=="BuyExpeditionItem" then
-       if type(arg)~="string" or #arg>128 or mode~=nil or not W.canBuy(arg) then return end
+       if type(arg)~="string" or #arg>128 or mode~=nil then return end
+       if Q.canBuy(arg) then
+         if not routeCertificatesAvailable() then send(pl,s,"Stormglass certificates unavailable"); return end
+       elseif not W.canBuy(arg) then return end
        request.action,request.key="buy",arg
      elseif action=="ClaimAchievement" then
        if type(arg)~="string" or #arg>128 or mode~=nil then return end
@@ -417,7 +439,8 @@ function Pet.install(roster,sync,sharedCrew)
      end
      s.lastExpedition={id=receiptId,receipt=table.clone(receipt)}
      local message
-     if receipt.kind=="buy" then message="Purchased! Equip from your wardrobe."
+     if receipt.kind=="buy" then
+       message=if Q.canBuy(receipt.key) then "Stormglass certificate "..Q.chainCount(s.data.expedition).."/3 earned" else "Purchased! Equip from your wardrobe."
      elseif receipt.kind=="prestige" then message="Voyage recharted! +"..receipt.amount.." gems; all progress kept"
      elseif receipt.currency=="pet" then message="Milestone reward: "..P.Pets[receipt.species].name
      elseif receipt.currency=="accessory" then message="Beacon Charm collected; equip from your wardrobe"

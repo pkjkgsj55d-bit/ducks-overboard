@@ -119,7 +119,7 @@ test("implemented wardrobe purchase ledger, fixed debit, migration, ownership an
  s.receipts.buy_pin=nil; s.signatures.buy_pin=nil
  s=R.apply(s,40,pin); eq(s.creditedDucks,0); eq(s.lifetimeCreditedDucks,15)
  local nope,reason=R.apply(s,40,buy("again","signal_pin",100)); eq(reason,"ALREADY_OWNED"); eq(nope.creditedDucks,0)
- local fake,blocked=R.apply(s,40,buy("unbuilt","outer_permit",1000)); eq(blocked,"UNAVAILABLE_ITEM"); eq(fake.expedition.owned.outer_permit,nil)
+ local fake,blocked=R.apply(s,40,buy("unbuilt","outer_permit",1000)); eq(blocked,"INSUFFICIENT"); eq(fake.expedition.owned.outer_permit,nil)
  fake,blocked=R.apply(s,40,buy("unbuilttwo","wave_lantern",1000)); eq(blocked,"UNAVAILABLE_ITEM"); eq(fake.expedition.owned.wave_lantern,nil)
  s=R.apply(s,40,prestige("p1",0,100))
  s=R.apply(s,40,prestige("p2",1,250))
