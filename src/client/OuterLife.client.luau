@@ -258,11 +258,21 @@ Run.Heartbeat:Connect(function(dt)
         nextLook=.4
         local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local best,away=nil,math.huge
-        local made=false
         for _,it in ipairs(islands) do
             local d=if root then math.sqrt((root.Position.X-it.island.x)^2+(root.Position.Z-it.island.z)^2)-it.island.r else math.huge
+            it.away=d
+            if d<away then best,away=it,d end
+        end
+        -- At most one thing is built per look, so arriving never causes a hitch.
+        -- The island underfoot comes first: its trees, then its small things, and only then trees farther off.
+        local made=false
+        if best and away<210 and not best.trees then plantTrees(best) made=true end
+        local want=if away<45 and best.trees and not low then best else nil
+        if want and not want.small and not made then fill(want) made=true end
+        if want and not want.small then want=nil end
+        for _,it in ipairs(islands) do
+            local d=it.away
             local show=d<(if it.shown then 230 else 210)
-            -- At most one island is built per look, so arriving never causes a hitch.
             if show and not it.trees and not made then plantTrees(it) made=true end
             if it.trees and show~=it.shown then
                 it.shown=show
@@ -275,11 +285,7 @@ Run.Heartbeat:Connect(function(dt)
                 if near==it then near=nil end
                 if last==it then last=nil end
             end
-            if d<away then best,away=it,d end
         end
-        local want=if away<45 and best.trees and not low then best else nil
-        if want and not want.small and not made then fill(want) end
-        if want and not want.small then want=nil end
         if near~=want then
             if near then near.small.Parent=nil end
             if want then want.small.Parent=folder end

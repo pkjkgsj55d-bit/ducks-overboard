@@ -32,6 +32,8 @@ for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do
  local moved=0 for x,a in pairs(was) do if (x.CFrame.Position-a).Magnitude>.003 then moved+=1 end end check(moved>#all*.8,"only "..moved.." of "..#all.." move") check(shut>0 and shut<8*30*6*.1,"blinks "..shut)
  held=math.max(held,kept()) first[q.title]=#all print(q.title,"trees",#solid(trees),"small",#solid(s[1]),"moving",moved)
 end end
+-- Straight after a teleport the island underfoot is complete within two looks, before trees farther off.
+for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do stay(-9000,-9000,2) stay(q.x,q.z,1) check(#small()==1,q.title.." was still bare a second after a teleport") end end
 p:SetAttribute("LowFX",true) stay(0,420,2) check(#small()==0 and #solid(root)>0,"light effects") p:SetAttribute("LowFX",false) stay(0,420,3) check(#small()==1,"small things did not return")
 -- Go round again: rebuilt islands match, and nothing piles up.
 for _=1,2 do for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do stay(q.x,q.z,4) local s=small() check(#s==1,q.title.." came back wrong") held=math.max(held,kept())
