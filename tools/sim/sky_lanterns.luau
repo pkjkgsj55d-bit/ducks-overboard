@@ -56,6 +56,7 @@ for round=1,3 do
  check(count(A)==people+(if round==3 then 0 else S.Extra),"lanterns "..count(A))
  local model=idle.sky:FindFirstChildOfClass("Model") local y=model:GetChildren()[1].Position.Y for _=1,150 do tick() end
  check(not model.Parent or model:GetChildren()[1].Position.Y>y+5,"lanterns do not rise")
+ if round==2 then B.p:SetAttribute("LowFX",true) tick() tick() tick() check(count(B)==people,"light effects left plain lanterns") check(count(A)==people+S.Extra,"one player's setting changed another's") end
  if round~=2 then local met=Rep.Dock:GetAttribute("Bright") for _=1,30*(S.Life+1) do tick() end if Rep.Dock:GetAttribute("Bright")==met then check(count(A)+count(B)+count(idle)==0,"lanterns stayed") else print("next goal came first") last[A],last[B]=saved(A),saved(B) end end
 end
 -- Someone who joins during the party does not get a replay.

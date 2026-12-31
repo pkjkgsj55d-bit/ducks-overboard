@@ -76,7 +76,7 @@ local function begin(start)
         for _,p in ipairs(list[i].parts) do p.part.Transparency=1 end
         if list[i].label then list[i].label.Visible=false end
     end
-    release={start=start,list=list,shown={}}
+    release={start=start,list=list,shown={},plain=not low}
     if player:GetAttribute("SoundOff")~=true then
         for i,pitch in ipairs({.6,.75,.9}) do
             local chime=Instance.new("Sound")
@@ -109,10 +109,15 @@ Run.RenderStepped:Connect(function()
     end
     if not release or t<nextDraw then return end
     nextDraw=t+(if player:GetAttribute("LowFX")==true then 1/15 else 1/30)
+    if release.plain and player:GetAttribute("LowFX")==true then
+        -- Light effects was just turned on: keep only the lanterns with names.
+        release.plain=false
+        for i,l in ipairs(release.list) do if not l.label then l.model:Destroy() release.list[i]=false end end
+    end
     local age=t-release.start
     if age>=S.Life then clear() return end
     for i,l in ipairs(release.list) do
-        local at=S.place(i,#release.list,age)
+        local at=l and S.place(i,#release.list,age)
         if at then
             local cf=C(at.x,Config.Floor+at.y,at.z)*A(0,-at.turn,0)*A(at.tilt,0,at.tilt*.6)
             for _,p in ipairs(l.parts) do p.part.CFrame=cf*p.rest end
