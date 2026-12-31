@@ -68,7 +68,7 @@ function W.observe(tracker,previous,current,power)
             track.done=true
         end
         table.insert(contacts,{zone=tracker.zone,lane=lane,cycle=a.cycle,wave=a.id,
-            observedClear=clearance and reliableSide,fullCrossing=tracker.complete[key]~=nil})
+            heightClear=clearance,observedClear=clearance and reliableSide,fullCrossing=tracker.complete[key]~=nil})
     end
     return contacts,true
 end

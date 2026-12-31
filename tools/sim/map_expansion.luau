@@ -1,10 +1,9 @@
 -- Strict mocked Roblox execution of actual additive builder and local wave script.
 -- No actual renderer, physics, or progression/teleport behavior.
 VERBOSE=false
-local module=Instance.new("Folder")
-module.Name="MapExpansionPolicy"
-module.Parent=Rep.Shared
-raw[module].mod="MapExpansionPolicy"
+for _,n in ipairs({"MapExpansionPolicy","Main1HazardRules","JumpProgressionPolicy"}) do
+    local module=Instance.new("Folder");module.Name=n;module.Parent=Rep.Shared;raw[module].mod=n
+end
 local function check(ok,why) if not ok then error("MAP EXPANSION SIM FAILED: "..why) end end
 runScript("MapExpansion",{})
 for _=1,80 do step(1/30) end
@@ -82,4 +81,32 @@ check(folder and #folder:GetChildren()==12,"second zone wave budget")
 camera.CameraType=Enum.CameraType.Scriptable
 step(.05)
 check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"cinematic cleanup")
-print("PASS actual local wave scripts, zone budget, starter isolation, LowFX and camera cleanup")
+-- Live one-lane essential shape remains visible under LowFX.
+root:SetAttribute("HazardsWired",true)
+player:SetAttribute("MapZone","outer")
+player:SetAttribute("LowFX",true)
+camera.CameraType=Enum.CameraType.Custom
+camera.CFrame=CFrame.new(0,20,1340)
+clock=42
+step(.05)
+folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
+check(folder and #folder:GetChildren()==4,"one live south lane only")
+local seen=0
+for _,part in ipairs(folder:GetChildren()) do
+    check(not part.CanQuery and not part.CanCollide,"local only")
+    if part.Transparency<1 then
+        seen+=1
+        check(part.Size.Z==6.4 and part.Size.X==104,"exact giant band")
+        check(math.abs(part.Position.Y+part.Size.Y/2-20)<.001,"exact giant top")
+        check(part.Position.Z>1400,"south lane only")
+    end
+end
+check(seen==2,"essential LowFX body and crest")
+player:SetAttribute("LowFX",false)
+step(.05)
+check(folder==workspace:FindFirstChild("LocalLargeWaveScalePreview"),"stable no rebuild on LowFX toggle")
+player:SetAttribute("MapZone","starter")
+camera.CFrame=CFrame.new(0,20,0)
+step(.05)
+check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"live route return cleanup")
+print("PASS actual local wave scripts, preview budget, live one lane, exact LowFX crest and cleanup")
