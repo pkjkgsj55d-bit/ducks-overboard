@@ -17,6 +17,8 @@ local rng=Random.new()
 local function clock() return workspace:GetServerTimeNow() end
 local function send(pl,s,msg)
  if not pl.Parent then return end
+ pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
+ pl:SetAttribute("PetTokens",s.data.tokens)
  Net.PetState:FireClient(pl,{tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
 end

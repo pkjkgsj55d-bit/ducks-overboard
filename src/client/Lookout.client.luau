@@ -9,6 +9,7 @@ local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
+local FirstEgg=require(Rep.Shared:WaitForChild("PetCatalog")).Eggs[1]
 local Net=Rep:WaitForChild("Dock")
 local feedback=Net:WaitForChild("Feedback")
 local trimEvent=Net:WaitForChild("Trim")
@@ -414,6 +415,10 @@ local function render()
     elseif banks>0 then
         title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" else "Choose your next pier"
         tip=currentOrder()
+    end
+    -- One pointer to the first egg, as soon as the player has banked and can afford it.
+    if count==0 and banks>0 and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
+        title,tip="Hatch your first pet!",FirstEgg.name.." is under the lighthouse"
     end
     if r>C.Bank then
         local velocity=root.AssemblyLinearVelocity
