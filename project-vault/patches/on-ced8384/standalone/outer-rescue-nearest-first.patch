@@ -1,0 +1,66 @@
+diff --git a/src/client/OuterRescue.client.luau b/src/client/OuterRescue.client.luau
+index c21a5ab..d1e7093 100644
+--- a/src/client/OuterRescue.client.luau
++++ b/src/client/OuterRescue.client.luau
+@@ -10,12 +10,21 @@ local player=Players.LocalPlayer
+ local folder=nil
+ local shown=nil
+ local ducks={}
++-- Ducks that go out of range wait here and are used again, so walking never rebuilds them.
++local spare={}
++local function park(m,key)
++    m.Parent=nil
++    spare[key]=spare[key] or {}
++    if #spare[key]<6 then table.insert(spare[key],m) else m:Destroy() end
++end
+ local beacons={}
+ local beaconColors={Color3.fromHex("88EFFF"),Color3.fromHex("5EF1BF"),Color3.fromHex("FFD58A")}
+ local beaconDark=Color3.fromHex("637294")
+ local lastMarks,lastLow=nil,nil
+ local function cleanup()
+     for _,m in pairs(ducks) do m:Destroy() end
++    for _,list in pairs(spare) do for _,m in ipairs(list) do m:Destroy() end end
++    table.clear(spare)
+     if folder then folder:Destroy(); folder=nil end
+     table.clear(ducks)
+     table.clear(beacons)
+@@ -115,23 +124,33 @@ local connection=Run.Heartbeat:Connect(function()
+         end
+     end
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+-    local selected={}
++    local selected,ids={},{}
+     if root then
+-        local ids=C.nearest(route.Spots,root.Position.X,root.Position.Z,if low then 65 else 110,
++        ids=C.nearest(route.Spots,root.Position.X,root.Position.Z,if low then 65 else 110,
+             if low then 14 else 36,function(i) return bits:sub(i,i)=="0" end)
+         for _,i in ipairs(ids) do selected[i]=true end
+     end
+     for i,m in pairs(ducks) do
+-        if not selected[i] then m:Destroy();ducks[i]=nil end
++        if not selected[i] then park(m,route.Spots[i].kind);ducks[i]=nil end
+     end
+-    for i in pairs(selected) do
++    -- Nearest first. A fresh arrival shows the closest ones at once and the rest within a second.
++    local built,most=0,if next(ducks) then 6 else 14
++    for _,i in ipairs(ids) do
+         local s=route.Spots[i]
+         local m=ducks[i]
++        local fresh=not m
+         if not m then
+-            m=model(s,current=="stormglass");ducks[i]=m;m.Parent=folder
++            m=spare[s.kind] and table.remove(spare[s.kind])
++            if not m then
++                -- A few at a time, so arriving on an island never freezes the picture.
++                if built>=most then continue end
++                built+=1
++                m=model(s,current=="stormglass")
++            end
++            ducks[i]=m;m.Parent=folder
+             m:SetAttribute("RescueVisualSite",i)
+         end
+-        m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0))
++        if fresh or not low then m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0)) end
+     end
+ end)
+ script.Destroying:Connect(function() connection:Disconnect();cleanup() end)

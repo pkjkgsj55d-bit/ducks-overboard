@@ -1,0 +1,571 @@
+diff --git a/default.project.json b/default.project.json
+index cc0939f..95b9e0b 100644
+--- a/default.project.json
++++ b/default.project.json
+@@ -5,7 +5,7 @@
+     "Workspace": {"$className": "Workspace", "$properties": {"StreamingEnabled":false,"Gravity":196.2,"FallenPartsDestroyHeight":-60}, "Harbor":{"$path":"Harbor.project.json"}},
+     "Lighting": {"$className":"Lighting","$properties":{
+       "ClockTime":16.15,"Brightness":2.0,"Ambient":[0.29,0.34,0.44],"OutdoorAmbient":[0.44,0.51,0.60],
+-      "LightingStyle":"Realistic","PrioritizeLightingQuality":false,"EnvironmentDiffuseScale":0.52,"EnvironmentSpecularScale":0.8,
++      "LightingStyle":"Realistic","Technology":"Voxel","PrioritizeLightingQuality":false,"EnvironmentDiffuseScale":0.52,"EnvironmentSpecularScale":0.8,
+       "GlobalShadows":true,"ShadowSoftness":0.34,"GeographicLatitude":25,"ExposureCompensation":-0.14,
+       "FogColor":[0.68,0.92,1],"FogStart":150,"FogEnd":570},
+       "CoastalAtmosphere":{"$className":"Atmosphere","$properties":{"Density":0.285,"Offset":0.09,"Haze":1.15,"Glare":0.08,"Color":[0.77,0.86,0.93],"Decay":[0.58,0.72,0.82]}},
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index b8b72be..ba35d29 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -830,6 +830,22 @@ openBtn.Activated:Connect(function()
+     if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
+     toggle()
+ end)
++if Run:IsStudio() then
++    -- Test help only: a click on this button that never arrives names what sat on top of it.
++    local arrived=0
++    openBtn.Activated:Connect(function() arrived=os.clock() end)
++    Inputs.InputEnded:Connect(function(input,processed)
++        if input.UserInputType~=Enum.UserInputType.MouseButton1 then return end
++        local p,at,size=input.Position,openBtn.AbsolutePosition,openBtn.AbsoluteSize
++        if p.X<at.X or p.Y<at.Y or p.X>at.X+size.X or p.Y>at.Y+size.Y then return end
++        task.delay(.2,function()
++            if os.clock()-arrived<1 then print("[Ducks] PETS click arrived, menu open:",panel.Visible); return end
++            local names={}
++            for _,o in player.PlayerGui:GetGuiObjectsAtPosition(p.X,p.Y) do table.insert(names,o:GetFullName()..(if o.Active then "*" else "")) end
++            print("[Ducks] PETS click lost. taken by Roblox:",processed,"visible:",openBtn.Visible,"under it:",table.concat(names," | "))
++        end)
++    end)
++end
+ close.Activated:Connect(function() toggle(false) end)
+ eggsTab.Activated:Connect(function() setTab("Eggs") end)
+ collectionTab.Activated:Connect(function() setTab("Collection") end)
+diff --git a/src/client/PierDash.client.luau b/src/client/PierDash.client.luau
+index 0913b4a..2d229f0 100644
+--- a/src/client/PierDash.client.luau
++++ b/src/client/PierDash.client.luau
+@@ -50,6 +50,33 @@ end
+ -- A soft column of light over the next flag, seen from across the harbor.
+ local beacon=piece(gold,V(60,1.6,1.6),C(0,-50,0),rod,neon)
+ beacon.Transparency=1
++-- Big arrows on the deck, round the ring and out along the pier, from your feet to the next flag.
++local Trail=require(Rep.Shared:WaitForChild("FirstTrail"))
++local Shown,Gap=8,5
++local arrows={}
++for i=1,Shown do
++    arrows[i]={piece(gold,V(.6,.07,2.3),C(0,-60,0),nil,neon),piece(gold,V(.6,.07,2.3),C(0,-60,0),nil,neon)}
++    arrows[i][1].Transparency,arrows[i][2].Transparency=1,1
++end
++local guiding=false
++local function guide(now,at,x,z)
++    local on=now>0 and x~=nil and (x-at.x)^2+(z-at.z)^2>7^2
++    if not on and not guiding then return end
++    guiding=on
++    local marks=if on then Trail.marks(Trail.path(Config,x,z,at.x,at.z),4,Gap,0,Shown) else {}
++    local color=if flags[now] then flags[now].color else gold
++    for i,pair in ipairs(arrows) do
++        local m=marks[i]
++        for side,p in ipairs(pair) do
++            p.Transparency=if m then .08+.06*i else 1
++            if m then
++                local turn=if side==1 then 1 else -1
++                p.Color=color
++                p.CFrame=CFrame.lookAt(V(m[1],floorY+.24,m[2]),V(m[1]+m[3],floorY+.24,m[2]+m[4]))*C(turn*.68,0,0)*A(0,turn*.72,0)
++            end
++        end
++    end
++end
+ local function text(parent,y,height,size,font,color)
+     local l=Instance.new("TextLabel")
+     l.BackgroundTransparency=1
+@@ -160,6 +187,9 @@ Run.RenderStepped:Connect(function(dt)
+             beacon.Color=if P.Gates[now] then flags[now].color else gold
+             beacon.CFrame=C(at.x,floorY+36,at.z)*A(0,0,math.pi/2)
+         end
++        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++        local dry=root and root.Position.Y>floorY+1
++        guide(now,at,if dry then root.Position.X else nil,if dry then root.Position.Z else nil)
+         for i,set in ipairs(flags) do
+             local lit=i==now
+             if set.lit~=lit then
+diff --git a/src/client/Secrets.client.luau b/src/client/Secrets.client.luau
+index 6eb869e..70838a2 100644
+--- a/src/client/Secrets.client.luau
++++ b/src/client/Secrets.client.luau
+@@ -110,7 +110,7 @@ player:GetAttributeChangedSignal("Secrets"):Connect(function()
+     for i,at in ipairs(S.List) do
+         if m:sub(i,i)=="1" and before:sub(i,i)=="0" then
+             local nextOne=S.next(m)
+-            card.Text="\u{201C}"..at.note.."\u{201D}\n\nSecret "..found(m).." of "..#S.List.."   +"..(player:GetAttribute("SecretPay") or S.Each).." pet tokens"
++            card.Text="\u{201C}"..at.note.."\u{201D}\n\nSecret "..found(m).." of "..#S.List.."   +"..S.Each.." pet tokens"
+                 ..(if nextOne then "\nNext clue: "..S.List[nextOne].hint else "")
+             shown+=1
+             local mine=shown
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 4d19e75..389d924 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -378,7 +378,7 @@ local function recoverHitch(player,p,root,human,t,current,frameDt)
+     local feet=C.feet(root,human)
+     local jump=Jump.snapshot(player)
+     if jump.zone~=current or t-safe.time>JPolicy.airtime(jump.power)+.8
+-        or not (feet==feet and feet>=5.5 and feet<=Map.Floor+JPolicy.apex(jump.power)+JPolicy.HeightSlop)
++        or not (feet==feet and feet>=5.5 and feet<=Map.Floor+(jump.power+JPolicy.LiftSlop)^2/(2*JPolicy.Gravity)+JPolicy.HeightSlop)
+         or not (math.abs(at.X)<1e6 and math.abs(at.Z)<1e6 and math.abs(at.Y)<1e6) then return false end
+     local bounds=if current=="starter" then StarterMovementBounds else Map.Zones[current].sea
+     local allowance=if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index 06ef340..6f58840 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -146,15 +146,25 @@ end
+ local function copySample(m)
+     return {x=m.x,z=m.z,feetY=m.feetY,t=m.t,supported=m.supported,supportKind=m.supportKind,supportY=m.supportY}
+ end
+-local function flightSample(f,last,m,since)
++local function flightSample(f,last,m)
+     if not last or m.t<=last.t or m.t-last.t>.25 then return false,"BAD_ORDER" end
+     local ok,why=J.sampleFlight(f.policy,m.feetY,m.t)
+     if not ok then return false,why end
+     local dy=m.feetY-last.feetY
+     local age=m.t-f.policy.earliest
+     local speed=math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15
+-    -- When packets arrive in clumps the pose stands still and then catches up, so measure from its last change.
+-    if math.abs(dy)>speed*math.clamp(m.t-(since or last.t),m.t-last.t,.25)+2.25 then return false,"VERTICAL_BURST" end
++    -- Packets arrive in clumps: the pose lags behind and then catches up, sometimes in two steps. Movement it did not
++    -- use is saved up, a quarter second at most. It starts at nothing, so a real climb leaves little to spend on a
++    -- sudden drop, and the height limits above still hold for every single sample.
++    local dt=m.t-last.t
++    local used=math.max(0,math.abs(dy)-2.25)/speed
++    f.slack=math.min((f.slack or 0)+dt-math.max(used,math.min(math.abs(dy)/speed,dt)),.25)
++    -- The takeoff itself can sit in a late clump too. That start-up time only ever helps going up, never down.
++    if f.slack<0 and dy>0 and f.startup then
++        local lent=math.min(f.startup,-f.slack)
++        f.startup-=lent; f.slack+=lent
++    end
++    if f.slack<-1e-6 then return false,"VERTICAL_BURST" end
+     if not m.supported then
+         if math.abs(dy)<.035 then
+             f.stationarySince=f.stationarySince or last.t
+@@ -190,14 +200,16 @@ local function bounce(s,m)
+     if m.t<=a.t or m.t-a.t>.25 then return nil end
+     -- The time since the pose last changed, not since it was last read: packets can arrive in clumps.
+     local from=math.max(s.poseAt or a.t,m.t-.25)
+-    local dt=m.t-from
++    -- A pose that jumps upward after a gap may have used the saved-up time. A pose that hangs still never does.
++    local climbed=m.feetY-a.feetY>.5
++    local dt=if climbed then math.max(m.t-from,math.min(.25,m.t-a.t+(f.slack or 0))) else m.t-from
+     -- Where a plain fall would be by now, taking the earliest possible takeoff.
+     local age=math.max(0,from-f.policy.earliest)
+     local falling=a.feetY+(f.policy.power-J.Gravity*age)*dt-.5*J.Gravity*dt*dt
+     local reach=(f.policy.power+15)*dt+1.25
+     for _,floor in ipairs({{y=M.Floor,kind="deck"},{y=1.6,kind="water"}}) do
+         local drop,rise=a.feetY-floor.y,m.feetY-floor.y
+-        if drop>-.65 and rise>-.65 and drop+rise<=reach and falling<floor.y and (f.descending or drop<=.65) then
++        if drop>-.65 and rise>-.65 and drop+rise<=reach and falling<floor.y and (f.descending or drop<=.65 or (climbed and dt>=.1)) then
+             local k=math.clamp(math.max(drop,0)/math.max(drop+rise,.01),.05,.95)
+             local x,z=a.x+(m.x-a.x)*k,a.z+(m.z-a.z)*k
+             -- A full fall must have fitted in the time since takeoff from this floor or a higher one.
+@@ -262,10 +274,10 @@ function advance(pl,s,e,m,hum)
+             local policy,reason=J.beginFlight(s.applied.power,s.last.feetY,s.last.t,m.t)
+             if not policy then return reject(pl,s,reason) end
+             local id=Http:GenerateGUID(false)
+-            s.flight={id=id,policy=policy,seeded=s.seeded,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
++            s.flight={id=id,policy=policy,startup=.25,seeded=s.seeded,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+         end
+         local f=s.flight
+-        local ok,reason=flightSample(f,s.last,m,s.poseAt)
++        local ok,reason=flightSample(f,s.last,m)
+         if not ok then return reject(pl,s,reason) end
+         -- Correct only to the already verified launch power; never calculate
+         -- or apply a new entitlement while airborne.
+diff --git a/src/server/PetService.luau b/src/server/PetService.luau
+index 38b44c7..a7357a0 100644
+--- a/src/server/PetService.luau
++++ b/src/server/PetService.luau
+@@ -181,11 +181,14 @@ function Pet.bank(pl,n,skill)
+  end
+ end
+ -- Server-only: small token rewards for mini games and found secrets. The caller owns the proof and the limits.
+-function Pet.bonus(pl,amount,why)
+- if type(amount)~="number" or amount%1~=0 or amount<1 or amount>Rules.MaxBonus or type(why)~="string" then return false end
++-- source and cap: the saved profile pays that source up to cap in total, ever, so rejoining earns nothing twice.
++function Pet.bonus(pl,amount,why,source,cap)
++ if type(amount)~="number" or amount%1~=0 or amount<1 or type(why)~="string" or type(source)~="string" or type(cap)~="number" or cap>Rules.MaxBonus then return false end
+  local s=states[pl]
+- if not s or s.leaving then return false end
+- if op(pl,s,"bonus",{amount=amount}) then send(pl,s,"+"..amount.." pet tokens: "..why); return true end
++ if not s or not s.ready or s.leaving then return false end
++ amount=math.min(amount,cap-(s.data.earnedOnce[source] or 0))
++ if amount<1 then return false end
++ if op(pl,s,"bonus",{amount=amount,source=source,cap=cap}) then send(pl,s,"+"..amount.." pet tokens: "..why); return true end
+  return false
+ end
+ -- Server-only API. The obby owns run validation and server-generated IDs.
+@@ -197,6 +200,12 @@ function Pet.grantObbyCredits(pl,runId,amount)
+  if op(pl,s,"obbyCredit",{credited=350},"obby:"..runId) then send(pl,s,"+350 secret obby duck credits"); return true end
+  return false
+ end
++-- What a source has already paid this profile, or nothing while the profile is not ready.
++function Pet.earned(pl,source)
++ local s=states[pl]
++ if not s or not s.ready or s.failed or s.leaving then return nil end
++ return s.data.earnedOnce[source] or 0
++end
+ function Pet.cancel(pl)
+  local s=states[pl]
+  if s and (s.phase or s.preview or s.replayChar or s.targets) then if s.phase and not s.preview then local id=s.data.equipped; if P.Pets[id] then s.cooldown=math.max(s.cooldown,clock()+P.Pets[id].cooldown) end end; cancelEffect(pl,s); clear(pl,s); s.preview=nil; send(pl,s) end
+diff --git a/src/server/Rewards.luau b/src/server/Rewards.luau
+index c40a42c..be5cd53 100644
+--- a/src/server/Rewards.luau
++++ b/src/server/Rewards.luau
+@@ -5,15 +5,17 @@ local G=require(Rep.Shared.GameRewards)
+ local hasPets,Pets=pcall(function() return require(script.Parent.PetService) end)
+ local books={}
+ local R={}
+-function R.give(player,amount,why)
++-- True only when the tokens really arrived.
++function R.give(player,amount,why,source,cap)
+     if not hasPets or amount<1 or not player.Parent then return false end
+-    return Pets.bonus(player,amount,why)
++    return Pets.bonus(player,amount,why,source,cap)
+ end
++function R.earned(player,source) return if hasPets then Pets.earned(player,source) else nil end
+ local function book(player)
+     books[player]=books[player] or G.new()
+     return books[player]
+ end
+-function R.level(player,game1,level,why) return R.give(player,G.level(book(player),game1,level),why) end
+-function R.race(player,game1,seconds,why) return R.give(player,G.race(book(player),game1,seconds),why) end
++function R.level(player,game1,level,why) return R.give(player,G.level(book(player),game1,level),why,"game:"..game1,G.Most) end
++function R.race(player,game1,seconds,why) return R.give(player,G.race(book(player),game1,seconds),why,"game:"..game1,G.Most) end
+ Players.PlayerRemoving:Connect(function(player) books[player]=nil end)
+ return table.freeze(R)
+diff --git a/src/server/Secrets.server.luau b/src/server/Secrets.server.luau
+index a82e551..ebd959e 100644
+--- a/src/server/Secrets.server.luau
++++ b/src/server/Secrets.server.luau
+@@ -14,19 +14,25 @@ Run.Heartbeat:Connect(function()
+     last=t
+     for _,player in ipairs(Players:GetPlayers()) do
+         local s=books[player]
+-        if not s then
++        if not s and Rewards.earned(player,S.source(1)) then
++            -- The profile remembers what it was paid for, so a returning player keeps their finds.
+             s=S.new()
++            for i in ipairs(S.List) do if Rewards.earned(player,S.source(i))>0 then S.take(s,i) end end
+             books[player]=s
+             player:SetAttribute("Secrets",S.pack(s))
+         end
+-        local at=if player:GetAttribute("SecretObbyActive")==true then nil else Evidence.read(player)
++        local at=if not s or player:GetAttribute("SecretObbyActive")==true then nil else Evidence.read(player)
+         if at and at.supported and at.supportKind=="deck" and at.characterIdentity==player.Character then
+             local i=S.at(s,at.zone,at.x,at.z)
+-            if i then
+-                local pay,world,all=S.take(s,i)
+-                player:SetAttribute("SecretPay",pay)
++            -- Found only once the tokens have really arrived. Otherwise the bottle stays and is tried again.
++            if i and Rewards.give(player,S.Each,"a hidden bottle",S.source(i),S.Each) then
++                S.take(s,i)
+                 player:SetAttribute("Secrets",S.pack(s))
+-                Rewards.give(player,pay,if all then "every secret found!" elseif world then "all secrets in "..S.Zones[at.zone] else "a hidden bottle")
++            end
++        end
++        if s then
++            for _,set in ipairs(S.sets(s)) do
++                if Rewards.earned(player,set.source)==0 then Rewards.give(player,set.amount,set.why,set.source,set.amount) end
+             end
+         end
+     end
+diff --git a/src/shared/JumpProgressionPolicy.luau b/src/shared/JumpProgressionPolicy.luau
+index fa502a1..c57eda3 100644
+--- a/src/shared/JumpProgressionPolicy.luau
++++ b/src/shared/JumpProgressionPolicy.luau
+@@ -11,6 +11,10 @@ J.HalfCrest=3.2
+ J.ClearanceMargin=.35
+ J.SampleSlop=.12
+ J.HeightSlop=1.25
++-- Measured in Studio: a real body leaves the ground about 5 studs a second faster than its JumpPower, because its
++-- legs push off too, so a 58 jump peaks near 10 studs instead of 8.6. Landings can also arrive a little late.
++J.LiftSlop=5
++J.LateSlop=.3
+ J.Stage=table.freeze({
+  table.freeze({id=1,level=1,credits=0,power=58}),
+  table.freeze({id=2,level=3,credits=40,power=82}),
+@@ -122,10 +126,11 @@ function J.sampleFlight(flight,feet,t)
+   or not finite(flight.earliest) or not finite(flight.latest) or not finite(feet) or not finite(t)
+   or flight.latest<flight.earliest or flight.latest-flight.earliest>.25 or t<flight.latest then return false,"BAD_SAMPLE" end
+  local maxAge=t-flight.earliest
+- local minAge=math.max(0,t-flight.latest-J.SampleSlop)
++ local minAge=math.max(0,t-flight.latest-J.LateSlop)
+  local hiAge=maxAge+J.SampleSlop
+- local peakAge=math.clamp(flight.power/J.Gravity,minAge,hiAge)
+- local upper=math.min(J.apex(flight.power),height(flight.power,peakAge))+J.HeightSlop
++ local lift=flight.power+J.LiftSlop
++ local peakAge=math.clamp(lift/J.Gravity,minAge,hiAge)
++ local upper=height(lift,peakAge)+J.HeightSlop
+  local lower=math.max(-32,-.5*J.Gravity*hiAge*hiAge-J.HeightSlop)
+  local delta=feet-flight.ground
+  if maxAge>2.4 or delta>upper or delta<lower then return false,"FLIGHT_ENVELOPE" end
+diff --git a/src/shared/PetRules.luau b/src/shared/PetRules.luau
+index 5e93004..e2e440e 100644
+--- a/src/shared/PetRules.luau
++++ b/src/shared/PetRules.luau
+@@ -115,6 +115,7 @@ local function sameOwned(a,b)
+     for id,n in pairs(b) do if n~=a[id] then return false end end
+     return true
+ end
++M.MaxBonus=60       -- the most one skill, mini game or secret reward may pay in tokens
+ function M.read(old,starter)
+     assert(whole(starter,0))
+     if old==nil then old={v=1,tokens=starter,owned={},equipped="",receipts={},awards={}} end
+@@ -162,6 +163,10 @@ function M.read(old,starter)
+     local carrySpent=0
+     for level=0,d.carryLevel-1 do carrySpent+=K.cost(level) end
+     assert(d.lifetimeCreditedDucks>=d.creditedDucks+carrySpent,"Invalid carry upgrade spending proof")
++    -- Rewards that may only ever be earned up to a fixed total, by source. Kept for good, unlike receipts.
++    assert(old.earnedOnce==nil or type(old.earnedOnce)=="table")
++    d.earnedOnce=table.clone(old.earnedOnce or {})
++    for source,paid in pairs(d.earnedOnce) do assert(identifier(source) and whole(paid,1) and paid<=M.MaxBonus,"Invalid earned total") end
+     d.expedition=X.read(old.expedition)
+     d.wearables=W.read(old.wearables,d.expedition)
+     return d
+@@ -221,7 +226,7 @@ local function legacySlots(d,pet)
+ end
+ local function sig(op)
+     if op.kind=="obbyCredit" then return "obbyCredit:350" end
+-    if op.kind=="bonus" then return "bonus:"..tostring(op.amount) end
++    if op.kind=="bonus" then return table.concat({"bonus",tostring(op.amount),op.source or "",tostring(op.cap or 0)},":") end
+     if op.kind=="carryUpgrade" then return "carryUpgrade:"..tostring(op.expectedLevel) end
+     if op.kind=="earn" then
+         local old=table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":")
+@@ -241,7 +246,6 @@ local function sig(op)
+     for i=1,#op.slots do if type(op.slots[i])~="string" then return "invalid" end; table.insert(parts,tostring(#op.slots[i])..":"..op.slots[i]) end
+     return table.concat(parts,"|")
+ end
+-M.MaxBonus=60       -- the most one skill, mini game or secret reward may pay in tokens
+ function M.apply(old,starter,op)
+     assert(type(op)=="table" and identifier(op.id) and whole(op.time,0))
+     if op.kind=="earn" then
+@@ -266,7 +270,9 @@ function M.apply(old,starter,op)
+         end
+     elseif op.kind=="carryUpgrade" then assert(K.validLevel(op.expectedLevel) and op.cost==nil and op.level==nil)
+     elseif op.kind=="obbyCredit" then assert(op.credited==350)
+-    elseif op.kind=="bonus" then assert(whole(op.amount,1) and op.amount<=M.MaxBonus)
++    elseif op.kind=="bonus" then 
++        assert(whole(op.amount,1) and op.amount<=M.MaxBonus)
++        if op.source~=nil then assert(identifier(op.source) and whole(op.cap,op.amount) and op.cap<=M.MaxBonus) else assert(op.cap==nil) end
+     elseif op.kind=="expedition" then
+         assert(type(op.evidence)=="table")
+         if op.action=="claim" or op.action=="buy" then
+@@ -328,6 +334,11 @@ function M.apply(old,starter,op)
+         d.lifetimeCreditedDucks+=delta
+     elseif op.kind=="bonus" then
+         assert(whole(d.tokens+op.amount,0))
++        if op.source then
++            local total=(d.earnedOnce[op.source] or 0)+op.amount
++            if total>op.cap then return d,"ALREADY_EARNED" end
++            d.earnedOnce[op.source]=total
++        end
+         d.tokens+=op.amount
+     elseif op.kind=="obbyCredit" then
+         assert(whole(d.creditedDucks+350,0) and whole(d.lifetimeCreditedDucks+350,0))
+diff --git a/src/shared/Secrets.luau b/src/shared/Secrets.luau
+index e783401..e641865 100644
+--- a/src/shared/Secrets.luau
++++ b/src/shared/Secrets.luau
+@@ -37,16 +37,23 @@ function S.at(s,zone,x,z)
+     end
+     return nil
+ end
+--- Returns the tokens earned, and whether that finished a world or the whole set.
++function S.source(i) return "secret:"..i end
+ function S.take(s,i)
+-    if not S.List[i] or s.found[i] then return 0 end
++    if not S.List[i] or s.found[i] then return false end
+     s.found[i]=true
+     s.count+=1
+-    local pay,world=S.Each,true
+-    for j,p in ipairs(S.List) do if p.zone==S.List[i].zone and not s.found[j] then world=false end end
+-    if world and S.size(S.List[i].zone)>1 then pay+=S.WorldBonus end
+-    if s.count==#S.List then pay+=S.AllBonus end
+-    return pay,world,s.count==#S.List
++    return true
++end
++-- Bonuses for finished sets: each world with more than one bottle, and all of them together.
++function S.sets(s)
++    local out={}
++    for zone,name in pairs(S.Zones) do
++        local whole=S.size(zone)>1
++        for i,p in ipairs(S.List) do if p.zone==zone and not s.found[i] then whole=false end end
++        if whole then table.insert(out,{source="secrets:"..zone,amount=S.WorldBonus,why="all secrets in "..name}) end
++    end
++    if s.count==#S.List then table.insert(out,{source="secrets:all",amount=S.AllBonus,why="every secret found!"}) end
++    return out
+ end
+ function S.pack(s)
+     local t={}
+diff --git a/tests/secrets.luau b/tests/secrets.luau
+index 4d2d12e..5b556da 100644
+--- a/tests/secrets.luau
++++ b/tests/secrets.luau
+@@ -18,10 +18,10 @@ local s,total=S.new(),0
+ for i,b in ipairs(S.List) do
+     assert(S.at(s,b.zone,b.x+S.Reach-.1,b.z)==i and not S.at(s,b.zone,b.x+S.Reach+.1,b.z) and not S.at(s,"nowhere",b.x,b.z))
+     assert(S.next(S.pack(s))==i)
+-    local pay,_,all=S.take(s,i) total+=pay assert(pay>=S.Each and pay<=K.MaxBonus and all==(i==#S.List),"pay "..pay)
+-    assert(S.take(s,i)==0 and S.at(s,b.zone,b.x,b.z)==nil,"found twice")
++    assert(S.take(s,i) and not S.take(s,i) and S.at(s,b.zone,b.x,b.z)==nil,"found twice") total+=S.Each
+ end
+-assert(S.next(S.pack(s))==nil and S.take(s,99)==0 and S.take(s,0)==0)
++local sets=S.sets(s) assert(#sets==3) for _,x in ipairs(sets) do total+=x.amount assert(x.amount<=K.MaxBonus) end
++assert(S.next(S.pack(s))==nil and not S.take(s,99) and not S.take(s,0) and #S.sets(S.new())==0)
+ print("PASS secrets, tokens in all",total)
+ -- Mini games pay for beating yourself, then stop.
+ local g=G.new()
+@@ -52,6 +52,12 @@ local d=K.read(nil,40)
+ local after=K.apply(d,40,{id="x1",kind="bonus",time=1,amount=7})
+ assert(after.tokens==d.tokens+7 and after.creditedDucks==d.creditedDucks and K.apply(after,40,{id="x1",kind="bonus",time=1,amount=7}).tokens==after.tokens)
+ for _,bad in ipairs({0,-1,1.5,K.MaxBonus+1,0/0,math.huge,"7"}) do assert(not pcall(K.apply,d,40,{id="x2",kind="bonus",time=1,amount=bad}),"bad bonus") end
++-- One source pays up to its cap for good, also after saving, loading and old receipts expiring.
++local once=K.apply(d,40,{id="s1",kind="bonus",time=1,amount=5,source="secret:1",cap=5})
++once=K.read(once,40) once.receipts={} once.signatures={}
++local again,why=K.apply(once,40,{id="s2",kind="bonus",time=9e5,amount=5,source="secret:1",cap=5})
++assert(again.tokens==d.tokens+5 and why=="ALREADY_EARNED" and not again.receipts.s2,"paid twice after rejoining")
++assert(not pcall(K.apply,d,40,{id="s3",kind="bonus",time=1,amount=5,source="secret:1",cap=4}))
+ print("PASS token bonus")
+ for _,z in ipairs({"outer","stormglass","embervault","aurora"}) do assert(P.place(z)==z and P.Places[z]) end
+ assert(P.place(nil,"eggs")=="eggs" and P.place(nil,"spawn")=="plaza" and P.place(nil,"vista")=="coast" and P.place(nil,nil)=="starter" and P.place(nil,"rescue")=="starter")
+diff --git a/tools/sim/held_jump.luau b/tools/sim/held_jump.luau
+index 0500247..13f4e6e 100644
+--- a/tools/sim/held_jump.luau
++++ b/tools/sim/held_jump.luau
+@@ -125,13 +125,13 @@ local rand=Random and Random.new and nil
+ local seed=1 local function rnd() seed=(seed*16807)%2147483647 return seed/2147483647 end
+ local g=196.2
+ local function client(style) local c={t=0,y=0,v=0,rest=0} function c.run(to) while c.t<to do local dt=1/240 c.t+=dt
+-  if c.rest>0 then c.rest-=dt c.y=-c.dip*math.sin(math.pi*math.max(0,c.rest)/c.hold) if c.rest<=0 then c.y=0 c.v=58 end
++  if c.rest>0 then c.rest-=dt c.y=-c.dip*math.sin(math.pi*math.max(0,c.rest)/c.hold) if c.rest<=0 then c.y=0 c.v=style.power or 58 end
+   else c.v-=g*dt c.y+=c.v*dt if c.y<=0 then c.hold=style.hold*(.5+rnd()) c.dip=style.dip*rnd() c.rest=c.hold c.y=0 end end end return c.y end return c end
+ local function trial(style,secs,x0,z0,walkV)
+  local cx,cz=x0,z0 fresh(x0,9,z0) wait(.7) local c=client(style) local packets={{t=0,y=0},{t=0,y=0}} local sendAt=0 local t=0 local why={} local resets,full=0,0 local s0=SENT.n SENT.why=nil
+  local dt=1/style.hz local x=x0 local lastSplash=eventCount(A,"Splash")
+  while t<secs do t+=dt
+-  while sendAt<=t do local y=c.run(sendAt+1e-9) table.insert(packets,{t=sendAt+style.lag+(rnd()-.5)*style.jitter,y=y}) sendAt+=1/style.rate end
++  while sendAt<=t do local y=c.run(sendAt+1e-9) local arrive={t=sendAt+style.lag+(rnd()-.5)*style.jitter+(if style.stall and rnd()<.04 then style.stall else 0),y=y} arrive.t=math.max(arrive.t,packets[#packets].t+.001) table.insert(packets,arrive) sendAt+=1/style.rate end
+   local view=t-style.lag*0 local a,b for i=#packets,1,-1 do if packets[i].t<=view then a=packets[i] b=packets[i+1] break end end
+   local y if a and b and style.smooth then y=a.y+(b.y-a.y)*math.clamp((view-a.t)/math.max(b.t-a.t,1e-3),0,1) else y=(a or packets[1]).y end
+   if #packets>40 then table.remove(packets,1) end
+@@ -147,6 +147,8 @@ for _,st in ipairs({
+  {n="20hz smooth",hz=60,rate=20,lag=.08,jitter=.02,hold=.02,dip=.5,smooth=true},
+  {n="20hz raw",hz=60,rate=20,lag=.08,jitter=.02,hold=.02,dip=.5,smooth=false},
+  {n="20hz jitter",hz=60,rate=20,lag=.08,jitter=.06,hold=.05,dip=.9,smooth=true},
++ {n="studio",hz=60,rate=20,lag=.06,jitter=.03,hold=.03,dip=.5,smooth=true,power=63},
++ {n="studio stall",hz=60,rate=20,lag=.06,jitter=.03,hold=.03,dip=.5,smooth=true,power=63,stall=.12},
+  {n="15hz raw",hz=60,rate=15,lag=.1,jitter=.05,hold=.03,dip=.7,smooth=false},
+  {n="deep dip",hz=60,rate=60,lag=0,jitter=0,hold=.08,dip=1.4,smooth=false}}) do
+  for _,at in ipairs({{0,-192,0},{0,-192,18},{0,0,0}}) do local a,b,w=trial(st,40,at[1],at[2],at[3]) print(st.n,at[2],"speed",at[3],"put back",a,"sent away",b,w) check(b==0 and a<=(if st.rate<20 then 4 else 0),"holding jump: "..st.n) end
+diff --git a/tools/sim/pier_dash.luau b/tools/sim/pier_dash.luau
+index 3e3957b..2af138f 100644
+--- a/tools/sim/pier_dash.luau
++++ b/tools/sim/pier_dash.luau
+@@ -3,7 +3,7 @@ if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SK
+ local board
+ do local real=methods.WaitForChild methods.WaitForChild=function(s,n) if n=="PierDash" and s==Rep then return board end return real(s,n) end end
+ VERBOSE=false
+-for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","PierDash"}) do
++for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","FirstTrail","PierDash"}) do
+     if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
+ end
+ local C=assert(loadstring(SRC.Config))()
+@@ -77,7 +77,9 @@ local function chase(b) local q=b.r.Position local leg=get(b,"DashLeg") if leg==
+ local function race(list,limit) local n=0 while n<limit*30 do local busy=false for _,b in ipairs(list) do chase(b) if get(b,"DashLeg")>0 then busy=true end end if not busy then return n/30 end tick() n+=1 end error("SIM FAILED: race never ended",0) end
+ to(A,P.Pad.x,P.Pad.z) check(board:GetAttribute("Go")>0,"no countdown") wait(2) to(A,0,0) wait(.3) check(board:GetAttribute("Go")==0 and get(A,"DashLeg")==0,"stepping off kept the countdown")
+ to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(A,"DashLeg")==1,"solo race did not start")
+-local gui=A.p.PlayerGui.PierDash wait(.3) check(gui.Enabled,"no race timer") race({A},149)
++local gui=A.p.PlayerGui.PierDash wait(.3) check(gui.Enabled,"no race timer")
++do local lit,near=0,false for _,x in ipairs(workspace.PierDashArt:GetDescendants()) do if x:IsA("BasePart") and x.Size.Z==2.3 and x.Transparency<1 then lit+=1 local q=x.Position if (q-A.r.Position).Magnitude<9 then near=true end end end check(lit>=8 and near,"no arrows to the first flag "..lit) end
++race({A},149)
+ check(get(A,"DashPlace")==1 and get(A,"DashTime")>15,"solo result "..get(A,"DashPlace").." "..get(A,"DashTime")) check(board:GetAttribute("Record")==get(A,"DashTime") and board:GetAttribute("RecordName")~="","no record")
+ print("solo time",P.clock(get(A,"DashTime"))) wait(P.Gather+2) check(get(A,"DashLeg")==0,"standing on the pad restarted by itself") check(not gui.Enabled,"timer never went away")
+ -- Together. B stops for a rest, so A wins.
+diff --git a/tools/sim/secrets.luau b/tools/sim/secrets.luau
+index 6f5821e..ccf5d84 100644
+--- a/tools/sim/secrets.luau
++++ b/tools/sim/secrets.luau
+@@ -132,4 +132,6 @@ fresh(0,9,-192) wait(1.2) local had=tokens() walk(A,b1.x-3,b1.z+3) wait(.6) chec
+ check(p.PlayerGui.SecretNote.Enabled,"no note shown") local card=p.PlayerGui.SecretNote:FindFirstChildOfClass("TextButton") check(string.find(card.Text,"Next clue") and string.find(card.Text,"1 of 15"),card.Text)
+ wait(1) walk(A,0,-192) walk(A,b1.x-3,b1.z+3) wait(.6) check(tokens()==had+S.Each,"paid twice")
+ for i=2,4 do local b=S.List[i] walk(A,0,-192) if i==2 then walk(A,100,-192) elseif i==3 then walk(A,-100,-192) else walk(A,0,-164) end walk(A,b.x+(if b.x>0 then -2 else 2),b.z+(if i==2 then 2 else 0)) wait(.6) check(mask():sub(i,i)=="1","bottle "..i.." not found at "..at()) end
++-- While the tokens cannot be paid, the bottle stays. It pays as soon as they can.
++do local bonus=server.cache.PetService.bonus server.cache.PetService.bonus=function() return false end local b=S.List[5] local m0=mask() walk(A,0,-164) walk(A,b.x-2,b.z) wait(1) check(mask()==m0,"found without being paid") server.cache.PetService.bonus=bonus wait(1) check(mask():sub(5,5)=="1","never paid") end
+ print("tokens",tokens()-had,mask()) wait(13) check(not p.PlayerGui.SecretNote.Enabled,"the note never closes") print("OK")
+diff --git a/tools/world.py b/tools/world.py
+index 550f247..39c8bff 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -78,8 +78,18 @@ def rod(g, name, p, q, width, tint, depth=None, **options):
+     part(g,name,tuple((a+b)/2 for a,b in zip(p,q)),size,tint,rot,**options)
+ 
+ 
+-def plaque(g, label, p, a, tint, width):
+-    part(g,'Frame',p,(width+.42,3.3,.56),WHITE,yaw(a))
++def plaque(g, label, p, a, tint, width, both=False):
++    frame = part(g,'Frame',p,(width+.42,3.3,.56),WHITE,yaw(a))
++    if both:
++        # Freestanding signs that people also walk behind: same words and color on the back.
++        frame['Paint'] = {
++            '$className':'SurfaceGui',
++            '$properties':{'Face':'Back','CanvasSize':[int((width+.42)*60),198],
++                           'LightInfluence':0,'MaxDistance':145},
++            'Word':{'$className':'TextLabel','$properties':{
++                'Position':{'UDim2':[[0,12],[0,12]]},'Size':{'UDim2':[[1,-24],[1,-24]]},'TextScaled':True,
++                'Font':'GothamBold','Text':label,'TextColor3':color(WHITE),'BackgroundColor3':color(tint),
++                'BorderSizePixel':0}}}
+     sign = part(g,'Enamel',add(p,pos(a,.32,0)),(width,2.88,.25),tint,yaw(a))
+     sign['Paint'] = {
+         '$className':'SurfaceGui',
+@@ -282,8 +292,8 @@ def main_hub(root):
+         disc(g,label+'Walkable',(x,5.7,z),r,.6,tint,solid=True,alpha=1)
+         disc(g,label+'Deck',(x,6.025,z),r,.05,'E7BE86' if x==0 else 'F3DDB0',material='Marble')
+         disc(g,label+'Edge',(x,6.063,z),r-.8,.025,tint)
+-        disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'D8BC8E')
+-        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'F0D3A2' if x==0 else 'E7D5B9')
++        disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'B98F5E')
++        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'CDA672' if x==0 else 'C9AE86')
+         # Small mosaic panels, not extra collision.
+         for i in range(12):
+             a=i*tau/12
+@@ -331,13 +341,13 @@ def main_hub(root):
+             post=add((px,10.6,pz),pos(a,0,0,side*11))
+             part(g,'WayfindingPost',post,(1.15,9.2,1.15),INK,yaw(a),material='Metal')
+             disc(g,'WayfindingLamp',add(post,(0,4.9,0)),.70,.8,'FFF4DF',material='Neon')
+-        plaque(g,title,(px,17,pz),a,tint,20)
++        plaque(g,title,(px,17,pz),a,tint,20,both=True)
+     for label,x,z,a,tint in [
+             ('PET EGGS / RESCUE TOKENS',92,-192,pi/2,'C68F31'),
+             ('WORLD TRAVEL / BANK FIRST',-92,-192,-pi/2,'7561C8'),
+             ('LIGHTHOUSE / WAVE CHALLENGE',-32,-100,pi,'BF665F')]:
+-        plaque(g,label,(x,17,z),a,tint,23)
+-    plaque(g,'PLAZA / EGGS / MAPS',(-25,17,-20),pi/2,'BF665F',22)
++        plaque(g,label,(x,17,z),a,tint,23,both=True)
++    plaque(g,'PLAZA / EGGS / MAPS',(-25,17,-20),pi/2,'BF665F',22,both=True)
+     # Island-edge garden lamps away from the actual bridge and egg/gate centerlines.
+     for x,z in ((-31,-222),(31,-222),(-12,-151),(28,-157),(115,-215),(115,-169),(-115,-215),(-115,-169)):
+         disc(g,'Planter',(x,6.55,z),3.0,1.0,'D2AB72')
+@@ -365,7 +375,7 @@ def near_vista(root):
+         for x in (side*65,side*135,side*205):
+             # Clear raised lettering facing the actual arrival, not a tiny sign.
+             plaque(g,'BLUEBELL RESCUE' if side<0 else 'HONEY RESCUE',(x,19,-157),0,
+-                   DEEP if side<0 else 'B97D29',26)
++                   DEEP if side<0 else 'B97D29',26,both=True)
+         for x in (side*100,side*200):
+             # Orange/blue entry bands continue to the genuine local bank.
+             part(g,'CoastEntryRibbon',(x,6.31,-151),(12,.025,10),tint,material='Marble')
+@@ -449,7 +459,7 @@ def near_vista(root):
+     # No center sign at head height or sightline: the arch itself carries
+     # the title. Real bank directions remain on the broad side approaches.
+     for side in (-1,1):
+-        plaque(g,'LOCAL BANKS / DUCKS',(side*44,19,-154),0,DEEP if side<0 else 'B97D29',20)
++        plaque(g,'LOCAL BANKS / DUCKS',(side*44,19,-154),0,DEEP if side<0 else 'B97D29',20,both=True)
+ 
+ 
+ def rescue_expanse(root):
