@@ -7,6 +7,6 @@ A friendly race for one or more players on the starting harbor.
 - **Waves are real.** Being washed home adds 4 seconds, so it is never a shortcut.
 - **Results:** time, place and personal best show on a small card. The sign shows the best time on this server.
 - **No rewards.** It changes no ducks, XP, tokens or saves. Times last for the session.
-- **Fair times:** the race keeps its own unbroken path for each racer. Moves nobody could run, and anything after them, never count until the racer is back where they were or has been set down in the middle of the harbor. Only deck-height positions pass a flag. A new body, the secret obby or another map zone ends the race. There are no remotes.
+- **Fair times:** progress comes only from movement the harbor has accepted (`DeckWatch.luau` reads `AcceptedMovementEvidence`). A flag needs two joined deck positions past its line, so jumping a wave there counts after landing. A new body, the secret obby or another map zone ends the race. There are no remotes. Without the evidence module the race stays closed.
 
 Code: `src/shared/PierDash.luau` (rules), `src/server/PierDash.server.luau`, `src/client/PierDash.client.luau`. Tests: `tests/pier_dash.luau`, `tools/sim/pier_dash.luau`. Not seen in Roblox Studio yet.

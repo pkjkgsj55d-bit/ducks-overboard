@@ -10,3 +10,5 @@ The first mini game of our own. Four paper lanterns on the harbor deck light up 
 - **Safe spot:** every tile is inside the wave-free harbor. Waves, ducks and the obby are unaffected.
 
 The server reads positions itself and there are no remotes. Rules are in `src/shared/LanternEcho.luau`, checked by `tests/lantern_echo.luau` and `python tools/sim/run.py lantern_echo`. To move it, change `Center` there. The test fails if a tile leaves the safe zone.
+
+Steps count only from movement the harbor has accepted (`DeckWatch.luau` reads `AcceptedMovementEvidence`). Without that module the game stays closed.

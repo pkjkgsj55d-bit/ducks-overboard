@@ -45,7 +45,7 @@ for p in files:
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # The built harbor, for scenes that need real parts: {model, name, class, size, cframe, color, material, shape, transparency}
-if a.scene in ('scenery','living','lantern_echo','pier_dash'):
+if a.scene in ('scenery','living'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue

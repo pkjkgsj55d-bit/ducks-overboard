@@ -1,8 +1,9 @@
--- Runs Lantern Echo from server-seen positions. One player at a time, no remotes and no rewards beyond a best score.
+-- Runs Lantern Echo from movement the harbor has accepted. One player at a time, no remotes and no rewards beyond a best score.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local E=require(Rep.Shared.LanternEcho)
+local Watch=require(script.Parent.DeckWatch)
 local random=Random.new()
 local board=Instance.new("Folder")
 board.Name="LanternEcho"
@@ -15,17 +16,11 @@ board.Parent=Rep
 local function now() return workspace:GetServerTimeNow() end
 local game1=nil
 local restUntil=0
+local watches={}
 local waiting={} -- when each player reached the middle; they must step off it between games
 local function light(pad)
     board:SetAttribute("Lit",pad)
     board:SetAttribute("Flash",board:GetAttribute("Flash")+1)
-end
-local function stand(player)
-    local char=player.Character
-    local root=char and char:FindFirstChild("HumanoidRootPart")
-    local human=char and char:FindFirstChildOfClass("Humanoid")
-    if not root or not human or human.Health<=0 or root.Position.Y<6 or root.Position.Y>16 then return nil end
-    return root.Position
 end
 local function watch(g,t)
     E.grow(g.run,random:NextInteger(1,3))
@@ -45,9 +40,9 @@ local function finish(g,t)
     board:SetAttribute("Phase","Over")
     game1,restUntil=nil,t+3
 end
-local function play(g,t)
-    local at=stand(g.player)
-    if not g.player.Parent or not at or E.away(at.X,at.Z) then finish(g,t) return end
+local function play(g,t,seen,at)
+    if seen=="gone" or at and E.away(at.x,at.z) then finish(g,t) return end
+    if at and seen~="air" then g.at=at end
     if g.phase=="Watch" then
         if t<g.nextAt then return end
         if g.on then
@@ -61,14 +56,15 @@ local function play(g,t)
             g.nextAt=t+E.beat(#g.run.pattern)
         else
             -- Already standing on the first tile counts as stepping on it. Any other tile is ignored until they move.
-            local pad=E.padAt(at.X,at.Z)
+            local pad=g.at and E.padAt(g.at.x,g.at.z)
             g.phase,g.pad,g.deadline="Walk",if pad==g.run.pattern[1] then nil else pad,t+E.Patience
             board:SetAttribute("Phase","Walk")
         end
         return
     end
     if t>g.deadline then finish(g,t) return end
-    local pad=E.padAt(at.X,at.Z)
+    if seen~="deck" then return end
+    local pad=E.padAt(at.x,at.z)
     if pad==g.pad then return end
     g.pad=pad
     if not pad then board:SetAttribute("Lit",0) return end
@@ -83,15 +79,31 @@ Run.Heartbeat:Connect(function()
     local t=now()
     if t-last<1/20 then return end
     last=t
-    if game1 then play(game1,t) return end
+    local looks={}
+    for _,player in ipairs(Players:GetPlayers()) do
+        local w=watches[player]
+        if not w or w.character~=player.Character then
+            if game1 and game1.player==player then finish(game1,t) end
+            w=Watch.new(player,t)
+            watches[player]=w
+        end
+        local seen,at=Watch.look(w,t)
+        if seen=="gone" then w.at=nil elseif at then w.at=if seen=="air" then nil else at end
+        looks[player]={seen,at,w.at}
+    end
+    if game1 then
+        local look=looks[game1.player] or {"gone"}
+        play(game1,t,look[1],look[2])
+        return
+    end
     if t<restUntil then return end
     if board:GetAttribute("Phase")=="Over" then
         board:SetAttribute("Phase","Idle")
         board:SetAttribute("Player","")
     end
     for _,player in ipairs(Players:GetPlayers()) do
-        local at=stand(player)
-        if at and E.inMiddle(at.X,at.Z) then
+        local at=looks[player] and looks[player][3]
+        if at and E.inMiddle(at.x,at.z) then
             waiting[player]=waiting[player] or t
             if t-waiting[player]>=.6 then
                 game1={player=player,run=E.new(),on=false}
@@ -106,5 +118,6 @@ Run.Heartbeat:Connect(function()
 end)
 Players.PlayerRemoving:Connect(function(player)
     waiting[player]=nil
+    watches[player]=nil
     if game1 and game1.player==player then finish(game1,now()) waiting[player]=nil end
 end)

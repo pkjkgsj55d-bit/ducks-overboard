@@ -1,8 +1,9 @@
--- Runs Pier Dash from server-seen positions. Anyone on the pad when the countdown ends races together. No remotes, no rewards.
+-- Runs Pier Dash from movement the harbor has accepted. Anyone on the pad when the countdown ends races together. No remotes, no rewards.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local P=require(Rep.Shared.PierDash)
+local Watch=require(script.Parent.DeckWatch)
 local board=Instance.new("Folder")
 board.Name="PierDash"
 board:SetAttribute("Go",0)       -- when the next race starts, or 0
@@ -12,15 +13,8 @@ board:SetAttribute("RecordName","")
 board.Parent=Rep
 local runs={}
 local rested={}   -- has stepped off the pad since their last race
+local watches={}
 local function now() return workspace:GetServerTimeNow() end
-local function stand(player)
-    local char=player.Character
-    local root=char and char:FindFirstChild("HumanoidRootPart")
-    local human=char and char:FindFirstChildOfClass("Humanoid")
-    if not root or not human or human.Health<=0 then return nil end
-    if player:GetAttribute("SecretObbyActive")==true or (player:GetAttribute("MapZone") or "starter")~="starter" then return nil end
-    return root.Position
-end
 local function stop(player)
     runs[player]=nil
     player:SetAttribute("DashLeg",0)
@@ -29,7 +23,7 @@ local function begin(racers,t)
     local heat={places=0,size=#racers}
     for _,player in ipairs(racers) do
         local run=P.new(t)
-        run.heat,run.character=heat,player.Character
+        run.heat=heat
         runs[player]=run
         rested[player]=false
         player:SetAttribute("DashPlace",0)
@@ -39,14 +33,11 @@ local function begin(racers,t)
         player:SetAttribute("DashLeg",1)
     end
 end
-local function race(player,run,t)
-    if not player.Parent then runs[player]=nil return end
-    if t-run.start>P.Limit then stop(player) return end
-    local at=stand(player)
-    -- Losing the body, or leaving the harbor for another place, ends the race.
-    if not at or player.Character~=run.character then stop(player) return end
+local function race(player,run,t,seen,at)
+    if seen=="gone" or t-run.start>P.Limit then stop(player) return end
+    if not at then return end
     local start=run.start
-    local result=P.step(run,at.X,at.Y,at.Z,t)
+    local result=P.step(run,at.x,at.z,seen=="deck")
     if run.start~=start then player:SetAttribute("DashStart",run.start) end
     if result=="gate" then player:SetAttribute("DashLeg",run.leg) end
     if result~="done" then return end
@@ -66,15 +57,28 @@ end
 local last=0
 Run.Heartbeat:Connect(function()
     local t=now()
-    if t-last<1/15 then return end
+    if t-last<1/20 then return end
     last=t
-    for player,run in pairs(runs) do race(player,run,t) end
     local ready={}
     for _,player in ipairs(Players:GetPlayers()) do
-        local at=not runs[player] and stand(player)
-        if at and at.Y>6 and at.Y<16 and P.onPad(at.X,at.Z) then
-            if rested[player]~=false then table.insert(ready,player) end
-        elseif at then rested[player]=true end
+        local w=watches[player]
+        if not w or w.character~=player.Character then
+            w=Watch.new(player,t)
+            watches[player]=w
+            if runs[player] then stop(player) end
+        end
+        local seen,at=Watch.look(w,t)
+        local run=runs[player]
+        if run then
+            w.pad=nil
+            race(player,run,t,seen,at)
+        elseif seen=="gone" then w.pad=nil
+        elseif at then
+            local on=(seen=="deck" or seen=="step") and P.onPad(at.x,at.z)
+            if not on then rested[player]=true end
+            w.pad=on
+        end
+        if w.pad and not runs[player] and rested[player]~=false then table.insert(ready,player) end
     end
     if board:GetAttribute("Waiting")~=#ready then board:SetAttribute("Waiting",#ready) end
     local go=board:GetAttribute("Go")
@@ -87,4 +91,4 @@ Run.Heartbeat:Connect(function()
         begin(ready,t)
     end
 end)
-Players.PlayerRemoving:Connect(function(player) runs[player]=nil rested[player]=nil end)
+Players.PlayerRemoving:Connect(function(player) runs[player]=nil rested[player]=nil watches[player]=nil end)
