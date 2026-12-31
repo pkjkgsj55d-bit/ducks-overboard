@@ -400,8 +400,9 @@ function Pet.install(roster,sync,sharedCrew)
    if not v then return end
    if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
    if action=="CarryUpgrade" then
-     if arg~=nil or mode~=nil or s.failed or s.phase then return end
-     local accepted,why=op(pl,s,"carryUpgrade",{expectedLevel=s.data.carryLevel})
+     if not K.validLevel(arg) or mode~=nil or s.failed or s.phase then return end
+     if arg~=s.data.carryLevel then send(pl,s,"Carry upgrade: quote changed; review again"); return end
+     local accepted,why=op(pl,s,"carryUpgrade",{expectedLevel=arg})
      send(pl,s,if accepted then "Carry upgrade: capacity is now "..K.capacity(s.data.carryLevel).." ducks!"
        elseif why=="INSUFFICIENT" then "Carry upgrade: not enough earned duck credits"
        elseif why=="MAX_CARRY_LEVEL" then "Carry upgrades complete" else "Carry upgrade unavailable")
