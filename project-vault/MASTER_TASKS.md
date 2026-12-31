@@ -62,3 +62,6 @@ Verified current PC123 local canonical and origin/feature/crew-goals-pet-integra
 
 ## Review rule
 Every new owner request: append a new stable ID or clearly update the matching item; capture actual owner intent and latest correction; assign exact files/branch, prevent conflicting edits; record exact test result and artifact link; mark only the completed scope, list remaining dependencies; keep GitHub PRs/issues and both collaborator preview candidates in sync. Keep last verified preview untouched until actual runtime gate. Never equate a simulation, static test, draft PR, or a third-party statement with visually verified gameplay.
+
+### Native verification attempt — 2026-12-31
+Native Studio playtest blocked. The local Stormglass practice file matched SHA-256 `B3EE20E253C604AD055F9A042DBC9B89171DD0DC56F84878F31C3821CEEB3727` (source `67fc3619`). Studio was running and the official MCP launcher was present, but this session had no `list_roblox_studios` tool. Studio’s enable setting is unconfirmed. No Play session, screenshots, input, device, frame-time or memory observations. Owner action: enable Studio as MCP server, use Quick Connect for Codex, and reload the connection before a disposable-copy test.
