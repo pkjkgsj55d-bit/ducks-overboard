@@ -53,6 +53,35 @@ function Art.portrait(parent,w,h,c,mythic)
     Art.corner(parent,6,6,c,false)
     Art.corner(parent,w-24,6,c,true)
 end
+-- Neutral marine portrait wells, not black-on-black. A white base prevents
+-- UIGradient from multiplying dark RGB values by another dark frame color.
+function Art.tintPortrait(parent,petColor,rarity,unknown)
+    parent.BackgroundColor3=Color3.new(1,1,1)
+    local gradient=parent:FindFirstChild("PetWellGradient")
+    if not gradient then gradient=make(parent,"UIGradient",{Name="PetWellGradient",Rotation=112}) end
+    local lum=.2126*petColor.R+.7152*petColor.G+.0722*petColor.B
+    local dark=lum<.46
+    local high=if dark or unknown then Color3.fromHex("677D8D") else Color3.fromHex("486071")
+    local low=if dark or unknown then Color3.fromHex("344B60") else Color3.fromHex("203647")
+    if rarity=="Mythic" then high=high:Lerp(Color3.fromHex("8C8293"),.12) end
+    gradient.Color=ColorSequence.new(high,low)
+end
+function Art.petPortrait(parent,w,h,c,petColor,rarity,unknown)
+    parent.ClipsDescendants=true
+    Art.tintPortrait(parent,petColor,rarity,unknown)
+    -- No tiny spark clutter. Decorative halo is behind the native viewport,
+    -- not an extra 3D effect or a light. Small cells keep only one rim.
+    local d=math.min(w,h)
+    if d>=54 then
+        local ring=d*.87
+        circle(parent,(w-ring)/2,(h-ring)/2,ring,c,.76)
+        if d>=120 then
+            circle(parent,(w-ring*.81)/2,(h-ring*.81)/2,ring*.81,c,.89)
+            Art.corner(parent,6,6,c,false)
+            Art.corner(parent,w-24,6,c,true)
+        end
+    end
+end
 -- Forged edge: subtle rivets and inner top/bottom seams, independent of panel width.
 function Art.forge(parent,c)
     local low=Color3.fromHex("09151E")
