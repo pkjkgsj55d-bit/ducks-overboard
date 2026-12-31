@@ -124,6 +124,7 @@ local function sync(player,p)
             storm[i]=if p.taken[id]==math.huge then "2" elseif p.taken[id] then "1" else "0"
         end
         player:SetAttribute("StormTaken",table.concat(storm))
+        player:SetAttribute("StormBeacons",Storm.beaconBits(p))
     end
     player:SetAttribute("Album",bits(p.seen,#C.Birds))
     player:SetAttribute("Saved",p.total)
@@ -344,7 +345,7 @@ local function updateRemote(player,p,root,human,t,current)
         human.Health=left
         Net.Feedback:FireClient(player,"Soak",math.floor(100*left/human.MaxHealth+.5))
     end
-    local event,value,score=route.step(p,crew,t,at.X,at.Z,grounded and kind=="deck")
+    local event,value,score,finale=route.step(p,crew,t,at.X,at.Z,grounded and kind=="deck")
     if not event then return end
     if event=="Home" then
         publishCrew()
@@ -358,6 +359,9 @@ local function updateRemote(player,p,root,human,t,current)
     R.progress(p,C,event,0)
     sync(player,p)
     Net.Feedback:FireClient(player,event,value,score)
+    if current=="stormglass" and finale then
+        Net.Feedback:FireClient(player,"CitadelKeeper",Storm.FinaleXP)
+    end
 end
 if hasMap then
     Pet.bindZone(zone)

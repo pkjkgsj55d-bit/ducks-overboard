@@ -36,4 +36,17 @@ assert(S.step(A,crew,11,a.x,a.z,true)==nil)
 assert(R.refresh(A,12))
 assert(S.step(A,crew,12,a.x,a.z,true)=="Found")
 assert(R.release(A,S.All,13,false)==1 and A.total==6)
+assert(S.beaconBits(A)=="111111000" and S.beaconBits(B)=="000000000")
+assert(S.beaconRoute(S.beaconBits(A),1) and not S.beaconRoute(S.beaconBits(A),3))
+for i=7,9 do local spot=S.Spots[i];assert(S.step(A,crew,14,spot.x,spot.z,true)=="Found") end
+local old=A.points
+local event,n,score,finale=S.step(A,crew,15,1680,1200,true)
+assert(event=="Home" and n==3 and finale==true and A.points==old+score+75)
+assert(S.beaconBits(A)=="111111111" and S.beaconCount(S.beaconBits(A))==9)
+assert(S.step(A,crew,16,1680,1200,true)==nil)
+R.refresh(A,30)
+assert(S.step(A,crew,30,a.x,a.z,true)=="Found")
+old=A.points
+event,n,score,finale=S.step(A,crew,31,1680,1200,true)
+assert(event=="Home" and n==1 and not finale and A.points==old+score)
 print("PASS Stormglass 9 unique physical pickups/three routes, separate IDs, personal six cap/refill, exact ordinary bank and no cross-zone/duplicate reward")
