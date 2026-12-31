@@ -1,6 +1,5 @@
 -- Server-authoritative pet economy and skill controller.
 local Rep=game:GetService("ReplicatedStorage")
-local DSS=game:GetService("DataStoreService")
 local Run=game:GetService("RunService")
 local Http=game:GetService("HttpService")
 local Players=game:GetService("Players")
@@ -12,18 +11,33 @@ local crew
 local Pet={}
 local Net=Rep.Dock
 local states={}
-local store=if C.SaveEnabled and game.GameId~=0 and not Run:IsStudio() then DSS:GetDataStore("DockPets_1") else nil
+-- V2 inventory migration must not write existing live saves until explicit migration QA/approval.
+local liveBlocked=C.SaveEnabled and game.GameId~=0 and not Run:IsStudio()
+if liveBlocked then warn("[Ducks] Pet v2 migration blocked: live storage unavailable") end
 local rng=Random.new()
 local function clock() return workspace:GetServerTimeNow() end
 local function send(pl,s,msg)
  if not pl.Parent then return end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
  pl:SetAttribute("PetTokens",s.data.tokens)
+ local stats=Rules.stats(s.data)
+ local slots={}
+ for _,key in ipairs(s.data.inventory.slots) do
+   local stack=s.data.inventory.stacks[key]
+   table.insert(slots,{key=key,species=stack.species,variant=stack.variant,tier=stack.tier})
+ end
+ pl:SetAttribute("EquippedPet",if P.Pets[s.data.equipped] then s.data.equipped else "")
+ pl:SetAttribute("EquippedPetSlots",Http:JSONEncode(slots))
+ pl:SetAttribute("CreditedDucks",s.data.creditedDucks)
+ local eggOdds={}
+ for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.earnedPool(egg.pool,P.Pets,s.data) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
+ inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,
+ duckMultiplier=stats.duckMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
 end
-local function effect(event,pl,id,pos,aim,points,preview)
- Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true})
+local function effect(event,pl,id,pos,aim,points,preview,award)
+ Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true,award=award})
 end
 local function fresh() return Rules.read(nil,P.StarterTokens) end
 local function cancelEffect(pl,s,id)
@@ -35,37 +49,23 @@ local function clear(pl,s)
  s.castChar=nil; s.replayChar=nil; s.replayOrigin=nil; s.generation=(s.generation or 0)+1; s.recordNext=0
  if s.targets then s.targets:Destroy(); s.targets=nil end; s.practice=nil
 end
-local function op(pl,s,kind,data)
+local function op(pl,s,kind,data,serverReceipt)
  if not s.ready or s.busy or s.failed then return false end
  s.busy=true
- data.id=Http:GenerateGUID(false); data.kind=kind; data.time=os.time()
- local ok,d
- if store then
-   for i=1,3 do
-     ok,d=pcall(function() return store:UpdateAsync("p"..pl.UserId,function(old) return Rules.apply(old,P.StarterTokens,data) end) end)
-     if ok then break end
-     if i<3 then task.wait(i) end
-   end
- else
-   ok,d=pcall(Rules.apply,s.data,P.StarterTokens,data)
- end
+ data.id=serverReceipt or Http:GenerateGUID(false); data.kind=kind; data.time=os.time()
+ -- Same pure atomic transition used by a future UpdateAsync callback; practice only.
+ local ok,d=pcall(Rules.apply,s.data,P.StarterTokens,data)
  if ok then s.data=d end
  s.busy=false
  if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
- return d.awards[data.id] or d.receipts[data.id]~=nil
+ return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
 end
 function Pet.join(pl,p)
- local s={data=fresh(),ready=false,marks={},generation=0,cooldown=0,nextAction=0}
+ local s={data=fresh(),ready=false,failed=liveBlocked,marks={},generation=0,cooldown=0,nextAction=0}
  states[pl]=s
- if store then
-   local ok,d=pcall(function() return Rules.read(store:GetAsync("p"..pl.UserId),P.StarterTokens) end)
-   if not ok then s.failed=true else s.data=d end
- end
  if states[pl]~=s or not pl.Parent then return end
- if not P.Pets[s.data.equipped] then s.data.equipped="" end
  s.ready=true
- pl:SetAttribute("EquippedPet",s.data.equipped)
- pl:SetAttribute("PetStorage",if s.failed then "Unavailable" elseif store then "Online" else "Practice")
+ pl:SetAttribute("PetStorage",if s.failed then "Unavailable" else "Practice")
  send(pl,s,if s.failed then "Pet storage unavailable" else nil)
 end
 function Pet.leave(pl)
@@ -78,21 +78,38 @@ function Pet.leave(pl)
  states[pl]=nil
 end
 function Pet.bank(pl,n)
+ if pl:GetAttribute("SecretObbyActive")==true then return end
  local s=states[pl]
  if not s or not s.ready or s.failed or s.leaving then return end
- s.pendingEarn=(s.pendingEarn or 0)+n*P.RescueTokens
+ local award=Rules.bankAward(s.data,n,P.RescueTokens)
+ s.pendingEarn=(s.pendingEarn or 0)+award.amount
+ s.pendingPhysical=(s.pendingPhysical or 0)+award.physical
+ s.pendingCredits=(s.pendingCredits or 0)+award.credited
  if s.draining then return end
  s.draining=true
  task.spawn(function()
    while s.pendingEarn>0 and not s.failed and states[pl]==s do
      while s.busy and states[pl]==s do task.wait(.05) end
      if states[pl]~=s then break end
-     local amount=s.pendingEarn; s.pendingEarn=0
-     if op(pl,s,"earn",{amount=amount}) then send(pl,s,"+"..amount.." pet tokens")
-     else s.pendingEarn+=amount; break end
+     local amount,physical,credited=s.pendingEarn,s.pendingPhysical,s.pendingCredits
+     s.pendingEarn,s.pendingPhysical,s.pendingCredits=0,0,0
+     if op(pl,s,"earn",{amount=amount,physical=physical,credited=credited,tokenRate=P.RescueTokens}) then
+       send(pl,s,"+"..amount.." pet tokens / +"..credited.." duck credits")
+     else
+       s.pendingEarn+=amount; s.pendingPhysical+=physical; s.pendingCredits+=credited; break
+     end
    end
    s.draining=false
  end)
+end
+-- Server-only API. The obby owns run validation and server-generated IDs.
+function Pet.grantObbyCredits(pl,runId,amount)
+ if pl:GetAttribute("SecretObbyActive")~=true then return false end
+ if amount~=350 or type(runId)~="string" or #runId==0 or #runId>100 or not string.match(runId,"^[%w_%-]+$") then return false end
+ local s=states[pl]
+ if not s or s.leaving then return false end
+ if op(pl,s,"obbyCredit",{credited=350},"obby:"..runId) then send(pl,s,"+350 secret obby duck credits"); return true end
+ return false
 end
 function Pet.cancel(pl)
  local s=states[pl]
@@ -292,6 +309,7 @@ function Pet.install(roster,sync,sharedCrew)
  end
 
  Net.PetAction.OnServerEvent:Connect(function(pl,action,arg,mode)
+   if pl:GetAttribute("SecretObbyActive")==true then return end
    local p=roster[pl]; local s=states[pl]
    if not p or not p.ready or not s or not s.ready or s.leaving then return end
    if type(action)~="string" or clock()<s.nextAction then return end
@@ -308,17 +326,40 @@ function Pet.install(roster,sync,sharedCrew)
      if s.data.tokens<egg.cost then send(pl,s,"Not enough pet tokens"); return end
      if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
      -- One roll for every retry. The saved profile decides the pet, and its receipt says which one to reveal.
-     local id=op(pl,s,"hatch",{cost=egg.cost,roll=rng:NextInteger(1,10000),pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
+     local id,award=op(pl,s,"hatch",{cost=egg.cost,eggId=egg.id,roll=rng:NextInteger(1,10000),variantRoll=rng:NextInteger(1,10000),
+       eventTime=clock(),pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
      if not id then send(pl,s,"Hatch not saved"); return end
-     send(pl,s,"Hatched "..P.Pets[id].name)
-     effect("Hatch",pl,id,egg.position)
+     send(pl,s,"Hatched "..P.Pets[id].name..(if award and award.variant~="Normal" then " ["..award.variant.."]" else ""))
+     effect("Hatch",pl,id,egg.position,nil,nil,false,award)
      s.nextAction=clock()+1.2
-   elseif action=="Equip" then
-     if type(arg)~="string" or (arg~="" and (not P.Pets[arg] or not s.data.owned[arg])) then return end
-     local oldId=s.preview or s.data.equipped
-     if op(pl,s,"equip",{pet=arg}) then
-       if s.phase and not s.preview then s.cooldown=math.max(s.cooldown,clock()+26) end; cancelEffect(pl,s,oldId); clear(pl,s); s.preview=nil; pl:SetAttribute("EquippedPet",arg); send(pl,s)
+   elseif action=="Equip" or action=="EquipSlots" then
+     local kind,data
+     if action=="Equip" then
+       if type(arg)~="string" or (arg~="" and (not P.Pets[arg] or not s.data.owned[arg])) then return end
+       kind,data="equip",{pet=arg}
+     else
+       if type(arg)~="table" then return end
+       local slots,n={},0
+       for i,key in pairs(arg) do
+         if type(i)~="number" or i%1~=0 or i<1 or i>4 or type(key)~="string" or #key>300 then return end
+         local stack=s.data.inventory.stacks[key]
+         if not stack or not P.Pets[stack.species] then return end
+         slots[i]=key; n+=1
+       end
+       for i=1,n do if not slots[i] then return end end
+       kind,data="equipSlots",{slots=slots}
      end
+     local oldId=s.preview or s.data.equipped
+     if op(pl,s,kind,data) then
+       if s.phase and not s.preview then s.cooldown=math.max(s.cooldown,clock()+26) end
+       cancelEffect(pl,s,oldId); clear(pl,s); s.preview=nil; send(pl,s)
+     else send(pl,s,"Equip failed: check available copies") end
+   elseif action=="Fuse" then
+     if type(arg)~="string" or #arg>300 then return end
+     local stack=s.data.inventory.stacks[arg]
+     if not stack or not P.Pets[stack.species] then return end
+     if op(pl,s,"fuse",{key=arg}) then send(pl,s,"Fusion complete")
+     else send(pl,s,"Need three unequipped matching copies below Prismatic") end
    elseif action=="Preview" and Run:IsStudio() then
      if type(arg)~="string" or not P.Pets[arg] or P.Pets[arg].rarity~="Mythic" then return end
      cancelEffect(pl,s); clear(pl,s); s.preview=nil; s.cooldown=0
