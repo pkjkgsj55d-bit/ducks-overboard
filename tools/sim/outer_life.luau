@@ -13,6 +13,11 @@ stay(0,0,3) print("parts seen from the starter harbor",#solid(root)) check(#smal
 -- Built things people see: anything standing above the ground.
 local built={} for _,x in ipairs(solid(workspace.MapExpansionPreview)) do if x.Position.Y+math.max(x.Size.X,x.Size.Y,x.Size.Z)/2>6.5 and math.max(x.Size.X,x.Size.Y,x.Size.Z)<40 and x.Transparency<1 then table.insert(built,x) end end
 local most=0
+-- Everything ever made and not destroyed, hidden or not.
+local made={} do local real=Instance.new Instance.new=function(c,...) local o=real(c,...) if c=="Model" then table.insert(made,o) end return o end end
+local gone={} do local real=methods.Destroy methods.Destroy=function(o,...) gone[o]=true return real(o,...) end end
+local function kept() local n=0 for _,m in ipairs(made) do if not gone[m] then n+=#solid(m) end end return n end
+local held=0 local first={}
 for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do
  stay(q.x,q.z,4) local s=small() check(#s==1,q.title.." has "..#s.." small groups") local all=solid(s[1]) most=math.max(most,#solid(root))
  local trees for _,m in ipairs(root:GetChildren()) do if m.Name=="Trees" then local a=solid(m)[1].Position if (a.X-q.x)^2+(a.Z-q.z)^2<q.r^2 then trees=m end end end check(trees,"no trees on "..q.title)
@@ -25,8 +30,13 @@ for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do
    if math.abs(a.Y-h.Y)<b+math.max(y.Size.X,y.Size.Y)/2 then check(math.sqrt((a.X-h.X)^2+(a.Z-h.Z)^2)>math.min(b,1)+flat,"inside "..y.Name.." on "..q.title) end end end
  for i=1,8 do stay(q.x,q.z,1,function() for _,e in ipairs(eyes) do if e[1].Size.Y<e[2]*.5 then shut+=1 end end end) sane() end
  local moved=0 for x,a in pairs(was) do if (x.CFrame.Position-a).Magnitude>.003 then moved+=1 end end check(moved>#all*.8,"only "..moved.." of "..#all.." move") check(shut>0 and shut<8*30*6*.1,"blinks "..shut)
- print(q.title,"trees",#solid(trees),"small",#solid(s[1]),"moving",moved)
+ held=math.max(held,kept()) first[q.title]=#all print(q.title,"trees",#solid(trees),"small",#solid(s[1]),"moving",moved)
 end end
 p:SetAttribute("LowFX",true) stay(0,420,2) check(#small()==0 and #solid(root)>0,"light effects") p:SetAttribute("LowFX",false) stay(0,420,3) check(#small()==1,"small things did not return")
+-- Go round again: rebuilt islands match, and nothing piles up.
+for _=1,2 do for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do stay(q.x,q.z,4) local s=small() check(#s==1,q.title.." came back wrong") held=math.max(held,kept())
+ local n=#solid(s[1]) for _,m in ipairs(root:GetChildren()) do if m.Name=="Trees" then local a=solid(m)[1].Position if (a.X-q.x)^2+(a.Z-q.z)^2<q.r^2 then n+=#solid(m) end end end check(n==first[q.title],q.title.." rebuilt with "..n.." parts, was "..first[q.title]) end end end
+print("most parts in memory",held) check(held<1100,"islands pile up in memory")
+stay(0,-60,3) print("back at the starter harbor, in memory",kept())
 print("most parts at once",most) check(most<900,"too many parts")
 print("OK")

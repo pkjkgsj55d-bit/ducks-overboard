@@ -183,11 +183,12 @@ local function fill(it)
     local model=Instance.new("Model")
     model.Name="Small"
     it.small,it.plants,it.flyers,it.animals=model,{},{},{}
+    local used=table.clone(it.used) -- the trees' places, so a rebuilt island looks the same as before
     local p,look=it.island,themes[it.island.palette]
     local seed=p.x*.011+p.z*.019+40
     -- Animals first, so they keep open ground to roam.
-    for i,at in ipairs(scatter(p,it.zone,it.spots,it.used,3,seed+7,4.2,3)) do table.insert(it.animals,animal(model,at,look,seed+i*3)) end
-    for i,at in ipairs(scatter(p,it.zone,it.spots,it.used,if p.route==0 then 10 else 20,seed,1,1.5)) do
+    for i,at in ipairs(scatter(p,it.zone,it.spots,used,3,seed+7,4.2,3)) do table.insert(it.animals,animal(model,at,look,seed+i*3)) end
+    for i,at in ipairs(scatter(p,it.zone,it.spots,used,if p.route==0 then 10 else 20,seed,1,1.5)) do
         table.insert(it.plants,clump(model,at,look,seed+i))
         if i%4==0 then table.insert(it.flyers,flyer(model,at,look,seed+i)) end
     end
@@ -234,7 +235,11 @@ local function flutter(rig,t)
         table.insert(frames,if q.wing then frame*A(0,0,q.wing*(.25+.75*sin(t*17+rig.seed)))*q.rel else frame*q.rel)
     end
 end
-local near=nil
+-- Free what is far behind, so a long trip never keeps every island in memory.
+local function forget(it)
+    if it.small then it.small:Destroy() it.small,it.plants,it.flyers,it.animals=nil,nil,nil,nil end
+end
+local near,last=nil,nil -- the island in use, and the one before it, kept for walking back
 local nextLook,waited=0,0
 Run.Heartbeat:Connect(function(dt)
     local low=player:GetAttribute("LowFX")==true
@@ -253,6 +258,13 @@ Run.Heartbeat:Connect(function(dt)
                 it.shown=show
                 it.trees.Parent=if show then folder else nil
             end
+            if it.trees and d>420 then
+                forget(it)
+                it.trees:Destroy()
+                it.trees,it.treeRigs,it.used,it.shown=nil,nil,nil,nil
+                if near==it then near=nil end
+                if last==it then last=nil end
+            end
             if d<away then best,away=it,d end
         end
         local want=if away<45 and best.trees and not low then best else nil
@@ -261,7 +273,9 @@ Run.Heartbeat:Connect(function(dt)
         if near~=want then
             if near then near.small.Parent=nil end
             if want then want.small.Parent=folder end
+            if near then last=near end
             near=want
+            for _,it in ipairs(islands) do if it.small and it~=near and it~=last then forget(it) end end
         end
     end
     waited+=dt
