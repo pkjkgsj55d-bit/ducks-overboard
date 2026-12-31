@@ -113,7 +113,7 @@ def home(root):
     # Keep the whole floor accessible, even at the four diagonal legs.
     for i in range(4):
         a = pi/4 + i*pi/2
-        rod(g,'Stilt',pos(a,8.4,6),pos(a,5.45,21),1.2,INK)
+        rod(g,'Stilt',pos(a,8.4,6),pos(a,5.45,21),1.2,INK,material='Metal',shadow=True)
         disc(g,'Shoe',pos(a,8.2,6.8),1.14,1.5,WHITE)
         disc(g,'Collar',pos(a,8.05,7.7),.97,.55,RED)
         plaque(g,'DROP OFF',pos(a-pi/4,6.6,18.55),a-pi/4,DEEP,10.6)
@@ -126,7 +126,7 @@ def home(root):
         ('Cap',46.75,4.95,1.3,RED),('Cap',47.95,3.8,1.1,RED),
         ('Cap',48.92,2.55,.86,RED),('Finial',50,1,1.65,GOLD),
         ('Mast',53.7,.22,7.2,INK)]:
-        disc(g,label,(0,y,0),r,h,c,material='Neon' if label=='Lantern' else 'SmoothPlastic')
+        disc(g,label,(0,y,0),r,h,c,material='Neon' if label=='Lantern' else ('Concrete' if label in ('Wall','Stripe','Foundation') else 'Metal'), shadow=label in ('Base','Foundation','Wall','Stripe','Walk','Roof','Cap'))
     for i in range(8):
         a = i*pi/4
         disc(g,'Pillar',pos(a,4.43,43),.27,5,INK)
@@ -195,7 +195,7 @@ def route(root, i, title, tint):
         r = 22+j*2
         width = 36 if 45 < r < 65 else 18
         part(g,'Board',pos(a,r,5.79 if r <= 24 or r >= 78 else 5.82),(width,.36,1.92),
-             ('E7AF78','EFC28A','DFA46B','EAB47D','E4AA72')[j%5],yaw(a),material='Wood')
+             ('E7AF78','EFC28A','DFA46B','EAB47D','E4AA72')[j%5],yaw(a),material='WoodPlanks')
     for s in (-1,1):
         for r,w,length in ((34.5,8.56,20.8),(55,17.56,20),(71.5,8.56,13)):
             part(g,'Paint',pos(a,r,6.046,s*w),(.86,.07,length),tint,yaw(a))
@@ -225,7 +225,9 @@ def sailboat(g, a, r, tint):
 
 def sea(root):
     g = group(root,'OpenSea')
-    part(g,'Water',(0,0,0),(1800,6,1800),'18B6CB')
+    part(g,'Water',(0,0,0),(1800,6,1800),'128DAE')
+    disc(g,'DeepShoal',(0,3.004,0),36,.012,'2ABDC9')
+    disc(g,'ShallowShoal',(0,3.013,0),31,.014,'41D1CE')
     disc(g,'Reef',(0,3.01,0),27,.08,'63DFD5')
     rng = Random(1539)
     for i in range(72):

@@ -234,18 +234,59 @@ function Pet.tick(pl,p,sync)
  if t>=s.expires then finish(pl,p,s,id,v,v,true,sync) end
 end
 function Pet.install(roster,sync)
- -- Two visible physical eggs next to the lighthouse, purely decorative; UI request is validated below.
+ -- Two readable, non-colliding altar sculptures. Only the server grants hatch awards.
  local holder=Instance.new("Folder"); holder.Name="PetEggs"; holder.Parent=workspace
- for _,egg in ipairs(P.Eggs) do
-  local stand=Instance.new("Part"); stand.Name=egg.name.." pedestal"; stand.Shape=Enum.PartType.Cylinder
-  stand.Size=Vector3.new(1,5,5); stand.CFrame=CFrame.new(egg.position-Vector3.new(0,1,0))*CFrame.Angles(0,0,math.pi/2)
-  stand.Anchored=true; stand.Color=Color3.fromRGB(39,50,85); stand.Material=Enum.Material.Slate; stand.Parent=holder
-  local shell=Instance.new("Part"); shell.Name=egg.name; shell.Shape=Enum.PartType.Ball; shell.Size=Vector3.new(2.5,3.3,2.5)
-  shell.Position=egg.position+Vector3.new(0,1,0); shell.Anchored=true; shell.CanCollide=false; shell.Material=Enum.Material.Neon
-  shell.Color=if egg.id=="harbor" then Color3.fromRGB(255,205,79) else Color3.fromRGB(115,118,255); shell.Parent=holder
-  local bill=Instance.new("BillboardGui"); bill.Size=UDim2.fromOffset(180,50); bill.StudsOffset=Vector3.new(0,3,0); bill.AlwaysOnTop=false; bill.Parent=shell
-  local label=Instance.new("TextLabel"); label.Size=UDim2.fromScale(1,1); label.BackgroundTransparency=1; label.Font=Enum.Font.GothamBold; label.TextScaled=true; label.TextColor3=Color3.new(1,1,1); label.TextStrokeTransparency=.25; label.Text=egg.name.." • "..egg.cost; label.Parent=bill
+ local function sculpt(parent,name,size,cf,color,material,shape)
+   local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf
+   p.Color=color; p.Material=material; p.Shape=shape or Enum.PartType.Block
+   p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false; p.CastShadow=false
+   p.Parent=parent; return p
  end
+ local function disk(parent,name,base,height,r,color,material)
+   return sculpt(parent,name,Vector3.new(height,r*2,r*2),CFrame.new(base)*CFrame.Angles(0,0,math.pi/2),color,material,Enum.PartType.Cylinder)
+ end
+ for _,egg in ipairs(P.Eggs) do
+   local group=Instance.new("Model"); group.Name=egg.name.." Reliquary"; group.Parent=holder
+   local harbor=egg.id=="harbor"
+   local metal=Color3.fromHex(if harbor then "BE8F49" else "6A729B")
+   local dark=Color3.fromHex(if harbor then "1E414B" else "181E39")
+   local accent=Color3.fromHex(if harbor then "F7C96E" else "8B9DFF")
+   local body=Color3.fromHex(if harbor then "F4DCAA" else "252C5A")
+   local base=Vector3.new(egg.position.X,6.13,egg.position.Z)
+   local function at(y) return base+Vector3.new(0,y,0) end
+   disk(group,"Stone plinth",at(.13),.26,2.8,dark,Enum.Material.Slate)
+   disk(group,"Brushed edge",at(.32),.12,2.6,metal,Enum.Material.Metal)
+   disk(group,"Octagonal riser",at(.59),.43,2.1,dark,Enum.Material.Slate)
+   disk(group,"Polished collar",at(.84),.09,2.15,metal,Enum.Material.Metal)
+   disk(group,"Inset glazing",at(.91),.04,1.93,accent,Enum.Material.Neon)
+   disk(group,"Cradle",at(1.00),.13,1.71,dark,Enum.Material.Marble)
+   local shell=sculpt(holder,egg.name,Vector3.new(2.2,3.1,2.2),CFrame.new(at(2.55)),body,if harbor then Enum.Material.Marble else Enum.Material.Metal,Enum.PartType.Ball)
+   shell.CastShadow=true
+   for i=0,7 do
+     local a=i*math.pi/4; local n=Vector3.new(math.cos(a),0,math.sin(a))
+     local p=at(.86)+n*2.4
+     sculpt(group,"Inlaid star",Vector3.new(.25,.09,.25),CFrame.new(p)*CFrame.Angles(0,a+math.pi/4,0),accent,Enum.Material.Neon)
+   end
+   for i=0,5 do
+     local a=i*math.pi/3; local n=Vector3.new(math.cos(a),0,math.sin(a))
+     local p=at(1.48)+n*1.53
+     sculpt(group,"Cradle fin",Vector3.new(.13,1.15,.40),CFrame.lookAt(p,p+n)*CFrame.Angles(math.rad(16),0,0),metal,Enum.Material.Metal)
+   end
+   -- A restrained luminous segmented equator keeps the rarer silhouette legible without making the entire shell neon.
+   for i=0,11 do
+     local a=i*math.pi/6
+     local p=at(2.62)+Vector3.new(math.cos(a)*1.04,0,math.sin(a)*1.04)
+     sculpt(group,"Shell inlay",Vector3.new(.10,.075,.42),CFrame.lookAt(p,p+Vector3.new(math.cos(a),0,math.sin(a)))*CFrame.Angles(0,math.pi/2,0),accent,Enum.Material.Neon)
+   end
+   local light=Instance.new("PointLight"); light.Color=accent; light.Range=8; light.Brightness=.85; light.Shadows=false; light.Parent=shell
+   local bill=Instance.new("BillboardGui"); bill.Name="Egg plaque"; bill.Size=UDim2.fromOffset(174,52); bill.StudsOffset=Vector3.new(0,2.75,0); bill.AlwaysOnTop=false; bill.MaxDistance=32; bill.Parent=shell
+   local card=Instance.new("Frame"); card.Size=UDim2.fromScale(1,1); card.BackgroundColor3=dark; card.BackgroundTransparency=.12; card.Parent=bill
+   local corner=Instance.new("UICorner"); corner.CornerRadius=UDim.new(0,7); corner.Parent=card
+   local rim=Instance.new("UIStroke"); rim.Color=metal; rim.Thickness=1; rim.Transparency=.2; rim.Parent=card
+   local label=Instance.new("TextLabel"); label.Size=UDim2.new(1,-8,0,26); label.Position=UDim2.fromOffset(4,2); label.BackgroundTransparency=1; label.Font=Enum.Font.GothamBold; label.TextSize=15; label.TextColor3=Color3.fromRGB(255,247,226); label.Text=egg.name:upper(); label.Parent=card
+   local price=Instance.new("TextLabel"); price.Size=UDim2.new(1,-8,0,18); price.Position=UDim2.fromOffset(4,28); price.BackgroundTransparency=1; price.Font=Enum.Font.GothamMedium; price.TextSize=12; price.TextColor3=accent; price.Text=egg.cost.." RESCUE TOKENS"; price.Parent=card
+ end
+
  Net.PetAction.OnServerEvent:Connect(function(pl,action,arg,mode)
    local p=roster[pl]; local s=states[pl]
    if not p or not p.ready or not s or not s.ready or s.leaving then return end

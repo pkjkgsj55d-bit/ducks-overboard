@@ -37,7 +37,9 @@ local function part(parent,color,size,cf,shape,material,alpha)
 end
 local function link(p,a,b,color,width,mat)
     local delta=b-a
-    return part(p,color,V(width,width,math.max(.02,delta.Magnitude)),C.lookAt((a+b)/2,b),nil,mat)
+    local midpoint=(a+b)/2
+    local cf=if delta.Magnitude<.01 then CFrame.new(midpoint) else CFrame.lookAt(midpoint,b)
+    return part(p,color,V(width,width,math.max(.02,delta.Magnitude)),cf,nil,mat)
 end
 local function folder(name,parent)
     local f=Instance.new("Folder")
@@ -48,140 +50,287 @@ end
 local root=folder("PetPresentation",workspace)
 local followers=folder("Followers",root)
 local fx=folder("Effects",root)
+-- Sculpted mechanical/mythic silhouettes, with rigid segments posed around local joints.
+-- Native geometry keeps this build playable offline without published mesh assets.
 local function makePet(id)
     local k=kind(id)
     local p=palettes[k]
     if k=="Common" and commonColors[id] then p={commonColors[id]:Lerp(ink,.25),commonColors[id],hex("FFF7D9")} end
     local m=Instance.new("Model")
     m.Name=tostring(id)
-    m.WorldPivot=C.identity
-    local anim={}
-    local function add(color,size,cf,shape,mat,alpha,tag)
-        local b=part(m,color,size,cf,shape,mat,alpha)
-        table.insert(anim,{part=b,cf=cf,tag=tag})
+    m.WorldPivot=CFrame.identity
+    local pieces={}
+    local joints={}
+    local function joint(name,pivot)
+        joints[name]=pivot
+        return name
+    end
+    local function add(color,size,cf,shape,mat,tag,alpha)
+        local b
+        if shape=="wedge" then
+            b=Instance.new("WedgePart")
+            b.Size,b.CFrame,b.Color=size,cf,color
+            b.Material=mat or Enum.Material.SmoothPlastic
+            b.Transparency=alpha or 0
+            b.Anchored,b.CanCollide,b.CanTouch,b.CanQuery,b.CastShadow=true,false,false,false,true
+            b.Parent=m
+        else
+            b=part(m,color,size,cf,shape,mat,alpha)
+            b.CastShadow=(mat~=neon)
+        end
+        table.insert(pieces,{part=b,cf=cf,tag=tag or "body"})
         return b
     end
-    local function box(color,x,y,z,sx,sy,sz,shape,mat,tag)
-        return add(color,V(sx,sy,sz),C(x,y,z),shape,mat,nil,tag)
+    local function orb(color,pos,size,mat,tag)
+        return add(color,size,C(pos),ball,mat,tag)
     end
+    local function wedge(color,pos,size,rotation,mat,tag)
+        return add(color,size,C(pos)*rotation,"wedge",mat,tag)
+    end
+    local function plate(color,pos,size,rotation,tag,mat)
+        return add(color,size,C(pos)*rotation,nil,mat or metal,tag)
+    end
+    local function bar(color,a,b,diameter,tag,mat)
+        if (b-a).Magnitude<.01 then return end
+        local cf=CFrame.lookAt((a+b)/2,b)*A(0,PI/2,0)
+        return add(color,V((b-a).Magnitude,diameter,diameter),cf,disc,mat or metal,tag)
+    end
+    local black=hex("10131F")
+    local silver=hex("B8C1D1")
+    local cream=hex("FFF2C6")
     if k=="Leviathan" then
-        for i=1,9 do
-            local a=(i-1)*.46
-            local r=1.5
-            local x,z=math.sin(a)*r,.8-math.cos(a)*r
-            local y=1.2+math.sin(a*.75)*.75
-            local d=1-(i-1)*.065
-            box(p[1],x,y,z,d,.85*d,d,ball,nil,"coil")
-            add(p[2],V(.14,.45*d,.72*d),C(x,y+.43*d,z)*A(0,-a,0),nil,metal,nil,"coil")
+        local count=10
+        for i=1,count do
+            local a=(i-1)*.37
+            local r=1.73
+            local pos=V(math.sin(a)*r,1.35+.34*math.sin(a),.70-math.cos(a)*r)
+            local d=1.18-(i-1)*.085
+            local name=joint("coil"..i,C(pos))
+            orb(p[1],pos,V(d,d*.74,d*.94),metal,name)
+            -- Navy armor over a slimmer continuous body, bright edges only.
+            plate(p[2],pos+V(0,.25*d,0),V(d*.65,d*.20,d*.62),A(0,-a,PI/4),name)
+            wedge(black,pos+V(0,.55*d,.03),V(.40*d,.48*d,.62*d),A(0,-a,0),metal,name)
+            for _,sign in {-1,1} do
+                wedge(p[2],pos+V(sign*.36*d,.14*d,0),V(.32*d,.35*d,.60*d),A(0,-a,sign*PI/2),metal,name)
+            end
         end
-        box(p[1],0,1.52,-1.18,1.42,.82,1.18,ball)
-        box(p[1],0,.84,-1.42,1.13,.36,1.13,ball)
-        box(p[3],0,1.07,-1.78,.46,.46,.46,ball,neon,"star")
+        local jaw=joint("jaw",C(0,1.31,-1.17))
+        orb(black,V(0,1.65,-1.49),V(1.4,.69,1.36),metal)
+        plate(p[1],V(0,1.82,-1.49),V(1.1,.38,.88),A(.10,0,0),nil)
+        wedge(p[2],V(0,1.91,-1.95),V(.67,.31,.62),A(0,PI,0),metal)
+        orb(black,V(0,.95,-1.61),V(1.15,.38,1.23),metal,jaw)
         for _,s in {-1,1} do
-            box(p[3],s*.52,1.65,-1.63,.16,.15,.14,ball,neon)
+            wedge(p[1],V(s*.64,1.83,-1.25),V(.45,.42,.70),A(0,s*.38,s*.44),metal)
+            wedge(p[2],V(s*.67,2.05,-.99),V(.24,.82,.51),A(0,s*.15,s*.38),metal)
+            plate(p[3],V(s*.48,1.75,-1.98),V(.32,.075,.10),A(0,s*.28,s*.3),nil,neon)
             for i=1,3 do
-                add(p[3],V(.11,.28,.12),C(s*.37,1.23,-1.34-i*.16)*A(0,0,s*.2),nil,nil)
+                wedge(cream,V(s*(.31+i*.045),1.32,-1.64-i*.16),V(.13,.28,.14),A(0,PI,PI),nil)
+                wedge(cream,V(s*(.29+i*.04),1.11,-1.58-i*.15),V(.11,.21,.12),A(0,0,0),nil,jaw)
             end
         end
+        local star=joint("star",C(0,1.16,-2.18))
+        orb(p[3],V(0,1.16,-2.18),V(.42,.42,.42),neon,star)
+        plate(p[2],V(0,1.16,-2.18),V(.65,.035,.65),A(0,0,PI/4),star,neon)
+        plate(p[3],V(0,1.16,-2.18),V(.035,.68,.60),A(0,PI/4,.4),star,neon)
     elseif k=="Jackal" then
-        box(p[1],0,1.32,.38,.86,.86,1.82,ball)
-        add(p[1],V(.81,.65,1.04),C(0,1.76,-.66)*A(-.2,0,0),ball)
-        box(p[2],0,1.38,-1.28,.55,.39,.82,ball)
+        local body=joint("torso",C(0,1.33,.0))
+        orb(black,V(0,1.34,.14),V(.94,.93,1.8),metal,body)
+        plate(p[1],V(0,1.50,.05),V(.84,.38,1.31),A(-.15,0,0),body)
+        wedge(p[2],V(0,1.74,.40),V(.62,.36,.80),A(0,PI,0),metal,body)
+        local skull=joint("skull",C(0,1.73,-.76))
+        orb(black,V(0,1.80,-.80),V(.94,.68,.92),metal,skull)
+        wedge(p[1],V(0,1.65,-1.33),V(.65,.43,.82),A(0,PI,0),metal,skull)
+        plate(black,V(0,1.50,-1.50),V(.44,.20,.5),CFrame.identity,skull)
         for _,s in {-1,1} do
-            add(p[1],V(.28,.94,.4),C(s*.34,2.33,-.58)*A(0,0,-s*.23),nil)
-            box(p[3],s*.33,1.79,-1.03,.13,.13,.16,ball,neon)
-            for _,z in {-.42,.92} do
-                add(p[1],V(.26,.92,.29),C(s*.31,.66,z)*A(.23,0,0),nil,nil,nil,"leg"..s)
-                box(p[2],s*.31,.24,z-.09,.32,.21,.49,ball)
+            local ear=joint("ear"..s,C(s*.34,2.03,-.66))
+            wedge(black,V(s*.39,2.38,-.61),V(.38,1.05,.40),A(0,-s*.10,-s*.17),metal,ear)
+            wedge(p[2],V(s*.39,2.39,-.83),V(.19,.70,.18),A(0,-s*.1,-s*.17),neon,ear)
+            plate(p[3],V(s*.35,1.85,-1.18),V(.29,.085,.085),A(0,s*.16,s*.24),skull,neon)
+            wedge(silver,V(s*.21,1.43,-1.66),V(.11,.27,.12),A(0,PI,PI),nil,skull)
+            for n,z in {-.55,.75} do
+                local upper=joint("leg"..s.."_"..n,C(s*.38,1.34,z))
+                orb(p[1],V(s*.38,1.33,z),V(.41,.47,.47),metal,upper)
+                bar(black,V(s*.38,1.31,z),V(s*.41,.73,z+.12),.24,upper)
+                bar(p[2],V(s*.41,.74,z+.12),V(s*.43,.33,z-.11),.19,upper)
+                plate(black,V(s*.43,.25,z-.22),V(.36,.23,.60),A(0,s*.05,0),upper)
+                plate(p[3],V(s*.43,.26,z-.48),V(.25,.06,.08),CFrame.identity,upper,neon)
             end
-            box(p[3],s*.19,1.2,-1.53,.11,.18,.12,nil,neon)
         end
-        add(p[1],V(.28,.28,1.34),C(0,1.43,1.74)*A(-.36,0,0),ball,nil,nil,"tail")
-        for i=1,3 do
-            add(p[3],V(.19,.32,.55),C(0,1.86,.14+(i-1)*.45)*A(-.2,0,0),nil,neon,nil,"tail")
-        end
+        local tail=joint("tail",C(0,1.4,.96))
+        bar(black,V(0,1.4,.96),V(.06,1.65,1.63),.24,tail)
+        bar(p[1],V(.06,1.65,1.63),V(.15,1.84,2.06),.16,tail)
+        wedge(p[3],V(.15,1.84,2.03),V(.17,.22,.46),A(-.35,0,0),neon,tail)
     elseif k=="Moth" then
-        box(p[1],0,1.5,0,.8,1.1,1.65,ball)
-        box(p[3],0,1.34,-.7,.45,.52,.48,ball,neon,"star")
-        box(p[1],0,1.84,-.7,.66,.58,.74,ball)
-        local glass={hex("FFAD56"),hex("FF7CC3"),hex("7B9DFF"),hex("6AEDD5")}
+        orb(black,V(0,1.45,.22),V(.77,1.03,1.65),metal)
+        orb(p[1],V(0,1.80,-.61),V(.72,.62,.68),metal)
+        plate(p[3],V(0,1.56,-.65),V(.47,.55,.25),A(0,0,PI/4),"star",neon)
+        local glass={hex("D9874B"),hex("C14480"),hex("6170C7"),hex("40A8A3")}
         for _,s in {-1,1} do
-            for i=1,5 do
-                local w=.65+(i==3 and .2 or 0)
-                local cf=C(s*(.74+i*.35),1.72+i*.08,-.36+(i-1)*.25)*A(0,s*.32,0)
-                add(p[1],V(w,.16,1.38),cf,nil,nil,nil,"wing"..s)
-                add(glass[i%4+1],V(w*.73,.18,1.04),cf*C(0,.018,0),nil,neon,.18,"wing"..s)
+            local wing=joint("wing"..s,C(s*.34,1.54,.04))
+            for row=1,2 do
+                local z=if row==1 then -.26 else .73
+                for j=1,4 do
+                    local x=s*(.64+j*.45)
+                    local cf=A(0,s*(.15+j*.05),s*.13)
+                    local w=.61
+                    local d=if row==1 then 1.47-j*.15 else 1.04-j*.12
+                    plate(black,V(x,1.61+j*.045,z),V(w,.15,d),cf,wing)
+                    plate(glass[(j+row-2)%4+1],V(x,1.696+j*.045,z),V(w*.78,.055,d*.82),cf,wing,Enum.Material.Glass)
+                    plate(p[3],V(x,1.73+j*.045,z+d*.27),V(w*.70,.035,.055),cf,wing,neon)
+                end
             end
-            add(p[1],V(.08,.08,.73),C(s*.34,2.12,-.98)*A(0,s*.46,-s*.45),nil)
+            wedge(black,V(s*2.80,1.87,-.18),V(.86,.17,.76),A(0,s*.16,s*.35),metal,wing)
+            bar(p[3],V(s*.12,1.98,-.78),V(s*.47,2.35,-1.10),.07,nil)
+            orb(p[3],V(s*.47,2.35,-1.10),V(.14,.14,.14),neon)
         end
     elseif k=="Hydra" then
-        box(p[2],0,1.27,.36,1.35,.89,1.17,ball,metal)
-        box(p[1],0,.84,.36,1.08,.26,1.08,ball)
-        box(p[3],0,1.17,-.26,.43,.43,.16,ball,neon,"star")
+        orb(black,V(0,1.15,.30),V(1.62,.91,1.46),metal)
+        plate(p[2],V(0,1.42,.30),V(1.31,.31,1.04),A(0,PI/4,0),nil)
+        plate(p[3],V(0,1.30,-.45),V(.46,.46,.08),A(0,0,PI/4),"star",neon)
         for i=-1,1 do
-            local x=i*.84
-            local y=2.18-math.abs(i)*.28
-            for j=1,3 do
-                local a=j/3
-                box(p[1],x*a,1.35+(y-1.35)*a,-.12-.7*a,.19,.28,.26,ball,metal,"neck"..i)
-            end
-            add(p[2],V(.66,.53,.83),C(x,y,-.95)*A(0,-i*.2,0),nil,metal,nil,"head"..i)
+            local x=i*.89
+            local y=2.12-math.abs(i)*.3
+            local name=joint("head"..i,C(x,y,-.84))
+            local neckA=V(i*.38,1.55,.1)
+            local neckB=V(x*.76,1.77,-.35)
+            local neckC=V(x,y,-.63)
+            bar(black,neckA,neckB,.19,nil)
+            bar(p[2],neckB,neckC,.18,name)
+            orb(p[1],neckB,V(.25,.25,.25),metal)
+            plate(p[2],V(x,y,-.86),V(.76,.54,.83),A(0,-i*.15,0),name)
+            wedge(black,V(x,y+.23,-.85),V(.56,.31,.68),A(0,PI,0),metal,name)
+            plate(black,V(x,y,-1.30),V(.57,.30,.11),A(0,-i*.15,0),name)
+            plate(p[3],V(x,y+.04,-1.38),V(.42,.075,.055),A(0,-i*.15,0),name,neon)
             for _,s in {-1,1} do
-                box(p[3],x+s*.19,y+.04,-1.36,.18,.12,.14,nil,neon,"head"..i)
+                wedge(p[1],V(x+s*.41,y,-.89),V(.27,.32,.53),A(0,s*.16,s*.4),metal,name)
             end
-            box(p[1],x,y-.2,-1.16,.45,.16,.42,nil,metal,"head"..i)
+            plate(p[3],V(x,y-.31,-.97),V(.38,.06,.31),CFrame.identity,name,neon)
+        end
+        for _,s in {-1,1} do
+            wedge(p[2],V(s*.70,1.02,.47),V(.38,.36,.65),A(0,s*.65,s*.22),metal)
         end
     else
-        box(p[1],0,.85,0,1.3,.95,1.4,ball)
-        box(p[2],0,1.63,-.45,.95,.95,.9,ball)
-        box(p[3],0,1.49,-.92,.55,.29,.48,ball)
+        -- Rounder, friendlier collection silhouettes provide contrast to the mythic rigs.
+        orb(p[1],V(0,.80,.12),V(1.38,.98,1.42))
+        orb(p[2],V(0,1.62,-.39),V(1.03,.97,.89))
+        orb(cream,V(0,1.46,-.83),V(.58,.29,.53))
         for _,s in {-1,1} do
-            box(ink,s*.25,1.76,-.83,.13,.16,.12,ball)
-            box(p[2],s*.57,.87,.15,.33,.57,.88,ball)
+            orb(black,V(s*.26,1.75,-.73),V(.15,.18,.12))
+            orb(cream,V(s*.26-.03,1.79,-.79),V(.05,.05,.03))
+            local wing=joint("wing"..s,C(s*.44,.92,.06))
+            orb(p[2],V(s*.63,.88,.12),V(.36,.54,.93),nil,wing)
         end
         if id=="sproutling" then
-            for _,s in {-1,1} do add(p[2],V(.12,.54,.29),C(s*.15,2.23,-.45)*A(0,0,-s*.52),ball) end
+            for _,s in {-1,1} do
+                wedge(p[2],V(s*.2,2.20,-.39),V(.25,.53,.32),A(0,0,-s*.35),nil)
+            end
         elseif id=="lantern" then
-            box(p[3],0,.78,.46,.56,.6,.52,ball,neon,"star")
+            plate(black,V(0,.78,.63),V(.56,.67,.45),CFrame.identity)
+            orb(p[3],V(0,.82,.87),V(.42,.49,.32),neon,"star")
         elseif id=="comet" then
-            add(p[3],V(.16,.32,1.13),C(0,1.1,.95)*A(-.4,0,0),nil,neon,nil,"tail")
+            local name=joint("tail",C(0,1.01,.74))
+            wedge(p[3],V(0,1.13,1.05),V(.32,.49,.78),A(-.35,0,0),neon,name)
         elseif id=="gull" then
-            for _,s in {-1,1} do add(p[2],V(1.04,.18,.61),C(s*.86,1.02,.04)*A(0,0,s*.2),nil,nil,nil,"wing"..s) end
+            for _,s in {-1,1} do
+                local name="wing"..s
+                wedge(p[2],V(s*.83,1.08,.04),V(.93,.19,.74),A(0,0,s*.18),nil,name)
+            end
         end
     end
-    local r={model=m,parts=anim,k=k}
-    return r
+    return {model=m,parts=pieces,joints=joints,k=k}
 end
 local function pose(pet,cf,t,moving)
     local k=pet.k
-    local float=if k=="Leviathan" then .13 elseif k=="Moth" then .36 else .19
-    local base=cf*C(0,float*math.sin(t*(k=="Jackal" and 6 or 2.6)),0)
-    for i,entry in pet.parts do
-        local b=entry.cf
-        local tag=entry.tag or ""
-        if tag=="coil" then
-            b=C(.13*math.sin(t*2+i*.5),.12*math.cos(t*1.8+i*.38),0)*b
-        elseif tag:sub(1,4)=="wing" then
-            local s=tonumber(tag:sub(5)) or 1
-            b=C(0,1.7,0)*A(0,0,s*(.18+.46*math.sin(t*5)))*C(0,-1.7,0)*b
-        elseif tag:sub(1,4)=="head" or tag:sub(1,4)=="neck" then
-            local i2=tonumber(tag:sub(5)) or 0
-            b=C(.08*math.sin(t*2+i2),.14*math.sin(t*2-i2),0)*b
-        elseif tag:sub(1,3)=="leg" then
-            local s=tonumber(tag:sub(4)) or 1
-            b=b*A((moving and .35 or .06)*math.sin(t*9+s*PI+i),0,0)
-        elseif tag=="tail" then
-            b=b*A(0,.26*math.sin(t*4),0)
-        elseif tag=="star" then
-            b=b*A(t*.5,t*.8,0)
-        end
-        entry.part.CFrame=base*b
+    local amplitude=if k=="Leviathan" then .18 elseif k=="Moth" then .30 elseif k=="Jackal" then .035 else .12
+    local base=cf*C(0,amplitude*math.sin(t*(k=="Jackal" and 8 or 2.6)),0)
+    if k=="Jackal" and moving then
+        base=base*C(0,.06*math.abs(math.sin(t*8)),0)*A(.04*math.cos(t*8),0,0)
     end
+    local transforms={}
+    for name,pivot in pet.joints do
+        local delta=CFrame.identity
+        if name:sub(1,4)=="coil" then
+            local i=tonumber(name:sub(5)) or 1
+            delta=C(.06*math.sin(t*2.6-i*.49),.12*math.sin(t*2.2-i*.46),.035*math.cos(t*3-i*.5))*A(.04*math.sin(t*2-i),.09*math.sin(t*2-i*.6),.08*math.cos(t*2-i*.4))
+        elseif name:sub(1,4)=="wing" then
+            local side=tonumber(name:sub(5)) or 1
+            delta=A(0,side*.05,side*(.19+.53*math.sin(t*(k=="Moth" and 5.3 or 4))))
+        elseif name:sub(1,4)=="head" then
+            local i=tonumber(name:sub(5)) or 0
+            delta=C(.04*math.sin(t*3-i),.10*math.cos(t*2.7-i),0)*A(.10*math.cos(t*2.8-i),.23*math.sin(t*2-i),.10*math.sin(t*2.2-i))
+        elseif name:sub(1,3)=="leg" then
+            local s,n=name:match("^leg(-?%d+)_(%d+)$")
+            local phase=(tonumber(s) or 1)*(tonumber(n) or 1)*PI/2
+            delta=A((moving and .49 or .045)*math.sin(t*9+phase),0,0)
+        elseif name=="torso" then
+            delta=A(.028*math.sin(t*4),0,0)
+        elseif name=="skull" then
+            delta=A(.05*math.sin(t*5),.07*math.sin(t*2),0)
+        elseif name:sub(1,3)=="ear" then
+            delta=A(.07*math.sin(t*3.9),0,.04*math.sin(t*5.6))
+        elseif name=="jaw" then
+            delta=A(.07+.10*math.sin(t*3),0,0)
+        elseif name=="tail" then
+            delta=A(.13*math.cos(t*5),.44*math.sin(t*4.5),0)
+        elseif name=="star" then
+            delta=A(t*.6,t*1.15,t*.51)
+        end
+        transforms[name]=pivot*delta*pivot:Inverse()
+    end
+    for _,entry in pet.parts do
+        local j=transforms[entry.tag] or CFrame.identity
+        entry.part.CFrame=base*j*entry.cf
+    end
+end
+local function previewCamera(kindName)
+    if kindName=="Moth" then return V(5.0,4.5,-7.1),V(0,1.5,0),36 end
+    if kindName=="Leviathan" then return V(4.8,3.6,-6),V(.6,1.35,0),34 end
+    if kindName=="Jackal" then return V(5.6,3.6,-4.8),V(0,1.3,0),36 end
+    if kindName=="Hydra" then return V(4.6,3.8,-6.4),V(0,1.5,0),34 end
+    return V(3.5,2.9,-4.4),V(0,1.1,0),35
 end
 
 local follow={}
 local clearOwner=function(_) end
 local visuals={}
+function visuals.mountPreview(viewport,id,animated)
+    local world=Instance.new("WorldModel")
+    world.Name="PetPreviewWorld"
+    world.Parent=viewport
+    local pet=makePet(id)
+    pet.model.Parent=world
+    viewport.Ambient=Color3.fromRGB(147,163,188)
+    viewport.LightColor=Color3.fromRGB(255,229,191)
+    viewport.LightDirection=V(-.6,-1,-.8)
+    local cam=Instance.new("Camera")
+    cam.Name="PetPreviewCamera"
+    local eye,target,fov=previewCamera(pet.k)
+    cam.CFrame=CFrame.lookAt(eye,target)
+    cam.FieldOfView=fov
+    cam.Parent=viewport
+    viewport.CurrentCamera=cam
+    pose(pet,CFrame.identity,.4,false)
+    local connection,ancestry
+    local done=false
+    local function cleanup()
+        if done then return end
+        done=true
+        if connection then connection:Disconnect() end
+        if ancestry then ancestry:Disconnect() end
+        if viewport.CurrentCamera==cam then viewport.CurrentCamera=nil end
+        world:Destroy(); cam:Destroy()
+    end
+    ancestry=viewport.AncestryChanged:Connect(function(_,parent) if not parent then cleanup() end end)
+    if animated then
+        local start=os.clock()
+        connection=Run.RenderStepped:Connect(function()
+            if not viewport.Parent then cleanup(); return end
+            local t=os.clock()-start
+            pose(pet,A(0,math.sin(t*.8)*.2,0),t,false)
+        end)
+    end
+    return cleanup
+end
 function visuals.cleanup(plr)
     clearOwner(plr)
     local x=follow[plr]
@@ -204,13 +353,15 @@ Run.RenderStepped:Connect(function(dt)
     local t=os.clock()
     for plr,x in follow do
         local hrp=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-        local near=hrp and eye and (hrp.Position-eye).Magnitude<120
+        local distance=if hrp and eye then (hrp.Position-eye).Magnitude else math.huge
+        local near=distance<120
         if near then
             local target=hrp.CFrame*C(3.6,-1.5,3.5)
             if not x.last or (x.last.Position-target.Position).Magnitude>18 then x.last=target end
             x.last=x.last:Lerp(target,1-math.exp(-math.min(dt,.15)*8))
             if x.pet.model.Parent~=followers then x.pet.model.Parent=followers end
-            if not x.reduced or t-x.sync>1/24 then
+            local rate=if distance>70 then 12 elseif x.reduced or distance>34 then 24 else 60
+            if t-x.sync>=1/rate then
                 x.sync=t
                 pose(x.pet,x.last,t,hrp.AssemblyLinearVelocity.Magnitude>2)
             end
@@ -273,25 +424,75 @@ local function snd(f,pos,k,beat)
     s:Play()
     Debris:AddItem(anchor,1)
 end
+-- Bezier ring uses four continuous camera-facing arcs rather than chunky segmented boxes.
 local function ring(f,origin,r,color,segments,alpha)
-    for i=1,segments do
-        local a,b=i/segments*2*PI,(i+1)/segments*2*PI
-        local p1=origin+V(math.cos(a)*r,0,math.sin(a)*r)
-        local p2=origin+V(math.cos(b)*r,0,math.sin(b)*r)
-        local p=link(f,p1,p2,color,.12,neon)
-        p.Transparency=alpha or .25
+    local nodes={}
+    for i=0,3 do
+        local a=i*PI/2
+        local pos=origin+V(math.cos(a)*r,0,math.sin(a)*r)
+        local tangent=V(-math.sin(a),0,math.cos(a))
+        local anchor=part(f,ink,V(.04,.04,.04),CFrame.fromMatrix(pos,tangent,V(0,1,0)),nil,nil,1)
+        local attachment=Instance.new("Attachment")
+        attachment.Parent=anchor
+        nodes[i+1]=attachment
+    end
+    for i=1,4 do
+        local ray=Instance.new("Beam")
+        ray.Attachment0=nodes[i]
+        ray.Attachment1=nodes[i%4+1]
+        ray.CurveSize0,ray.CurveSize1=r*.55228,r*.55228
+        ray.Segments=math.max(4,math.floor(segments/4))
+        ray.FaceCamera=true
+        ray.Width0,ray.Width1=.09,.09
+        ray.Color=ColorSequence.new(color)
+        ray.Transparency=NumberSequence.new(alpha or .15)
+        ray.LightEmission,ray.LightInfluence=1,0
+        ray.Parent=nodes[i]
     end
 end
 local function burst(f,origin,color,count,range)
-    for i=1,count do
-        local a=i*2.39996
-        local p=part(f,color,V(.15,.15,.72),C(origin)*A(0,a,.2),nil,neon)
-        tween(p,.55,{Position=origin+V(math.cos(a)*range,1.5+(i%3)*.3,math.sin(a)*range),Transparency=1})
-    end
+    local anchor=part(f,ink,V(.05,.05,.05),C(origin),nil,nil,1)
+    local spark=Instance.new("ParticleEmitter")
+    spark.Texture="rbxasset://textures/particles/sparkles_main.dds"
+    spark.Enabled=false
+    spark.Rate=0
+    spark.Color=ColorSequence.new(color,color:Lerp(Color3.new(1,1,1),.6))
+    spark.LightEmission=.9
+    spark.LightInfluence=0
+    spark.Lifetime=NumberRange.new(.28,.75)
+    spark.Speed=NumberRange.new(range*1.8,range*3.1)
+    spark.Drag=3
+    spark.Acceleration=V(0,-5,0)
+    spark.SpreadAngle=Vector2.new(180,180)
+    spark.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.08),NumberSequenceKeypoint.new(.15,.28),NumberSequenceKeypoint.new(1,0)})
+    spark.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.10),NumberSequenceKeypoint.new(.45,.1),NumberSequenceKeypoint.new(1,1)})
+    spark.Parent=anchor
+    spark:Emit(count)
 end
-function visuals.cancelSkill(owner)
-    if not owner then return end
-    clearOwner(owner)
+local function localGlow(f,pos,color,brightness)
+    local anchor=part(f,ink,V(.1,.1,.1),C(pos),nil,nil,1)
+    local light=Instance.new("PointLight")
+    light.Color=color
+    light.Range=16
+    light.Brightness=brightness
+    light.Shadows=false
+    light.Parent=anchor
+    return light
+end
+local function trailing(p,color,width)
+    local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+    a.Position,b.Position=V(0,-width*.5,0),V(0,width*.5,0)
+    a.Parent,b.Parent=p,p
+    local trail=Instance.new("Trail")
+    trail.Attachment0,trail.Attachment1=a,b
+    trail.Color=ColorSequence.new(color)
+    trail.LightEmission=1
+    trail.Lifetime=.29
+    trail.FaceCamera=true
+    trail.MinLength=.03
+    trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.05),NumberSequenceKeypoint.new(1,1)})
+    trail.WidthScale=NumberSequence.new(1,0)
+    trail.Parent=p
 end
 function visuals.skip()
     if ownerCancel then ownerCancel() end
@@ -304,33 +505,67 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     local cam=workspace.CurrentCamera
     if not localOwner and cam and (cam.CFrame.Position-origin).Magnitude>100 then return function() end,0 end
     local rare=k~="Common"
-    local duration=if not rare then .75 elseif reduced then 1.15 else 3.6
+    local duration=if not rare then .90 elseif reduced then 1.3 else 4.6
     local f,kill=group("Hatch_"..k,duration+.5,owner or (localOwner and player or nil))
     if not f then return function() end,0 end
     local cancelled=false
     local conn
-    local oldType,oldCF
+    local oldType,oldCF,oldFOV
+    local grade
+    local hiddenEgg,oldTransparency,hiddenLabel,oldLabel
+    if localOwner then
+        -- The animated shell replaces the static station shell only on the hatching client.
+        local stations=workspace:FindFirstChild("PetEggs")
+        if stations then
+            for _,candidate in stations:GetChildren() do
+                if candidate:IsA("Part") and candidate.Shape==Enum.PartType.Ball and (candidate.Position-origin).Magnitude<2.5 then
+                    hiddenEgg,oldTransparency=candidate,candidate.LocalTransparencyModifier
+                    candidate.LocalTransparencyModifier=1
+                    hiddenLabel=candidate:FindFirstChildOfClass("BillboardGui")
+                    if hiddenLabel then oldLabel=hiddenLabel.Enabled; hiddenLabel.Enabled=false end
+                    break
+                end
+            end
+        end
+    end
     if localOwner and not reduced and rare and cam then
-        oldType,oldCF=cam.CameraType,cam.CFrame
+        oldType,oldCF,oldFOV=cam.CameraType,cam.CFrame,cam.FieldOfView
         cam.CameraType=Enum.CameraType.Scriptable
-        cam.CFrame=C.lookAt(origin+V(8,5.2,10),origin+V(0,1.6,0))
+        local eye,target,fov=previewCamera(k)
+        cam.CFrame=CFrame.lookAt(origin+eye*1.38,origin+target)
+        cam.FieldOfView=fov+6
+        grade=Instance.new("ColorCorrectionEffect")
+        grade.Saturation=-.20
+        grade.Contrast=.14
+        grade.TintColor=Color3.new(1,1,1):Lerp(p[3],.16)
+        grade.Parent=cam
     end
     local function cancel()
         if cancelled then return end
         cancelled=true
         if conn then conn:Disconnect() end
+        if grade then grade:Destroy() end
+        if hiddenEgg and hiddenEgg.Parent then hiddenEgg.LocalTransparencyModifier=oldTransparency end
+        if hiddenLabel and hiddenLabel.Parent then hiddenLabel.Enabled=oldLabel end
         if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
             cam.CameraType=oldType
+            cam.FieldOfView=oldFOV or 70
             if oldType==Enum.CameraType.Scriptable then cam.CFrame=oldCF end
         end
         if ownerCancel==cancel then ownerCancel=nil end
         kill()
     end
     if localOwner then ownerCancel=cancel end
-    local egg=part(f,p[2],V(1.4,1.85,1.4),C(origin+V(0,.94,0)),ball)
+    local egg=part(f,p[1],V(1.4,1.85,1.4),C(origin+V(0,.94,0)),ball,metal)
+    local bands={}
+    for i=1,3 do
+        local band=part(f,p[2],V(.035,1.46-i*.14,1.46-i*.14),C(origin+V(0,.38+i*.28,0))*A(0,0,PI*.5),disc,metal)
+        table.insert(bands,band)
+    end
     ring(f,origin+V(0,.05,0),2.4,p[3],reduced and 8 or 18,.35)
     local start=os.clock()
-    local revealAt=duration*.66
+    local revealAt=duration*(rare and .59 or .50)
+    local keyLight=if rare and not reduced then localGlow(f,origin+V(0,2,0),p[3],0) else nil
     local extras={}
     local function item(size,offset,color,shape,mat,alpha)
         local o=part(f,color,size,C(origin+offset),shape,mat,alpha)
@@ -368,10 +603,27 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         if cancelled or not f.Parent then cancel() return end
         if localOwner and not (player.Character and player.Character:FindFirstChild("HumanoidRootPart")) then cancel() return end
         local elapsed=os.clock()-start
+        if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
+            local eye,target,fov=previewCamera(k)
+            local x=math.clamp(elapsed/duration,0,1)
+            local eased=x*x*(3-2*x)
+            local orbit=A(0,-.18+.48*eased,0):VectorToWorldSpace(eye)*(1.40-.25*eased)
+            cam.CFrame=CFrame.lookAt(origin+orbit,origin+target)
+            cam.FieldOfView=fov+6-6*eased
+            if grade then
+                local pulse=math.exp(-((elapsed-revealAt)/.13)^2)
+                grade.Brightness=.15*pulse
+            end
+        end
+        if keyLight then keyLight.Brightness=math.min(3.5,math.max(0,elapsed/revealAt)*.70+2.5*math.exp(-((elapsed-revealAt)/.24)^2)) end
         if elapsed>=duration then cancel() return end
         local a=math.clamp(elapsed/revealAt,0,1)
         if not pet then
             if k~="Leviathan" then egg.CFrame=C(origin+V(0,.94,0))*A(0,0,.10*math.sin(elapsed*20)*a) end
+            for i,band in bands do
+                band.CFrame=egg.CFrame*C(0,-.45+i*.28,0)*A(0,0,PI*.5)
+                if a>.55 then band.Material=neon; band.Color=p[3] end
+            end
             for i,e in extras do
                 if k=="Leviathan" then
                     e.p.Position=origin+(if i==1 then V(0,9-6.5*math.min(a*1.7,1),0) else V(e.offset.X, .25+2*math.sin(a*PI),e.offset.Z))
@@ -386,6 +638,7 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
             end
             if elapsed>=revealAt then
                 egg:Destroy()
+                for _,band in bands do band:Destroy() end
                 for _,e in extras do e.p:Destroy() end
                 if rare and not reduced then
                     if k=="Jackal" then
@@ -401,15 +654,29 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
                         end
                     elseif k=="Leviathan" then
                         ring(f,origin+V(0,.065,0),3.5,p[3],20,.25)
+                        ring(f,origin+V(0,.075,0),4.6,p[2],20,.50)
                     end
                 end
                 pet=makePet(id)
                 pet.model.Parent=f
+                if rare and not reduced then
+                    local outline=Instance.new("Highlight")
+                    outline.Adornee=pet.model
+                    outline.DepthMode=Enum.HighlightDepthMode.Occluded
+                    outline.FillColor=p[3]
+                    outline.FillTransparency=.22
+                    outline.OutlineColor=p[3]
+                    outline.OutlineTransparency=.18
+                    outline.Parent=pet.model
+                    tween(outline,.48,{FillTransparency=1,OutlineTransparency=.78})
+                end
                 burst(f,origin+V(0,1,0),p[3],reduced and 5 or 14,3.4)
                 snd(f,origin,k,2)
             end
         else
-            pose(pet,C(origin+V(0,.16,0))*A(0,-.22+math.sin(elapsed)*.24,0),elapsed,false)
+            local rise=math.clamp((elapsed-revealAt)/.36,0,1)
+            rise=1-(1-rise)^3
+            pose(pet,C(origin+V(0,.05+.22*rise,0))*A(0,-.28+.38*rise,0),elapsed,false)
         end
     end)
     task.delay(duration+.1,cancel)
@@ -499,6 +766,7 @@ function visuals.skill(id,phase,origin,aim,points,owner)
             local a=i*2*PI/9
             local pos=origin+V(math.cos(a)*3.8,1.0,math.sin(a)*3.8)
             local stone=part(f,p[2],V(.32,.32,.48),C(pos)*A(i,0,a),nil,metal)
+            if not reduced then trailing(stone,p[3],.45) end
             if finish then tween(stone,.5,{Position=(mode:find("expire") and origin or target)+V((i%3-1)*.4,.5+i*.08,0),Transparency=1})
             else
                 local began=os.clock()
@@ -524,7 +792,7 @@ function visuals.skill(id,phase,origin,aim,points,owner)
                     local tracer=link(f,prev+V(0,.7,0),q+V(0,.7,0),p[3],.2,neon)
                     tween(tracer,.55,{Transparency=1})
                     if not reduced then
-                        local heading=if (q-prev).Magnitude>.1 then C.lookAt(q+V(0,.55,0),q+(q-prev).Unit+V(0,.55,0)) else C(q+V(0,.55,0))
+                        local heading=if (q-prev).Magnitude>.1 then CFrame.lookAt(q+V(0,.55,0),q+(q-prev).Unit+V(0,.55,0)) else C(q+V(0,.55,0))
                         local echo=part(f,p[3],V(.65,.75,1.65),heading,ball,neon,.55)
                         local head=part(f,p[3],V(.55,.65,.65),heading*C(0,.45,-.8),nil,neon,.6)
                         tween(echo,.4,{Transparency=1}); tween(head,.4,{Transparency=1})
@@ -551,6 +819,7 @@ function visuals.skill(id,phase,origin,aim,points,owner)
             for j=1,3 do
                 local offset=V((j-2)*.65,.8+j*.18,0)
                 local head=part(f,j==2 and p[3] or p[2],V(.64,.51,.83),C(origin+offset),nil,metal,.4)
+                if not reduced then trailing(head,p[3],.4) end
                 local started=os.clock()+(j-1)*.36
                 local replay
                 replay=Run.RenderStepped:Connect(function()
@@ -564,7 +833,7 @@ function visuals.skill(id,phase,origin,aim,points,owner)
                     local a=if i==1 then origin else route[i-1]
                     local b=route[i]
                     local atPos=a:Lerp(b,at-math.floor(at))+offset
-                    head.CFrame=if (b-a).Magnitude>.1 then C.lookAt(atPos,atPos+(b-a).Unit) else C(atPos)
+                    head.CFrame=if (b-a).Magnitude>.1 then CFrame.lookAt(atPos,atPos+(b-a).Unit) else C(atPos)
                 end)
             end
         end
