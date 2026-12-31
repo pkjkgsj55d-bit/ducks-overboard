@@ -10,7 +10,7 @@ GOLD = 'E4B45D'
 RED = 'C86558'
 SAND = 'CDB790'
 BEAM = '76513B'
-ROUTES = [('Poppy', RED), ('Honey', 'D9A64D'), ('Lilac', '9680BC'), ('Bluebell', '568FB1')]
+ROUTES = [('Poppy', 'D87D69'), ('Honey', 'E9B95F'), ('Lilac', 'AB96D3'), ('Bluebell', '6CAAC7')]
 UP = (0, 1, 0)
 VERTICAL = (0,-1,0, 1,0,0, 0,0,1)
 
@@ -94,11 +94,11 @@ def home(root):
     g = group(root, 'RescueStation')
     disc(g,'Footing',(0,3,0),23,4.6,DEEP)
     disc(g,'Whitewall',(0,5.13,0),24.1,.6,WHITE)
-    disc(g,'Apron',(0,5.68,0),24,.64,'B99568',solid=True,material='Wood')
+    disc(g,'Apron',(0,5.68,0),24,.64,'C7A575',solid=True,material='Wood')
     disc(g,'BankLine',(0,6.02,0),18,.045,WHITE)
-    disc(g,'Bank',(0,6.055,0),17.35,.035,TEAL)
-    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'286E78')
-    disc(g,'Inlay',(0,6.1,0),9,.022,'4B9096')
+    disc(g,'Bank',(0,6.055,0),17.35,.035,'417F86')
+    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'357A87')
+    disc(g,'Inlay',(0,6.1,0),9,.022,'569BA1')
     for i in range(12):
         a = i*tau/12
         part(g,'Band',pos(a,16.38,6.1),(3.35,.04,1.79),WHITE,yaw(a))
@@ -157,10 +157,10 @@ def palm(g, base, a, scale=1):
 
 
 def beach(g,a,tint,title):
-    disc(g,'Shoal',pos(a,94,3.03),20,.09,'569F9A')
+    disc(g,'Shoal',pos(a,94,3.03),20,.09,'70B2AC')
     disc(g,'Foam',pos(a,94,3.11),17.96,.09,WHITE)
-    disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'A98760')
-    disc(g,'Beach',pos(a,94,5.15),17,1.7,SAND,solid=True,material='Sand')
+    disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'B69972')
+    disc(g,'Beach',pos(a,94,5.15),17,1.7,'DCC49B',solid=True,material='Sand')
     palm(g,pos(a,100,5.8,-11),a-1.27,1.03)
     for s in (-1,1):
         disc(g,'Signpost',pos(a,108,9.4,s*4),.45,7.2,BEAM)
@@ -188,22 +188,26 @@ def route(root, i, title, tint):
     g = group(root, title)
     # Continuous invisible collision plane, cosmetic boards never trip a player.
     part(g,'Dock',pos(a,56.5,5.5),(18,1,71),BEAM,yaw(a),solid=True,alpha=1)
-    part(g,'Pier',pos(a,56.5,5.06),(17.6,1.33,71),BEAM,yaw(a))
+    part(g,'Pier',pos(a,56.5,5.04),(17.10,1.28,71),'79543B',yaw(a),material='Wood',shadow=True)
     part(g,'Landing',pos(a,55,5.5),(36,1,20),BEAM,yaw(a),solid=True,alpha=1)
-    part(g,'Base',pos(a,55,5.02),(35.7,1.48,19.8),BEAM,yaw(a))
+    part(g,'Base',pos(a,55,5.01),(34.9,1.42,19.8),'79543B',yaw(a),material='Wood',shadow=True)
     for j in range(29):
         r = 22+j*2
         width = 36 if 45 < r < 65 else 18
         part(g,'Board',pos(a,r,5.79 if r <= 24 or r >= 78 else 5.82),(width,.36,1.92),
-             ('BA9366','C4A076','AC845B','BE986B','B28D63')[j%5],yaw(a),material='WoodPlanks')
+             ('D0A775','DCB783','C49B68','D6AD79','CDA372')[j%5],yaw(a),material='WoodPlanks')
     for s in (-1,1):
         for r,w,length in ((34.5,8.56,20.8),(55,17.56,20),(71.5,8.56,13)):
-            part(g,'Paint',pos(a,r,6.046,s*w),(.86,.07,length),tint,yaw(a))
+            part(g,'Paint',pos(a,r,5.91,s*(w+.08)),(.72,.26,length),tint,yaw(a),material='Wood')
         for r in (25,42,46,64,68,77):
             x = s*(17.65 if r in (46,64) else 8.7)
-            disc(g,'Post',pos(a,r,4.2,x),.72,5.45,BEAM)
-            disc(g,'Bollard',pos(a,r,6.83,x),.81,.75,WHITE)
-            disc(g,'Cap',pos(a,r,7.33,x),.82,.32,tint)
+            disc(g,'Post',pos(a,r,4.2,x),.78,5.45,'805A40',material='Wood')
+            disc(g,'Bollard',pos(a,r,6.83,x),.90,.72,'F3EBD5',material='Metal')
+            disc(g,'Cap',pos(a,r,7.33,x),.92,.34,tint,material='SmoothPlastic')
+        # Visible diagonal bracing connects the wide landing's existing load-bearing posts.
+        # Geometry is decorative, above the waterline and outside the walkable deck.
+        start,end = (46,64) if s==1 else (64,46)
+        rod(g,'LandingBrace',pos(a,start,3.50,s*17.55),pos(a,end,5.00,s*17.55),.44,'684C38',.40,material='Wood')
         for r in (32,70):
             rod(g,'LaneMark',pos(a,r,6.05,s*4.4),pos(a,r+2.2,6.05,s*2.1),.055,WHITE,.68)
     beach(g,a,tint,title)
@@ -225,16 +229,17 @@ def sailboat(g, a, r, tint):
 
 def sea(root):
     g = group(root,'OpenSea')
-    water=part(g,'Water',(0,0,0),(1800,6,1800),'265F78')
+    water=part(g,'Water',(0,0,0),(1800,6,1800),'2D7187')
     water['$properties']['Reflectance']=.10
-    disc(g,'DeepShoal',(0,3.004,0),36,.012,'377F89')
-    disc(g,'ShallowShoal',(0,3.013,0),31,.014,'4D9898')
-    disc(g,'Reef',(0,3.01,0),27,.08,'6CA9A3')
+    disc(g,'DeepShoal',(0,3.004,0),36,.012,'3C8590')
+    disc(g,'ShallowShoal',(0,3.013,0),31,.014,'509A9C')
+    disc(g,'Reef',(0,3.01,0),27,.08,'66ACA8')
     rng = Random(1539)
-    for i in range(72):
+    # Reallocate eight cosmetic ripple parts to the pier braces: total geometry stays 714.
+    for i in range(64):
         p = pos(tau*rng.random(),rng.uniform(27,172),3.04)
         part(g,'Ripple',p,(rng.uniform(2,8),.06,rng.uniform(.26,.82)),
-             '7BA7AC' if i%4 else 'BCD0CF',yaw(.2),alpha=.42)
+             '92BBC0' if i%4 else 'D0E7E0',yaw(.2),alpha=.35)
     # Islands and hills are Terrain, see src/shared/Landscape.luau.
     for i in range(4):
         a = (i+.5)*pi/2
