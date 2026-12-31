@@ -3,7 +3,7 @@ local Policy={}
 function Policy.measure(w,h)
     local landscape=w>=620 and h<500 and h>=304
     local portrait=w<500 and h>=500
-    local panelW,panelH,target,cardH=500,562,1,272
+    local panelW,panelH,target,cardH=680,562,1,272
     if landscape then
         panelW=math.min(720,w-24)
         panelH=math.min(440,h-16)
@@ -13,7 +13,8 @@ function Policy.measure(w,h)
         panelH=math.min(660,h-18)
         target=math.min(1,(w-18)/panelW)
     else
-        local widthScale=math.clamp((w-18)/500,.44,1.12)
+        if w<620 then panelW=500 end
+        local widthScale=math.clamp((w-18)/panelW,.44,1.12)
         if h<500 then
             target=math.min(widthScale,.94)
             panelH=math.min(562,math.max(356,math.floor((h-18)/target)))
@@ -40,5 +41,27 @@ function Policy.canEquip(now,readyAt,id,owned)
 end
 function Policy.remaining(limit,dry)
     return math.max(0,limit-(dry or 0))
+end
+-- Selected hero and eight compact browse cards share a measured body. The only equip action
+-- lives in the hero. Existing portrait and short landscape use side-by-side details.
+function Policy.collectionLayout(w,h,portrait)
+    local hw,hh,gx,gy,gw,gh
+    if portrait then
+        hw,hh=w,if h<330 then 126 else 170
+        gx,gy,gw,gh=0,hh+6,w,h-hh-6
+    else
+        hw,hh=math.min(285,math.floor(w*.40)),h
+        gx,gy,gw,gh=hw+10,0,w-hw-10,h
+    end
+    local gap=6
+    local cellW=math.floor((gw-3*gap)/4)
+    local cellH=math.floor((gh-gap)/2)
+    return {heroW=hw,heroH=hh,gridX=gx,gridY=gy,gridW=gw,gridH=gh,cellW=cellW,cellH=cellH,gap=gap}
+end
+function Policy.selectPet(current,ids,owned,equipped,preferOwned)
+    if current and table.find(ids,current) and (not preferOwned or (owned[current] or 0)>0) then return current end
+    if equipped and table.find(ids,equipped) and (owned[equipped] or 0)>0 then return equipped end
+    for _,id in ipairs(ids) do if (owned[id] or 0)>0 then return id end end
+    return ids[1]
 end
 return Policy
