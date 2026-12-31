@@ -612,7 +612,7 @@ local function render()
     end
     local total=player:GetAttribute("Saved") or 0
     local goal,left=Mission.goal(total)
-    local otherModal=player:GetAttribute("LocalPetPanelOpen")==true
+    local otherModal=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
     top.Visible=not (otherModal or book.Visible)
     if otherModal or book.Visible then toast.Visible=false end
     if book.Visible then

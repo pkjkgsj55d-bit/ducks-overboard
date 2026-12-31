@@ -57,7 +57,7 @@ local function lastInput() return Input:GetLastInputType() end
 local function busy()
     local camera=workspace.CurrentCamera
     return Menu.MenuIsOpen or Input:GetFocusedTextBox()~=nil
-        or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true
+        or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
         or (camera~=nil and camera.CameraType~=Enum.CameraType.Custom)
 end
 -- Armed for a few seconds, so tapping RUN before moving works.
