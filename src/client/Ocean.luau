@@ -191,7 +191,7 @@ local function moveLagoon(birds, count, party, t, folder, eye, low)
         -- Half the ducklings move on each pass, which is plenty for a slow paddle.
         if visible and (party or i%2 == birds.turn) then
             local a = t*0.16+i*2*pi/#birds
-            local r = if i%2 == 0 then 11.5 else 13.9
+            local r = 14.8 -- One parade around the rim, clear of the egg altars.
             local at = V(r*cos(a), floorY+0.02+0.05*sin(t*3+i), r*sin(a))
             if party and not low then at += V(0,1.5*math.abs(sin(t*6+i*0.8)),0) end
             bird:PivotTo(CFrame.lookAt(at, at+V(-sin(a),0,cos(a))))
