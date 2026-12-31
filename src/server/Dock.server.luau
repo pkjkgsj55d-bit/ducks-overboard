@@ -4,6 +4,7 @@ local Run=game:GetService("RunService")
 local Analytics=game:GetService("AnalyticsService")
 local C=require(Rep.Shared.Config)
 local R=require(Rep.Shared.Rescue)
+local S=require(Rep.Shared.Stamina)
 local Profiles=require(script.Parent.Profiles)
 local Pet=require(script.Parent.PetService)
 local Net=Rep.Dock
@@ -132,6 +133,7 @@ local function prepare(player,p,model)
         p.last,p.inAirSince=nil,nil
         p.ground=nil
         human.WalkSpeed=C.Speed
+        p.stamina,p.sprinted,p.tired,p.pace=S.new(),nil,nil,0
         human.UseJumpPower=true
         human.JumpPower=58
         R.release(p,C,now(),false)
@@ -141,6 +143,27 @@ local function prepare(player,p,model)
     end
     return root,human
 end
+-- Fatigue is decided here. A client can only ask to sprint.
+local function exert(player,p,human,t,x,z,previous)
+    local s=p.stamina
+    local dt=if previous then t-previous.time else 0
+    local pace=if previous and dt>0 then math.sqrt((x-previous.x)^2+(z-previous.z)^2)/dt else 0
+    local moving=pace>3
+    -- Smoothed real speed. Anyone moving at sprint pace pays for it, whatever their client says.
+    p.pace=(p.pace or 0)+(pace-(p.pace or 0))*(1-math.exp(-dt/.25))
+    local wants=p.wantsSprint or p.pace>(S.Walk+S.Sprint)/2
+    local wading=C.feet(player.Character.HumanoidRootPart,human)<C.WaterLine
+    if S.step(s,dt,wants and not wading,moving,#p.flock,x*x+z*z<=C.Bank^2) then p.sprinted=t end
+    human.WalkSpeed=S.speed(s,wading,C.Wade)
+    if p.tired~=s.winded then
+        p.tired=s.winded
+        player:SetAttribute("Winded",s.winded)
+    end
+    if t>=(p.nextStamina or 0) then
+        p.nextStamina=t+.3
+        player:SetAttribute("Stamina",math.floor(s.value+.5))
+    end
+end
 local function update(player,p,t)
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then Pet.cancel(player); return end
@@ -149,7 +172,7 @@ local function update(player,p,t)
     if not root then Pet.cancel(player); return end
     local pos=root.Position
     local x,y,z=pos.X,pos.Y,pos.Z
-    local ok,credit=R.validStep(p.last,x,y,z,t)
+    local ok,credit=R.validStep(p.last,x,y,z,t,if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance)
     if not ok or y>23 then
         Pet.cancel(player)
         local lost=R.release(p,C,t,false)
@@ -160,10 +183,11 @@ local function update(player,p,t)
     end
     local previous=p.last
     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
+    exert(player,p,human,t,x,z,previous)
     if human.FloorMaterial~=Enum.Material.Air and y>=7 and y<11 then p.ground=y end
     -- Every walkable surface is at C.Floor, so body size gives a safe standing height for any avatar.
-    local legs=if human.RigType==Enum.HumanoidRigType.R6 then 2+human.HipHeight else human.HipHeight
-    local jump=y-(p.ground or C.Floor+root.Size.Y/2+legs)
+    local feet=C.feet(root,human)
+    local jump=y-(p.ground or C.Floor+y-feet)
     if jump>1 then
         p.inAirSince=p.inAirSince or t
         if t-p.inAirSince>.95 then
@@ -176,7 +200,25 @@ local function update(player,p,t)
         end
     else p.inAirSince=nil end
     Pet.tick(player,p,sync)
-    local event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,function() return Pet.shield(player,p) end)
+    local shield=function() return Pet.shield(player,p) end
+    local _,along,side=C.locate(x,z)
+    local event,value,score
+    if feet<C.WaterLine or not C.onPath(along,side) then
+        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield)
+        if event=="Soak" then
+            -- A fifth of full health each time. The fifth soak ends the trip like a wave would.
+            local left=human.Health-human.MaxHealth*C.SoakShare
+            if left>human.MaxHealth*.12 then
+                human.Health=left
+                value=math.floor(100*left/human.MaxHealth+.5)
+            else
+                human.Health=human.MaxHealth
+                event,value="Splash",R.release(p,C,t,false)
+            end
+        end
+    else
+        event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield)
+    end
     if not event then return end
     if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(p,root,t) end
     if event=="Home" then
@@ -205,6 +247,15 @@ Net.Swap.OnServerEvent:Connect(function(player)
     p.nextSwap=now()+.6
     R.skip(p)
     sync(player,p)
+end)
+Net.Sprint.OnServerEvent:Connect(function(player,wants)
+    local p=roster[player]
+    if not p or type(wants)~="boolean" then return end
+    -- Normal play sends a few of these. Drop floods without losing an honest key release.
+    local t=now()
+    if t-(p.sprintWindow or -1)>1 then p.sprintWindow,p.sprintCalls=t,0 end
+    p.sprintCalls+=1
+    if p.sprintCalls<=20 then p.wantsSprint=wants elseif not wants then p.wantsSprint=false end
 end)
 local function join(player)
     if roster[player] then return end

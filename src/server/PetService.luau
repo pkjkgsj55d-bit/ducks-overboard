@@ -52,7 +52,7 @@ local function op(pl,s,kind,data)
  if ok then s.data=d end
  s.busy=false
  if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
- return d.receipts[data.id]~=nil
+ return d.awards[data.id] or d.receipts[data.id]~=nil
 end
 function Pet.join(pl,p)
  local s={data=fresh(),ready=false,marks={},generation=0,cooldown=0,nextAction=0}
@@ -307,8 +307,9 @@ function Pet.install(roster,sync,sharedCrew)
      if not egg or (egg.position-v).Magnitude>P.EggDistance then send(pl,s,"Move closer to the egg"); return end
      if s.data.tokens<egg.cost then send(pl,s,"Not enough pet tokens"); return end
      if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
-     local id=Rules.pick(egg.pool,P.Pets,s.data,P.Guarantee,rng:NextInteger(1,10000))
-     if not op(pl,s,"hatch",{cost=egg.cost,pet=id,rarity=P.Pets[id].rarity}) then send(pl,s,"Hatch not saved"); return end
+     -- One roll for every retry. The saved profile decides the pet, and its receipt says which one to reveal.
+     local id=op(pl,s,"hatch",{cost=egg.cost,roll=rng:NextInteger(1,10000),pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
+     if not id then send(pl,s,"Hatch not saved"); return end
      send(pl,s,"Hatched "..P.Pets[id].name)
      effect("Hatch",pl,id,egg.position)
      s.nextAction=clock()+1.2

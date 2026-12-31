@@ -6,7 +6,7 @@ Walk up to a duck on any pier. Lead it inside the turquoise ring under the light
 
 ## Play locally
 
-Use the [.rbxl from the private builds](https://github.com/pkjkgsj55d-bit/ducks-overboard/releases) when available, or build from source below. Open in Roblox Studio, press Play. Standard walking and jump work. Flock opens the log, earned hats, sound and effects. Keyboard F and gamepad Y also toggle it. Stop with Shift+F5. Saves, analytics uploads, purchases and publishing are off in practice.
+Use the [.rbxl from the private builds](https://github.com/pkjkgsj55d-bit/ducks-overboard/releases) when available, or build from source below. Open in Roblox Studio, press Play. Standard walking and jump work. Flock opens the log, earned hats, sound and effects. Keyboard F and gamepad Y also toggle it. Hold Shift to sprint and press Ctrl for shift lock. On a controller, click the left stick to sprint and press D-pad left to lock. Phones get RUN and LOCK buttons. Stop with Shift+F5. Saves, analytics uploads, purchases and publishing are off in practice.
 
 ## Collectible pet expansion (local preview)
 

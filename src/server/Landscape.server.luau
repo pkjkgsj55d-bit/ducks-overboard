@@ -6,11 +6,12 @@ for name,hex in pairs({Grass="6C8A55",LeafyGrass="56784B",Sand="CDB790",Rock="6B
 end
 if not terrain:FindFirstChildOfClass("Clouds") then
     local clouds=Instance.new("Clouds")
-    clouds.Cover=.52
-    clouds.Density=.32
+    clouds.Cover=.63
+    clouds.Density=.46
     clouds.Color=Color3.fromHex("FFF3E2")
     clouds.Parent=terrain
 end
+workspace.GlobalWind=Vector3.new(14,0,7) -- Clouds drift with this.
 local air=Enum.Material.Air
 -- Work in small slices, so the server keeps a steady rate while the first players join.
 local slice=os.clock()

@@ -69,9 +69,27 @@ Stealing, trading, paid luck, daily streaks, restock timers and penalties for le
 
 Watch the frame rate too. The lagoon adds up to 24 small moving ducks, or 12 with Light effects.
 
+## Sprint, fatigue and shift lock
+
+- **Sprint:** 28 studs/s against 20 walking. About 5.5 s of running from full, or 3.5 s with six ducks, so a big flock is a real choice.
+- **Fatigue:** at empty the player is winded and slows to 16 until 35% has recovered. That is still faster than a breaker (14). Rest is faster standing still, and twice as fast inside the ring.
+- **Authority:** the server runs the same rules in `src/shared/Stamina.luau`, sets the speed and widens its movement check only while sprinting is allowed. The client can only ask.
+- **Shift lock:** custom, on Ctrl, because Shift is sprint. It releases for menus, the journal, hatch scenes and the Roblox menu.
+- Tune everything at the top of `Stamina.luau`.
+- Not yet tested in Studio: feel, camera behavior, real latency and phone button reach.
+
 ## Fair eggs and the first pet
 
 - **Problem:** base odds for each top pet are 0.25% to 0.5%, so getting any of them averaged 100 to 200 hatches. At 40 to 90 tokens an egg and 8 tokens a duck, that is 1,000 or more rescues.
 - **Guarantee:** a Rare or better within 5 hatches and a Mythic within 25, about 125 rescues with Harbor Eggs only. A guaranteed Mythic is one the player does not own, if possible. Base odds are unchanged. The remaining counts are always on screen, and both numbers are in `PetCatalog.Guarantee`.
 - **First pet:** after the first bank, the HUD points to Harbor Egg until the player owns a pet. They can already afford it.
 - Never sell tokens without reviewing Roblox's paid random item rules first.
+
+## Water, weather and sound
+
+- **Falling in:** 20% of full health on touch and again every 1.6 s in the water. Ducks stay with you. Wade to a pier and jump up. The fifth soak sends you home and scatters the flock. Breakers still reset, on the pier and in the water beside it.
+- A hidden seabed under the harbor makes this possible. The 13 walkable surfaces are unchanged.
+- **Clouds** are fuller and drift with a global wind.
+- **Sound:** lapping water, wind, and a roar that travels with each breaker. Only sounds that ship with Roblox, so there are no gull calls yet. The audio button mutes them.
+- **Movement:** palms, sailboats, buoys and ripples sway. Light effects keeps them still.
+- Not yet heard or seen in Studio. Check loudness, whether the two built-in loops sound natural, and climbing out with small and tall avatars.
