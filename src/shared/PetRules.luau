@@ -27,7 +27,8 @@ function M.pick(pool,pets,d,guarantee,roll)
     local chase=(d.dryChase or 0)+1>=guarantee.chase
     local rare=(d.dryRare or 0)+1>=guarantee.rare
     local rarity=pets[id].rarity
-    if rarity=="Mythic" or (rarity=="Rare" and not chase) or not (chase or rare) then return id end
+    if not chase and not (rare and rarity=="Common") then return id end
+    if chase and rarity=="Mythic" and not d.owned[id] then return id end
     local choices,fresh={},{}
     for _,entry in ipairs(pool) do
         local r=pets[entry.id].rarity
@@ -49,7 +50,7 @@ function M.pick(pool,pets,d,guarantee,roll)
 end
 function M.read(old,starter)
     assert(whole(starter,0))
-    if old==nil then return {v=1,tokens=starter,owned={},equipped="",receipts={}} end
+    if old==nil then return {v=1,tokens=starter,owned={},equipped="",receipts={},awards={}} end
     assert(type(old)=="table" and old.v==1 and whole(old.tokens,0)
       and type(old.owned)=="table" and type(old.equipped)=="string" and type(old.receipts)=="table")
     for id,n in pairs(old.owned) do assert(identifier(id) and whole(n,1)) end
@@ -58,12 +59,19 @@ function M.read(old,starter)
     -- Added later, so older profiles may not have them.
     assert(old.dryRare==nil or whole(old.dryRare,0))
     assert(old.dryChase==nil or whole(old.dryChase,0))
+    -- Counters past any guarantee mean the same as reaching it.
+    if old.dryRare then old.dryRare=math.min(old.dryRare,1000) end
+    if old.dryChase then old.dryChase=math.min(old.dryChase,1000) end
+    if old.awards==nil then old.awards={} end
+    assert(type(old.awards)=="table")
+    for id,pet in pairs(old.awards) do assert(identifier(id) and identifier(pet)) end
     return old
 end
 function M.apply(old,starter,op)
     assert(type(op)=="table" and identifier(op.id) and whole(op.time,0))
     if op.kind=="earn" then assert(whole(op.amount,1))
-    elseif op.kind=="hatch" then assert(whole(op.cost,1) and identifier(op.pet))
+    elseif op.kind=="hatch" then
+        assert(whole(op.cost,1) and (identifier(op.pet) or whole(op.roll,1)))
     elseif op.kind=="equip" then assert(type(op.pet)=="string" and #op.pet<=128)
     else error("Unknown operation") end
     local d=M.read(old,starter)
@@ -73,18 +81,25 @@ function M.apply(old,starter,op)
         d.tokens+=op.amount
     elseif op.kind=="hatch" then
         if d.tokens<op.cost then return d end
-        local count=(d.owned[op.pet] or 0)+1
+        -- With a roll, choose here from the profile being written, never from a stale copy.
+        local pet,rarity=op.pet,op.rarity
+        if op.roll then
+            pet=M.pick(op.pool,op.pets,d,op.guarantee,op.roll)
+            rarity=op.pets[pet].rarity
+        end
+        local count=(d.owned[pet] or 0)+1
         assert(whole(count,1))
         d.tokens-=op.cost
-        d.owned[op.pet]=count
-        d.dryRare=if op.rarity=="Rare" or op.rarity=="Mythic" then 0 else (d.dryRare or 0)+1
-        d.dryChase=if op.rarity=="Mythic" then 0 else (d.dryChase or 0)+1
+        d.owned[pet]=count
+        d.awards[op.id]=pet
+        d.dryRare=if rarity=="Rare" or rarity=="Mythic" then 0 else (d.dryRare or 0)+1
+        d.dryChase=if rarity=="Mythic" then 0 else (d.dryChase or 0)+1
     elseif op.kind=="equip" then
         if op.pet~="" and not d.owned[op.pet] then return d end
         d.equipped=op.pet
     end
     d.receipts[op.id]=op.time
-    for id,t in pairs(d.receipts) do if t<op.time-86400*3 then d.receipts[id]=nil end end
+    for id,t in pairs(d.receipts) do if t<op.time-86400*3 then d.receipts[id]=nil; d.awards[id]=nil end end
     return d
 end
 return M

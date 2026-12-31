@@ -184,5 +184,32 @@ test("guarantees cap bad luck, prefer a new chase pet and survive old profiles",
         eq(pcall(Rules.read,p,40),false)
     end
 end)
+test("hatch chooses from the saved profile, replays exactly and honors a new pet when guaranteed",function()
+    local pets={a={rarity="Common"},b={rarity="Rare"},m={rarity="Mythic"},n={rarity="Mythic"}}
+    local pool={{id="a",weight=9000},{id="b",weight=900},{id="m",weight=50},{id="n",weight=50}}
+    local function hatch(id,roll) return op(id,"hatch",{cost=40,roll=roll,pool=pool,pets=pets,guarantee={rare=5,chase=25}}) end
+    -- Two sessions both hold a copy at 23 dry hatches. Only the saved profile counts.
+    local saved=Rules.read({v=1,tokens=400,owned={m=1},equipped="",receipts={},dryRare=1,dryChase=23},40)
+    saved=Rules.apply(saved,40,hatch("one",1))
+    eq(saved.awards.one,"a"); eq(saved.dryChase,24)
+    saved=Rules.apply(saved,40,hatch("two",1))
+    eq(saved.awards.two,"n"); eq(saved.dryChase,0)
+    -- A retry after an unclear network result changes nothing and reveals the same pet.
+    local tokens=saved.tokens
+    saved=Rules.apply(saved,40,hatch("two",1))
+    eq(saved.tokens,tokens); eq(saved.awards.two,"n"); eq(saved.owned.n,1)
+    -- Even a natural Mythic roll becomes the missing one when the guarantee is due.
+    local d=Rules.read({v=1,tokens=400,owned={m=1},equipped="",receipts={},dryRare=0,dryChase=24},40)
+    eq(Rules.apply(d,40,hatch("due",9925)).awards.due,"n")
+    d=Rules.read({v=1,tokens=400,owned={m=1},equipped="",receipts={},dryChase=9e12,dryRare=9e12},40)
+    eq(d.dryChase,1000)
+    -- Too poor: no award, no receipt, counters unchanged.
+    d=Rules.read({v=1,tokens=10,owned={},equipped="",receipts={},dryChase=7},40)
+    d=Rules.apply(d,40,hatch("poor",1)); eq(d.awards.poor,nil); eq(d.receipts.poor,nil); eq(d.dryChase,7)
+    -- Old awards leave with their receipts.
+    d=Rules.read({v=1,tokens=400,owned={a=1},equipped="",receipts={old=1},awards={old="a"}},40)
+    local later=hatch("later",1); later.time=1+86400*4
+    d=Rules.apply(d,40,later); eq(d.awards.old,nil); eq(d.awards.later,"a")
+end)
 print(string.format("Pet checks: %d/%d passed",cases-failures,cases))
 assert(failures==0,"pet test failures")

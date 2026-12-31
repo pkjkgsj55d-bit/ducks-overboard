@@ -249,6 +249,8 @@ def sea(root):
 def generate():
     root = {'$className':'Model'}
     sea(root)
+    # Hidden floor under the water, so a player who falls in can wade and jump back up.
+    part(group(root,'Shallows'),'Seabed',(0,1.1,0),(300,1,300),SAND,solid=True,alpha=1)
     home(root)
     for i,(name,tint) in enumerate(ROUTES):
         route(root,i,name,tint)

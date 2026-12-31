@@ -73,12 +73,47 @@ function R.capture(p,c,team,i)
     end
     return spot.kind,shiny
 end
+-- One breaker against one player. Returns Leap, Shield, Wave or nothing.
+function R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+    local wave,_,number=c.wave(t,lane)
+    local hit=wave and math.abs(wave-along)<=3.2
+    -- Detect movement through a whole crest between successive replicated poses.
+    if previous and wave and wave<along-3.2 then
+        local oldLane,oldAlong=c.locate(previous.x,previous.z)
+        local distance,_,oldNumber=c.wave(previous.time,lane)
+        hit=oldLane==lane and oldNumber==number and distance and distance>oldAlong+3.2
+    end
+    if hit and side<=19 and p.lastWave[lane]~=number then
+        p.lastWave[lane]=number
+        if jump>=c.JumpClearance then
+            p.jumps+=1
+            -- Clearing a wave with passengers raises the stakes, up to a cap so waiting never beats rescuing.
+            local gain=math.min(#p.flock,c.DaringCap-p.daring)
+            p.daring+=gain
+            return "Leap",gain,#p.flock
+        end
+        if shield and shield() then return "Shield",1 end
+        return "Wave",R.release(p,c,t,false)
+    end
+    return nil
+end
+-- In or above open water. Breakers still count. Touching the water soaks at a steady beat.
+function R.swim(p,c,t,x,z,wet,jump,previous,shield)
+    local lane,along,side=c.locate(x,z)
+    if along>c.Bank then
+        local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+        if event then return event,value,extra end
+    end
+    if wet and t>=(p.nextSoak or 0) then
+        p.nextSoak=t+c.SoakEvery
+        return "Soak"
+    end
+    return nil
+end
 function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local lane,along,side=c.locate(x,z)
     local r2=x*x+z*z
-    local onPath=along<=23 or (along<=95 and side<=10) or
-        (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)
-    if y<4.8 or not onPath then
+    if y<4.8 or not c.onPath(along,side) then
         local lost=R.release(p,c,t,false)
         return "Splash",lost
     end
@@ -103,26 +138,8 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
         end
         return
     end
-    local wave,_,number=c.wave(t,lane)
-    local hit=wave and math.abs(wave-along)<=3.2
-    -- Detect movement through a whole crest between successive replicated poses.
-    if previous and wave and wave<along-3.2 then
-        local oldLane,oldAlong=c.locate(previous.x,previous.z)
-        local distance,_,oldNumber=c.wave(previous.time,lane)
-        hit=oldLane==lane and oldNumber==number and distance and distance>oldAlong+3.2
-    end
-    if hit and side<=19 and p.lastWave[lane]~=number then
-        p.lastWave[lane]=number
-        if jump>=c.JumpClearance then
-            p.jumps+=1
-            -- Clearing a wave with passengers raises the stakes, up to a cap so waiting never beats rescuing.
-            local gain=math.min(#p.flock,c.DaringCap-p.daring)
-            p.daring+=gain
-            return "Leap",gain,#p.flock
-        end
-        if shield and shield() then return "Shield",1 end
-        return "Wave",R.release(p,c,t,false)
-    end
+    local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+    if event then return event,value,extra end
     if #p.flock>=c.Limit or y>13 then return end
     for i,s in ipairs(c.Spots) do
         if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then

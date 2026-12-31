@@ -125,6 +125,7 @@ Run.Heartbeat:Connect(function(dt)
     local moving=human.MoveDirection.Magnitude>.1
     stillFor=if moving then 0 else stillFor+dt
     if stamina.winded or stillFor>.4 then toggled=false end
+    local wading=C.feet(root,human)<C.WaterLine
     local wants=(toggled or Input:IsKeyDown(Enum.KeyCode.LeftShift)) and not busy()
     if wants~=sent then
         sent=wants
@@ -132,8 +133,8 @@ Run.Heartbeat:Connect(function(dt)
     end
     local _,ducks=string.gsub(player:GetAttribute("Flock") or "","%d+","")
     local flat=root.Position
-    local running=S.step(stamina,dt,wants,moving,ducks,flat.X^2+flat.Z^2<=C.Bank^2)
-    human.WalkSpeed=S.speed(stamina)
+    local running=S.step(stamina,dt,wants and not wading,moving,ducks,flat.X^2+flat.Z^2<=C.Bank^2)
+    human.WalkSpeed=S.speed(stamina,wading,C.Wade)
     -- Fatigue bar: mint, then gold, then red until recovered.
     local share=stamina.value/S.Max
     board.Adornee=root

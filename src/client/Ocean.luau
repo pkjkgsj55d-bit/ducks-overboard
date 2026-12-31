@@ -340,9 +340,10 @@ local function follow(config, trail, user, root, limit, t, folder, waves)
         -- Float over the crest in sequence even if the player has already landed.
         local lane,along,side = config.locate(point.X,point.Z)
         local crest = waves[lane].distance
-        local lift = 0
+        -- Ducks float beside a player who fell in.
+        local lift = if config.onPath(along,side) then 0 else config.Sea-floorY-0.1
         if crest and side <= 19 then
-            lift = math.max(0, 1-((along-crest)/7)^2)*3.82
+            lift += math.max(0, 1-((along-crest)/7)^2)*3.82
         end
         local gait = 11*t-i*1.4
         local dest = CFrame.lookAt(point, point+forward) * C(0,lift+0.11*sin(gait),0)
