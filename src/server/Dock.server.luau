@@ -5,6 +5,7 @@ local Analytics=game:GetService("AnalyticsService")
 local C=require(Rep.Shared.Config)
 local R=require(Rep.Shared.Rescue)
 local Profiles=require(script.Parent.Profiles)
+local Pet=require(script.Parent.PetService)
 local Net=Rep.Dock
 local epoch=workspace:GetServerTimeNow()
 local crew={count=0,untilTime=0}
@@ -62,6 +63,7 @@ local function prepare(player,p,model)
     local root=model:FindFirstChild("HumanoidRootPart")
     if not human or not root or human.Health<=0 then return end
     if p.character~=model then
+        Pet.cancel(player)
         p.character=model
         if p.onPart then p.onPart:Disconnect() end
         p.onPart=model.DescendantAdded:Connect(noShoving)
@@ -79,13 +81,15 @@ local function prepare(player,p,model)
 end
 local function update(player,p,t)
     if R.refresh(p,t) then sync(player,p) end
-    if not player.Character or t<p.waitUntil then return end
+    if not player.Character then Pet.cancel(player); return end
+    if t<p.waitUntil then return end
     local root,human=prepare(player,p,player.Character)
-    if not root then return end
+    if not root then Pet.cancel(player); return end
     local pos=root.Position
     local x,y,z=pos.X,pos.Y,pos.Z
     local ok,credit=R.validStep(p.last,x,y,z,t)
     if not ok or y>23 then
+        Pet.cancel(player)
         R.release(p,C,t,false)
         dock(p,root,t)
         sync(player,p)
@@ -99,17 +103,20 @@ local function update(player,p,t)
     if jump>1 then
         p.inAirSince=p.inAirSince or t
         if t-p.inAirSince>.95 then
+            Pet.cancel(player)
             R.release(p,C,t,false)
             dock(p,root,t)
             sync(player,p)
             return
         end
     else p.inAirSince=nil end
-    local event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous)
+    Pet.tick(player,p,sync)
+    local event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,function() return Pet.shield(player,p) end)
     if not event then return end
-    if event=="Splash" or event=="Wave" then dock(p,root,t) end
+    if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(p,root,t) end
     if event=="Home" then
         publishCrew()
+        Pet.bank(player,value)
         p.trips+=1
         if p.trips==2 then signal(player,p,"SecondBank") end
         if value==C.Limit then signal(player,p,"FullFlock") end
@@ -142,12 +149,14 @@ local function join(player)
     local holdConnection=player.CharacterAdded:Connect(hold)
     if player.Character then task.spawn(hold,player.Character) end
     Profiles.load(player,p)
+    Pet.join(player,p)
     holdConnection:Disconnect()
     if held and held.Parent then held.Anchored=false end
     if not player.Parent or roster[player]~=p then return end
     sync(player,p)
     p.ready=true
 end
+Pet.install(roster,sync)
 Players.PlayerAdded:Connect(join)
 for _,pl in ipairs(Players:GetPlayers()) do task.spawn(join,pl) end
 local pending=0
@@ -157,6 +166,7 @@ Players.PlayerRemoving:Connect(function(player)
     if p then
         if p.onPart then p.onPart:Disconnect() end
         pending+=1
+        Pet.leave(player)
         Profiles.flush(player,p)
         pending-=1
     end
@@ -165,6 +175,7 @@ game:BindToClose(function()
     for pl,p in pairs(roster) do
         pending+=1
         task.spawn(function()
+            Pet.leave(pl)
             Profiles.flush(pl,p)
             pending-=1
         end)

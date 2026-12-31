@@ -39,7 +39,7 @@ function R.validStep(last,x,y,z,t)
     if nextCredit < 0 or math.abs(y-last.y)>12+70*d then return false end
     return true,nextCredit
 end
-function R.step(p,c,team,t,x,y,z,jump,previous)
+function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local lane,along,side=c.locate(x,z)
     local r2=x*x+z*z
     local onPath=along<=23 or (along<=95 and side<=10) or
@@ -76,6 +76,7 @@ function R.step(p,c,team,t,x,y,z,jump,previous)
             p.jumps+=1
             return "Leap",1
         end
+        if shield and shield() then return "Shield",1 end
         return "Wave",R.release(p,c,t,false)
     end
     if #p.flock>=c.Limit or y>13 then return end
