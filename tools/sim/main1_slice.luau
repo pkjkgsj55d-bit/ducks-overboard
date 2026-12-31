@@ -319,7 +319,14 @@ for _=1,8 do
     if lifetime(B)>=40 then break end
     wait(12);fullTrip(B)
 end
+-- Extra giant scenario changes shared clock and thus calm route pickup timing.
+-- Earn one more actual north pickup if the threshold was reached at exactly 40.
+if lifetime(B)==40 then
+    wait(12);walk(B,0,1102);local q=O.Spots[1];walk(B,q.x,q.z)
+    walk(B,0,1102);walk(B,0,1160);walk(B,0,1200)
+end
 local before=lifetime(B);local beforeWallet=credits(B)
+check(before==41 and beforeWallet==41,"exact physical lifetime and wallet 41")
 check(before>=40 and before<55 and beforeWallet==before and Jump.snapshot(B.p).appliedStage>=2,"cross-slice physical lifetime threshold")
 local priorSaved,priorXP,priorTokens=saved(B),score(B),tokens(B)
 context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"BuyExpeditionItem","signal_pin");context=nil;wait(.35)
