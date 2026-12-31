@@ -37,7 +37,7 @@ Level `n` starts at `5 × (n² − 1)` XP. Titles start at levels 1, 2, 4, 6, 9,
 
 ## Pacing evidence
 
-In the simulator a bot doing short two-duck trips finished repairs at about 0:21, 1:24, 3:48, 7:48 and 13:09. Bots do not get bored, so this is arithmetic, not proof of fun.
+In the simulator a bot that never stops, on short two-duck trips to whichever pier is calm, finished repairs at about 0:10, 0:31, 1:24, 2:55 and 4:59. Waiting for one pier to clear stretched that to 13 minutes. Real players should land well past the first number. Bots do not get bored, so this is arithmetic, not proof of fun.
 
 ## Ask in the playtest
 
