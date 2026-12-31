@@ -7,8 +7,6 @@ local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local Mission=require(Rep:WaitForChild("Shared"):WaitForChild("Mission"))
--- This script reads the map once, so wait until all of it has arrived. On slow connections it comes in after we start.
-if not game:IsLoaded() then game.Loaded:Wait() end
 local tower=workspace:WaitForChild("Harbor"):WaitForChild("Lighthouse")
 local hex=Color3.fromHex
 local grime,dark,warm=hex("6E6A5E"),hex("39434B"),hex("FFD27A")

@@ -181,8 +181,6 @@ local function sway(t)
     for i,m in ipairs(movers) do frames[i]=m.pivot.now*m.rest end
     workspace:BulkMoveTo(pieces,frames,Enum.BulkMoveMode.FireCFrameChanged)
 end
--- This script reads the map once, so wait until all of it has arrived. On slow connections it comes in after we start.
-if not game:IsLoaded() then game.Loaded:Wait() end
 local harbor=workspace:WaitForChild("Harbor")
 collect(harbor)
 for _,thing in ipairs(harbor:GetDescendants()) do plant(thing) end

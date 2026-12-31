@@ -124,8 +124,6 @@ local function grass(at,seed)
         table.insert(blades,{part=blade,tuft=tuft,at=at,phase=at.X*.12+at.Z*.09+i*.4})
     end
 end
--- This script reads the map once, so wait until all of it has arrived. On slow connections it comes in after we start.
-if not game:IsLoaded() then game.Loaded:Wait() end
 local harbor=workspace:WaitForChild("Harbor")
 local shells={hex("F3D9CB"),hex("F0B7A4"),hex("F6EBDD"),hex("D9B7C4")}
 for index,lane in ipairs(Config.Lanes) do
