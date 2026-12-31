@@ -4,8 +4,9 @@
 local scriptRef=getfenv().script
 local P=if scriptRef then require(game:GetService("ReplicatedStorage").Shared.PersistentProfile) else require("../shared/PersistentProfile")
 local A={}
-function A.new(store,catalog)
+function A.new(store,catalog,freshNow)
  assert(type(store)=="table" and type(store.UpdateAsync)=="function","Explicit test adapter required")
+ assert(type(freshNow)=="function","Explicit trusted test clock required")
  local api={}
  local function update(key,transform)
   assert(type(key)=="string" and #key>0 and #key<=128)
@@ -27,14 +28,16 @@ function A.new(store,catalog)
    return P.migrate(snapshot,catalog.StarterTokens)
   end)
  end
- function api.acquire(key,owner,expectedEpoch,now)
-  local d,reason=update(key,function(old) return P.acquire(old,catalog.StarterTokens,owner,expectedEpoch,now) end)
+ function api.acquire(key,owner,expectedEpoch)
+  -- Never capture caller time across a network retry; sample trusted time
+  -- on every actual transform invocation, then again before returning a lease.
+  local d,reason=update(key,function(old) return P.acquire(old,catalog.StarterTokens,owner,expectedEpoch,freshNow()) end)
   if not d then return nil,reason end
-  if d.epoch==expectedEpoch+1 and d.lease.owner==owner and now<d.lease.expires then return d end
+  if d.epoch==expectedEpoch+1 and d.lease.owner==owner and freshNow()<d.lease.expires then return d end
   return nil,"LEASE_UNAVAILABLE"
  end
- function api.commit(key,owner,epoch,revision,request,now)
-  local d,reason=update(key,function(old) return P.commit(old,catalog,owner,epoch,revision,request,now) end)
+ function api.commit(key,owner,epoch,revision,request)
+  local d,reason=update(key,function(old) return P.commit(old,catalog,owner,epoch,revision,request,freshNow()) end)
   if not d then return nil,reason end
   local accepted,code=P.ack(d,owner,epoch,revision,request)
   if accepted==nil then return nil,code end

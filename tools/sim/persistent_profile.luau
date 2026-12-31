@@ -35,7 +35,17 @@ function store:UpdateAsync(key,transform)
  if self.failAfter>0 then self.failAfter-=1;error("injected response loss") end
  return clone(records[key])
 end
-local api=Factory.new(store,Catalog)
+-- Test wrapper sets trusted fixture clock; adapter itself does not accept caller time.
+store.now=0
+local rawApi=Factory.new(store,Catalog,function() return store.now end)
+local api={}
+api.migrate=rawApi.migrate
+function api.acquire(key,owner,epoch,now)
+ store.now=now;return rawApi.acquire(key,owner,epoch)
+end
+function api.commit(key,owner,epoch,revision,request,now)
+ store.now=now;return rawApi.commit(key,owner,epoch,revision,request)
+end
 local snap={legacyFrozen=true,citadelStatus="verified-never",dockChecked=true,petChecked=true,dockPresent=true,petPresent=true,
  dock={v=1,total=800,points=4000,best=6,seen={["1"]=true},receipts={old={7,20,2}},extra="legacy"},
  pet={v=1,tokens=400,owned={sproutling=4,unknown_legacy=true},equipped="sproutling",receipts={old=1},awards={old="sproutling"},creditedDucks=4000,lifetimeCreditedDucks=5000,legacyExtra={keep="yes"}}}
@@ -143,6 +153,16 @@ eq(record.pets.wearables.charm,"beacon_charm");eq(record.pets.wearables.trail,"c
 -- A verified v2 source keeps all current balances/receipts/variants/tiers
 -- and equipment. Unverified historical Citadel must not mint a second +75.
 local v2snap={legacyFrozen=true,dockChecked=true,petChecked=true,dockPresent=true,petPresent=true,dock=clone(record.dock),pet=clone(record.pets)}
+-- Present raw v2 missing monetary/nested fields is corruption or unknown
+-- schema, not explicit absence. Reject BEFORE Rules.read can reset defaults.
+for _,field in ipairs({"creditedDucks","lifetimeCreditedDucks","expedition","wearables","dryRare","tokens","awardDetails"}) do
+ local damaged=clone(v2snap);damaged.pet[field]=nil
+ local key="rawV2Missing:"..field
+ assert(not api.migrate(key,damaged),"raw v2 missing "..field.." silently imported")
+ assert(records[key]==nil and damaged.pet[field]==nil)
+end
+local brokenV1=clone(snap);brokenV1.pet.creditedDucks=nil
+assert(not api.migrate("rawV1MissingWallet",brokenV1));assert(records.rawV1MissingWallet==nil)
 local imported=assert(api.migrate("v2",v2snap))
 eq(imported.pets.creditedDucks,record.pets.creditedDucks);eq(imported.pets.tokens,record.pets.tokens)
 eq(imported.pets.wearables.charm,"beacon_charm");eq(imported.pets.expedition.prestige,1)
@@ -183,6 +203,19 @@ assert(not loser and rejection=="RECEIPT_MISMATCH")
 eq(records.race.pets.tokens,400);eq(records.race.pets.creditedDucks,3985);assert(records.race.pets.expedition.owned.signal_pin)
 store.inject=function(key,prior) records[key]=P.acquire(prior,Catalog.StarterTokens,"race-B",1,now+91) end
 assert(not api.acquire("race","race-C",1,now+91));eq(records.race.lease.owner,"race-B")
+-- A delayed callback must use current trusted time, not original caller
+-- time. First transform is discarded; second occurs at exact lease expiry.
+local delayed=assert(api.migrate("delay",absent))
+delayed=assert(api.acquire("delay","delay-A",0,2000))
+store.inject=function(_,_) store.now=2090 end
+local delayedReq={kind="bank",time=2001,physical=1,xp=1}
+local late,lateWhy=api.commit("delay","delay-A",1,delayed.revision,delayedReq,2001)
+assert(not late and lateWhy=="NOT_COMMITTED")
+eq(records.delay.dock.total,0);eq(records.delay.pets.tokens,40)
+local nextLease=assert(api.acquire("delay","delay-B",1,2091))
+eq(nextLease.epoch,2)
+local rejected,fence=api.commit("delay","delay-A",1,delayed.revision,delayedReq,2091)
+assert(not rejected and fence=="FENCED")
 -- The current exact receipt plus independently finite expedition receipts
 -- remain; new generic historical operation receipts are compacted.
 local currentId="durable:"..record.last.epoch..":"..record.revision

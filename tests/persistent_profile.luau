@@ -7,7 +7,17 @@ function store:UpdateAsync(_,callback)
  self.record=callback(self.record)
  return self.record
 end
-local api=A.new(store,catalog)
+-- Test wrapper sets trusted fixture clock; adapter itself does not accept caller time.
+store.now=0
+local rawApi=A.new(store,catalog,function() return store.now end)
+local api={}
+api.migrate=rawApi.migrate
+function api.acquire(key,owner,epoch,now)
+ store.now=now;return rawApi.acquire(key,owner,epoch)
+end
+function api.commit(key,owner,epoch,revision,request,now)
+ store.now=now;return rawApi.commit(key,owner,epoch,revision,request)
+end
 local absent={legacyFrozen=true,dockChecked=true,petChecked=true,dockPresent=false,petPresent=false}
 local d=assert(api.migrate("p",absent))
 assert(d.pets.tokens==40 and d.dock.total==0)

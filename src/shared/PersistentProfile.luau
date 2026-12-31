@@ -72,6 +72,31 @@ local function verifyArchive(a)
  assert(a.citadelStatus=="verified-never" or a.citadelStatus=="verified-earned" or a.citadelStatus=="unverified","Missing legacy finale decision")
  if not a.dockPresent then assert(a.citadelStatus=="verified-never","Missing legacy source cannot prove finale") end
 end
+-- Validate the RAW v2 record before the legacy reader can fill defaults.
+-- No provenance for incomplete historical v2 was established: quarantine it
+-- until a separately verified/versioned migration policy exists.
+local function strictPetV2(pet)
+ assert(type(pet)=="table" and pet.v==2,"Invalid v2 pet record")
+ for _,field in ipairs({"inventory","receipts","awards","awardDetails","signatures","expedition","wearables","owned"}) do
+  assert(type(pet[field])=="table","Missing v2 pet field: "..field)
+ end
+ for _,field in ipairs({"tokens","creditedDucks","lifetimeCreditedDucks","dryRare","dryChase"}) do
+  assert(whole(pet[field],0),"Missing v2 pet number: "..field)
+ end
+ assert(pet.dryRare<=1000 and pet.dryChase<=1000,"Invalid v2 pity counters")
+end
+local function readLegacyPet(pet,starter)
+ assert(type(pet)=="table" and (pet.v==1 or pet.v==2),"Unknown legacy pet version")
+ if pet.v==2 then
+  strictPetV2(pet)
+ else
+  -- Known v1 predates wallet/lifetime and wearables; absence of those
+  -- historical fields is normal only when dependent evidence is absent.
+  assert(pet.lifetimeCreditedDucks==nil or pet.creditedDucks~=nil,"Missing legacy wallet")
+  assert(pet.wearables==nil or pet.expedition~=nil,"Missing legacy expedition ledger")
+ end
+ return Rules.read(profileCopy(pet),starter)
+end
 function P.read(old,starter)
  assert(type(old)=="table","Missing durable profile: explicit migration required")
  local d=profileCopy(old)
@@ -80,11 +105,9 @@ function P.read(old,starter)
  verifyArchive(d.archive)
  assert(type(d.dock)=="table" and d.dock.v==1 and type(d.pets)=="table" and d.pets.v==2,"Missing active durable state")
  if d.archive.dockPresent then Ledger.read(profileCopy(d.archive.dock)) end
- if d.archive.petPresent then Rules.read(profileCopy(d.archive.pet),starter) end
+ if d.archive.petPresent then readLegacyPet(d.archive.pet,starter) end
  assert(type(d.dock.gold)=="table","Missing active gold album")
- for _,field in ipairs({"inventory","receipts","awards","awardDetails","signatures","expedition","wearables","owned"}) do assert(type(d.pets[field])=="table","Missing active pet field: "..field) end
- for _,field in ipairs({"tokens","creditedDucks","lifetimeCreditedDucks","dryRare","dryChase"}) do assert(whole(d.pets[field],0),"Missing active pet number: "..field) end
- assert(d.pets.dryRare<=1000 and d.pets.dryChase<=1000,"Invalid active pity counters")
+ strictPetV2(d.pets)
  d.dock=Ledger.read(d.dock)
  assert(d.dock.best<=6,"Invalid bank maximum")
  for _,album in ipairs({d.dock.seen,d.dock.gold}) do for k in pairs(album) do assert(whole(tonumber(k),1,8),"Unknown album entry") end end
@@ -122,7 +145,7 @@ function P.migrate(snapshot,starter)
  local marks={}
  if archive.citadelStatus=="verified-earned" then for i=1,9 do marks[tostring(i)]=true end end
  local d={version=P.Version,revision=0,epoch=0,lease={owner="",at=0,expires=0},dock=Ledger.read(if archive.dockPresent then profileCopy(archive.dock) else nil),
-  pets=Rules.read(if archive.petPresent then profileCopy(archive.pet) else nil,starter),archive=archive,citadel={marks=marks,awarded=archive.citadelStatus=="verified-earned",eligible=archive.citadelStatus=="verified-never"},obbyOrdinal=0}
+  pets=if archive.petPresent then readLegacyPet(archive.pet,starter) else Rules.read(nil,starter),archive=archive,citadel={marks=marks,awarded=archive.citadelStatus=="verified-earned",eligible=archive.citadelStatus=="verified-never"},obbyOrdinal=0}
  d.pets.dryRare=d.pets.dryRare or 0;d.pets.dryChase=d.pets.dryChase or 0
  return P.read(d,starter)
 end
