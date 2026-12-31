@@ -13,8 +13,8 @@ P.Pets={
  hydra={name="Dead Channel Hydra",rarity="Mythic",color=Color3.fromRGB(63,244,214),skill="Pirate Broadcast",cooldown=24},
 }
 P.Eggs={
- {id="harbor",name="Harbor Egg",cost=40,position=Vector3.new(8,9,8),pool={{id="sproutling",weight=5200},{id="lantern",weight=3500},{id="comet",weight=800},{id="gull",weight=450},{id="leviathan",weight=25},{id="jackal",weight=25}}},
- {id="rift",name="Rift Egg",cost=90,position=Vector3.new(-8,9,8),pool={{id="lantern",weight=4300},{id="sproutling",weight=3900},{id="comet",weight=1000},{id="gull",weight=700},{id="moth",weight=50},{id="hydra",weight=50}}},
+ {id="harbor",name="Harbor Egg",cost=40,position=Vector3.new(8,9,8),pool={{id="sproutling",weight=3000},{id="lantern",weight=3000},{id="comet",weight=1750},{id="gull",weight=1750},{id="leviathan",weight=250},{id="jackal",weight=250}}},
+ {id="rift",name="Rift Egg",cost=90,position=Vector3.new(-8,9,8),pool={{id="lantern",weight=2500},{id="sproutling",weight=2500},{id="comet",weight=2000},{id="gull",weight=2000},{id="moth",weight=500},{id="hydra",weight=500}}},
 }
 -- Hatches without a win are counted and saved. The guarantee is shown next to the odds.
 -- 25 Harbor hatches is about 125 rescues, a good first session instead of a thousand.

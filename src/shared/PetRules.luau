@@ -1,10 +1,19 @@
--- Pure economy and roll logic, runnable outside Roblox.
+--!nolint UnknownGlobal
+-- Pure pet economy, inventory and roll logic; live migration is gated by PetService.
+local scriptRef=getfenv().script
+local I=if scriptRef then require(scriptRef.Parent.PetInventoryPolicy) else require("./PetInventoryPolicy")
+local E=if scriptRef then require(scriptRef.Parent.WorldEvents) else require("./WorldEvents")
 local M={}
 local function whole(n,min)
     return type(n)=="number" and n>=min and n<1e13 and n%1==0
 end
 local function identifier(s)
     return type(s)=="string" and #s>0 and #s<=128
+end
+local function eventValid(variant)
+    if variant==I.DefaultVariant then return true end
+    for _,e in ipairs(E.Events) do if e.variant==variant then return true end end
+    return false
 end
 function M.roll(pool, roll)
     assert(whole(roll,1) and roll<=10000)
@@ -21,7 +30,6 @@ function M.roll(pool, roll)
     end
     error("Invalid egg pool")
 end
--- Pick a pet, honoring the guarantees. pets maps id to {rarity=...}. A guaranteed chase pet is a new one if possible.
 function M.pick(pool,pets,d,guarantee,roll)
     local id=M.roll(pool,roll)
     local chase=(d.dryChase or 0)+1>=guarantee.chase
@@ -48,58 +56,183 @@ function M.pick(pool,pets,d,guarantee,roll)
     end
     return choices[#choices].id
 end
+local function mirror(inv)
+    I.validate(inv)
+    local owned={}
+    for _,stack in pairs(inv.stacks) do
+        assert(eventValid(stack.variant),"Unknown variant")
+        local num=(owned[stack.species] or 0)+stack.count
+        assert(whole(num,1))
+        owned[stack.species]=num
+    end
+    return owned,if inv.slots[1] then inv.stacks[inv.slots[1]].species else ""
+end
+local function sameOwned(a,b)
+    for id,n in pairs(a) do if n~=b[id] then return false end end
+    for id,n in pairs(b) do if n~=a[id] then return false end end
+    return true
+end
 function M.read(old,starter)
     assert(whole(starter,0))
-    if old==nil then return {v=1,tokens=starter,owned={},equipped="",receipts={},awards={}} end
-    assert(type(old)=="table" and old.v==1 and whole(old.tokens,0)
+    if old==nil then old={v=1,tokens=starter,owned={},equipped="",receipts={},awards={}} end
+    assert(type(old)=="table" and (old.v==1 or old.v==2) and whole(old.tokens,0)
       and type(old.owned)=="table" and type(old.equipped)=="string" and type(old.receipts)=="table")
-    for id,n in pairs(old.owned) do assert(identifier(id) and whole(n,1)) end
-    for id,t in pairs(old.receipts) do assert(identifier(id) and whole(t,0)) end
-    assert(old.equipped=="" or old.owned[old.equipped])
-    -- Added later, so older profiles may not have them.
+    if old.v==1 then assert(old.inventory==nil,"Unexpected v1 inventory") end
+    local d=table.clone(old)
+    d.inventory=if old.v==1 then I.migrate(old) else I.migrate(old.inventory)
+    if old.v==2 then assert(type(old.inventory)=="table" and old.inventory.version==2,"Missing v2 inventory") end
+    local owned,equipped=mirror(d.inventory)
+    if old.v==2 then assert(sameOwned(old.owned,owned) and old.equipped==equipped,"Stale inventory mirrors") end
+    d.owned,d.equipped,d.v=owned,equipped,2
+    d.receipts=table.clone(old.receipts)
+    for id,t in pairs(d.receipts) do assert(identifier(id) and whole(t,0)) end
     assert(old.dryRare==nil or whole(old.dryRare,0))
     assert(old.dryChase==nil or whole(old.dryChase,0))
-    -- Counters past any guarantee mean the same as reaching it.
-    if old.dryRare then old.dryRare=math.min(old.dryRare,1000) end
-    if old.dryChase then old.dryChase=math.min(old.dryChase,1000) end
-    if old.awards==nil then old.awards={} end
-    assert(type(old.awards)=="table")
-    for id,pet in pairs(old.awards) do assert(identifier(id) and identifier(pet)) end
-    return old
+    if old.dryRare then d.dryRare=math.min(old.dryRare,1000) end
+    if old.dryChase then d.dryChase=math.min(old.dryChase,1000) end
+    assert(old.awards==nil or type(old.awards)=="table")
+    d.awards=table.clone(old.awards or {})
+    for id,pet in pairs(d.awards) do assert(identifier(id) and identifier(pet)) end
+    assert(old.awardDetails==nil or type(old.awardDetails)=="table")
+    d.awardDetails={}
+    for id,a in pairs(old.awardDetails or {}) do
+        assert(type(a)=="table" and d.awards[id]==a.species and eventValid(a.variant) and a.tier=="Normal" and a.key==I.key(a.species,a.variant,a.tier))
+        d.awardDetails[id]=table.clone(a)
+    end
+    assert(old.signatures==nil or type(old.signatures)=="table")
+    d.signatures=table.clone(old.signatures or {})
+    for id,sig in pairs(d.signatures) do assert(d.receipts[id]~=nil and type(sig)=="string" and #sig<=3000) end
+    d.creditedDucks=if old.creditedDucks==nil then 0 else old.creditedDucks
+    assert(whole(d.creditedDucks,0))
+    return d
+end
+function M.variants(d)
+    local out={}
+    for _,key in ipairs(d.inventory.slots) do
+        local variant=d.inventory.stacks[key].variant
+        table.insert(out,if variant==I.DefaultVariant then "" else variant)
+    end
+    return out
+end
+function M.stats(d) return E.equippedStats(M.variants(d)) end
+function M.earnedPool(pool,pets,d)
+    local rarities={}
+    for id,p in pairs(pets) do rarities[id]=p.rarity end
+    return E.hatchPool(pool,rarities,true,M.variants(d))
+end
+-- Snapshot equipped ownership at the accepted physical bank, not later in queue.
+function M.bankAward(d,n,tokenRate)
+    assert(whole(n,1) and n<=1000000 and whole(tokenRate,1))
+    return {amount=n*tokenRate,physical=n,credited=E.duckCredits(n,M.variants(d)),tokenRate=tokenRate}
+end
+local function legacySlots(d,pet)
+    if pet=="" then return {} end
+    if d.equipped==pet then return table.clone(d.inventory.slots) end
+    local slots=table.clone(d.inventory.slots)
+    -- A species already equipped in a secondary position can become primary.
+    for i=2,#slots do
+        if d.inventory.stacks[slots[i]].species==pet then slots[1],slots[i]=slots[i],slots[1]; return slots end
+    end
+    local keys={}
+    for k,stack in pairs(d.inventory.stacks) do
+        if stack.species==pet and I.freeCount(d.inventory,k)>0 then table.insert(keys,k) end
+    end
+    table.sort(keys)
+    local normal=I.key(pet,I.DefaultVariant,"Normal")
+    local chosen=if I.freeCount(d.inventory,normal)>0 then normal else keys[1]
+    if not chosen then return nil end
+    slots[1]=chosen
+    return slots
+end
+local function sig(op)
+    if op.kind=="obbyCredit" then return "obbyCredit:350" end
+    if op.kind=="earn" then return table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":") end
+    if op.kind=="hatch" then return table.concat({"hatch",op.cost,op.pet or "",op.rarity or "",op.roll or 0,op.variantRoll or 0,op.eventTime or 0,op.eggId or ""},":") end
+    if op.kind=="equip" then return "equip:"..op.pet end
+    if op.kind=="fuse" then return "fuse:"..op.key end
+    local parts={"equipSlots"}
+    for i=1,#op.slots do if type(op.slots[i])~="string" then return "invalid" end; table.insert(parts,tostring(#op.slots[i])..":"..op.slots[i]) end
+    return table.concat(parts,"|")
 end
 function M.apply(old,starter,op)
     assert(type(op)=="table" and identifier(op.id) and whole(op.time,0))
-    if op.kind=="earn" then assert(whole(op.amount,1))
+    if op.kind=="earn" then
+        assert(whole(op.amount,1))
+        if op.physical~=nil or op.credited~=nil or op.tokenRate~=nil then
+            assert(whole(op.physical,1) and whole(op.credited,1) and whole(op.tokenRate,1))
+            assert(op.amount==op.physical*op.tokenRate and op.credited>=op.physical and op.credited<=op.physical*E.MaxDuckMultiplier)
+            assert((op.credited-op.physical)%(E.MaxDuckMultiplier-1)==0,"Invalid snapshot credits")
+        end
+    elseif op.kind=="obbyCredit" then assert(op.credited==350)
     elseif op.kind=="hatch" then
-        assert(whole(op.cost,1) and (identifier(op.pet) or whole(op.roll,1)))
+        assert(whole(op.cost,1) and (identifier(op.pet) or (whole(op.roll,1) and op.roll<=10000)))
+        if op.variantRoll~=nil then
+            assert(op.roll~=nil and op.pet==nil and whole(op.variantRoll,1) and op.variantRoll<=10000 and type(op.eventTime)=="number" and identifier(op.eggId))
+            E.at(op.eventTime)
+        end
     elseif op.kind=="equip" then assert(type(op.pet)=="string" and #op.pet<=128)
+    elseif op.kind=="equipSlots" then assert(type(op.slots)=="table")
+    elseif op.kind=="fuse" then assert(type(op.key)=="string" and #op.key<=300)
     else error("Unknown operation") end
     local d=M.read(old,starter)
-    if d.receipts[op.id] then return d end
+    -- Reject malformed slot requests before building a bounded signature.
+    if op.kind=="equipSlots" then
+        local n=0
+        for i,k in pairs(op.slots) do
+            if not whole(i,1) or i>I.MaxSlots or type(k)~="string" or #k>300 then return d end
+            n+=1
+        end
+        for i=1,n do if not op.slots[i] then return d end end
+    end
+    local signature=sig(op)
+    if d.receipts[op.id] then
+        assert(d.signatures[op.id]==nil or d.signatures[op.id]==signature,"Operation receipt mismatch")
+        return d
+    end
     if op.kind=="earn" then
-        assert(whole(d.tokens+op.amount,0))
+        assert(whole(d.tokens+op.amount,0) and whole(d.creditedDucks+(op.credited or 0),0))
         d.tokens+=op.amount
+        d.creditedDucks+=op.credited or 0
+    elseif op.kind=="obbyCredit" then
+        assert(whole(d.creditedDucks+350,0)); d.creditedDucks+=350
     elseif op.kind=="hatch" then
         if d.tokens<op.cost then return d end
-        -- With a roll, choose here from the profile being written, never from a stale copy.
-        local pet,rarity=op.pet,op.rarity
+        local pet,rarity,variant=op.pet,op.rarity,I.DefaultVariant
         if op.roll then
-            pet=M.pick(op.pool,op.pets,d,op.guarantee,op.roll)
+            local pool=if op.variantRoll then M.earnedPool(op.pool,op.pets,d) else op.pool
+            pet=M.pick(pool,op.pets,d,op.guarantee,op.roll)
             rarity=op.pets[pet].rarity
+            if op.variantRoll then variant=E.rollVariant(true,op.eventTime,op.variantRoll) or I.DefaultVariant end
         end
-        local count=(d.owned[pet] or 0)+1
+        local key=I.key(pet,variant,"Normal")
+        local entry=d.inventory.stacks[key]
+        local count=(if entry then entry.count else 0)+1
         assert(whole(count,1))
+        d.inventory.stacks[key]={species=pet,variant=variant,tier="Normal",count=count}
         d.tokens-=op.cost
-        d.owned[pet]=count
         d.awards[op.id]=pet
+        d.awardDetails[op.id]={species=pet,variant=variant,tier="Normal",key=key}
         d.dryRare=if rarity=="Rare" or rarity=="Mythic" then 0 else (d.dryRare or 0)+1
         d.dryChase=if rarity=="Mythic" then 0 else (d.dryChase or 0)+1
-    elseif op.kind=="equip" then
-        if op.pet~="" and not d.owned[op.pet] then return d end
-        d.equipped=op.pet
+    elseif op.kind=="equip" or op.kind=="equipSlots" then
+        local slots=if op.kind=="equip" then legacySlots(d,op.pet) else op.slots
+        if not slots then return d end
+        local result,ok=I.equip(d.inventory,slots)
+        if not ok then return d end
+        d.inventory=result
+    elseif op.kind=="fuse" then
+        local result,receipt=I.fuse(d.inventory,op.key,op.id)
+        if not receipt then return d end
+        d.inventory=result
     end
+    d.owned,d.equipped=mirror(d.inventory)
     d.receipts[op.id]=op.time
-    for id,t in pairs(d.receipts) do if t<op.time-86400*3 then d.receipts[id]=nil; d.awards[id]=nil end end
+    d.signatures[op.id]=signature
+    for id,t in pairs(d.receipts) do
+        if t<op.time-86400*3 then
+            d.receipts[id]=nil; d.awards[id]=nil; d.awardDetails[id]=nil; d.signatures[id]=nil; d.inventory.receipts[id]=nil
+        end
+    end
     return d
 end
 return M
