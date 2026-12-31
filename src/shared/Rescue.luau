@@ -1,22 +1,38 @@
 -- Pure state transitions. No clocks, remotes, Roblox objects or I/O.
 local R = {}
 function R.new()
-    return {flock={}, taken={}, seen={}, total=0,best=0,points=0, lastWave={}, trim=1, jumps=0}
+    return {flock={}, taken={}, seen={}, total=0,best=0,points=0, lastWave={}, trim=1, jumps=0,
+        gold={}, carriedGold={}, lastGold=0, daring=0, order=1, orderCount=0, rank=1, news={}}
 end
+R.Unlocks = {0,5,20,45,90,160}
 function R.setTrim(p,n)
-    if n==1 or (n==2 and p.total>=5) or (n==3 and p.total>=20) then
+    local need=type(n)=="number" and R.Unlocks[n]
+    if need and p.total>=need then
         p.trim=n
         return true
     end
     return false
 end
+-- Stars this trip pays before the crew multiplier.
+function R.worth(p,c)
+    local n,gold=#p.flock,0
+    for _ in pairs(p.carriedGold) do gold+=1 end
+    return n*(n+1)/2+p.daring+gold*c.GoldBonus, gold
+end
 function R.release(p,c,t,success)
     local n=#p.flock
     for _,id in ipairs(p.flock) do
         p.taken[id]=if success then t+c.Refill else nil
-        if success then p.seen[c.Spots[id].kind]=true end
+        if success then
+            p.seen[c.Spots[id].kind]=true
+            if p.carriedGold[id] then p.gold[c.Spots[id].kind]=true end
+        end
     end
+    -- A lost golden duckling can be tried again while its beam is still lit.
+    if not success and next(p.carriedGold) then p.lastGold=0 end
     table.clear(p.flock)
+    table.clear(p.carriedGold)
+    p.daring=0
     if success then
         p.total+=n
         p.best=math.max(n,p.best)
@@ -39,6 +55,24 @@ function R.validStep(last,x,y,z,t)
     if nextCredit < 0 or math.abs(y-last.y)>12+70*d then return false end
     return true,nextCredit
 end
+-- One authoritative capture path shared by physical contact and bounded pet skills.
+function R.canCapture(p,team,i)
+    local shiny=team.golden==i and p.lastGold~=team.goldNumber and p.taken[i]~=math.huge
+    return shiny or not p.taken[i],shiny
+end
+function R.capture(p,c,team,i)
+    local spot=c.Spots[i]
+    if not spot or #p.flock>=c.Limit then return nil end
+    local available,shiny=R.canCapture(p,team,i)
+    if not available then return nil end
+    p.taken[i]=math.huge
+    table.insert(p.flock,i)
+    if shiny then
+        p.carriedGold[i]=true
+        p.lastGold=team.goldNumber
+    end
+    return spot.kind,shiny
+end
 function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     local lane,along,side=c.locate(x,z)
     local r2=x*x+z*z
@@ -50,8 +84,15 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
     end
     if r2<=c.Bank^2 then
         if #p.flock>0 and y<15 then
+            local worth,gold=R.worth(p,c)
+            local lanes={}
+            for _,id in ipairs(p.flock) do
+                local from=c.Spots[id].lane
+                lanes[from]=(lanes[from] or 0)+1
+            end
             local n=R.release(p,c,t,true)
-            local score=(n*(n+1)/2)*(if t<team.untilTime then 2 else 1)
+            p.trip={n=n,gold=gold,lanes=lanes}
+            local score=worth*(if t<team.untilTime then 2 else 1)
             p.points+=score
             team.count+=n
             if team.count>=c.Goal then
@@ -74,19 +115,75 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
         p.lastWave[lane]=number
         if jump>=c.JumpClearance then
             p.jumps+=1
-            return "Leap",1
+            -- Clearing a wave with passengers raises the stakes, up to a cap so waiting never beats rescuing.
+            local gain=math.min(#p.flock,c.DaringCap-p.daring)
+            p.daring+=gain
+            return "Leap",gain,#p.flock
         end
         if shield and shield() then return "Shield",1 end
         return "Wave",R.release(p,c,t,false)
     end
     if #p.flock>=c.Limit or y>13 then return end
     for i,s in ipairs(c.Spots) do
-        if not p.taken[i] and (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
-            p.taken[i]=math.huge
-            table.insert(p.flock,i)
-            return "Found",s.kind
+        if (s.x-x)^2+(s.z-z)^2<=c.Radius^2 then
+            local kind,shiny=R.capture(p,c,team,i)
+            if kind then return "Found",kind,shiny end
         end
     end
     return
+end
+local function rankUp(p,c)
+    local rank=c.rank(p.points)
+    if rank>p.rank then
+        p.rank=rank
+        table.insert(p.news,{"Rank",rank})
+    end
+end
+-- Orders and ranks. Call once for every event returned by step.
+function R.progress(p,c,event,passengers)
+    local o,lane=c.order(p.order)
+    local add=0
+    if event=="Leap" then
+        if o.kind=="leap" and passengers>0 then add=1 end
+    elseif event=="Home" then
+        local trip=p.trip
+        if o.kind=="flock" then add=if trip.n>=o.need then 1 else 0
+        elseif o.kind=="rescue" then add=trip.n
+        elseif o.kind=="gold" then add=trip.gold
+        elseif o.kind=="lane" then add=trip.lanes[lane] or 0
+        elseif o.kind=="piers" then
+            local visited=0
+            for _ in pairs(trip.lanes) do visited+=1 end
+            add=if visited>=o.need then 1 else 0
+        end
+    end
+    p.orderCount+=add
+    if p.orderCount>=o.goal then
+        p.points+=o.reward
+        table.insert(p.news,{"Order",o.reward})
+        R.skip(p)
+    end
+    rankUp(p,c)
+end
+function R.skip(p)
+    p.order+=1
+    p.orderCount=0
+end
+-- Two different players home within a few seconds, each with a real flock, both earn the same bonus. Each arrival pairs once.
+-- Returns the partner so the server can refresh their screen.
+function R.buddy(p,c,team,t,n)
+    if n<c.BuddyFlock then return nil end
+    local last=team.last
+    if not last or last.p==p or t-last.t>c.BuddyWindow then
+        team.last={p=p,t=t}
+        return nil
+    end
+    team.last=nil
+    for _,who in ipairs({p,last.p}) do
+        who.points+=c.BuddyStars
+        table.insert(who.news,{"Buddy",c.BuddyStars})
+        rankUp(who,c)
+    end
+    return last.p
 end
 return R

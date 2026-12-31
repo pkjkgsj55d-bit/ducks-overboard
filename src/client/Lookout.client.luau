@@ -8,9 +8,11 @@ local Select=game:GetService("GuiService")
 local Debris=game:GetService("Debris")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
+local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
 local Net=Rep:WaitForChild("Dock")
 local feedback=Net:WaitForChild("Feedback")
 local trimEvent=Net:WaitForChild("Trim")
+local swapEvent=Net:WaitForChild("Swap")
 while not Net:GetAttribute("Epoch") do task.wait(.1) end
 local epoch=Net:GetAttribute("Epoch")
 local function now() return workspace:GetServerTimeNow()-epoch end
@@ -115,19 +117,35 @@ book.Position=UDim2.fromScale(.5,.5)
 book.Visible=false
 book.Name="RescueLog"
 book.ZIndex=10
+book.Active=true
 local bs=scale(book)
 local bookTarget=1
 line(book,21,15,30,3,gold)
 txt(book,21,21,298,16,"EXPEDITION   /   RESCUE",10,mint,true,Enum.Font.GothamMedium)
 txt(book,21,40,308,30,"Flock journal",23,cream,true,Enum.Font.GothamBlack)
 local close=button(book,354,20,65,48,"CLOSE",cream)
-local infoPlate=box(book,20,76,400,28,hex("081B2A"),7)
+-- Keep the journal's controls comfortably sized; long contents scroll independently.
+local pageHeight=608
+local page=make(book,"ScrollingFrame",{
+    Position=U(0,77),Size=UDim2.new(1,0,1,-87),CanvasSize=U(0,pageHeight),BackgroundTransparency=1,
+    BorderSizePixel=0,ScrollBarThickness=5,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,
+})
+local infoPlate=box(page,20,0,400,28,hex("081B2A"),7)
 stroke(infoPlate,hex("5D8599"),.72)
 local info=txt(infoPlate,8,0,384,28,"",12,gold,true,Enum.Font.GothamBold)
+local rankInfo=txt(page,20,31,400,26,"",13,gold,true,Enum.Font.GothamMedium)
+local orderCard=glass(page,20,62,400,86,10)
+line(orderCard,9,11,3,65,gold)
+txt(orderCard,20,6,265,17,"CURRENT ORDER",11,mint,true,Enum.Font.GothamMedium)
+local orderName=txt(orderCard,20,23,270,28,"",14,cream,true,Enum.Font.GothamBlack)
+local orderTip=txt(orderCard,20,53,270,28,"",11,mutedText,true,Enum.Font.GothamMedium)
+local swap=button(orderCard,303,20,85,47,"SWAP",cream)
+swap.Activated:Connect(function() swapEvent:FireServer() end)
+txt(page,20,154,400,22,"RESCUE COLLECTION   /   EIGHT SPECIES",11,mint,true,Enum.Font.GothamMedium)
 local icons={}
 for i,b in ipairs(C.Birds) do
-    local x,y=20+(i-1)%4*102,115+math.floor((i-1)/4)*61
-    local tile=box(book,x,y,94,55,hex("0E2639"),9)
+    local x,y=20+(i-1)%4*102,178+math.floor((i-1)/4)*61
+    local tile=box(page,x,y,94,55,hex("0E2639"),9)
     grad(tile,hex("284A5F"),hex("0B2233"),100)
     local trim=stroke(tile,hex("668A9B"),.7)
     local body=box(tile,31,15,26,13,mid,7)
@@ -136,19 +154,24 @@ for i,b in ipairs(C.Birds) do
     local eye=box(tile,52,11,3,3,ink,2)
     icons[i]={body,txt(tile,4,31,86,19,"?",11,cream),head,beak,eye,trim}
 end
-line(book,21,246,30,3,gold)
-txt(book,59,235,350,24,"DUCK HATS   /   unlocked by rescues",12,mutedText,true)
+txt(page,20,298,400,20,"Gold border = golden version rescued",11,gold,true,Enum.Font.GothamMedium)
+line(page,21,329,30,3,gold)
+txt(page,59,318,350,24,"DUCK HATS   /   unlocked by rescues",12,mutedText,true)
 local styles={}
-local unlocks={0,5,20}
-for i=1,3 do
-    styles[i]=button(book,20+(i-1)*135,260,128,43,"",cream)
+for i in ipairs(C.Hats) do
+    styles[i]=button(page,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream)
     styles[i].Activated:Connect(function()
-        if (player:GetAttribute("Saved") or 0)>=unlocks[i] then trimEvent:FireServer(i) end
+        if (player:GetAttribute("Saved") or 0)>=Unlocks[i] then trimEvent:FireServer(i) end
     end)
 end
-local sound=button(book,20,317,195,46,"Audio • On",mint)
-local effects=button(book,225,317,195,46,"Effects • Full",mint)
-local save=txt(book,20,371,400,29,"",12,mutedText,true,Enum.Font.GothamMedium)
+local sound=button(page,20,458,195,46,"Audio • On",mint)
+local effects=button(page,225,458,195,46,"Effects • Full",mint)
+local save=txt(page,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
+line(page,21,542,30,3,gold)
+txt(page,59,533,345,22,"HOW STARS WORK",11,mint,true,Enum.Font.GothamMedium)
+txt(page,20,555,400,16,"Longer lines pay more. Six ducks = 21 stars.",11,cream,true)
+txt(page,20,571,400,16,"Jump a wave with ducks: +1 star for each.",11,cream,true)
+txt(page,20,587,400,16,"Golden duck +8. Home together, 3+ each: +3.",11,cream,true)
 local muted=false
 sound.Activated:Connect(function()
     muted=not muted
@@ -196,9 +219,14 @@ Input.InputBegan:Connect(function(input,consumed)
 end)
 local function resize()
     local v=gui.AbsoluteSize
-    local s=math.clamp(math.min((v.X-18)/338,v.Y/440),.60,.90)
+    if v.X<24 or v.Y<24 then return end
+    local s=math.clamp(math.min((v.X-18)/338,v.Y/440),math.min(.60,(v.X-18)/338),.90)
     ts.Scale,zs.Scale=s,s
-    bookTarget=math.clamp(math.min((v.X-18)/440,(v.Y-12)/410),.47,1.02)
+    -- Scroll the journal instead of reducing its controls to tiny phone targets.
+    bookTarget=math.clamp((v.X-18)/440,.47,if v.Y<430 then .94 else 1.02)
+    local h=math.clamp((v.Y-16)/bookTarget,260,570)
+    bookTarget=math.min(bookTarget,(v.Y-16)/h)
+    book.Size=U(440,h)
     bs.Scale=bookTarget
     center(toast,9+76*s)
     toastRest=toast.Position
@@ -215,17 +243,34 @@ local function play(name,pitch,volume,spatial)
     s:Play()
     Debris:AddItem(s,3)
 end
-local expiry=0
-local function pop(message,bg)
+-- Short messages take turns. A wave loss always cuts in, a pickup never hides something bigger.
+local expiry,shownAt,busy=0,0,false
+local waiting={}
+local function present(message,bg)
     notice.Text=message
     toastStripe.BackgroundColor3=bg
     notice.TextColor3=bg:Lerp(cream,.45)
     toast.Visible=true
-    expiry=now()+1.65
+    shownAt=now()
+    expiry=shownAt+(if #waiting>0 then 1.2 else 1.65)
     if not player:GetAttribute("LowFX") then
         toast.Position=toastRest-UDim2.fromOffset(0,5)
         animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
     end
+end
+local function pop(message,bg,priority)
+    local showing=toast.Visible and now()<expiry
+    if priority=="now" then
+        table.clear(waiting)
+    elseif showing and busy then
+        if priority~="quiet" and #waiting<4 then
+            table.insert(waiting,{message,bg})
+            expiry=math.min(expiry,shownAt+1.2)
+        end
+        return
+    end
+    busy=priority~="quiet"
+    present(message,bg)
 end
 local function confetti()
     if player:GetAttribute("LowFX") then return end
@@ -242,8 +287,14 @@ end
 local banks=0
 feedback.OnClientEvent:Connect(function(event,n,score)
     if event=="Found" then
-        pop(C.Birds[n].name.." joined the flock!",hex(C.Birds[n].color):Lerp(cream,.35))
-        play("volume_slider.ogg",1.25+n*.08,.34,true)
+        local bird=C.Birds[n]
+        if score then
+            pop("Golden "..bird.name.."! Get it home",gold)
+            play("volume_slider.ogg",2.1,.45,true)
+        else
+            pop(bird.name.." joined the flock!",hex(bird.color):Lerp(cream,.35),"quiet")
+            play("volume_slider.ogg",1.25+n*.08,.34,true)
+        end
     elseif event=="Home" then
         banks+=1
         pop(string.format("%d rescued     +%d stars",n,score),mint)
@@ -253,16 +304,39 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         pop("Sanctuary caught the wave! Flock safe",mint)
         play("volume_slider.ogg",.92,.34,true)
     elseif event=="Leap" then
-        pop("Clean jump!",mint)
+        pop(if n>0 then string.format("Clean jump!  +%d if you get home",n) else "Clean jump!",mint)
         play("action_jump.mp3",1.5,.34,true)
-    else
-        pop(if n>0 then "Washed back! Flock scattered" else "Back on dry land!",red)
+    elseif event=="Order" then
+        pop("Order done!     +"..n.." stars",gold)
+        play("volume_slider.ogg",2.2,.4,false)
+    elseif event=="Buddy" then
+        pop("Home together!     +"..n.." stars",hex("FF8194"))
+    elseif event=="Rank" then
+        pop("New rank: "..C.Ranks[n].name.."!",hex(C.Ranks[n].color))
+        play("volume_slider.ogg",1.6,.45,false)
+        confetti()
+    elseif event=="Splash" or event=="Wave" then
+        pop(if n>0 then "Washed back! Flock scattered" else "Back on dry land!",red,"now")
         play("impact_water.mp3",1.18,.4,true)
     end
 end)
+local function currentOrder()
+    local o,_,words=C.order(player:GetAttribute("Order") or 1)
+    if o.goal>1 then words..="  "..(player:GetAttribute("OrderCount") or 0).."/"..o.goal end
+    return words,o
+end
 local function refreshBook(total)
-    info.Text=string.format("%d rescued    /    %d stars    /    best trip %d",total,player:GetAttribute("Score") or 0,player:GetAttribute("Best") or 0)
+    local points=player:GetAttribute("Score") or 0
+    info.Text=string.format("%d rescued    /    %d stars    /    best trip %d",total,points,player:GetAttribute("Best") or 0)
+    local rank=C.rank(points)
+    local nextRank=C.Ranks[rank+1]
+    rankInfo.TextColor3=hex(C.Ranks[rank].color)
+    rankInfo.Text=C.Ranks[rank].name..(if nextRank then "    /    "..nextRank.need-points.." stars to "..nextRank.name else "    /    top rank!")
+    local words,o=currentOrder()
+    orderName.Text=words.."   +"..o.reward
+    orderTip.Text=o.tip
     local mask=player:GetAttribute("Album") or ""
+    local golden=player:GetAttribute("GoldAlbum") or ""
     for i,b in ipairs(C.Birds) do
         local got=mask:sub(i,i)=="1"
         local color=if got then hex(b.color) else hex("365064")
@@ -271,29 +345,59 @@ local function refreshBook(total)
         icons[i][4].BackgroundColor3=if got then gold else hex("6B7781")
         icons[i][2].Text=if got then b.name else ({"Pier","Pier","Poppy","Honey","Lilac","Bluebell","Side dock","Far end"})[i]
         icons[i][2].TextColor3=if got then cream else mutedText
-        icons[i][6].Color=if got then color else hex("668A9B")
-        icons[i][6].Transparency=if got then .25 else .7
+        local isGolden=golden:sub(i,i)=="1"
+        icons[i][6].Color=if isGolden then gold elseif got then color else hex("668A9B")
+        icons[i][6].Thickness=if isGolden then 2.5 else 1
+        icons[i][6].Transparency=if isGolden then .06 elseif got then .25 else .7
     end
     for i,b in ipairs(styles) do
-        b.BackgroundColor3=if player:GetAttribute("Trim")==i then gold elseif total>=unlocks[i] then cream else hex("294557")
-        b.Text=if total>=unlocks[i] then ({"Plain","Visor","Crown"})[i] else ({"","Visor","Crown"})[i].." at "..unlocks[i]
-        b.TextColor3=if total>=unlocks[i] then ink else mutedText
+        local open=total>=Unlocks[i]
+        b.BackgroundColor3=if player:GetAttribute("Trim")==i then gold elseif open then cream else hex("294557")
+        b.Text=if open then C.Hats[i] else C.Hats[i].." at "..Unlocks[i]
+        b.TextColor3=if open then ink else mutedText
     end
     local mode=player:GetAttribute("Storage")
     save.Text=if mode=="Online" then "Progress saves automatically" elseif mode=="Save delayed" then "Save delayed • stay connected" else (mode or "Joining").."  /  progress lasts this session"
 end
 local lastAlert=""
+local lastGold,wasBright=0,false
 local lastClose=0
 local function render()
     local t=now()
-    if t>=expiry then toast.Visible=false end
+    if t>=expiry then
+        local item=table.remove(waiting,1)
+        if item then
+            busy=true
+            present(item[1],item[2])
+        else
+            toast.Visible=false
+        end
+    end
     local total=player:GetAttribute("Saved") or 0
     if book.Visible then refreshBook(total) end
     local kinds={}
     for id in (player:GetAttribute("Flock") or ""):gmatch("%d+") do table.insert(kinds,tonumber(id)) end
     for i,v in ipairs(pips) do v.BackgroundColor3=if kinds[i] then hex(C.Birds[kinds[i]].color) else hex("294557") end
+    -- Keep the golden arrival out of the first lesson.
+    local goldSpot,goldLeft,goldNumber=C.golden(t)
+    local goldOpen=goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
+    local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
+    if goldOpen and lastGold~=goldNumber then
+        lastGold=goldNumber
+        if goldLeft>8 then
+            pop("Golden duck on "..goldLane.name.." pier!",gold)
+            play("volume_slider.ogg",2.1,.3,false)
+        end
+    end
     local boost=(Net:GetAttribute("Bright") or 0)-t
     local reward=if boost>0 then "2x stars  "..math.ceil(boost).."s" else "Crew  "..(Net:GetAttribute("Tally") or 0).."/"..C.Goal
+    if (boost>0)~=wasBright then
+        wasBright=boost>0
+        if wasBright then
+            pop("Crew goal! Double stars",gold)
+            confetti()
+        end
+    end
     tally.Text=string.format("%d safe    •    %d stars    •    %s",total,player:GetAttribute("Score") or 0,reward)
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root then return end
@@ -304,11 +408,12 @@ local function render()
     local title,tip="Find a duck on any pier","Walk up to bring it along"
     local danger=false
     if count>0 then
-        title=if count==C.Limit then "Full flock! Head home" else count.."/"..C.Limit.."   •   Back to the ring"
+        title=if count==C.Limit then "Full flock! Head home" else count.."/"..C.Limit.."   •   "
+            ..(if banks==0 then "Back to the ring" else (player:GetAttribute("Worth") or 0).." stars at risk")
         tip=if banks==0 then "Turn around to rescue your flock" else "Go further for more stars"
     elseif banks>0 then
-        title="Choose your next pier"
-        tip=if total<5 then "Rescue 5 to unlock the visor" else "Find every color • open Flock"
+        title=if goldOpen then "Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s" else "Choose your next pier"
+        tip=currentOrder()
     end
     if r>C.Bank then
         local velocity=root.AssemblyLinearVelocity
@@ -343,7 +448,7 @@ local function render()
     pulse.BackgroundColor3=if danger then red else mint
     topEdge.Color=if danger then red else hex("6F9CB1")
     topEdge.Transparency=if danger then .1 else .56
-    if danger then toast.Visible=false end
+    -- The distinct danger stripe keeps jump instructions visible without dismissing queued feed.
 end
 task.spawn(function()
     while gui.Parent do render(); task.wait(.05) end

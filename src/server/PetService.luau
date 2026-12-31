@@ -7,6 +7,8 @@ local Players=game:GetService("Players")
 local C=require(Rep.Shared.Config)
 local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
+local R=require(Rep.Shared.Rescue)
+local crew
 local Pet={}
 local Net=Rep.Dock
 local states={}
@@ -129,7 +131,7 @@ local function candidates(p,center,radius)
  for i,spot in ipairs(C.Spots) do
    local v=Vector3.new(spot.x,9,spot.z)
    local distance=(v-center).Magnitude
-   if not p.taken[i] and distance<=radius then table.insert(out,{id=i,pos=v,dist=distance}) end
+   if R.canCapture(p,crew,i) and distance<=radius then table.insert(out,{id=i,pos=v,dist=distance}) end
  end
  table.sort(out,function(a,b) return a.dist<b.dist end)
  return out
@@ -148,8 +150,7 @@ local function capture(p,center,radius,max,points,practice)
  local n=0
  for _,target in ipairs(candidates(p,center,radius)) do
    if #p.flock>=C.Limit or n>=max then break end
-   if not p.taken[target.id] then
-     p.taken[target.id]=math.huge; table.insert(p.flock,target.id)
+   if R.capture(p,C,crew,target.id) then
      table.insert(points,target.pos); n+=1
    end
  end
@@ -233,7 +234,8 @@ function Pet.tick(pl,p,sync)
  if (v-s.anchor).Magnitude>45 then Pet.cancel(pl); return end
  if t>=s.expires then finish(pl,p,s,id,v,v,true,sync) end
 end
-function Pet.install(roster,sync)
+function Pet.install(roster,sync,sharedCrew)
+ crew=sharedCrew
  -- Two readable, non-colliding altar sculptures. Only the server grants hatch awards.
  local holder=Instance.new("Folder"); holder.Name="PetEggs"; holder.Parent=workspace
  local function sculpt(parent,name,size,cf,color,material,shape)

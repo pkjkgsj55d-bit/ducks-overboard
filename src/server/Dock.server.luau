@@ -35,6 +35,46 @@ local function signal(player,p,key)
         end)
     end
 end
+local function rankTag(player,p)
+    local head=p.character and p.character:FindFirstChild("Head")
+    if not head then return end
+    local tag=head:FindFirstChild("CrewRank")
+    if not tag then
+        tag=Instance.new("BillboardGui")
+        tag.Name="CrewRank"
+        tag.Size=UDim2.fromScale(5,.9)
+        tag.StudsOffsetWorldSpace=Vector3.new(0,3.1,0)
+        tag.MaxDistance=60
+        tag.PlayerToHideFrom=player
+        local word=Instance.new("TextLabel")
+        word.Name="Word"
+        word.Size=UDim2.fromScale(1,1)
+        word.BackgroundTransparency=1
+        word.TextScaled=true
+        word.Font=Enum.Font.GothamBold
+        word.TextStrokeTransparency=.35
+        word.TextStrokeColor3=Color3.fromHex("10334B")
+        word.Parent=tag
+        tag.Parent=head
+    end
+    local rank=C.Ranks[p.rank]
+    tag.Word.Text=rank.name
+    tag.Word.TextColor3=Color3.fromHex(rank.color)
+end
+local function scoreboard(player,p)
+    local board=player:FindFirstChild("leaderstats")
+    if not board then
+        board=Instance.new("Folder")
+        board.Name="leaderstats"
+        for _,name in ipairs({"Rescued","Stars"}) do
+            local value=Instance.new("IntValue")
+            value.Name=name
+            value.Parent=board
+        end
+        board.Parent=player
+    end
+    board.Rescued.Value,board.Stars.Value=p.total,p.points
+end
 local function bits(data,count)
     local t={}
     for i=1,count do t[i]=if data[i] then "1" else "0" end
@@ -42,14 +82,35 @@ local function bits(data,count)
 end
 local function sync(player,p)
     local flock={}
-    for i,id in ipairs(p.flock) do flock[i]=tostring(C.Spots[id].kind) end
+    for i,id in ipairs(p.flock) do
+        flock[i]=tostring(C.Spots[id].kind)..(if p.carriedGold[id] then "g" else "")
+    end
+    -- 0 waiting, 1 refilling, 2 in this player's flock
+    local spots={}
+    for i=1,#C.Spots do spots[i]=if p.taken[i]==math.huge then "2" elseif p.taken[i] then "1" else "0" end
     player:SetAttribute("Flock",table.concat(flock,","))
-    player:SetAttribute("Taken",bits(p.taken,#C.Spots))
+    player:SetAttribute("Taken",table.concat(spots))
     player:SetAttribute("Album",bits(p.seen,#C.Birds))
     player:SetAttribute("Saved",p.total)
     player:SetAttribute("Score",p.points)
     player:SetAttribute("Best",p.best)
     player:SetAttribute("Trim",p.trim)
+    player:SetAttribute("GoldAlbum",bits(p.gold,#C.Birds))
+    player:SetAttribute("GoldDone",p.lastGold)
+    player:SetAttribute("Worth",(R.worth(p,C)))
+    player:SetAttribute("Order",p.order)
+    player:SetAttribute("OrderCount",p.orderCount)
+    scoreboard(player,p)
+end
+local function tellNews(player,p)
+    if #p.news==0 then return end
+    for _,item in ipairs(p.news) do
+        if item[1]=="Rank" then rankTag(player,p) end
+        signal(player,p,item[1])
+        Net.Feedback:FireClient(player,item[1],item[2])
+    end
+    table.clear(p.news)
+    sync(player,p)
 end
 local function dock(p,root,t)
     root.AssemblyLinearVelocity=Vector3.zero
@@ -76,6 +137,7 @@ local function prepare(player,p,model)
         R.release(p,C,now(),false)
         sync(player,p)
         signal(player,p,"Spawn")
+        rankTag(player,p)
     end
     return root,human
 end
@@ -90,23 +152,26 @@ local function update(player,p,t)
     local ok,credit=R.validStep(p.last,x,y,z,t)
     if not ok or y>23 then
         Pet.cancel(player)
-        R.release(p,C,t,false)
+        local lost=R.release(p,C,t,false)
         dock(p,root,t)
         sync(player,p)
-        Net.Feedback:FireClient(player,"Splash",0)
+        Net.Feedback:FireClient(player,"Splash",lost)
         return
     end
     local previous=p.last
     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
     if human.FloorMaterial~=Enum.Material.Air and y>=7 and y<11 then p.ground=y end
-    local jump=y-(p.ground or 9)
+    -- Every walkable surface is at C.Floor, so body size gives a safe standing height for any avatar.
+    local legs=if human.RigType==Enum.HumanoidRigType.R6 then 2+human.HipHeight else human.HipHeight
+    local jump=y-(p.ground or C.Floor+root.Size.Y/2+legs)
     if jump>1 then
         p.inAirSince=p.inAirSince or t
         if t-p.inAirSince>.95 then
             Pet.cancel(player)
-            R.release(p,C,t,false)
+            local lost=R.release(p,C,t,false)
             dock(p,root,t)
             sync(player,p)
+            Net.Feedback:FireClient(player,"Splash",lost)
             return
         end
     else p.inAirSince=nil end
@@ -123,6 +188,8 @@ local function update(player,p,t)
     end
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
+    R.progress(p,C,event,if event=="Leap" then score else 0)
+    if event=="Home" then R.buddy(p,C,crew,t,value) end
     sync(player,p)
     Net.Feedback:FireClient(player,event,value,score)
 end
@@ -132,10 +199,17 @@ Net.Trim.OnServerEvent:Connect(function(player,index)
     p.nextTrim=now()+.4
     if typeof(index)=="number" and R.setTrim(p,index) then player:SetAttribute("Trim",p.trim) end
 end)
+Net.Swap.OnServerEvent:Connect(function(player)
+    local p=roster[player]
+    if not p or not p.ready or now()<p.nextSwap then return end
+    p.nextSwap=now()+.6
+    R.skip(p)
+    sync(player,p)
+end)
 local function join(player)
     if roster[player] then return end
     local p=R.new()
-    p.waitUntil,p.nextTrim,p.trips,p.logged=0,0,0,{}
+    p.waitUntil,p.nextTrim,p.nextSwap,p.trips,p.logged=0,0,0,0,{}
     roster[player]=p
     -- Hold a newly spawned character only for the duration of a live profile load.
     local held
@@ -156,7 +230,7 @@ local function join(player)
     sync(player,p)
     p.ready=true
 end
-Pet.install(roster,sync)
+Pet.install(roster,sync,crew)
 Players.PlayerAdded:Connect(join)
 for _,pl in ipairs(Players:GetPlayers()) do task.spawn(join,pl) end
 local pending=0
@@ -164,6 +238,7 @@ Players.PlayerRemoving:Connect(function(player)
     local p=roster[player]
     roster[player]=nil
     if p then
+        if crew.last and crew.last.p==p then crew.last=nil end
         if p.onPart then p.onPart:Disconnect() end
         pending+=1
         Pet.leave(player)
@@ -194,8 +269,14 @@ Run.Heartbeat:Connect(function()
     local t=now()
     if t-last<1/30 then return end
     last=t
+    local spot,_,number=C.golden(t)
+    crew.golden,crew.goldNumber=spot,number
     for pl,p in pairs(roster) do
         if p.ready then update(pl,p,t) end
+    end
+    -- After every player has moved, so a shared bonus reaches both screens together.
+    for pl,p in pairs(roster) do
+        if p.ready then tellNews(pl,p) end
     end
 end)
 print("[Ducks] Server ready",#C.Spots)

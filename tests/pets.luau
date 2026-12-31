@@ -110,5 +110,48 @@ test("malformed weight pools reject instead of silently changing odds",function(
     }) do eq(pcall(Rules.roll,pool,1),false) end
 end)
 
+test("shared contact and skill capture preserves golden refill, dedup and flock cap",function()
+    local C=require("../src/shared/Config")
+    local R=require("../src/shared/Rescue")
+    local a,b=R.new(),R.new()
+    local id,_,number=C.golden(C.GoldFirst)
+    assert(id and number>0)
+    local team={count=0,untilTime=0,golden=id,goldNumber=number}
+    -- A golden arrival refreshes a cooling ordinary duck, not one already in hand.
+    a.taken[id]=C.GoldFirst+C.Refill
+    local can,shiny=R.canCapture(a,team,id)
+    eq(can,true); eq(shiny,true)
+    local kind,gold=R.capture(a,C,team,id)
+    eq(kind,C.Spots[id].kind); eq(gold,true)
+    eq(a.carriedGold[id],true); eq(a.lastGold,number)
+    eq(R.capture(a,C,team,id),nil); eq(#a.flock,1)
+    -- Another player can collect the same scheduled golden bird independently.
+    local _,personal=R.capture(b,C,team,id)
+    eq(personal,true)
+    local worth,golden=R.worth(a,C)
+    eq(worth,1+C.GoldBonus); eq(golden,1)
+    -- Banking pays the special stars, but only the physical duck count earns pet tokens.
+    local event,n,score=R.step(a,C,team,C.GoldFirst+.1,0,9,0,0)
+    eq(event,"Home"); eq(n,1); eq(score,1+C.GoldBonus)
+    eq(a.gold[kind],true); eq(a.total,1); eq(#a.flock,0)
+    eq(next(a.carriedGold),nil); eq(R.capture(a,C,team,id),nil)
+    local wallet=Rules.apply(nil,40,op("capture-bank","earn",{amount=n*8}))
+    eq(wallet.tokens,48); assert(score~=n*8,"stars and tokens must stay separate")
+    R.refresh(a,C.GoldFirst+.1+C.Refill)
+    local ordinary,stillGolden=R.capture(a,C,team,id)
+    eq(ordinary,kind); eq(stillGolden,false)
+    -- Losing an unbanked golden bird lets that player retry during its schedule.
+    eq(R.release(b,C,C.GoldFirst+.2,false),1)
+    eq(b.lastGold,0)
+    local _,retry=R.capture(b,C,team,id)
+    eq(retry,true)
+    for index in ipairs(C.Spots) do
+        if #b.flock<C.Limit and index~=id then R.capture(b,C,team,index) end
+    end
+    eq(#b.flock,C.Limit)
+    for index in ipairs(C.Spots) do eq(R.capture(b,C,team,index),nil) end
+    eq(R.capture(b,C,team,0),nil)
+end)
+
 print(string.format("Pet checks: %d/%d passed",cases-failures,cases))
 assert(failures==0,"pet test failures")
