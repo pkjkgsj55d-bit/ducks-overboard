@@ -68,3 +68,12 @@ Stealing, trading, paid luck, daily streaks, restock timers and penalties for le
 5. After ten minutes, what would they do next? If the answer is "nothing", change the route before adding rewards.
 
 Watch the frame rate too. The lagoon adds up to 24 small moving ducks, or 12 with Light effects.
+
+## Sprint, fatigue and shift lock
+
+- **Sprint:** 28 studs/s against 20 walking. About 5.5 s of running from full, or 3.5 s with six ducks, so a big flock is a real choice.
+- **Fatigue:** at empty the player is winded and slows to 16 until 35% has recovered. That is still faster than a breaker (14). Rest is faster standing still, and twice as fast inside the ring.
+- **Authority:** the server runs the same rules in `src/shared/Stamina.luau`, sets the speed and widens its movement check only while sprinting is allowed. The client can only ask.
+- **Shift lock:** custom, on Ctrl, because Shift is sprint. It releases for menus, the journal, hatch scenes and the Roblox menu.
+- Tune everything at the top of `Stamina.luau`.
+- Not yet tested in Studio: feel, camera behavior, real latency and phone button reach.
