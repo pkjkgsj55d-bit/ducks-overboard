@@ -128,20 +128,45 @@ for i,index in ipairs({1,2,4}) do
     table.insert(storm.bridges,bridge("storm_bridge_"..i,storm.x,storm.z,d,93,distance-r+5,32))
     table.insert(storm.routes,table.freeze({dx=d.dx,dz=d.dz,span=80,start=255,finish=103}))
 end
-for _,zone in ipairs({outer,storm}) do
+-- Later districts are physically separate with three supported rescue lanes.
+local function later(id,title,x,z,palette,hubTitle,routeTitles,spacing,radius)
+    local zone={id=id,title=title,x=x,z=z,
+        sea={minX=x-380,maxX=x+380,minZ=z-340,maxZ=z+340},
+        bounds={minX=x-spacing-radius,maxX=x+spacing+radius,minZ=z-spacing-radius,maxZ=z+98},
+        spawn={x=x,z=z},islands={},bridges={},routes={}}
+    table.insert(zone.islands,island(id.."_hub",hubTitle,x,z,96,palette,0))
+    for i,index in ipairs({1,2,4}) do
+        local d=dirs[index]
+        table.insert(zone.islands,island(id.."_"..d.name,routeTitles[i],x+d.dx*spacing,z+d.dz*spacing,radius,palette,i))
+        table.insert(zone.bridges,bridge(id.."_bridge_"..i,x,z,d,93,spacing-radius+6,32))
+        table.insert(zone.routes,table.freeze({dx=d.dx,dz=d.dz,span=80,start=spacing+radius,finish=103}))
+    end
+    return zone
+end
+local ember=later("embervault","Embervault Foundry",4800,1200,"ember","Sunforge Exchange",
+    {"Crimson Crucible","Cinder Crown","Molten Monolith"},186,72)
+local aurora=later("aurora","Aurora Sanctuary",7900,1200,"aurora","Prismatic Exchange",
+    {"Northlight Garden","Starfall Spire","Glacier Grove"},205,78)
+M.ZoneOrder=table.freeze({"outer","stormglass","embervault","aurora"})
+M.StageOrder=table.freeze({"starter","stormglass","embervault","aurora"})
+for _,zone in ipairs({outer,storm,ember,aurora}) do
     table.freeze(zone.islands); table.freeze(zone.bridges); table.freeze(zone.routes)
     table.freeze(zone.sea); table.freeze(zone.bounds); table.freeze(zone.spawn); table.freeze(zone)
 end
-M.Zones=table.freeze({outer=outer,stormglass=storm})
+M.Zones=table.freeze({outer=outer,stormglass=storm,embervault=ember,aurora=aurora})
 M.Gates=table.freeze({
     table.freeze({id="main2_gate",from="starter",to="stormglass",x=-110,z=-192,nx=1,nz=0,
-        width=24,height=28,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
+        width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
     table.freeze({id="main1_ferry",from="starter",to="outer",x=-5,z=101,nx=0,nz=1,
         width=12,height=12,requiresEarnedUnlock=false,title="OUTER HARBOR FERRY"}),
     table.freeze({id="outer_ferry_back",from="outer",to="starter",x=-22,z=outer.z,nx=-1,nz=0,
         width=14,height=14,requiresEarnedUnlock=false,title="STARTER HARBOR FERRY"}),
     table.freeze({id="storm_return",from="stormglass",to="starter",x=1680,z=1228,nx=0,nz=1,
-        width=36,height=34,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
+        width=36,height=34,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
+    table.freeze({id="ember_gate",from="stormglass",to="embervault",x=1718,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="EMBERVAULT GATE"}),
+    table.freeze({id="ember_return",from="embervault",to="stormglass",x=4762,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO STORMGLASS"}),
+    table.freeze({id="aurora_gate",from="embervault",to="aurora",x=4838,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="AURORA GATE"}),
+    table.freeze({id="aurora_return",from="aurora",to="embervault",x=7862,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO EMBERVAULT"}),
 })
 M.StarterArrival=table.freeze({x=0,z=0})
 M.WaveClasses=table.freeze({

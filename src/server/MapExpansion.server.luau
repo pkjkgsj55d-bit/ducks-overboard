@@ -63,6 +63,8 @@ local palettes={
     mangrove={land="EBD3A0",inner="6DCD7D",water="4DD8BB",trim="24CA9D",rock="A0BC84"},
     moon={land="F0D2C2",inner="C4ACDF",water="75DBE0",trim="AC7CF0",rock="A9A6C9"},
     storm={land="8B9CE4",inner="626BC0",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
+    ember={land="E39578",inner="9D4945",water="F5A866",trim="FFE088",rock="76403E"},
+    aurora={land="B5DFF3",inner="7EDBD0",water="75BBF3",trim="AAF9FA",rock="6B8DB7"},
 }
 local function shelter(parent,x,z,tint,storm)
     disc(parent,"Rest pavilion inlay",x,6.06,z,9,.08,tint,false)
@@ -121,6 +123,17 @@ local function landmark(parent,p,pal,zone)
             board(parent,"Moon lookout pillar",lx+sideX*s*5,11,lz+sideZ*s*5,2,10,2,"A6A0C9",false)
         end
         beam(parent,"Moon lookout crossbeam",V(lx-sideX*6,16,lz-sideZ*6),V(lx+sideX*6,16,lz+sideZ*6),1.8,pal.trim,Enum.Material.Metal)
+    elseif p.palette=="ember" then
+        for s=-1,1 do
+            local fx,fz=lx+sideX*s*14,lz+sideZ*s*14
+            disc(parent,"Forge ember pedestal",fx,7,fz,5,2,pal.rock,false,Enum.Material.Slate)
+            crystal(parent,fx,fz,pal.trim,18-4*math.abs(s))
+        end
+    elseif p.palette=="aurora" then
+        for s=-1,1 do
+            local fx,fz=lx+sideX*s*12,lz+sideZ*s*12
+            crystal(parent,fx,fz,pal.trim,19-5*math.abs(s))
+        end
     else
         for s=-1,1 do crystal(parent,lx+sideX*s*8,lz+sideZ*s*8,pal.trim,15-2*math.abs(s)) end
     end
@@ -130,9 +143,9 @@ local function buildZone(zone)
     local sea=zone.sea
     local w,d=sea.maxX-sea.minX,sea.maxZ-sea.minZ
     local cx,cz=(sea.maxX+sea.minX)/2,(sea.maxZ+sea.minZ)/2
-    local isStorm=zone.id=="stormglass"
+    local isStorm=zone.id~="outer"
     -- Main1 shares the original water sheet; no coplanar Z-fighting.
-    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,"349EE4",false) end
+    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,if zone.id=="embervault" then "B85D60" elseif zone.id=="aurora" then "4596B8" else "349EE4",false) end
     local bottom=board(model,"Wade floor",cx,1.1,cz,w,1,d,"CBB99D",true)
     bottom.Transparency=1
     for _,p in ipairs(zone.islands) do
@@ -146,7 +159,7 @@ local function buildZone(zone)
         if p.route~=0 then
             local d0=zone.routes[p.route]
             local size=if d0.dx==0 then V(18,.055,p.r*1.7) else V(p.r*1.7,.055,18)
-            part(island,"Central route inlay",V(p.x,6.10,p.z),size,if isStorm then "9A9FF1" else "E9B980",false,Enum.Material.WoodPlanks)
+            part(island,"Central route inlay",V(p.x,6.10,p.z),size,if zone.id=="stormglass" then "9A9FF1" elseif isStorm then pal.trim else "E9B980",false,Enum.Material.WoodPlanks)
         end
         for i=0,7 do
             local a=(i+.5)*math.pi/4
@@ -158,7 +171,7 @@ local function buildZone(zone)
     end
     for _,b in ipairs(zone.bridges) do
         local bridgeModel=group(model,b.id)
-        board(bridgeModel,"Walkable bridge",b.x,5.5,b.z,b.w,1,b.d,if isStorm then "7779CD" else "DAA66A",true,
+        board(bridgeModel,"Walkable bridge",b.x,5.5,b.z,b.w,1,b.d,if zone.id=="stormglass" then "7779CD" elseif isStorm then palettes[zone.islands[1].palette].rock else "DAA66A",true,
             if isStorm then Enum.Material.Slate else Enum.Material.WoodPlanks)
         local alongZ=b.dz~=0
         for _,s in ipairs({-1,1}) do
@@ -179,7 +192,7 @@ local function buildZone(zone)
         end
     end
 end
-for _,zoneId in ipairs({"outer","stormglass"}) do buildZone(M.Zones[zoneId]) end
+for _,zoneId in ipairs(M.ZoneOrder) do buildZone(M.Zones[zoneId]) end
 -- Each half meets on one plane without a teleport gap.
 local L=M.Link
 local starterLink=group(root,"StarterLink")
@@ -266,8 +279,9 @@ ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
 for _,gate in ipairs(M.Gates) do
     local g=group(root,gate.id)
     g:SetAttribute("GateId",gate.id)
+    g:SetAttribute("ZoneId",gate.from)
     g:SetAttribute("GateEnabled",false)
-    local tint=if gate.requiresEarnedUnlock or gate.from=="stormglass" then "D1A4FF" else "FFCC55"
+    local tint=if gate.to=="embervault" or gate.from=="embervault" then "FFAD65" elseif gate.to=="aurora" or gate.from=="aurora" then "AAF9FA" elseif gate.requiresEarnedUnlock or gate.from=="stormglass" then "D1A4FF" else "FFCC55"
     local center=V(gate.x,6,gate.z)
     local cf=CFrame.lookAt(center,center+V(gate.nx,0,gate.nz))
     local function localAt(x,y,z) return (cf*CFrame.new(x,y,z)).Position end
@@ -289,8 +303,25 @@ for _,gate in ipairs(M.Gates) do
         beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5)
         beam(g,"Arch accent",a+V(0,.8,0),b+V(0,.8,0),.28,tint,Enum.Material.Neon)
     end
+    if gate.walkthrough then
+        -- Translucent non-queryable aperture: walk through its exact plane.
+        local screen=part(g,"Portal aperture",localAt(0,(h-6)/2,0),V(w-7.2,h-6,.24),tint,false,
+            Enum.Material.Neon,nil,cf*CFrame.new(0,(h-6)/2,0),.68)
+        screen:SetAttribute("TransitVisualOnly",true)
+        -- Thin diagonal filaments remain behind the doorway; no solid-looking
+        -- prop obstructing the floor, no particles or collision/authority.
+        for i=-2,2 do
+            local a=localAt(i*(w-8)/5,2,.14)
+            local b=localAt(i*(w-8)/5+2,h-8,.14)
+            beam(g,"Portal shimmer",a,b,.12,tint,Enum.Material.Neon,.10).Transparency=.45
+        end
+    end
+    local requirement=if gate.id=="main2_gate" then "400 physical / level 10 / jump 4 / 3 certificates / prestige 1"
+        elseif gate.id=="ember_gate" then "650 rescues / level 23 / 9 Citadel sites"
+        elseif gate.id=="aurora_gate" then "900 rescues / level 29 / 9 Embervault sites"
+        else "Free travel / bank first"
     sign(g,gate.x,6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
-        if gate.requiresEarnedUnlock then "3 certificates + jump 4 / free gate" else "Free travel / bank first",tint,100)
+        requirement,tint,100)
 end
 root:SetAttribute("GeometryParts",pieces)
 print("[Ducks] Linked harbor geometry ready",pieces,"parts; authority binds separately")
