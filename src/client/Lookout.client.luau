@@ -506,6 +506,9 @@ feedback.OnClientEvent:Connect(function(event,n,score)
     elseif event=="Leap" then
         pop(if n>0 then string.format("Clean jump!  +%d XP if you get home",n) else "Clean jump!",mint)
         play("action_jump.mp3",1.5,.34,true)
+    elseif event=="CitadelKeeper" then
+        pop("Citadel Keeper!  +"..n.." XP",gold)
+        if not player:GetAttribute("LowFX") then confetti() end
     elseif event=="Order" then
         pop("Mission complete!  +"..n.." XP",gold)
         play("volume_slider.ogg",2.2,.4,false)
@@ -711,7 +714,20 @@ local function render()
     end
     if inStorm and not inWater then
         title=if count>0 then "Stormglass: bank your flock" else "Stormglass: rescue route"
-        tip=if count>0 then "Return to the citadel bank ring" else "Explore three citadel islands"
+        local marks=player:GetAttribute("StormBeacons") or ""
+        local completed=0
+        for i=1,9 do if marks:sub(i,i)=="1" then completed+=1 end end
+        if completed==9 then
+            title=if count>0 then "Stormglass: bank your flock" else "Citadel Keeper"
+            tip=if count>0 then "All three beacons restored" else "3 beacons lit - session complete"
+        else
+            local names={"Thunder Observatory","Glass Reef","Eclipse Bastion"}
+            local nextRoute=""
+            for lane=1,3 do
+                if marks:sub((lane-1)*3+1,lane*3)~="111" then nextRoute=names[lane];break end
+            end
+            tip=if count>0 then "Bank distinct ducks: "..completed.."/9" else completed.."/9 banked - "..nextRoute
+        end
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)

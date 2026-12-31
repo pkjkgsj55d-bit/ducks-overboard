@@ -290,6 +290,64 @@ eq(saved(A),oldSaved+3,"actual Stormglass physical bank")
 eq(tokens(A),oldTokens+24,"actual Stormglass egg tokens")
 check(wallet(A)>=beforeGate+3 and wallet(A)<=beforeGate+4,"actual prestige credit bank")
 eq(lifetime(A)-oldLife,wallet(A)-beforeGate,"actual earned lifetime delta")
+-- Citadel Beacon adventure: exact actual earned gate above; no seeded title.
+eq(A.p:GetAttribute("StormBeacons"),"111000000","one beacon from actual north bank")
+eq(B.p:GetAttribute("StormBeacons"),"000000000","B has separate progress")
+local keeperEvents=eventCount(A,"CitadelKeeper")
+local function route(lane,start,finish)
+    local r=M.Zones.stormglass.routes[lane]
+    walk(A,1680+r.dx*112,1200+r.dz*112)
+    for i=start,finish do local spot=storm.Spots[i];walk(A,spot.x,spot.z) end
+end
+local function backToBank(lane)
+    local r=M.Zones.stormglass.routes[lane]
+    walk(A,1680+r.dx*112,1200+r.dz*112);walk(A,1680,1200)
+end
+-- First east pickup lost to hostile high teleport: must not mark it.
+route(2,4,4)
+eq(A.p:GetAttribute("StormBeacons"),"111000000","unbanked east no success")
+local lostWallet,lostSaved,lostXP,lostTokens=wallet(A),saved(A),score(A),tokens(A)
+A.r.CFrame=CFrame.new(1680,200,1200);wait(.4)
+eq(A.p:GetAttribute("StormBeacons"),"111000000","failed movement no marks")
+eq(wallet(A),lostWallet,"failure no credits");eq(saved(A),lostSaved,"failure no physical")
+eq(score(A),lostXP,"failure no XP");eq(tokens(A),lostTokens,"failure no tokens")
+-- Refilled north rescue legitimate bank but no distinct progress or finale.
+route(1,1,1);backToBank(1)
+eq(A.p:GetAttribute("StormBeacons"),"111000000","repeat site no progress")
+eq(eventCount(A,"CitadelKeeper"),keeperEvents,"no repeat-site prize")
+-- East and west each three real sites.
+route(2,4,6);backToBank(2)
+eq(A.p:GetAttribute("StormBeacons"),"111111000","two actual lamps")
+route(3,7,9)
+eq(A.p:GetAttribute("StormBeacons"),"111111000","west only carried")
+local priorXP,priorSaved,priorTokens=score(A),saved(A),tokens(A)
+local priorWallet,priorLifetime=wallet(A),lifetime(A)
+eq(exp(A).prestige,1,"known ordinary prestige multiplier")
+eq(state(A).duckMultiplier,1,"no equipped event multiplier")
+local priorEvent=#events
+backToBank(3)
+eq(A.p:GetAttribute("StormBeacons"),"111111111","all distinct physically banked")
+eq(saved(A),priorSaved+3,"finale no extra physical")
+eq(tokens(A),priorTokens+24,"finale no extra tokens")
+-- Prestige 1 yields 1.1 credits per physical duck with fractional carry.
+-- Since prestige, the only paid banks were ordinary 3+1+3 (=7; .7 carry).
+-- Final 3 therefore award exactly four credits, lifetime and wallet alike.
+eq(wallet(A),priorWallet+4,"finale no extra wallet credits beyond ordinary 1.1x+carry")
+eq(lifetime(A),priorLifetime+4,"finale no extra lifetime credits")
+eq(eventCount(A,"CitadelKeeper"),keeperEvents+1,"one finale")
+local ordinaryXP,homeCount,homeScore=0,0,0
+for i=priorEvent+1,#events do
+    local e=events[i]
+    if e.to==A.p.Name and e[1]=="Home" then ordinaryXP+=e[3];homeCount+=1;homeScore=e[3] end
+    if e.to==A.p.Name and e[1]=="Order" then ordinaryXP+=e[2] end
+end
+eq(homeCount,1,"one ordinary physical bank receipt")
+check(homeScore==6 or homeScore==12,"three-duck ordinary triangular bank with optional crew doubling")
+eq(score(A)-priorXP-ordinaryXP,75,"exact standalone 75 XP finale beyond ordinary bank")
+eq(score(A),priorXP+ordinaryXP+75,"exact ordinary bank and one 75 XP finale")
+eq(B.p:GetAttribute("StormBeacons"),"000000000","no cross player progress")
+eq(eventCount(B,"CitadelKeeper"),0,"no cross player finale")
+wait(.3);eq(eventCount(A,"CitadelKeeper"),keeperEvents+1,"no bank replay")
 local banked=wallet(A)
 wait(.3);eq(wallet(A),banked,"no replay")
 walk(A,1680,1228);trigger(A,returnPrompt)
@@ -298,6 +356,8 @@ eq(wallet(A),banked,"no return toll")
 -- Existing owner retains all receipts while missing geometry recovers tenant.
 walk(A,12.6,-12.6);trigger(A,main2)
 eq(Transit.zone(A.p),"stormglass","actual reentry")
+eq(A.p:GetAttribute("StormBeacons"),"111111111","same-session return preserves marks")
+eq(eventCount(A,"CitadelKeeper"),keeperEvents+1,"return entry no re-award")
 returnModel.Parent=nil;wait(.8)
 eq(Transit.zone(A.p),"starter","missing route emergency recovery")
 eq(wallet(A),banked,"no recovery charge/mint")
@@ -308,4 +368,49 @@ eq(Transit.zone(A.p),"starter","missing geometry denies new entry")
 returnModel.Parent=geometry;wait(.6)
 action(A,"State");eq(exp(A).permitChainCount,3,"receipts survive route restored")
 eq(exp(B).permitChainCount,0,"other player's ownership unchanged")
+-- Completed A dies/respawns in Stormglass, returns and refills: roster-owned
+-- completion retained, no new finale XP. No persistence or imported progress.
+walk(A,12.6,-12.6);trigger(A,main2)
+eq(Transit.zone(A.p),"stormglass","complete user reentry before reset")
+local old=A.p.Character
+local m=Instance.new("Model");m.Name="A-respawn";m.Parent=workspace
+local rr=Instance.new("Part");rr.Name="HumanoidRootPart";rr.Size=Vector3.new(2,2,1);rr.CFrame=CFrame.new(0,9,0);rr.Parent=m
+local hh=Instance.new("Humanoid");hh.Name="Humanoid";raw[hh].p.Health=100;raw[hh].p.MaxHealth=100;raw[hh].p.HipHeight=2;raw[hh].p.RigType=Enum.HumanoidRigType.R15;hh.Parent=m
+raw[A.p].p.Character=m;A.p.CharacterAdded:Fire(m);A.r=rr;A.h=hh;wait(.5);old:Destroy()
+eq(Transit.zone(A.p),"starter","completed reset falls back to starter")
+eq(A.p:GetAttribute("StormBeacons"),"111111111","completed reset preserves session progress")
+eq(wallet(A),banked,"reset no mint")
+walk(A,12.6,-12.6);trigger(A,main2)
+eq(Transit.zone(A.p),"stormglass","actual reentry after completed reset")
+local art=runScript("OuterRescue",{player=A.p})
+local hud=runScript("Lookout",{player=A.p})
+setSize(A.p.PlayerGui.Lookout,390,844)
+wait(.3)
+local title=false
+for _,d in ipairs(A.p.PlayerGui.Lookout:GetDescendants()) do
+    if d:IsA("TextLabel") and d.Text=="Citadel Keeper" then title=true end
+end
+check(title,"actual completed title portrait")
+local artFolder=workspace:FindFirstChild("LocalStormglassRescue")
+for lane=1,3 do check(artFolder:FindFirstChild("Beacon signal "..lane).Material==Enum.Material.Neon,"all three beacons restored") end
+route(1,1,1)
+local preXP,prePhysical,preTokens,preWallet=score(A),saved(A),tokens(A),wallet(A)
+local preEvent=#events
+backToBank(1)
+eq(saved(A),prePhysical+1,"post-respawn ordinary physical")
+eq(tokens(A),preTokens+8,"post-respawn ordinary tokens")
+check(wallet(A)>=preWallet+1 and wallet(A)<=preWallet+2,"post-respawn ordinary credits")
+local normalXP=0
+for i=preEvent+1,#events do
+    local e=events[i]
+    if e.to==A.p.Name and e[1]=="Home" then normalXP+=e[3] end
+    if e.to==A.p.Name and e[1]=="Order" then normalXP+=e[2] end
+end
+eq(score(A),preXP+normalXP,"post-respawn no duplicate finale XP")
+eq(eventCount(A,"CitadelKeeper"),keeperEvents+1,"no repeat finale after respawn")
+walk(A,1680,1228);trigger(A,returnPrompt);wait(.2)
+eq(Transit.zone(A.p),"starter","completed return remains safe")
+check(not workspace:FindFirstChild("LocalStormglassRescue"),"completed return cleans local beacons")
+art.Destroying:Fire();hud.Destroying:Fire()
+print("PASS same-session Citadel Beacon: nine banked sites, one 75 XP finale, two-player independence, return/respawn/refill, portrait title and actual beacon cleanup")
 print("PASS actual earned certificate chain: physical",savedBefore,"XP",xpBefore,"lifetime",lt,"1770 debits, genuine prestige and Stormglass bank/return, unavailable recovery, no fixture")
