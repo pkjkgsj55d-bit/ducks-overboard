@@ -1,6 +1,6 @@
 # Collectible chase pets local handoff
 
-Date: 2026-12-31. Feature branch `feature/collectible-chase-pets`, based on origin/develop b66f353. Main/develop unchanged. Existing Claude QA-01 handoff was not overwritten. No Claude account access, credits, invites, push or public release. GitHub metadata reports public visibility; resolve that before sharing private source.
+Date: 2026-12-31. Feature branch `feature/collectible-chase-pets`, based on origin/develop b66f353. Main/develop unchanged. Existing Claude QA-01 handoff was not overwritten. No Claude account access, credits or invites. Owner subsequently approved public GitHub feature-branch sync after privacy review; no main/develop merge or Roblox release.
 
 ## Gameplay and design
 - Harbor Egg (8, 9, 8), 40 tokens, initial wallet 40; Rift Egg (-8, 9, 8), 90 tokens. Eight tokens per rescued bird. Both pools sum to 10,000, visible exact odds.

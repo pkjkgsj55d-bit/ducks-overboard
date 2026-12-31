@@ -14,7 +14,7 @@ Use the [.rbxl from the private builds](https://github.com/pkjkgsj55d-bit/ducks-
 - Pets panel: P / controller LB / onscreen Pets button. Equip or unequip one pet from the collection; it follows the owner. Aim, Q / controller X / touch Skill to activate. Redline Jackal: Q adds up to five marked pickups, R / RB commits, T / LT undoes. Other chase skills recast with Skill.
 - Gravestar uses a timed orbit release; Redline draws pickup routes; Cathedral catches waves inside a localized shelter then spends charge down an aimed lane; Hydra records validated movement, then replays three staggered pickup echoes. Common/rare pets scoop nearby pickups. Skills preserve the flock cap and personal rescue availability.
 - In Roblox Studio, F8 or the pet panel's Studio preview opens Play Hatch / Try Skill for all four chase pets. Skill previews spawn separate practice pickups, do not award pets or mutate the live economy. Hatches are skippable; LowFX preference limits effects. All saves remain disabled in the practice build.
-- Source branch is local: feature/collectible-chase-pets. GitHub's repository currently reports public visibility despite this project's private-work intent; this feature is not pushed or published.
+- Source branch: feature/collectible-chase-pets. Owner approved public GitHub feature-branch sync; no merge into main/develop and no Roblox release or publication.
 
 
 ## Reproduce the build
