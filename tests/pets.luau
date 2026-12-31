@@ -16,8 +16,8 @@ local function op(id,kind,fields)
 end
 test("exact weighted roll boundaries for both eggs",function()
     for _,pool in ipairs({
-        {{id="sproutling",weight=5200},{id="lantern",weight=3500},{id="comet",weight=800},{id="gull",weight=450},{id="leviathan",weight=25},{id="jackal",weight=25}},
-        {{id="lantern",weight=4300},{id="sproutling",weight=3900},{id="comet",weight=1000},{id="gull",weight=700},{id="moth",weight=50},{id="hydra",weight=50}},
+        {{id="sproutling",weight=3000},{id="lantern",weight=3000},{id="comet",weight=1750},{id="gull",weight=1750},{id="leviathan",weight=250},{id="jackal",weight=250}},
+        {{id="lantern",weight=2500},{id="sproutling",weight=2500},{id="comet",weight=2000},{id="gull",weight=2000},{id="moth",weight=500},{id="hydra",weight=500}},
     }) do
         local counts={}
         for n=1,10000 do
@@ -155,7 +155,7 @@ end)
 
 test("guarantees cap bad luck, prefer a new chase pet and survive old profiles",function()
     local pets={sproutling={rarity="Common"},lantern={rarity="Common"},comet={rarity="Rare"},gull={rarity="Rare"},leviathan={rarity="Mythic"},jackal={rarity="Mythic"}}
-    local pool={{id="sproutling",weight=5200},{id="lantern",weight=3500},{id="comet",weight=800},{id="gull",weight=450},{id="leviathan",weight=25},{id="jackal",weight=25}}
+    local pool={{id="sproutling",weight=3000},{id="lantern",weight=3000},{id="comet",weight=1750},{id="gull",weight=1750},{id="leviathan",weight=250},{id="jackal",weight=250}}
     local g={rare=5,chase=25}
     local d=Rules.read(nil,1e6)
     local function hatch(n,roll)
