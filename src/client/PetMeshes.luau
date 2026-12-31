@@ -52,13 +52,25 @@ local function build(id,made)
             ids[i+1]=mesh:AddVertex(Vector3.new(buffer.readi16(data,o),buffer.readi16(data,o+2),buffer.readi16(data,o+4))/source.unit)
             local q=at+vertices*6+i*3
             normals[i+1]=mesh:AddNormal(Vector3.new(buffer.readi8(data,q),buffer.readi8(data,q+1),buffer.readi8(data,q+2)).Unit)
+            if i%128==127 then breathe() end
         end
-        local start=at+vertices*9
+        -- Baked shadow, edge shine and glow spill. Repeated colors share one id.
+        local shades,colors=table.create(vertices),{}
+        for i=0,vertices-1 do
+            local c=buffer.readu16(data,at+vertices*9+i*2)
+            if not colors[c] then
+                colors[c]=mesh:AddColor(Color3.new((c//1024)/31,(c//32%32)/31,(c%32)/31),1)
+            end
+            shades[i+1]=colors[c]
+            if i%256==255 then breathe() end
+        end
+        local start=at+vertices*11
         for i=0,faces-1 do
             local o=start+i*6
             local a,b,c=buffer.readu16(data,o)+1,buffer.readu16(data,o+2)+1,buffer.readu16(data,o+4)+1
             local face=mesh:AddTriangle(ids[a],ids[b],ids[c])
             mesh:SetFaceNormals(face,{normals[a],normals[b],normals[c]})
+            mesh:SetFaceColors(face,{shades[a],shades[b],shades[c]})
             if i%64==63 then breathe() end
         end
         mesh:RemoveUnused()
@@ -144,7 +156,8 @@ local function sample(kit,name,fraction,bone)
     return a:Lerp(b,x-f),sa+(sb-sa)*(x-f)
 end
 -- Loops Idle and Move, blending between them. action is {clip, fraction} for a one-shot.
-function Meshes.pose(pet,cf,t,moving,action)
+-- gait is an optional stride phase from real distance covered, so feet do not slide.
+function Meshes.pose(pet,cf,t,moving,action,gait)
     local kit=pet.kit
     local dt=math.clamp(t-(pet.last or t),0,.2)
     pet.last=t
@@ -159,7 +172,7 @@ function Meshes.pose(pet,cf,t,moving,action)
             else
                 at,scale=sample(kit,"Idle",t/kit.clips.Idle[1]%1,p.bone)
                 if pet.moving>.02 then
-                    local b,sb=sample(kit,"Move",t/kit.clips.Move[1]%1,p.bone)
+                    local b,sb=sample(kit,"Move",(gait or t/kit.clips.Move[1])%1,p.bone)
                     at,scale=at:Lerp(b,pet.moving),scale+(sb-scale)*pet.moving
                 end
             end

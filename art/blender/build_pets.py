@@ -22,6 +22,28 @@ def rgb(h):
     return tuple(lin(int(h[i:i+2], 16)/255) for i in (0, 2, 4)) + (1,)
 
 
+# material: (rings, sides) multipliers for organic tubes
+DETAIL = {"Hide": (1.9, 1.6), "Obsidian": (2.2, 1.5), "Velvet": (1.7, 1.3), "Cable": (1.6, 1.2)}
+
+
+def scales(i, j, n, s, a):
+    """Overlapping diamond scales, smoother along the belly."""
+    belly = max(0, -math.sin(a))
+    return 1+(.045 if (i+j) % 2 else -.02)*(1-.75*belly)+.03*belly*(1 if i % 3 == 0 else 0)
+
+
+def muscle(i, j, n, s, a):
+    """Long tendons and tight cuts, like stretched black glass."""
+    return 1+.045*math.sin(a*4+s*9)+.03*math.sin(a*7-s*17)+(.02 if (i+j) % 2 else 0)*abs(math.cos(a))
+
+
+def fur(i, j, n, s, a): return 1+(.07 if (i*3+j) % 3 == 0 else 0)
+def ribbed(i, j, n, s, a): return 1+(.10 if i % 2 else -.05)
+
+
+RELIEF = {"Hide": scales, "Obsidian": muscle, "Velvet": fur, "Cable": ribbed}
+
+
 class Pet:
     """Collects geometry per material, then skins it to one armature."""
     def __init__(self, name, mats):
@@ -39,6 +61,12 @@ class Pet:
     def loft(self, mat, pts, radii, chain, sides=12, up=(0, 0, 1), box=1.0, smooth=True, power=1.0):
         """Tube through pts. radii are (width, height). box > 1 squares the section."""
         pts = [V(p) for p in pts]
+        radii = [r if isinstance(r, tuple) else (r, r) for r in radii]
+        dense = smooth and sides >= 8 and mat in DETAIL
+        if dense:       # finer rings and sides, so relief and highlights stay crisp up close
+            up_n = max(len(pts), min(110, round(len(pts)*DETAIL[mat][0])))
+            rr = catmull([(a, b, 0) for a, b in radii], up_n)
+            pts, radii, sides = catmull(pts, up_n), [(max(r.x, .004), max(r.y, .004)) for r in rr], round(sides*DETAIL[mat][1])
         verts, faces, weights = [], [], []
         for i, p in enumerate(pts):
             t = (pts[min(i+1, len(pts)-1)]-pts[max(i-1, 0)]).normalized()
@@ -50,7 +78,8 @@ class Pet:
                 a = TAU*j/sides
                 c, s = math.cos(a), math.sin(a)
                 k = lambda q: math.copysign(abs(q)**(1/box), q)
-                verts.append(p+side*rx*k(c)+top*rz*k(s))
+                f = RELIEF[mat](i, j, sides, i/(len(pts)-1), a) if dense else 1
+                verts.append(p+side*rx*k(c)*f+top*rz*k(s)*f)
                 weights.append(chain if isinstance(chain, str) else self.blend(chain, (i/(len(pts)-1))**power))
         n = len(pts)
         for i in range(n-1):
@@ -76,9 +105,14 @@ class Pet:
         flat = (flat-ax*flat.dot(ax)).normalized()
         nor = ax.cross(flat)
         mid = base.lerp(tip, belly)+V(curve)
-        v = [base-flat*width*.45, base+nor*thick*.7, base+flat*width*.45, base-nor*thick*.7,
-             mid-flat*width, mid+nor*thick, mid+flat*width, mid-nor*thick, tip]
-        f = [(3, 2, 1, 0)]+[(j, (j+1) % 4, 4+(j+1) % 4, 4+j) for j in range(4)]+[(4+j, 4+(j+1) % 4, 8) for j in range(4)]
+        def section(c, w, h):   # edge, bevel, spine, bevel, edge and the same below
+            return [c-flat*w, c-flat*w*.72+nor*h*.42, c+nor*h, c+flat*w*.72+nor*h*.42,
+                    c+flat*w, c+flat*w*.72-nor*h*.42, c-nor*h, c-flat*w*.72-nor*h*.42]
+        near = mid.lerp(tip, .55)
+        v = section(base, width*.45, thick*.7)+section(mid, width, thick)+section(near, width*.52, thick*.55)+[tip]
+        f = [tuple(reversed(range(8)))]
+        for r in (0, 8): f += [(r+j, r+(j+1) % 8, r+8+(j+1) % 8, r+8+j) for j in range(8)]
+        f += [(16+j, 16+(j+1) % 8, 24) for j in range(8)]
         self.add(mat, v, f, bone, False)
 
     def gem(self, mat, c, r, bone, seg=8, rings=5, stretch=(1, 1, 1), smooth=False):
@@ -364,6 +398,16 @@ def jackal():
             y, w = 2.66+.11*k, .135-.013*k
             p.blade("Red", (sg*w, y, 3.0), (sg*w*.9, y+.03, 2.82+.012*k), .035, .03, (0, 1, 0), "Head")
             if k < 5: p.blade("Red", (sg*w*.8, y-.03, 2.9), (sg*w*.75, y, 3.02), .03, .025, (0, 1, 0), "Jaw")
+        p.blade("Armor", (sg*.15, 2.02, 3.5), (sg*.3, 2.62, 3.36), .1, .045, (1, 0, 0), "Head", .4)      # brow
+        p.blade("Armor", (sg*.27, 1.95, 3.1), (sg*.13, 2.85, 3.0), .11, .04, (0, 0, 1), "Head", .3)      # cheek
+        p.blade("Armor", (sg*.05, 2.7, 3.22), (sg*.03, 3.3, 3.1), .05, .025, (1, 0, 0), "Head", .3)      # muzzle
+        p.gem("Red", (sg*.05, 3.36, 3.05), .022, "Head", 6, 4)
+        for k in range(3):   # layered shoulder and thigh plates
+            p.blade("Armor", (sg*(.44+.03*k), 1.0-.16*k, 2.1-.12*k), (sg*(.55+.03*k), .35-.2*k, 2.35-.1*k), .16-.02*k, .05, (0, 0, 1), "Chest", .4)
+            p.blade("Armor", (sg*(.38+.03*k), -.95-.1*k, 2.0-.12*k), (sg*(.47+.03*k), -1.6-.12*k, 2.3-.12*k), .15-.02*k, .05, (0, 0, 1), "Hips", .4)
+        for k in range(5):   # neck blades
+            y = 1.25+.17*k
+            p.blade("Obsidian", (sg*.2, y, 2.62+.2*k), (sg*.34, y-.42, 2.86+.2*k), .07, .03, (0, 1, 0), "Neck")
         for k in range(4):  # the five frames: slanted cuts along the ribs
             y = .82-.36*k
             p.blade("Red", (sg*(.47-.035*k), y+.12, 2.42), (sg*(.42-.03*k), y-.2, 1.78), .035, .06, (0, 1, 0), "Chest" if y > -.35 else "Hips", .5)
