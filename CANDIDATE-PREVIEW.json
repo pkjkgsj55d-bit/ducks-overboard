@@ -1,8 +1,8 @@
 {
   "status": "test-only",
   "provenance": "Noncanonical integrated practice candidate; not production, native render/physics proof or Roblox publication.",
-  "source_branch": "test/citadel-expanded-rarity",
-  "source_sha": "23a3374edfa3e3f8801dfdfc1d7b259d6e3ac6d2",
+  "source_branch": "fix/dock-server-hitch",
+  "source_sha": "a6c89d93ab7f7dc61599ac08481f14f4495d90f2",
   "canonical_base": "7169fd02a1bc001824a059fad7a29a28175b0f48",
   "reviewed_parents": {
     "superjump": "8ae0d5d31054c125c1d031898ca8a5a4bd95e6af",
@@ -12,27 +12,30 @@
     "previous_candidate": "67fc361967ee5c9da51865d5b643d6cd09ac4ac7",
     "citadel_beacons": "0f24380a5823798f52514f33a38c514f5f468692",
     "expanded_rarity": "07cbac73468cb7b3e5e2f431fc7643e7afe3975b",
-    "larger_wave_coverage": "06203483145df44fcdf9d2a21d10c054420d63c8"
+    "larger_wave_coverage": "06203483145df44fcdf9d2a21d10c054420d63c8",
+    "citadel_rarity_combined": "23a3374edfa3e3f8801dfdfc1d7b259d6e3ac6d2",
+    "dock_hitch": "a6c89d93ab7f7dc61599ac08481f14f4495d90f2"
   },
-  "filename": "DucksOverboard-Citadel-Rarity-test-candidate.rbxl",
-  "sha256": "0b502568147c69979fe2afabcb47b3d55b1822b6da6052cdd8b92128a55d2391",
-  "bytes": 1317242,
-  "practice_features": "Prior loading, four pet slots/followers/fusion, weather variants, expedition, gems, milestone wheel, rebirth, repeatable 350-credit obby, readability and portraits, bright Main1 (10.01384x playable footprint), ferry, three calm routes, southern giant-wave challenge, earned starter/outer jump upgrades and real wardrobe; now actual earned three-certificate Stormglass access, separate route-pass review/confirm UI, free world gate travel, three real Stormglass island routes and ordinary physical rescue banking/return. Corrected static map signage describes truthful requirements and free travel rather than a false preview lock. New Citadel Beacon adventure: bank all nine distinct real sites to restore three beacons and earn the session title Citadel Keeper plus one 75 XP finale, no extra wallet/tokens/physical rescue. Expanded earned Harbor and Rift eggs each contain ten pets across seven genuine rarity tiers, including three new original species, updated exact odds/current guarantee copy, bounded hatch presentation and LowFX. All previous practice systems remain; verified actual stage3 breaker and stage4 tsunami landing/ordinary bank with below-tier losses and beginner calm route.",
+  "filename": "DucksOverboard-Hitch-Safe-test-candidate.rbxl",
+  "sha256": "f0c3ae8c1b11f51d8b503b835042b42a8623427bae2848af88738cf7bdecf7b5",
+  "bytes": 1319720,
+  "practice_features": "Prior loading, four pet slots/followers/fusion, weather variants, expedition, gems, milestone wheel, rebirth, repeatable 350-credit obby, readability and portraits, bright Main1 (10.01384x playable footprint), ferry, three calm routes, southern giant-wave challenge, earned starter/outer jump upgrades and real wardrobe; now actual earned three-certificate Stormglass access, separate route-pass review/confirm UI, free world gate travel, three real Stormglass island routes and ordinary physical rescue banking/return. Corrected static map signage describes truthful requirements and free travel rather than a false preview lock. New Citadel Beacon adventure: bank all nine distinct real sites to restore three beacons and earn the session title Citadel Keeper plus one 75 XP finale, no extra wallet/tokens/physical rescue. Expanded earned Harbor and Rift eggs each contain ten pets across seven genuine rarity tiers, including three new original species, updated exact odds/current guarantee copy, bounded hatch presentation and LowFX. All previous practice systems remain; verified actual stage3 breaker and stage4 tsunami landing/ordinary bank with below-tier losses and beginner calm route. Bounded true server Heartbeat hitch recovery for verified nearby dry-deck poses when no possible wave can interfere: preserves legitimate flock without accepting the rejected sample or granting reward; unchanged horizontal checks and no blind grace/budget refill. Ordinary untrusted client-only gaps or hostile movement remain governed by existing checks. Malformed character movement isolated until fresh character.",
   "validation": {
-    "source": "Exact 23a3374 with 33-blob union of reviewed branch heads; no unrelated source edits, conflict-free, public noreply.",
+    "source": "Exact a6c89d9, one four-file reviewed hitch commit atop exact prior 23a3374, public noreply; no unrelated runtime changes.",
     "core_groups": 48,
     "compile": "15K LOC pass, analyzer/API checks",
     "geometry": "714 original transforms, 13 walkables plus seabed, 489 expansion parts/16 walkables, 252 scenic perimeter, no route geometry changed",
     "certificates": "Actual legitimate 402 physical rescues, XP1412, earned four obby payouts and lifetime1802, genuine voyage prestige; 120/450/1200 credits paid from actual earned wallet, ordered receipts and no replay; private proof, other actor denied; gate free, new physical bank/return, missing return model or prompt fails readiness and safely recovers tenant; ownership retained",
     "stormglass": "Three real island routes; separate tools-only imported-profile regression 9 physical rescued/+9 normal credits/+72 tokens, actual earned no-fixture gate route separately verified",
     "UI": "Route quote, unavailable/stale/cancel/duplicate, ordered three exact receipts, portrait/44px controls, wardrobe and legacy; no fake READY/teleport",
-    "author": "Full precursor 28 strict scenes and all pure/core/analyzer/geometry/Blood check, VM8/8 and lint0. Final odds-copy child exact compile, PetV2, expanded rarity layout and 9 targeted strict scenes plus exact Rojo passed.",
-    "independent": "Final exact combined blob union, actual fresh-earned Citadel chain, PetV2/FX and build independently reviewed; no native-device claim.",
-    "native": "Native graphics, input/physics, mobile/controller, FPS and persistence remain unverified; no user Studio interrupted.",
+    "author": "All pure/core/compile/geometry and 29 strict scenes including actual hitch, normal larger wave, interrupted crossing, obby, return, Citadel, inventory, HUD and weather passed. Exact Rojo artifact verified.",
+    "independent": "Final exact a6c89d9 independently reviewed and approved; prior exact combined 33-blob union and actual earned progression already independently reviewed.",
+    "native": "Native network replication/correction ordering, real server scheduler hitch behavior, graphics/physics/input, mobile/controller, crowd performance, FPS and persistence remain unverified; no Studio interrupted.",
     "citadel": "Fresh earned gate, 9 distinct banked sites across three islands, lost or repeated sites no new marks, one +75 XP, exact final normal credit +4 wallet/lifetime and +24 tokens/+3 physical, same-join return/respawn/refill no replay. Portrait completion title and local beacon cleanup in strict mock.",
     "expanded_rarity": "Two 10-entry earned pools; exact 30/30/20/10/5/4/1 tier odds, normalized luck and active guarantees; seven rarities and distinct species, valid fusion/four equip slots, 20% separate earned event variants, strongest 250x duck credits and 10x luck preserved. Local bounded hatch FX/reduced-motion/camera/cancellation and exact UI copy tested.",
-    "larger_waves": "Actual analytic strict movement at tier2 breaker loss, tier3 breaker clear/landing/ordinary bank, tier3 tsunami loss, tier4 tsunami clear/landing/ordinary bank; one receipt per crest, other beginner safely rescues during tsunami."
+    "larger_waves": "Actual analytic strict movement at tier2 breaker loss, tier3 breaker clear/landing/ordinary bank, tier3 tsunami loss, tier4 tsunami clear/landing/ordinary bank; one receipt per crest, other beginner safely rescues during tsunami.",
+    "server_hitch": "Baseline reproduced actual carrying-player false loss on 0.30s server hitch in starter air and stationary calm outer. Corrected starter air .3 and outer ground .3/.5, rejected capture/bank no grant, next ordinary bank exact, small client gap within original budget accepted, hover/warp/oversized hitch denied; actual starter and giant crest cannot be bypassed, stage4 tsunami interrupted before landing no receipt/XP/credit; real 350 obby after hitch exact once, malformed peer quarantined and fresh character recovers."
   },
-  "exclusions": "Practice memory only; Citadel title/progress per joined session, not saved; reconnect-farm/persistence review required. No live saves, purchases, Robux or publishing. Stormglass routes remain calm; only south Main1 hazards active. Alternate egg art and sculpted pet comparisons not merged. Native Studio visual, movement, device/controller, FPS acceptance pending.",
-  "date_utc": "2026-12-31T14:00:15Z"
+  "exclusions": "Practice memory only; Citadel title/progress per joined session, not saved; reconnect-farm/persistence review required. No live saves, purchases, Robux or publishing. Stormglass routes remain calm; only south Main1 hazards active. Alternate egg art and sculpted pet comparisons not merged. Native Studio visual, movement, device/controller, FPS acceptance pending. Bounded safe recovery is only for trusted actual server heartbeat >0.25 and <=0.65s with matching previous accepted motion, not arbitrary client reported lag. Longer or unverifiable client-only frozen/airborne samples, near-wave or ambiguous correction, and unsafe movement fail closed. Native networking/crowd/device and actual latency remain unverified; no zero-loss claim.",
+  "date_utc": "2026-12-31T15:34:59Z"
 }
