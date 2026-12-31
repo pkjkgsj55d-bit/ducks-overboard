@@ -8,6 +8,7 @@ local player=Players.LocalPlayer
 local Meshes=require(script.Parent:WaitForChild("PetMeshes"))
 local Cinema=require(script.Parent:WaitForChild("HatchCinema"))
 local FollowerPolicy=require(script.Parent:WaitForChild("PetFollowerPolicy"))
+local Framing=require(script.Parent:WaitForChild("PetPreviewFraming"))
 local PetNames=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog")).Pets
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
@@ -302,30 +303,82 @@ end
 local follow={}
 local clearOwner=function(_) end
 local visuals={}
-function visuals.mountPreview(viewport,id,animated)
+local function previewPoints(pet,right,up,back,animated)
+    local out={}
+    local function collect()
+        for _,p in ipairs(pet.model:GetDescendants()) do
+            if p:IsA("BasePart") and p.Transparency<.98 then
+                local half=p.Size*.5
+                for _,x in ipairs({-1,1}) do for _,y in ipairs({-1,1}) do for _,z in ipairs({-1,1}) do
+                    local v=(p.CFrame*C(half.X*x,half.Y*y,half.Z*z)).Position
+                    table.insert(out,V(v:Dot(right),v:Dot(up),v:Dot(back)))
+                end end end
+            end
+        end
+    end
+    -- Once per mounted model, not per frame. Capture four idle/yaw extremes for
+    -- animated hero portraits, and only the actual still pose for browse cards.
+    if animated then
+        local duration=pet.mesh and pet.mesh.kit and pet.mesh.kit.clips.Idle[1] or 2.4
+        for i=0,3 do
+            pose(pet,A(0,if i%2==0 then -.2 else .2,0),duration*i/4,false)
+            collect()
+        end
+    end
+    pose(pet,CFrame.identity,.4,false)
+    collect()
+    return out
+end
+function visuals.mountPreview(viewport,id,animated,aspectHint)
     local world=Instance.new("WorldModel")
     world.Name="PetPreviewWorld"
     world.Parent=viewport
     local pet=makePet(id)
     pet.model.Parent=world
-    viewport.Ambient=Color3.fromRGB(147,163,188)
-    viewport.LightColor=Color3.fromRGB(255,229,191)
-    viewport.LightDirection=V(-.6,-1,-.8)
     local cam=Instance.new("Camera")
     cam.Name="PetPreviewCamera"
     local eye,target,fov=previewCamera(pet.k)
-    cam.CFrame=CFrame.lookAt(eye,target)
+    local back=(eye-target).Unit
+    local right=V(0,1,0):Cross(back).Unit
+    local up=back:Cross(right)
+    -- Brighter cool ambient exposes dark sculpted faces. Warm near-white key
+    -- comes from the viewer's upper-left, not behind the visible face.
+    local dark=pet.k=="Leviathan" or pet.k=="Jackal" or pet.k=="Moth"
+    viewport.Ambient=if dark then Color3.fromRGB(207,218,231) else Color3.fromRGB(180,195,211)
+    viewport.LightColor=Color3.fromRGB(255,241,218)
+    viewport.LightDirection=(back*.84+up*.43-right*.32).Unit
     cam.FieldOfView=fov
     cam.Parent=viewport
     viewport.CurrentCamera=cam
-    pose(pet,CFrame.identity,.4,false)
-    local connection,ancestry
+    local connection,ancestry,sizeConnection
     local done=false
+    local points={}
+    local lastAspect=nil
+    local function reframe(force)
+        if done then return end
+        local size=viewport.AbsoluteSize
+        local offsets=viewport.Size
+        local fallback=if offsets then Framing.aspect(offsets.X.Offset,offsets.Y.Offset,aspectHint) else (aspectHint or 1)
+        local aspect=Framing.aspect(size.X,size.Y,fallback)
+        if not force and lastAspect and math.abs(aspect-lastAspect)<.015 then return end
+        lastAspect=aspect
+        if #points==0 then cam.CFrame=CFrame.lookAt(eye,target); return end
+        local fit=Framing.fit(points,aspect,fov,if animated then .90 else .94)
+        local center=right*fit.x+up*fit.y+back*fit.z
+        cam.CFrame=CFrame.lookAt(center+back*fit.distance,center)
+    end
+    local function prepare()
+        points=previewPoints(pet,right,up,back,animated)
+        reframe(true)
+    end
+    prepare()
+    sizeConnection=viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() reframe(false) end)
     local function cleanup()
         if done then return end
         done=true
         if connection then connection:Disconnect() end
         if ancestry then ancestry:Disconnect() end
+        if sizeConnection then sizeConnection:Disconnect() end
         if viewport.CurrentCamera==cam then viewport.CurrentCamera=nil end
         world:Destroy(); cam:Destroy()
     end
@@ -339,7 +392,7 @@ function visuals.mountPreview(viewport,id,animated)
                     pet.model:Destroy()
                     pet=makePet(id)
                     pet.model.Parent=world
-                    pose(pet,CFrame.identity,.4,false)
+                    prepare()
                     return
                 end
             end

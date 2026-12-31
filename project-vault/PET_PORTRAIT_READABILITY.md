@@ -1,0 +1,21 @@
+# Pet portrait readability (source-derived A/B, no native pixel claim)
+Base exact e7c7c266 unified expedition/loading. Narrow visual changes only: PetVisuals.mountPreview, PetClient, PetUiArt and pure PetPreviewFraming. No follower movement, hatch cinema timing, server/ownership/rewards, asset IDs, lighting of the world, geometry, economy or new particles changed. Existing actual gray/navy maritime theme retained.
+## Why
+Prior native Harbor Polish screenshot showed a dark navy Leviathan inside a nearly black well. Source had `Frame.BackgroundColor3=ink` plus dark gradient stops, multiplying two dark colors. Fixed white base before assigning slate/sea-glass gradient; bright neutral backing differentiates dark and pale silhouettes. Small portraits remove excessive decorative ring/sparks (no more than one halo); selected hero/reveal use two rings with subtle corner accents. Unknown undiscovered silhouettes remain tinted and unnamed; ownership requirements unchanged. Inventory grid/team/reveal all get same original material identity. Actual existing mesh colors and rarity remain intact. No extra 3D lights or particle assets. Viewport ambient raised from (147,163,188) to (207,218,231) dark species, (180,195,211) others, key near-white warm (255,241,218) and viewer-side upper-left. Creator Hub [viewport lighting](https://create.roblox.com/docs/ui/viewport-frames) and [Camera FOV](https://create.roblox.com/docs/reference/engine/classes/Camera).
+## Geometry
+Old fixed camera positions kept as viewing orientation and vertical FOV, not distance. Camera-oriented actual part corners are collected once per still native/mesh model; selected animated heroes sample four idle/yaw phases + base pose. Perspective interval intersection solves smallest distance for all corners within crop margin (static normalized half-frame .94, animated .90 with sampled motion; full period empirical containment). Resize refits cached corners only on actual aspect change; fallback→loaded sculpted replaces and reframes. Cleanup disconnects resized and render/ancestry handlers; no new per-frame fitting or allocation. Explicit static when LowFX/unowned (existing rule).
+## Matched source-derived comparison
+Strict fake Roblox constructs actual PetVisuals procedural pets and actual PetMeshes mesh parts through EditableMesh mock; includes original exported geometry bounds and animation clips, but NOT native pixels/shaders. Compare same posed model, same angle/FOV and viewport; numbers are percent of frame bounding extent occupied, not percent area/pixel silhouette, >100 means cropped. All values from actual `tools/sim/run.py pet_portraits`.
+| model, viewport | fixed camera width×height | fitted width×height |
+|---|---:|---:|
+| Leviathan mesh 100×100 | 80.1×62.6 | 94.0×78.0 |
+| Leviathan mesh 80×125 | 125.1×62.6 (crop) | 94.0×49.2 |
+| Leviathan mesh 88×43 | 39.1×62.6 | 52.4×94.0 |
+| Jackal mesh 100×100 | 68.9×56.2 | 94.0×79.5 |
+| Moth mesh 80×125 | 148.0×48.8 (crop) | 94.0×32.4 |
+| Moth mesh 88×43 | 46.3×48.8 | 94.0×87.9 |
+| Hydra mesh 100×100 | 57.7×50.5 | 94.0×82.3 |
+| Hydra mesh 88×43 | 28.2×50.5 | 52.4×94.0 |
+All eight static species in square/tall/wide including actual sculpted upgrades fit; animated four rare heroes undergo 90×0.1s samples per two aspect ratios (full yaw cycle and multiple Idle loops), no frame projected beyond normalized .995; square and portrait camera stay fixed between resizes, no allocation churn, cleanup twice safe. Animated occupancy can be smaller at some poses versus static because motion needs safety margins; largest actual frame remains contained.
+## Native acceptance pending
+Run exact candidate on disposable Studio (don't edit actual player's session): same model/camera/quality/daytime old vs new, collection selected, 100px/short-grid cards, unknown silhouette, team, hatch reveal, expedition wheel receipt. Verify eyes/horns readable, no tiny clipping, no washed-out gold/pale pets, no ring clutter, resized viewport no popping; LowFX still; all modal/first-hatch ownership and skill guards, native camera, frame pacing and actual device. No claim of native graphics or FPS; source-derived projection precisely verifies camera math only. No external art/paid usage.
