@@ -18,7 +18,7 @@ function methods.Raycast(_,from,ray,params)
  return best
 end
 local server,parent={},{}
-for _,n in {"Profiles","PetService","SecretObbySession"} do parent[n]={__mod=n,Parent=parent} end
+for _,n in {"Profiles","PetService","EggMapArt","SecretObbySession"} do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(name)
  local f=assert(loadstring(SRC[name],name)) setfenv(f,envFor(server,name,{Parent=parent})) resume(coroutine.create(f),server)

@@ -16,7 +16,7 @@ driver=here/(a.scene+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint".split()
+need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
 out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
 for n in need:
     props,ev,fn={}, [], []
@@ -45,11 +45,22 @@ script_aliases = {
     "PierDash.client.luau": "PierDashClient",
     "LanternEcho.server.luau": "LanternEchoServer",
     "LanternEcho.client.luau": "LanternEchoClient",
+    "SkyLanterns.client.luau": "SkyLanternsClient",
 }
 for p in pathlib.Path(root,'src').rglob('*.luau'):
     name=script_aliases.get(p.name,p.name.split(".")[0])
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
+# Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison'):
+    def walk(node,owner):
+        for name,child in node.items():
+            if name.startswith('$') or not isinstance(child,dict): continue
+            g=child.get('$properties',{})
+            if child.get('$className') in ('Part','WedgePart','SpawnLocation'):
+                yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency'])])+'}'
+            elif child.get('$className')=='Model': yield from walk(child,name)
+    out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
 out.append(open(here/'mock.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))

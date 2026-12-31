@@ -8,6 +8,7 @@ local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
+local EggMapArt=require(script.Parent:WaitForChild("EggMapArt"))
 local W=require(Rep.Shared.ExpeditionWearables)
 local Q=require(Rep.Shared.RoutePermitPolicy)
 local hasTransit,Transit=pcall(function() return require(script.Parent.MapExpansionSession) end)
@@ -368,6 +369,8 @@ function Pet.install(roster,sync,sharedCrew)
      local p=at(2.62)+Vector3.new(math.cos(a)*1.04,0,math.sin(a)*1.04)
      sculpt(group,"Shell inlay",Vector3.new(.10,.075,.42),CFrame.lookAt(p,p+Vector3.new(math.cos(a),0,math.sin(a)))*CFrame.Angles(0,math.pi/2,0),accent,Enum.Material.Neon)
    end
+   -- Static accents only; original shell, hatch reach and prompt remain unchanged.
+   EggMapArt.decorate(group,shell,egg.id)
    local light=Instance.new("PointLight"); light.Color=accent; light.Range=8; light.Brightness=.85; light.Shadows=false; light.Parent=shell
    local bill=Instance.new("BillboardGui"); bill.Name="Egg plaque"; bill.Size=UDim2.fromOffset(174,52); bill.StudsOffset=Vector3.new(0,3.15,0); bill.AlwaysOnTop=false; bill.MaxDistance=28; bill.Parent=shell
    local card=Instance.new("Frame"); card.Size=UDim2.fromScale(1,1); card.BackgroundColor3=dark; card.BackgroundTransparency=.12; card.Parent=bill

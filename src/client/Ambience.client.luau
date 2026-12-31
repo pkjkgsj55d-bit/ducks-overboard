@@ -72,8 +72,8 @@ local function named(part,...)
     return false
 end
 local pivots={}
-local function pivot(at,kind,phase)
-    local p={at=at,kind=kind,phase=phase,now=at}
+local function pivot(at,kind,phase,parent,strength)
+    local p={at=at,kind=kind,phase=phase,now=at,parent=parent,strength=strength or 1}
     table.insert(pivots,p)
     return p
 end
@@ -116,12 +116,45 @@ local function collect(harbor)
             if part:IsA("BasePart") and named(part,"Frond","Leaf") then table.insert(fronds,part) end
         end
         for _,part in ipairs(fronds) do crown+=part.Position/#fronds end
+        -- The whole palm leans with the wind from its foot, and the fronds ride along on top.
+        local foot,low=nil,math.huge
+        for _,part in ipairs(route:GetChildren()) do
+            if part:IsA("BasePart") and named(part,"Bark") and part.Position.Y<low then foot,low=part,part.Position.Y end
+        end
+        local trunk=if foot then pivot(CFrame.new(foot.Position.X,C.Floor,foot.Position.Z),"trunk",index*1.3) else nil
+        for _,part in ipairs(route:GetChildren()) do
+            if part:IsA("BasePart") then
+                if trunk and named(part,"Bark","Coconut") then add(part,trunk) end
+                if named(part,"ParasolPole") then
+                    local shade=pivot(CFrame.new(part.Position.X,C.Floor,part.Position.Z),"parasol",index*2.1)
+                    for _,top in ipairs(route:GetChildren()) do
+                        if top:IsA("BasePart") and named(top,"Parasol","ParasolPole") then add(top,shade) end
+                    end
+                end
+            end
+        end
         for i,part in ipairs(fronds) do
             local out=(part.Position-crown)*Vector3.new(1,0,1)
             local facing=if out.Magnitude>.1 then CFrame.lookAt(crown,crown+out) else CFrame.new(crown)
-            add(part,pivot(facing,"frond",index*1.3+math.floor((i-1)/2)*.55))
+            add(part,pivot(facing,"frond",index*1.3+math.floor((i-1)/2)*.55,trunk))
         end
     end
+end
+-- Any map, now or later: a part or model with a number attribute "Sway" (1 is normal) leans in the wind from its base.
+local function plant(thing)
+    local strength=thing:GetAttribute("Sway")
+    if type(strength)~="number" then return end
+    local parts={}
+    if thing:IsA("BasePart") then parts={thing}
+    else for _,p in ipairs(thing:GetDescendants()) do if p:IsA("BasePart") then table.insert(parts,p) end end end
+    if #parts==0 then return end
+    local middle,bottom=Vector3.zero,math.huge
+    for _,p in ipairs(parts) do
+        middle+=p.Position/#parts
+        bottom=math.min(bottom,p.Position.Y-p.Size.Y/2)
+    end
+    local at=pivot(CFrame.new(middle.X,bottom,middle.Z),"plant",middle.X*.05+middle.Z*.08,nil,math.clamp(strength,0,3))
+    for _,p in ipairs(parts) do add(p,at) end
 end
 local function sway(t)
     local gust=.65+.35*sin(t*.37)+.2*sin(t*.83+1)
@@ -133,14 +166,24 @@ local function sway(t)
             p.now=p.at*CFrame.new(0,.3*sin(f*1.1),0)*A(.10*sin(f*.9),0,.10*cos(f*.75))
         elseif p.kind=="ripple" then
             p.now=p.at*CFrame.new(1.6*sin(f*.3),.02*sin(f*.9),.5*sin(f*.45))
+        elseif p.kind=="trunk" then
+            p.now=p.at*A(.014*sin(f*.8)*gust,0,(.012+.016*sin(f*.65))*gust)
+        elseif p.kind=="parasol" then
+            p.now=p.at*A(.018*sin(f*1.1)*gust,0,.02*sin(f*.9)*gust)
+        elseif p.kind=="plant" then
+            p.now=p.at*A(.045*sin(f*1.2)*gust*p.strength,0,(.02+.04*sin(f*.9))*gust*p.strength)
         else
-            p.now=p.at*A((.05*sin(f*1.4)+.03*sin(f*2.6))*gust,0,.025*sin(f*1.1)*gust)
+            -- Fronds flutter fast in a gust and droop slowly between them.
+            local at=if p.parent then p.parent.now*p.parent.at:Inverse()*p.at else p.at
+            p.now=at*A((.08*sin(f*1.4)+.045*sin(f*2.6)+.02*sin(f*5.3))*gust,.03*sin(f*1.9)*gust,.045*sin(f*1.1)*gust)
         end
     end
     for i,m in ipairs(movers) do frames[i]=m.pivot.now*m.rest end
     workspace:BulkMoveTo(pieces,frames,Enum.BulkMoveMode.FireCFrameChanged)
 end
-collect(workspace:WaitForChild("Harbor"))
+local harbor=workspace:WaitForChild("Harbor")
+collect(harbor)
+for _,thing in ipairs(harbor:GetDescendants()) do plant(thing) end
 local moving=0
 local heard=0
 Run.Heartbeat:Connect(function(dt)
