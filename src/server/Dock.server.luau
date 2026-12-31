@@ -15,6 +15,9 @@ local hasMap,Transit,Outer,Map,JPolicy,Jump,Hazard,Storm=pcall(function()
     return require(script.Parent.MapExpansionSession),require(Rep.Shared.OuterRescueRoute),
         require(Rep.Shared.MapExpansionPolicy),require(Rep.Shared.JumpProgressionPolicy),require(script.Parent.JumpProgressionService),require(Rep.Shared.Main1HazardRules),require(Rep.Shared.StormglassRescueRoute)
 end)
+-- Optional for historical strict fixtures; actual Rojo server has the module.
+local hasEvidence,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
+local evidenceWriter=nil
 local All=if hasMap then Storm.All else C
 local StarterMovementBounds=table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
 local function zone(player) return if hasMap then Transit.zone(player) else "starter" end
@@ -39,6 +42,39 @@ local function noShoving(obj)
     if obj:IsA("BasePart") then obj.CollisionGroup=group end
 end
 local function now() return workspace:GetServerTimeNow()-epoch end
+if hasMap and hasEvidence then
+    evidenceWriter=Evidence.bind(function(player)
+        local p=roster[player]
+        local char=player.Character
+        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last
+            or not char or p.character~=char or now()<p.waitUntil
+            or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isTransitioning(player) then return nil end
+        local hum=char:FindFirstChildOfClass("Humanoid")
+        local root=char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health<=0 or root.Anchored then return nil end
+        local current=zone(player)
+        if current=="starter" or remoteRoute(current) then
+            return {characterIdentity=char,zone=current}
+        end
+        return nil
+    end)
+end
+local function invalidateEvidence(player)
+    if evidenceWriter then evidenceWriter.invalidate(player) end
+end
+local function publishEvidence(player,p,root,human)
+    if not evidenceWriter or not p.motion then return end
+    local m=p.motion
+    local at=root.Position
+    -- Must run only AFTER Jump/hazard and recovery logic accepted this pose;
+    -- ensure a concurrent server move hasn't changed it in the meantime.
+    if math.abs(at.X-m.x)>.25 or math.abs(at.Z-m.z)>.25 or math.abs(C.feet(root,human)-m.feetY)>.25 then
+        invalidateEvidence(player)
+        return
+    end
+    evidenceWriter.publish(player,{characterIdentity=m.character,zone=m.zone,serverTime=m.t,
+        x=m.x,z=m.z,feetY=m.feetY,supported=m.supported,supportKind=m.supportKind})
+end
 local function publishCrew()
     Net:SetAttribute("Tally",crew.count)
     Net:SetAttribute("Bright",crew.untilTime)
@@ -149,6 +185,7 @@ local function tellNews(player,p)
     sync(player,p)
 end
 local function dock(player,p,root,human,t)
+    invalidateEvidence(player)
     root.AssemblyLinearVelocity=Vector3.zero
     root.AssemblyAngularVelocity=Vector3.zero
     local y=10
@@ -172,9 +209,14 @@ local function prepare(player,p,model)
     local root=model:FindFirstChild("HumanoidRootPart")
     if not human or not root or human.Health<=0 then return end
     if p.character~=model then
+        invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
         if p.onPart then p.onPart:Disconnect() end
+        if p.evidenceDeath then p.evidenceDeath:Disconnect();p.evidenceDeath=nil end
+        if evidenceWriter then
+            p.evidenceDeath=human.Died:Connect(function() invalidateEvidence(player) end)
+        end
         p.onPart=model.DescendantAdded:Connect(noShoving)
         for _,obj in model:GetDescendants() do noShoving(obj) end
         p.last,p.inAirSince=nil,nil
@@ -306,6 +348,7 @@ local function recoverHitch(player,p,root,human,t,current,frameDt)
     if not grounded or kind~="deck" then return false end
     -- No blind settling window and no credit refill. Discard incomplete
     -- flight only after safe no-crest proof; existing cleared cycles remain.
+    invalidateEvidence(player)
     root.AssemblyLinearVelocity=Vector3.zero
     root.AssemblyAngularVelocity=Vector3.zero
     root.CFrame=CFrame.new(target)
@@ -320,6 +363,7 @@ local function recoverHitch(player,p,root,human,t,current,frameDt)
     return true
 end
 local function seedRemote(player,p,root,human,t,current)
+    invalidateEvidence(player)
     local arrival=if remoteRoute(current) then Map.arrival(current) else nil
     if not arrival then return false end
     local offset=root.Position.Y-C.feet(root,human)
@@ -340,6 +384,7 @@ local function seedRemote(player,p,root,human,t,current)
     return true
 end
 local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
+    invalidateEvidence(player)
     Pet.cancel(player)
     local lost=R.release(p,All,t,false)
     -- If the private profile/authority itself is unavailable, do not
@@ -427,7 +472,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
         Net.Feedback:FireClient(player,"Soak",math.floor(100*left/human.MaxHealth+.5))
     end
     local event,value,score,finale=route.step(p,crew,t,at.X,at.Z,grounded and kind=="deck")
-    if not event then return end
+    if not event then publishEvidence(player,p,root,human);return end
     if event=="Home" then
         publishCrew()
         Pet.bank(player,value)
@@ -443,6 +488,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
     if current=="stormglass" and finale then
         Net.Feedback:FireClient(player,"CitadelKeeper",Storm.FinaleXP)
     end
+    publishEvidence(player,p,root,human)
 end
 if hasMap then
     Pet.bindZone(zone)
@@ -504,6 +550,7 @@ if hasMap then
             -- The receipt is generated only inside private MapExpansionSession
             -- after T.main2Eligible and actual support/proximity proof. No
             -- separate debug teleport, permit grant, or client request here.
+            invalidateEvidence(player)
             Pet.cancel(player)
             p.motion=nil
             p.safeDeck=nil
@@ -531,6 +578,7 @@ if hasMap then
         recover=function(player)
             local p=roster[player]
             if not p then return false end
+            invalidateEvidence(player)
             Pet.cancel(player)
             R.release(p,All,now(),false)
             p.last,p.motion,p.ground,p.inAirSince=nil,nil,nil,nil
@@ -554,12 +602,13 @@ local function starterFail(player,p,root,human,t)
 end
 local function update(player,p,t,frameDt)
     if R.refresh(p,t) then sync(player,p) end
-    if not player.Character then Pet.cancel(player); return end
-    if t<p.waitUntil then return end
+    if not player.Character then invalidateEvidence(player);Pet.cancel(player); return end
+    if t<p.waitUntil then invalidateEvidence(player);return end
     local root,human=prepare(player,p,player.Character)
-    if not root then Pet.cancel(player); return end
+    if not root then invalidateEvidence(player);Pet.cancel(player); return end
     -- The course server owns this player until it hands them back. Forget old movement so the return is not a teleport.
     if hasObby and Obby.shouldSuspendHarbor(player) then
+        invalidateEvidence(player)
         p.last,p.inAirSince,p.ground=nil,nil,nil
         p.motion=nil
         p.safeDeck=nil
@@ -572,7 +621,7 @@ local function update(player,p,t,frameDt)
     end
     if p.wasObby then p.wasObby=nil end
     if hasMap then
-        if Transit.isTransitioning(player) then return end
+        if Transit.isTransitioning(player) then invalidateEvidence(player);return end
         local current=zone(player)
         if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end
         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
@@ -646,7 +695,7 @@ local function update(player,p,t,frameDt)
     else
         event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield)
     end
-    if not event then return end
+    if not event then publishEvidence(player,p,root,human);return end
     if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(player,p,root,human,t) end
     if event=="Home" then
         publishCrew()
@@ -661,6 +710,7 @@ local function update(player,p,t,frameDt)
     if event=="Home" then R.buddy(p,C,crew,t,value) end
     sync(player,p)
     Net.Feedback:FireClient(player,event,value,score)
+    if event~="Splash" and event~="Wave" then publishEvidence(player,p,root,human) end
 end
 Net.Trim.OnServerEvent:Connect(function(player,index)
     local p=roster[player]
@@ -716,10 +766,12 @@ local pending=0
 Players.PlayerRemoving:Connect(function(player)
     local p=roster[player]
     roster[player]=nil
+    if evidenceWriter then evidenceWriter.leave(player) end
     if hasMap then Transit.leave(player); Jump.leave(player) end
     if p then
         if crew.last and crew.last.p==p then crew.last=nil end
         if p.onPart then p.onPart:Disconnect() end
+        if p.evidenceDeath then p.evidenceDeath:Disconnect() end
         pending+=1
         Pet.leave(player)
         Profiles.flush(player,p)
@@ -758,6 +810,7 @@ Run.Heartbeat:Connect(function(frameDt)
                 -- Quarantine this character, not every other player; fail
                 -- closed without retrying a partially accepted pose.
                 p.faultCharacter=pl.Character
+                invalidateEvidence(pl)
                 p.last,p.motion,p.safeDeck=nil,nil,nil
                 p.challengeContact=nil
                 pcall(Pet.cancel,pl)

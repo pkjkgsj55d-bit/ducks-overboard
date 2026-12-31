@@ -43,7 +43,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -361,6 +361,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
     end
     if interruptAfterCross then
         eq(eventCount(A,"Leap"),beforeLeap,"no receipt from interrupted pending crest")
+        eq(server.cache.AcceptedMovementEvidence.read(A.p),nil,"interrupted crest no accepted sample")
         eq(eventCount(A,"Splash"),beforeSplash+1,"pending contact fails closed on hitch")
         eq(A.p:GetAttribute("Flock"),"","pending crest hitch cannot preserve flock")
         eq(credits(A),beforeCredits,"no hitch credits")
