@@ -1,42 +1,46 @@
--- Bounded, deterministic carry benefit from the private verified equip proof.
--- Currency/luck and equipped event variants remain independent of carry capacity.
+-- Pure earned carry upgrades and exact credited-duck factors.
+-- Upgrade level is a private profile field; equipment never changes capacity.
 local M={}
-M.Max=24
+M.Base=30
+M.Max=120
+M.MaxLevel=50
 M.MaxSlots=4
-local rarityBonus={Common=1,Uncommon=1,Rare=1,Epic=2,Legendary=2,Mythic=3,Secret=3}
-local tierBonus={Normal=0,Gold=1,Diamond=2,Prismatic=3}
-local function integer(n,lo,hi)
-    return type(n)=="number" and n>=lo and n<=hi and n%1==0
+M.Scale=10000
+local species={sproutling=13000,lantern=15000,tidecrab=25000,comet=50000,gull=100000,ray=275000,nautilus=600000,
+    leviathan=950000,jackal=1500000,moth=2250000,hydra=3000000,oracle=100000000}
+local tierScale={Normal=2,Gold=3,Diamond=4,Prismatic=6}
+function M.validLevel(n)
+    return type(n)=="number" and n>=0 and n<=M.MaxLevel and n%1==0
 end
-function M.bonus(rarity,tier)
-    local r,f=rarityBonus[rarity],tierBonus[tier]
-    if r and f~=nil then return r+f end
-    return 0
+function M.capacity(level)
+    assert(M.validLevel(level),"Invalid carry upgrade level")
+    return M.Base+math.floor(level*(M.Max-M.Base)/M.MaxLevel)
+end
+function M.cost(level)
+    assert(M.validLevel(level),"Invalid carry upgrade level")
+    if level==M.MaxLevel then return 0 end
+    return 50+25*level*(level+1)
 end
 function M.limit(proof,base)
-    base=if integer(base,1,M.Max) then base else 6
-    if type(proof)~="table" or proof.ready~=true or type(proof.inventory)~="table" or type(proof.rarities)~="table" then return base end
-    local inv=proof.inventory
-    if inv.version~=2 or type(inv.slots)~="table" or type(inv.stacks)~="table" then return base end
-    local n=0
-    for i in pairs(inv.slots) do
-        if not integer(i,1,M.MaxSlots) then return base end
-        n+=1
+    if type(proof)=="table" and proof.ready==true and M.validLevel(proof.carryLevel) then
+        return M.capacity(proof.carryLevel)
     end
-    if n>M.MaxSlots then return base end
-    local seen,total={},0
-    for i=1,n do
-        local key=inv.slots[i]
-        local stack=if type(key)=="string" then inv.stacks[key] else nil
-        if type(stack)~="table" or not integer(stack.count,1,1e13-1) or type(stack.species)~="string" or type(stack.variant)~="string"
-            or #stack.species==0 or #stack.species>128 or #stack.variant==0 or #stack.variant>128
-            or tierBonus[stack.tier]==nil or rarityBonus[proof.rarities[stack.species]]==nil then return base end
-        local expected=tostring(#stack.species)..":"..stack.species..tostring(#stack.variant)..":"..stack.variant..stack.tier
-        if expected~=key then return base end
-        seen[key]=(seen[key] or 0)+1
-        if seen[key]>stack.count then return base end
-        total+=M.bonus(proof.rarities[stack.species],stack.tier)
+    return M.Base
+end
+function M.speciesBps(id,tier)
+    local b=species[id]
+    local scale=tierScale[tier]
+    if not b or not scale then return M.Scale end -- unknown legacy species cannot add a reward
+    return M.Scale+(b-M.Scale)*scale/2
+end
+M.MaxSpeciesBps=M.Scale+M.MaxSlots*(M.speciesBps("oracle","Prismatic")-M.Scale)
+function M.loadoutBps(inv)
+    local b=M.Scale
+    assert(#inv.slots<=M.MaxSlots)
+    for _,key in ipairs(inv.slots) do
+        local p=inv.stacks[key]
+        b+=M.speciesBps(p.species,p.tier)-M.Scale
     end
-    return math.min(M.Max,base+total)
+    return b
 end
 return table.freeze(M)

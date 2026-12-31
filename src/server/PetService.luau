@@ -8,6 +8,7 @@ local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
+local K=require(Rep.Shared.CarryCapacity)
 local EggMapArt=require(script.Parent:WaitForChild("EggMapArt"))
 local W=require(Rep.Shared.ExpeditionWearables)
 local Q=require(Rep.Shared.RoutePermitPolicy)
@@ -42,7 +43,7 @@ function Pet.zoneEvidence(pl)
  for _,key in ipairs(copy.slots) do copy.stacks[key]=table.freeze(table.clone(inv.stacks[key])) end
  table.freeze(copy.stacks);table.freeze(copy.slots);table.freeze(copy.receipts);table.freeze(copy)
  return table.freeze({ready=true,skillIdle=not(s.phase or s.preview or s.replayChar or s.targets),
-   lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap,expedition=s.expProof})
+   carryLevel=s.data.carryLevel,lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,inventory=copy,rarities=rarityMap,expedition=s.expProof})
 end
 -- V2 inventory migration must not write existing live saves until explicit migration QA/approval.
 local liveBlocked=C.SaveEnabled and game.GameId~=0 and not Run:IsStudio()
@@ -115,7 +116,9 @@ local function send(pl,s,msg)
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,
  lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
- duckMultiplier=stats.duckMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
+ carryLevel=s.data.carryLevel,carryCapacity=K.capacity(s.data.carryLevel),carryUpgradeCost=K.cost(s.data.carryLevel),carryUpgradeMax=K.MaxLevel,
+ carryNextCapacity=if s.data.carryLevel<K.MaxLevel then K.capacity(s.data.carryLevel+1) else 0,carryUpgradeAvailable=not s.failed and s.data.carryLevel<K.MaxLevel,
+ duckMultiplier=stats.duckMultiplier,eventMultiplier=stats.eventMultiplier,speciesMultiplier=stats.speciesMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
 end
 local function effect(event,pl,id,pos,aim,points,preview,award)
@@ -140,6 +143,7 @@ local function op(pl,s,kind,data,serverReceipt)
  if ok then s.data=d end
  s.busy=false
  if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
+ if kind=="carryUpgrade" then return d.receipts[data.id]~=nil,why end
  if kind=="expedition" then return d.receipts[data.id]~=nil,d.expedition.receipts[data.id],why,data.id end
  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
 end
@@ -395,7 +399,14 @@ function Pet.install(roster,sync,sharedCrew)
    local v=pos(p,pl)
    if not v then return end
    if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
-   if action=="EquipExpeditionItem" or action=="UnequipExpeditionItem" then
+   if action=="CarryUpgrade" then
+     if not K.validLevel(arg) or mode~=nil or s.failed or s.phase then return end
+     if arg~=s.data.carryLevel then send(pl,s,"Carry upgrade: quote changed; review again"); return end
+     local accepted,why=op(pl,s,"carryUpgrade",{expectedLevel=arg})
+     send(pl,s,if accepted then "Carry upgrade: capacity is now "..K.capacity(s.data.carryLevel).." ducks!"
+       elseif why=="INSUFFICIENT" then "Carry upgrade: not enough earned duck credits"
+       elseif why=="MAX_CARRY_LEVEL" then "Carry upgrades complete" else "Carry upgrade unavailable")
+   elseif action=="EquipExpeditionItem" or action=="UnequipExpeditionItem" then
      if s.failed or s.phase or type(arg)~="string" or #arg>128 or mode~=nil then return end
      local slot,id
      if action=="EquipExpeditionItem" then

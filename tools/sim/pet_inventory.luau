@@ -51,7 +51,7 @@ assert(key and stack and stack.variant~="Normal","expected active event variant"
 equal(stack.count,4); equal(state().owned.sproutling,4)
 equal(p:GetAttribute("HasPet"),true)
 action("EquipSlots",{key,key,key,key})
-equal(#state().equippedSlots,4); equal(state().duckMultiplier,250); equal(state().luckMultiplier,10)
+equal(#state().equippedSlots,4); equal(state().duckMultiplier,550); equal(state().speciesMultiplier,2.2);equal(state().eventMultiplier,250);equal(state().luckMultiplier,10)
 equal(p:GetAttribute("EquippedPet"),"sproutling")
 assert(string.find(p:GetAttribute("EquippedPetSlots"),stack.variant,1,true))
 action("Equip","sproutling"); equal(#state().equippedSlots,4)
@@ -72,7 +72,7 @@ equal(state().owned.sproutling,2)
 local safe,credit,tokens,score=p:GetAttribute("Saved"),state().creditedDucks,state().tokens,p:GetAttribute("Score")
 walk(-29,0); assert(#(p:GetAttribute("Flock") or "")>0,"second duck not captured")
 walk(0,0)
-equal(p:GetAttribute("Saved"),safe+1); equal(state().creditedDucks,credit+250); equal(state().tokens,tokens+8)
+equal(p:GetAttribute("Saved"),safe+1); equal(state().creditedDucks,credit+325); equal(state().tokens,tokens+8)
 assert(p:GetAttribute("Score")-score<250,"XP inflated by credit multiplier")
 -- Actual remotes use normalized luck, independent variant boundary and pity state.
 action("Hatch","harbor",1.25)
@@ -103,7 +103,7 @@ assert(Pet.grantObbyCredits(p,"run1",350)); equal(state().creditedDucks,credit+3
 equal(state().tokens,tokens)
 p:SetAttribute("SecretObbyActive",false)
 action("Equip",""); equal(#state().equippedSlots,0); equal(state().duckMultiplier,1)
-print("Pet inventory real server remotes and physical bank passed: 4 slots, variant/luck, exact fusion, 250 credits, obby gate/receipt")
+print("Pet inventory real server remotes and physical bank passed: 4 slots, variant/luck, exact fusion, 325 credits, obby gate/receipt")
 
 Pet.bank(p,20); advance(.2)
 local keys={}
@@ -113,7 +113,7 @@ for _,species in ipairs({"tidecrab","ray","nautilus","oracle"}) do
  for key,entry in pairs(state().inventory) do if entry.species==species then table.insert(keys,key) end end
 end
 equal(randomCalls,20); action("EquipSlots",keys); equal(#state().equippedSlots,4)
-assert(state().practiceOnly and state().duckMultiplier==1 and state().luckMultiplier==1)
+assert(state().practiceOnly and state().duckMultiplier==10087 and state().speciesMultiplier==10087 and state().luckMultiplier==1)
 -- Primary ability must actually run through the same authority, with cooldown
 -- for the selected species and no wallet/token minting on mere skill activation.
 local priorTokens,priorCredits=state().tokens,state().creditedDucks

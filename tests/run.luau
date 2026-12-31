@@ -185,7 +185,7 @@ end)
 test("pickups are personal, capped, withheld while carried and replenished once",function()
     local a,b,team=R.new(),R.new(),crew()
     for i=1,C.Limit do equal(touch(a,team,i,0),"Found") end
-    equal(touch(a,team,7,0),nil)
+    equal(touch(a,team,C.Limit+1,0),nil)
     equal(R.refresh(a,1e5),false)
     equal(touch(b,team,1,0),"Found")
     equal(touch(b,team,1,0),nil)

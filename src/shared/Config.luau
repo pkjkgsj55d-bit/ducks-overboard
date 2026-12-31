@@ -3,7 +3,7 @@
 local scriptRef=getfenv().script
 local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
 local C = {
-    Bank = 18, Limit = 6, Refill = 7, Goal = 24, Boost = 12,
+    Bank = 18, Limit = 30, Refill = 7, Goal = 24, Boost = 12,
     Floor = 6, Radius = 4.7, Speed = 20, WaveSpeed = 14, JumpClearance = 2.8,
     -- Push-your-luck extras. A plain six-bird trip still pays exactly 21.
     GoldBonus = 8, DaringCap = 12, BuddyWindow = 4, BuddyStars = 3, BuddyFlock = 3,

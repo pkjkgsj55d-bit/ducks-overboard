@@ -77,7 +77,7 @@ end
 local function validateEvidence(e)
  -- This evidence must be produced by the server from accepted physical rescues, not a remote payload.
  assert(type(e)=="table" and whole(e.physical,0,MAX-1) and whole(e.xp,0,MAX-1)
-  and whole(e.best,0,24) and whole(e.gold,0,8) and whole(e.crewPairs,0,MAX-1),"Invalid server evidence")
+  and whole(e.best,0,120) and whole(e.gold,0,8) and whole(e.crewPairs,0,MAX-1),"Invalid server evidence")
 end
 function M.read(old)
  if old==nil then return {version=1,prestige=0,baselinePhysical=0,gems=0,creditCarryBps=0,claimed={},owned={},accessories={},spun={},receipts={}} end
@@ -167,12 +167,16 @@ function M.voyage(state,evidence)
   multiplierBps=M.ordinaryMultiplierBps(state.prestige)}
 end
 -- Do not call as a standalone grant; apply delta and returned carry with the existing PetRules bank receipt.
--- Carry preserves fractional ordinary progression across small banks. Event perk remains exact 250x, not stacked.
-function M.creditAward(state,physical,eventMultiplier)
+-- Exact basis-point carry preserves fractional credit across all banks. An event perk applies x250 once and overrides ordinary prestige.
+function M.creditAward(state,physical,eventMultiplier,speciesBps)
  assert(whole(physical,1,1000000) and (eventMultiplier==1 or eventMultiplier==M.EventMultiplier),"Invalid bank")
  assert(whole(state.creditCarryBps,0,9999))
- if eventMultiplier==M.EventMultiplier then return physical*M.EventMultiplier,state.creditCarryBps end
- local units=physical*M.ordinaryMultiplierBps(state.prestige)+state.creditCarryBps
+ -- Legacy pure callers omit speciesBps. New bank receipts use bounded exact basis points.
+ speciesBps=speciesBps or 10000
+ assert(whole(speciesBps,10000,1200000000) and speciesBps%500==0 and (speciesBps==10000 or physical<=120),"Invalid species snapshot")
+ local factor=if eventMultiplier==M.EventMultiplier then speciesBps*M.EventMultiplier else speciesBps*M.ordinaryMultiplierBps(state.prestige)/10000
+ local units=physical*factor+state.creditCarryBps
+ assert(units<9e15 and units%1==0,"Unsafe credited duck arithmetic")
  return math.floor(units/10000),units%10000
 end
 -- The external duck wallet and expedition state must commit together in ONE existing pet-profile transaction.
