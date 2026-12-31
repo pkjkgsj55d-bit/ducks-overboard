@@ -1,0 +1,26 @@
+{
+    "status":  "test-only",
+    "description":  "Matched four common companion silhouette and idle motion comparison; no winner yet. This does not promote or change gameplay.",
+    "controls":  "Open either file locally in Roblox Studio and press Play, then F7 or the Common Pet Lab open button. Use SHOW STILL or PLAY IDLE with identical camera and all four labels. For B wait until the SCULPTED indicators (34/38/30/26 pieces respectively) appear; fallback is inconclusive.",
+    "candidateA":  {
+                       "label":  "A / procedural baseline",
+                       "source_branch":  "test/dot-common-pets-lab-a",
+                       "source_sha":  "76f7f826ecabb96072195cafb8fad70ff55731a1",
+                       "filename":  "DucksOverboard-Common-Pets-A-TEST-ONLY.rbxl",
+                       "sha256":  "f474d62c05b0c32e89eda943a7656cd4ad46a0d97075cd1ae58d492358749a4b",
+                       "bytes":  1310442
+                   },
+    "candidateB":  {
+                       "label":  "B / sculpted prototype",
+                       "source_branch":  "test/dot-common-pets-lab-b",
+                       "source_sha":  "711e53f48ce006a6b5dc8f12cfaf1d2439da7c84",
+                       "filename":  "DucksOverboard-Common-Pets-B-SCULPTED-TEST-ONLY.rbxl",
+                       "sha256":  "807bd813e477443b66616682a34e1b33989dae374d3b39f44980fa964046a929",
+                       "bytes":  1884004,
+                       "triangles":  31282,
+                       "pieces":  128
+                   },
+    "validation":  "Both exact source and artifact hashes independently reviewed. Both use matched four-pet fixture and controls. B additional geometry 31,282 triangles and 128 pieces. Native silhouettes, seams, FPS/LowFX crowd behavior and true rendering/fallback need human comparison; no visual winner declared.",
+    "protected":  "Gameplay CANDIDATE-PREVIEW and LATEST-PREVIEW, ART-REVIEW, MOTION-REVIEW and prior artifacts are unchanged. No live Roblox publication or asset upload.",
+    "date_utc":  "2026-12-31T10:58:38Z"
+}
