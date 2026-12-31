@@ -1,19 +1,20 @@
 {
     "status":  "test-only",
     "source_branch":  "feature/crew-goals-pet-integration",
-    "source_sha":  "2d1574811fb7b6fe3e89460d2c5e63f47c5b8cb5",
-    "filename":  "DucksOverboard-WorldEvents-PR22-test-candidate.rbxl",
-    "sha256":  "c59e0152b37fa7e31f9735140ee59897dfadc61c8f32e7170284d11c9a7878d6",
-    "bytes":  1170356,
+    "source_sha":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
+    "filename":  "DucksOverboard-Lighthouse-PR25-test-candidate.rbxl",
+    "sha256":  "dc342e3e8afe019aa8c66868fb6618efaef4c6131e5a846e9749804de84958bb",
+    "bytes":  1174184,
     "validation":  {
-                       "gameplay_groups":  45,
+                       "gameplay_groups":  48,
                        "ux_groups":  7,
                        "world_event_groups":  5,
-                       "passed":  57,
+                       "passed":  60,
                        "compile":  "pass",
                        "rojo":  "pass",
-                       "studio":  "unverified exact candidate; terrain proven in earlier PR16 only; full world-event, hatch, mesh, mobile and input pending"
+                       "simulator":  "lighthouse all five repairs, water and two-player pass",
+                       "studio":  "unverified exact candidate; terrain proven in earlier PR16 only; full lighthouse, hatch, mesh, mobile and input pending"
                    },
     "world_events":  "weather visual foundation only; no rewards or variants live",
-    "date_utc":  "2026-12-31T08:30:16Z"
+    "date_utc":  "2026-12-31T08:33:08Z"
 }
