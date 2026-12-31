@@ -73,6 +73,29 @@ local function visualWave(low)
  else check(n==4,"normal body, shoulder, foam and streak") end
  return w.id
 end
+
+local cozy=assert(workspace:FindFirstChild("CozyHarbor"))
+local function cozyFootprint(tag)
+ local count,overlap=0,0
+ for _,pt in ipairs(cozy:GetDescendants()) do
+  if pt:IsA("BasePart") and pt.Transparency<1 then
+   count+=1
+   local cf,sz=pt.CFrame,pt.Size
+   local lo,hi,far,near=math.huge,-math.huge,-math.huge,math.huge
+   for _,x in ipairs({-sz.X/2,sz.X/2}) do for _,y in ipairs({-sz.Y/2,sz.Y/2}) do for _,z in ipairs({-sz.Z/2,sz.Z/2}) do
+    local v=(cf*CFrame.new(x,y,z)).Position
+    lo=math.min(lo,v.X);hi=math.max(hi,v.X);near=math.min(near,v.Z);far=math.max(far,v.Z)
+   end end end
+   if lo<8 and hi>-8 and far>106 and near<124 then overlap+=1 end
+   check(not pt.CanCollide and not pt.CanQuery and not pt.CanTouch,"Cozy cosmetic only")
+  end
+ end
+ check(overlap==0,"no visible Cozy parts intersect new promenade "..tag)
+ print("PASS Cozy new boardwalk clearance",tag,count,overlap)
+end
+cozyFootprint("NORMAL")
+A.p:SetAttribute("LowFX",true);wait(1.2);cozyFootprint("LOWFX")
+A.p:SetAttribute("LowFX",false);wait(1.2)
 local cases={}
 local endAt=clock+220
 while clock<endAt do
@@ -94,6 +117,8 @@ wait(.2)
 check(Transit.zone(A.p)=="starter","physical reverse crossing after visual sampling")
 check(not workspace:FindFirstChild("LocalOuterRescue") and not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"outer visual folders cleaned on actual walk home")
 check(findText(A.p.PlayerGui.Lookout,"Outer Harbor boardwalk"),"actual starter boardwalk HUD cue")
+-- Real supported walk back near the promenade base; LowFX restored and animated details checked.
+walk(A,0,108);wait(2);cozyFootprint("NEAR")
 local solidCount=0
 for part,cf in pairs(supports) do check(part.CFrame==cf and part.CanCollide and part.Anchored,"all actual collision support transforms unchanged under combined graphics");solidCount+=1 end
 print("PASS all",solidCount,"authoritative support transforms unchanged during full visual use")

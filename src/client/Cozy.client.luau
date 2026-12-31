@@ -147,18 +147,20 @@ for index,lane in ipairs(Config.Lanes) do
             if q and i%2==1 then garland(p.top+V(0,.5,0),q.top+V(0,.5,0),side*i+index) end
         end
     end
+    -- The larger map's walkway leaves from the end of the Lilac beach. Keep small things off that strip.
+    local function free(along,side) return lane.name~="Lilac" or along<104.5 or math.abs(side)>9.5 end
     campfire(at(89,12),out)
     castle(at(86,-11.5),index)
     for i=1,5 do
         local a=index*2.1+i*1.25
         local spot=at(94+15.2*cos(a),15.2*sin(a),6.06)
-        piece(small,shells[(i+index)%4+1],V(.5,.24,.42),C(spot)*A(.2,a,0),ball)
+        if free(94+15.2*cos(a),15.2*sin(a)) then piece(small,shells[(i+index)%4+1],V(.5,.24,.42),C(spot)*A(.2,a,0),ball) end
     end
     starfish(at(82,8.6,6.08),hex("E8835A"),index)
-    starfish(at(108.6,-7,6.08),hex("D9667A"),index*2)
+    if free(108.6,-7) then starfish(at(108.6,-7,6.08),hex("D9667A"),index*2) end
     for i=1,7 do
         local a=index*.7+i*.9
-        grass(at(94+16*cos(a),16*sin(a),5.95),a)
+        if free(94+16*cos(a),16*sin(a)) then grass(at(94+16*cos(a),16*sin(a),5.95),a) end
     end
     local swarm=piece(folder,bulbNight,V(26,4,26),C(at(94,0,9)))
     swarm.Transparency=1

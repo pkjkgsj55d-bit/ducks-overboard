@@ -21,8 +21,8 @@
     },
     {
       "path": "src/client/Cozy.client.luau",
-      "blob": "62a73e1926ed0c1268a42c9e92b15772976a5d2d",
-      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+      "blob": "6daee8d918ce07982e93ee95fd1af70db4b3e42a",
+      "source": "4a98a882ad0b01a3aaa944ac47034aa152a889c9"
     },
     {
       "path": "src/client/Lookout.client.luau",
@@ -210,5 +210,6 @@
       "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
     }
   ],
-  "unchangedRuntimePaths": 75
+  "unchangedRuntimePaths": 75,
+  "reviewed_narrow_cozy_override": "4a98a882ad0b01a3aaa944ac47034aa152a889c9"
 }

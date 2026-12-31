@@ -22,3 +22,11 @@ The union audit compares the staged Git blob for every path under src, default.p
 All existing independent visual and map strict/pure evidence remains linked above. Run the existing map, wave, gameplay and presentation suites against this exact union for final release-review evidence; actual native Studio/phone, lighting, mesh API/fallback, input, network, frame-time/memory and appearance remain unverified. The offline geometry comparison is a proxy only; never call it a native screenshot or FPS. No owner Studio manipulation performed.
 
 Rojo artifact local SHA256 at review: `e798a986be553e161b3c7a33f57ffeba08c0453cdeabdafd663f84bf4eced1bb`.
+
+## Final narrow boardwalk art correction
+
+The pre-correction direct union plus legacy route UI mock handle child 05f07094cf26f1a4ed5567a84834af1bce5510d3 passed 67/67 author checks (30 strict, four actual UI fixtures,31 pure files,full check+waterfront), actual combined visual separately and Blood parity/frozen VM8/8/zero lint. Exact runtime independently reviewed 28 strict/7 pure/8 UI/check.
+
+Actual visual overlap found 10 prior Cozy decoration parts in new boardwalk. Adopted only exact public reviewed Claude Cozy blob 6daee8d918ce07982e93ee95fd1af70db4b3e42a from 4a98a882ad0b01a3aaa944ac47034aa152a889c9; no other runtime path edited. Source union manifest records this one override. Combined fixture tests all visible Cozy 8-corner transformed footprints against x[-8,8], z[106,124]; Normal 566/0 overlap, LowFX364/0, restored near after actual supported return walk566/0. Every cosmetic remains noncolliding/no touch/no query. Full combined linked movement/outer visuals/sky/weather/eggs and all 36 collision supports unchanged, all three wave classes normal/LowFX pass. Actual scene test595 local parts/28 lamps,LowFX393, full bright cycle and exact starter wave bounds; actual living foliage/duck/wildlife and LowFX pass.
+
+Final corrected Rojo artifact supersedes the earlier E798 staged review, SHA256 46a035938f456c5d54c15d3d28e68ae4dbc7e0d3092a49eddcc30e070fbba50b, 2,192,523 bytes. Final pure/compile/API/geometry check rerun and matching exact rebuilt SHA required before publication. Prior immutable Pier Adventure and all prior visual variants untouched, no live publication or LATEST change.
