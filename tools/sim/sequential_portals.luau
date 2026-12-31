@@ -172,6 +172,13 @@ local function cross(b,g,side,lateral,expect)
         if Transit.zone(b.p)~=startZone then break end
         local state=b.p:GetAttribute("PortalTransition") or ""
         if state:find("|loading|",1,true) then
+            if not seenLoading and g.id=="main2_gate" and b==A then
+                context={player=b.p};Rep.Dock.PetAction.OnServerEvent:Fire(b.p,"Preview","jackal","Skill");context=nil
+                check(petState[b.p.Name].message=="Finish travelling first","actual preview denied before any mutation")
+                for _=1,5 do step(1/30) end
+                context={player=b.p};Rep.Dock.PetAction.OnServerEvent:Fire(b.p,"Skill",Vector3.new(b.r.Position.X+3,9,b.r.Position.Z));context=nil
+                check(Pet.zoneEvidence(b.p).skillIdle and petState[b.p.Name].message=="Finish travelling first","real preview and skill denied during portal lead")
+            end
             seenLoading=true;step(1/30)
         else
             local p=b.r.Position
@@ -212,7 +219,8 @@ check(state("stormglass").unlocked and not state("embervault").unlocked and not 
 -- No skip even if all subsequent numeric thresholds already earned.
 local pass=false
 local authCalls=0
-Transit.bindFastTravelAuthorizer(function(pl) authCalls+=1;return pl==A.p and pass end)
+local delayAuth=false
+Transit.bindFastTravelAuthorizer(function(pl) authCalls+=1;if delayAuth then task.wait(.5) end;return pl==A.p and pass end)
 local function pos(b)
     local m=E.read(b.p)
     return {x=b.r.Position.X,z=b.r.Position.Z,feetY=C.feet(b.r,b.h),grounded=m and m.supportKind=="deck" and m.supported==true}
@@ -344,9 +352,17 @@ eq(Transit.zone(B.p),"starter","other player fully isolated")
 -- Actual entitled fast travel to visited only; private adapter owns real pass.
 pass=true
 local done,result=nil,nil
+delayAuth=true
+local ox,oz=A.r.Position.X,A.r.Position.Z
+task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
+walk(A,ox+7.2,oz);wait(.6)
+eq(done,false,"yielding entitlement rejects changed accepted position")
+eq(Transit.zone(A.p),"starter","stale authorization never resets or moves")
+check(math.abs(A.r.Position.X-(ox+7.2))<.3,"legal walking position retained")
+delayAuth=false;done,result=nil,nil
 task.spawn(function() done,result=Transit.fastTravel(A.p,"aurora",pos(A),mover(A)) end)
 wait(.6)
 eq(done,true,"actual visited fast travel")
 eq(Transit.zone(A.p),"aurora","fast travel exact destination")
-eq(authCalls,2,"exact once authorization")
+eq(authCalls,3,"exact once authorization per request")
 print("PASS actual four-map walk-through sequence, nine banked-site gates, no skip, isolated peer, truthful loading, returns, native-independent client art cleanup and privileged visited fast travel")

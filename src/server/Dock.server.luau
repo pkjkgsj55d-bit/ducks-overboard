@@ -557,7 +557,11 @@ if hasMap then
             local char=player.Character
             local r=char and char:FindFirstChild("HumanoidRootPart")
             local hum=char and char:FindFirstChildOfClass("Humanoid")
-            if not r or not hum or char~=p.character or hum.Health<=0 then return false end
+            if not r or not hum or char~=p.character or hum.Health<=0 or r.Anchored then return false end
+            local grounded,kind=support(r,hum,source)
+            local m=p.motion
+            if not grounded or kind~="deck" or not m or m.character~=char or m.zone~=source
+                or m.supported~=true or m.supportKind~="deck" or math.abs(workspace:GetServerTimeNow()-m.t)>.16 then return false end
             return math.abs(e.x-r.Position.X)<=.25 and math.abs(e.z-r.Position.Z)<=.25
                 and math.abs(e.feetY-C.feet(r,hum))<=.25 and math.abs(e.x-p.last.x)<=1.5
                 and math.abs(e.z-p.last.z)<=1.5 and math.abs(r.Position.Y-p.last.y)<=1.5
@@ -589,6 +593,8 @@ if hasMap then
             local r=char and char:FindFirstChild("HumanoidRootPart")
             local hum=char and char:FindFirstChildOfClass("Humanoid")
             if not p or not r or not hum or p.character~=char or hum.Health<=0 or #p.flock~=0 then return false end
+            local e=Pet.zoneEvidence(player)
+            if not e or not e.skillIdle or (hasObby and Obby.shouldSuspendHarbor(player)) then return false end
             if math.abs(r.Position.X-receipt.arrival.x)>.25 or math.abs(r.Position.Z-receipt.arrival.z)>.25
                 or math.abs(C.feet(r,hum)-Map.Floor)>.5 then return false end
             local supported,kind=support(r,hum,receipt.to)

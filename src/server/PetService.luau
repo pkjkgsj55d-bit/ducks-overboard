@@ -387,6 +387,7 @@ function Pet.install(roster,sync,sharedCrew)
    if type(action)~="string" or clock()<s.nextAction then return end
    s.nextAction=clock()+.15
    if action=="State" then send(pl,s); return end
+   if hasTransit and Transit.isTransitioning(pl) then send(pl,s,"Finish travelling first"); return end
    if zoneOf and zoneOf(pl)~="starter" and (action=="Skill" or action=="Commit" or action=="Undo" or action=="Preview") then
      send(pl,s,"Pet skills are unavailable on this expedition route"); return
    end

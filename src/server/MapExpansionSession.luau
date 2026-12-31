@@ -176,6 +176,11 @@ function S.fastTravel(pl,target,position,moveTo)
     if target==before.zone then return false,"ALREADY_HERE" end
     if travelAuthorizer==nil or call(travelAuthorizer,pl)~=true then return false,"PASS_REQUIRED" end
     if sessions[pl]~=before or not pl.Parent or not S.ready() then return false,"STALE_RECEIPT" end
+    -- Entitlement may yield. Require the original position to still match fresh
+    -- accepted movement, actual support, the same character/session and private economy.
+    local after,currentEvidence,currentWhy=inspect(pl,position)
+    if after~=before then return false,currentWhy end
+    evidence=currentEvidence
     local id=tostring(before.generation)..":"..Http:GenerateGUID(false)
     local pending,receipt,reason=T.beginTravel(before,target,{generation=before.generation,id=id},evidence,position,now(),true,true,visited(pl))
     if not receipt then return false,reason end
