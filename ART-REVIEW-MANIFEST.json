@@ -1,0 +1,35 @@
+{
+    "status":  "visual-review-only",
+    "provenance":  "Separate noncanonical A/B art comparison. Do not promote over the current gameplay preview, publish Roblox place or enable gates.",
+    "source_branch":  "test/bright-world-art-review",
+    "source_sha":  "4613281d0239a6d747063f72a3297b90cfad7c0f",
+    "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
+    "reviewed_parents":  {
+                             "gameplay_a":  "e7c7c26648eb474561b4b616e8c5301823685eaa",
+                             "original_egg_alternative":  "b582a454938cd52d8198745f7dd3799a9aea4eef",
+                             "bright_world":  "92a893183cbf45ed8d642d441dd4bac41dca713d"
+                         },
+    "comparison_A":  {
+                         "build_commit":  "73211d4c484cbe2a0f5bc36c9fb513fe9e56d504",
+                         "filename":  "DucksOverboard-Expedition-Loading-test-candidate.rbxl",
+                         "sha256":  "eaa31e04a1c8a5f4b0c311a4515b8189cbd97c0df417ebdf324d4a8555444c2a"
+                     },
+    "comparison_B":  {
+                         "filename":  "DucksOverboard-Bright-World-Art-Review.rbxl",
+                         "sha256":  "55ea61827fbb42a62a6a014e6ab300a08a6f3ffcf66a66a5a0e09a2ce3afb2bb",
+                         "bytes":  1262882
+                     },
+    "art_changes":  "Bright cyan sea and warm wood, four saturated route colors, brighter Terrain material tints, 252 static cliff/canopy perimeter pieces, 489 additive preview map pieces with 16 walkable surfaces and two seabeds, four disabled gates, preview-only giant wave scale, 68 fixed original gold halo and cosmic spiral egg ornaments. Original older exact egg creation is unavailable; this is a new alternative, not recovered art.",
+    "validation":  {
+                       "source":  "25 exact changed blobs from reviewed branches, no unexpected runtime changes",
+                       "geometry":  "All 714 original Harbor part transforms, physics and properties except color identical, 13 walkables plus seabed, expansion/Terrain source color-only",
+                       "visual_bounds":  "252 static noncolliding scenic parts; 72 cliff segments and 18 clusters; exact sea/play bounds",
+                       "map":  "Main1 physical union 108154.5 sq studs (10.01384x starter); Stormglass 71056; all four gates disabled and no player travel",
+                       "egg":  "68 fixed ornaments, existing shell and 40-token hatch unchanged",
+                       "core":  "48 baseline groups, compile/analyze/build pass",
+                       "strict":  "scenic_boundary, map_expansion, map_transit (test callbacks only), egg_map_art, loading_screen, expedition, pet_inventory, weather, pet_followers, journal_chat, hud_hazard, center_light and both actual UI callbacks pass",
+                       "native":  "Unverified. Human eye A/B required at matched camera/time/lighting and mobile/LowFX; cliff sightline/edge camera, egg hatch overlaps, mission lighthouse visibility, FPS and native physics require testing."
+                   },
+    "exclusions":  "No live gate/zone transition, giant-wave damage, bonus pickups, jump upgrades, obby or purchases wired. Practice memory only; no live saves or paid currency. No PR38 cozy/sky changes or new music. Existing CANDIDATE-PREVIEW and LATEST-PREVIEW are intentionally unchanged.",
+    "date_utc":  "2026-12-31T09:26:16Z"
+}
