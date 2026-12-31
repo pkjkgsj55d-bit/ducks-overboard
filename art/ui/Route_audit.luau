@@ -1,0 +1,32 @@
+local R=require("../../src/client/ExpeditionRouteUi")
+local P=require("../../src/client/PetUiPolicy")
+local Q=require("../../src/shared/RoutePermitPolicy")
+local s={practiceOnly=true,creditedDucks=1770,lifetimeCreditedDucks=1770,expedition={version=1,physical=400,xp=495,prestige=1,ownedItems={},routeCertificatesAvailable=true,permitChainCount=0}}
+local e=s.expedition
+local function refresh()
+ e.permitChainCount=Q.chainCount({owned=e.ownedItems})
+ e.permits=Q.rows({owned=e.ownedItems,prestige=e.prestige},e.physical,s.creditedDucks,e.routeCertificatesAvailable)
+end
+refresh()
+assert(R.present(s) and R.available(s) and R.buy(s,"outer_permit") and not R.buy(s,"breakwater_permit") and not R.buy(s,"eclipse_permit"))
+local quote=assert(R.quote(s,"outer_permit"));assert(R.confirm(s,quote) and quote.cost==120 and quote.route)
+e.permits[1].cost=121;assert(not R.confirm(s,quote));refresh()
+e.permits[1].physical=101;assert(not R.confirm(s,quote));refresh()
+s.creditedDucks=119;refresh();assert(not R.confirm(s,quote));s.creditedDucks=1770;refresh()
+e.routeCertificatesAvailable=false;refresh();assert(R.present(s) and not R.available(s) and not R.confirm(s,quote));e.routeCertificatesAvailable=true;refresh()
+e.ownedItems.outer_permit=true;s.creditedDucks=1650;refresh()
+assert(e.permitChainCount==1 and not R.confirm(s,quote) and R.buy(s,"breakwater_permit") and not R.buy(s,"tempest_permit"))
+e.ownedItems.breakwater_permit=true;s.creditedDucks=1200;e.prestige=0;refresh();assert(not R.buy(s,"tempest_permit"))
+e.prestige=1;refresh();assert(R.buy(s,"tempest_permit"))
+e.permits[3].requires="outer_permit";assert(not R.present(s));refresh()
+e.permitChainCount=3;assert(not R.present(s));refresh()
+assert(R.receipt({kind="buy",key="tempest_permit",currency="credits",amount=1200})=="Tempest Permit recorded")
+assert(not R.receipt({kind="buy",key="eclipse_permit",currency="credits",amount=4000}))
+e.permits=nil;assert(not R.present(s))
+for _,v in ipairs({{750,330},{844,390},{390,844},{360,640},{320,568},{1024,768},{1366,768},{1920,1080}}) do
+ local _,_,w,_,scale=P.measure(v[1],v[2]);local width=w-51;local g=R.layout(width)
+ assert(g.action*scale>=44 and g.confirm*scale>=44 and 44*scale>=44)
+ assert(18+2*g.confirm<=width-12 and g.info>170 and (g.narrow or 12+g.info<=width-g.action-12))
+ print("PASS route layout",v[1],v[2],g.action,g.confirm)
+end
+print("PASS route schema, exact current quote, prerequisites, affordability, no fake item, legacy, receipt and eight geometry cases")
