@@ -20,6 +20,7 @@ check('luau','tests/lantern_echo.luau')
 check('luau','tests/pier_dash.luau')
 check('luau','tests/first_trail.luau')
 check(sys.executable,'tools/check_client_api.py')
+check(sys.executable,'tools/check_lilac_sign.py')
 check(sys.executable,'tools/build.py')
 with open('build/DucksOverboard.rbxl','rb') as f:
     assert f.read(8)==b'<roblox!'
