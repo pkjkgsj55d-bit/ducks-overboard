@@ -1,5 +1,5 @@
 -- Standalone earned-duck upgrade menu. All prices, levels and balances are
--- read-only server projections; the only purchase wire message is CarryUpgrade.
+-- read-only server projections; the only purchase intent is CarryUpgrade with the currently displayed server level.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local GuiService=game:GetService("GuiService")
@@ -57,6 +57,8 @@ local refresh=button(panel,"UpgradeRefresh","REFRESH")
 local buy=button(panel,"CarryUpgradeBuy","WAIT")
 local data=nil
 local pendingUntil=0
+local pendingLevel=nil
+local refreshRequested=false
 local requestAt=-10
 local lastFocus=nil
 local lastNotice=""
@@ -90,7 +92,8 @@ local function active(b,on)
 end
 local function render()
     local busy=os.clock()<pendingUntil
-    local can=data~=nil and data.available and data.level<50 and data.wallet>=data.cost and not busy
+    local uncertain=pendingLevel~=nil and not busy
+    local can=data~=nil and data.available and data.level<50 and data.wallet>=data.cost and pendingLevel==nil
     active(buy,can)
     if not data then
         level.Text="Level — / 50";current.Text="Current capacity: —";nextCap.Text="Next capacity: —"
@@ -103,9 +106,9 @@ local function render()
         cost.Text=if data.level==50 then "No further upgrades" else "Next cost: "..formatted(data.cost).." ducks"
         wallet.Text="Duck balance: "..formatted(data.wallet)
         fill.Size=UDim2.new(data.level/50,0,1,0)
-        buy.Text=if busy then "REQUESTING..." elseif data.level==50 then "MAX LEVEL" elseif not data.available then "UNAVAILABLE"
+        buy.Text=if busy then "REQUESTING..." elseif uncertain then "VERIFY PURCHASE" elseif data.level==50 then "MAX LEVEL" elseif not data.available then "UNAVAILABLE"
             elseif data.wallet<data.cost then "NEED MORE DUCKS" else "UPGRADE  /  "..formatted(data.cost).." DUCKS"
-        status.Text=if busy then "Waiting for verified purchase..." elseif lastNotice~="" then lastNotice
+        status.Text=if busy then "Waiting for verified purchase..." elseif uncertain then "Outcome unconfirmed. Refresh before buying again." elseif lastNotice~="" then lastNotice
             elseif data.level==50 then "Carry capacity fully upgraded." elseif not data.available then "Upgrades are unavailable right now."
             elseif data.wallet<data.cost then "Bank "..formatted(data.cost-data.wallet).." more credited ducks." else "Spend earned ducks only. No Robux."
     end
@@ -137,9 +140,16 @@ local function layout()
     buy.Position=U(104,height-50);buy.Size=U(width-116,44)
     -- Narrow and short screens share the companion row without competing
     -- with the right-side travel/physical sprint controls below it.
-    local beside=(w<372 and h>=470) or h<410
+    local offset,y=-12,260
+    if h<410 and w>=h then
+        offset,y=-182,151 -- leave sprint/lock space in short landscape
+    elseif w<372 and h>=470 then
+        offset,y=-146,151 -- before the compact centered weather row
+    elseif w<h and h<=520 then
+        offset,y=-146,207 -- beside travel, above portrait RUN/LOCK
+    end
     open.Size=U(106,44)
-    open.Position=UDim2.new(1,if beside then -146 else -12,0,if beside then 151 else 260)
+    open.Position=UDim2.new(1,offset,0,y)
 end
 local function hide()
     if not panel.Visible then return end
@@ -157,7 +167,7 @@ local function sync()
 end
 local function requestState()
     if blocked() or os.clock()-requestAt<.35 then return end
-    requestAt=os.clock();Action:FireServer("State")
+    requestAt=os.clock();Action:FireServer("State");return true
 end
 open.Activated:Connect(function()
     if blocked() then return end
@@ -167,20 +177,34 @@ open.Activated:Connect(function()
     requestState()
 end)
 close.Activated:Connect(function() hide();sync() end)
-refresh.Activated:Connect(function() if os.clock()>=pendingUntil then lastNotice="";requestState() end end)
-buy.Activated:Connect(function()
-    if blocked() or not panel.Visible or not data or not data.available or data.level>=50 or data.wallet<data.cost or os.clock()<pendingUntil then return end
+refresh.Activated:Connect(function()
+    if os.clock()<pendingUntil or blocked() then return end
     if os.clock()-requestAt<.35 then return end
-    lastNotice="";requestAt=os.clock();pendingUntil=os.clock()+3
+    lastNotice=""
+    -- Only this explicit refresh can reconcile an uncertain same-level quote.
+    -- The server verifies the expected level on every purchase, so an old
+    -- request arriving after the refresh cannot buy a second level.
+    refreshRequested=pendingLevel~=nil
+    requestState()
+end)
+buy.Activated:Connect(function()
+    if blocked() or not panel.Visible or not data or not data.available or data.level>=50 or data.wallet<data.cost or pendingLevel~=nil then return end
+    if os.clock()-requestAt<.35 then return end
+    lastNotice="";requestAt=os.clock();pendingLevel=data.level;refreshRequested=false;pendingUntil=os.clock()+3
     render()
-    Action:FireServer("CarryUpgrade")
+    Action:FireServer("CarryUpgrade",pendingLevel)
 end)
 State.OnClientEvent:Connect(function(s)
     local clean=sanitize(s)
-    if not clean then return end
-    if pendingUntil>0 then
-        if not data or clean.level~=data.level or clean.message:sub(1,13)=="Carry upgrade" then
-            pendingUntil=0;lastNotice=clean.message
+    if not clean or (data and clean.level<data.level) then return end
+    if pendingLevel~=nil then
+        local advanced=clean.level>pendingLevel
+        local denied=clean.level==pendingLevel and (clean.message=="Carry upgrade: quote changed; review again"
+            or clean.message=="Carry upgrade: not enough earned duck credits" or clean.message=="Carry upgrade unavailable")
+        local refreshed=refreshRequested and clean.level==pendingLevel and clean.message==""
+        if advanced or denied or refreshed then
+            pendingUntil=0;pendingLevel=nil;refreshRequested=false
+            lastNotice=if refreshed then "Balance verified. Review the current quote." else clean.message
         end
     end
     data=clean;render()
