@@ -1,7 +1,7 @@
 {
     "version":  "5",
     "source_branch":  "feature/crew-goals-pet-integration",
-    "source_sha":  "076a09a16c332c3a86342b578dca79e610a1915a",
+    "source_sha":  "8a570ed0bf3703c30d0ecf1e5b4c10014fffd0d0",
     "filename":  "DucksOverboard-Crew-Pets-v5.rbxl",
     "sha256":  "dd8f8d1b45526eb9e3b1522bf3d79465ad063b3fe3f4d1fa4125e6a0ffe91298",
     "bytes":  104020,
@@ -11,7 +11,8 @@
                        "compile":  "pass",
                        "static_api":  "pass",
                        "rojo":  "pass",
-                       "studio_v5":  "pending"
+                       "studio_v5":  "partial: startup and 3D preview UI observed; full hatch/skill, multiplayer and mobile pending"
                    },
-    "date_utc":  "2026-12-31T07:22:35Z"
+    "date_utc":  "2026-12-31T07:33:19Z",
+    "art_source":  "ART-02 merged; Blender source and GLB only; not imported or uploaded into Roblox"
 }
