@@ -32,10 +32,11 @@ function Cinema.prepare()
             end
         end
         for _,name in ipairs(Art.Names) do
+            local image
             local ok,problem=pcall(function()
                 local size=if name=="cracks" or name=="nebula" then 512 else 384
                 local pixels=Art.paint(name,size,pause)
-                local image=AssetService:CreateEditableImage({Size=V2(size,size)})
+                image=AssetService:CreateEditableImage({Size=V2(size,size)})
                 assert(image,"image memory")
                 image:WritePixelsBuffer(Vector2.zero,V2(size,size),pixels)
                 local content=Content.fromObject(image)
@@ -48,6 +49,7 @@ function Cinema.prepare()
                 end
             end)
             if not ok then
+                if image then image:Destroy() end
                 warn("[Ducks] Hatch art unavailable, using simple shapes:",problem)
                 return
             end
@@ -64,20 +66,29 @@ local function make(parent,class,props)
     return i
 end
 local function sound(file,speed,volume)
-    if player:GetAttribute("PetMuted")==true then return end
+    if player:GetAttribute("PetMuted")==true then return nil end
     local s=make(workspace,"Sound",{SoundId="rbxasset://sounds/"..file,PlaybackSpeed=speed,Volume=volume})
     s:Play()
     Debris:AddItem(s,4)
+    return s
+end
+-- scope lists everything a scene has touched, so it can be undone from any point, even half built.
+local function release(scope)
+    for _,clean in ipairs(scope.cleanups) do pcall(clean) end
+    for _,s in ipairs(scope.sounds) do if s.Parent then s:Destroy() end end
+    for _,other in ipairs(scope.hidden) do if other.Parent then other.Enabled=true end end
+    if scope.gui then scope.gui:Destroy() end
 end
 
 -- spec: id, name, rarity, colors {dark,mid,bright}, epic, mount(viewport) -> cleanup
-function Cinema.play(spec)
+local function compose(spec,scope)
     Cinema.prepare()
     local dark,mid,bright=spec.colors[1],spec.colors[2],spec.colors[3]
     local host=player:WaitForChild("PlayerGui")
     local gui=make(host,"ScreenGui",{Name="HatchCinema",ResetOnSpawn=false,DisplayOrder=3,ScreenInsets=Enum.ScreenInsets.None,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+    scope.gui=gui
     -- Clear the rescue HUD for the scene. The player is inside the safe ring while hatching.
-    local hidden={}
+    local hidden=scope.hidden
     if spec.epic then
         for _,name in ipairs({"Lookout","Sprint","Stamina"}) do
             local other=host:FindFirstChild(name)
@@ -158,7 +169,7 @@ function Cinema.play(spec)
         Font=Enum.Font.Bangers,TextColor3=bright,ZIndex=5})
     make(rank,"UIStroke",{Color=black,Thickness=2.5})
 
-    local cleanups={}
+    local cleanups=scope.cleanups
     local mounted,watched,beat,stopped=false,false,0,false
     local beats=if spec.epic then {
         {.05,"action_falling.mp3",.42,.20},{1.2,"impact_water.mp3",.55,.22},{2.0,"action_jump.mp3",.62,.5},
@@ -183,7 +194,8 @@ function Cinema.play(spec)
         end
         while beats[beat+1] and t>=beats[beat+1][1] do
             beat+=1
-            sound(beats[beat][2],beats[beat][3],beats[beat][4])
+            local made=sound(beats[beat][2],beats[beat][3],beats[beat][4])
+            if made then table.insert(scope.sounds,made) end
         end
         local view=gui.AbsoluteSize
         local W,H=math.max(view.X,1),math.max(view.Y,1)
@@ -327,10 +339,15 @@ function Cinema.play(spec)
     function self.stop()
         if stopped then return end
         stopped=true
-        for _,clean in ipairs(cleanups) do pcall(clean) end
-        for _,other in ipairs(hidden) do if other.Parent then other.Enabled=true end end
-        gui:Destroy()
+        release(scope)
     end
     return self
+end
+function Cinema.play(spec)
+    local scope={cleanups={},sounds={},hidden={}}
+    local ok,result=pcall(compose,spec,scope)
+    if ok then return result end
+    release(scope)
+    error(result,0)
 end
 return Cinema
