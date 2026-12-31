@@ -187,6 +187,16 @@ for _,thing in ipairs(harbor:GetDescendants()) do plant(thing) end
 local moving=0
 local heard=0
 Run.Heartbeat:Connect(function(dt)
+    local zone=player:GetAttribute("MapZone")
+    if zone and zone~="starter" and zone~="outer" then
+        if heard~=-1 then
+            lapping.Volume,wind.Volume=0,0
+            for _,r in ipairs(roars) do r.sound.Volume=0 end
+        end
+        heard=-1; moving=0
+        return
+    end
+    if heard<0 then heard=0 end
     local t=workspace:GetServerTimeNow()-epoch
     heard+=dt
     if heard>=.1 then
