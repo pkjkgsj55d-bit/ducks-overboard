@@ -74,13 +74,14 @@ end
 test("map layout and first playable route in all four directions",function()
     equal(#C.Lanes,4)
     equal(C.CoreSpotCount,24)
-    equal(#C.Spots,47)
+    equal(C.LegacySpotCount,47)
+    equal(#C.Spots,423)
     local seen={}
     local extraCounts={0,0,0,0}
     for i,s in ipairs(C.Spots) do
         equal(C.locate(s.x,s.z),s.lane)
         if i<=C.CoreSpotCount then equal(s.lane,1+math.floor((i-1)/6))
-        else extraCounts[s.lane]+=1 end
+        elseif i<=C.LegacySpotCount then extraCounts[s.lane]+=1 end
         assert(C.Birds[s.kind])
         seen[s.kind]=true
     end

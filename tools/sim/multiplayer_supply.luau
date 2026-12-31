@@ -103,7 +103,7 @@ for i,spot in ipairs(outer.Spots) do
 end
 for _,b in ipairs({A,B,Cc,D}) do
     rate(b,3.5)
-    check(#b.p:GetAttribute("Taken")==47 and #b.p:GetAttribute("OuterTaken")==31 and #b.p:GetAttribute("StormTaken")==9,"actual visible supply bits")
+    check(#b.p:GetAttribute("Taken")==423 and #b.p:GetAttribute("OuterTaken")==279 and #b.p:GetAttribute("StormTaken")==9,"actual visible supply bits")
     check(petState[b.p.Name].tokens==40 and petState[b.p.Name].creditedDucks==0,"clean earned state")
 end
 walk({A,B,Cc,D},0,-29)
@@ -158,4 +158,4 @@ while clock-bank3<5.6 do step(1/30) end
 check(taken(A,extra)=="1","solo receipt remains unavailable until seven seconds")
 while clock-bank3<7.2 do step(1/30) end
 check(taken(A,extra)=="0" and saved(A)==3,"solo seven second refill without grant")
-print("PASS actual four-to-two-to-solo, appended dry site, independent capture, exact physical/credit/token bank and immutable refill deadlines; 16 actual Outer extra supported/clear")
+print("PASS actual four-to-two-to-solo, appended dry site, independent capture, exact physical/credit/token bank and immutable refill deadlines; 264 actual Outer extras supported/clear")

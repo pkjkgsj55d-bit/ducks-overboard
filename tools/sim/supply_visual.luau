@@ -44,7 +44,7 @@ local first,visible=extraCounts()
 check(first>0 and visible==first and first<=24,"normal extras bounded visible at bank")
 p:SetAttribute("LowFX",true);wait(.3)
 local owned,low=extraCounts()
-check(owned==first and low<visible,"LowFX hides distant extras")
+check(owned==low and low<visible,"LowFX hides distant extras")
 p:SetAttribute("LowFX",false);wait(.3)
 local old=created;wait(.5)
 check(created==old,"stationary extra renderer does not allocate")
@@ -55,18 +55,21 @@ p:SetAttribute("Taken",string.rep("0",#C.Spots));wait(.15)
 local _,restored=extraCounts();check(restored==visible,"private refill visual restored")
 -- Test remote portal presentation with a mirrored flock (fixture only; server
 -- independently enforces bank-before-transit and 24 maximum).
-local flock={};for i=1,24 do flock[i]="1" end
+local flock={};for i=1,120 do flock[i]="1" end
 p:SetAttribute("Flock",table.concat(flock,","));peer:SetAttribute("Flock","2,2,2,2")
 p:SetAttribute("MapZone","stormglass");peer:SetAttribute("MapZone","stormglass")
 r.CFrame=CFrame.new(1680,9,1200);pr.CFrame=CFrame.new(1687,9,1200);wait(.3)
 local n,v=extraCounts();check(n==0 and v==0,"portal destroys extra starter duck cache")
-check(#surf:GetChildren()==27,"24 local +3 remote, no starter wave/marker/lagoon remnants")
+check(#surf:GetChildren()==27,"24 representative local +3 remote, no starter wave/marker/lagoon remnants")
+check(r["Flock overflow"]["Actual flock count"].Text=="120 ducks  /  +96 more","actual 120 shown with normal visual budget")
 p:SetAttribute("LowFX",true);wait(.2)
-check(#surf:GetChildren()==25,"LowFX keeps 24 local +1 remote only")
+check(#surf:GetChildren()==13,"LowFX keeps 12 representative local +1 remote only")
+check(r["Flock overflow"]["Actual flock count"].Text=="120 ducks  /  +108 more","actual 120 shown with LowFX budget")
 local stable=created;wait(.5);check(created==stable,"stationary remote flock has no new allocations")
 p:SetAttribute("Flock","");peer:SetAttribute("Flock","");p:SetAttribute("MapZone","starter");peer:SetAttribute("MapZone","starter")
 r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(.3)
 local own,again=extraCounts();check(own==first and again==visible,"return rebuild exact waiting duck density")
+check(not r:FindFirstChild("Flock overflow"),"bank/departure destroys overflow indicator")
 
 -- Full actual authored dry support plus clearance against current local
 -- beach/Cozy geometry. Visual assertions never grant or move server ducks.
@@ -88,7 +91,7 @@ for lane,d in ipairs(C.Lanes) do
     r.CFrame=CFrame.new(d.x*94,9,d.z*94);wait(.6)
     for sample=1,24 do
         for i,s in ipairs(C.Spots) do
-            if i>C.CoreSpotCount and s.lane==lane then
+            if i>C.CoreSpotCount and i<=C.LegacySpotCount and s.lane==lane then
                 check(supported(s.x,s.z),"authored dry center "..i)
                 for a=0,7 do
                     local angle=a*math.pi/4
@@ -111,4 +114,42 @@ for lane,d in ipairs(C.Lanes) do
         wait(.25)
     end
 end
+-- Exercise the 16 newly authored resource cells as presentation only.
+-- Real movement/banking and generated deck clearance is a distinct fixture.
+local L=require("./RescueCellLayout")
+for _,cell in ipairs(L.StarterCells) do
+    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(.2)
+    local own,n=extraCounts()
+    check(own==n and n==36,"normal starter waiting budget "..cell.id)
+    p:SetAttribute("LowFX",true);wait(.2)
+    local lowOwn,lowN=extraCounts()
+    check(lowOwn==lowN and lowN==14,"LowFX starter waiting budget "..cell.id)
+    local stationary=created;wait(.3);check(created==stationary,"stationary cell creates nothing")
+    p:SetAttribute("LowFX",false)
+end
+for _,name in ipairs({"OuterRescueRoute","StormglassRescueRoute"}) do
+    if not shared:FindFirstChild(name) then local h=make("Folder");h.Name=name;h.Parent=shared;data[h].mod=name end
+end
+runScript("OuterRescue",ctx)
+p:SetAttribute("MapZone","outer");p:SetAttribute("OuterTaken",string.rep("0",279))
+local function outerCount()
+    local f=workspace:FindFirstChild("LocalOuterRescue")
+    local n=0
+    if f then for _,m in ipairs(f:GetChildren()) do if m:GetAttribute("RescueVisualSite") then n+=1 end end end
+    return n
+end
+local O=require("./OuterRescueRoute")
+for _,cell in ipairs(L.OuterCells) do
+    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(.3)
+    local expected=C.nearest(O.Spots,cell.x,cell.z,110,36,function() return true end)
+    check(outerCount()==#expected and #expected>10,"outer waiting count "..cell.id)
+    p:SetAttribute("LowFX",true);wait(.3)
+    local expectedLow=C.nearest(O.Spots,cell.x,cell.z,65,14,function() return true end)
+    check(outerCount()==#expectedLow,"outer LowFX budget "..cell.id)
+    local stationary=created;wait(.4);check(created==stationary,"stationary outer creates nothing")
+    p:SetAttribute("LowFX",false)
+end
+p:SetAttribute("MapZone","stormglass");r.CFrame=CFrame.new(1680,9,1200);wait(.3)
+check(not workspace:FindFirstChild("LocalOuterRescue"),"outer portal removes all waiting art")
+print("PASS 16 expanded cells nearby dry-site presentation; normal36/LowFX14, exact private bits, no stationary allocations; true 120 flock overflow")
 print("PASS actual authored 23 additional dry duck footprints + current four beaches/Cozy visual clearance; normal",visible,"LowFX",low,"portal 24+3, cleanup")

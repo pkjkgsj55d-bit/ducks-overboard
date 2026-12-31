@@ -41,6 +41,17 @@ for lane,dir in ipairs(C.Lanes) do
         table.insert(O.Spots,spot);table.insert(O.All.Spots,spot)
     end
 end
+local L=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
+O.LegacySpotCount=#O.Spots
+for cellIndex,cell in ipairs(L.OuterCells) do
+    for j,at in ipairs(L.outerSpots(cell)) do
+        local spot=table.freeze({lane=cell.lane,kind=(cellIndex+j-2)%#C.Birds+1,
+            x=at.x,z=at.z,cell=cell.id})
+        assert(L.outerDeck(spot.x,spot.z))
+        table.insert(O.Spots,spot);table.insert(O.All.Spots,spot)
+    end
+end
+assert(#O.Spots==O.LegacySpotCount*9)
 table.freeze(O.Spots);table.freeze(O.All.Spots);table.freeze(O.All)
 function O.home(x,z) return x*x+(z-z0)^2<=O.Bank^2 or M.RescueCells.outerBank(x,z) end
 function O.step(p,crew,t,x,z,supported)
@@ -61,11 +72,9 @@ function O.step(p,crew,t,x,z,supported)
         return "Home",n,score
     end
     if R.full(p,C) then return end
-    for i,s in ipairs(O.Spots) do
-        if (s.x-x)^2+(s.z-z)^2<=C.Radius^2 then
-            local kind=R.capture(p,O.All,crew,O.StartId+i)
-            if kind then return "Found",kind,false end
-        end
+    for _,i in ipairs(C.nearby(O.Spots,x,z,C.Radius)) do
+        local kind=R.capture(p,O.All,crew,O.StartId+i)
+        if kind then return "Found",kind,false end
     end
     return nil
 end
