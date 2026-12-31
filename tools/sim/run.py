@@ -1,6 +1,6 @@
 """Run real game scripts in a strict fake Roblox. Finds script errors and rule bugs, not looks or feel.
 
-    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse
+    python tools/sim/run.py two_players            # also: sprint, water, eggs, lighthouse, scenery
     python tools/sim/run.py two_players --seed 3 --seconds 60
 
 Needs the luau command on PATH. Downloads Roblox's public API listing once to build/api.json.
@@ -16,7 +16,7 @@ driver=here/(a.scene+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel".split()
+need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel Atmosphere SunRaysEffect".split()
 out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
 for n in need:
     props,ev,fn={}, [], []
@@ -39,6 +39,16 @@ import pathlib
 for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(p.name.split(".")[0]+("Server" if p.name=="Landscape.server.luau" else ""))}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
+# The built harbor, for scenes that need real parts: {model, name, class, size, cframe, color, material, shape, transparency}
+if a.scene=='scenery':
+    def walk(node,owner):
+        for name,child in node.items():
+            if name.startswith('$') or not isinstance(child,dict): continue
+            g=child.get('$properties',{})
+            if child.get('$className') in ('Part','WedgePart','SpawnLocation'):
+                yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency'])])+'}'
+            elif child.get('$className')=='Model': yield from walk(child,name)
+    out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
 out.append(open(here/'mock.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))

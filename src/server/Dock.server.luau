@@ -8,10 +8,18 @@ local S=require(Rep.Shared.Stamina)
 local Mission=require(Rep.Shared.Mission)
 local Profiles=require(script.Parent.Profiles)
 local Pet=require(script.Parent.PetService)
+-- Optional side course. Without its module the harbor simply runs as normal.
+local hasObby,Obby=pcall(function() return require(script.Parent.SecretObbySession) end)
 local Net=Rep.Dock
 local epoch=workspace:GetServerTimeNow()
 local crew={count=0,untilTime=0}
 local roster={}
+if hasObby then
+    Obby.bindHarbor(function(player)
+        local p=roster[player]
+        return p~=nil and p.ready==true and #p.flock==0
+    end)
+end
 local Physics=game:GetService("PhysicsService")
 local group="Rescuers"
 if not Physics:IsCollisionGroupRegistered(group) then Physics:RegisterCollisionGroup(group) end
@@ -171,6 +179,12 @@ local function update(player,p,t)
     if t<p.waitUntil then return end
     local root,human=prepare(player,p,player.Character)
     if not root then Pet.cancel(player); return end
+    -- The course server owns this player until it hands them back. Forget old movement so the return is not a teleport.
+    if hasObby and Obby.shouldSuspendHarbor(player) then
+        p.last,p.inAirSince,p.ground=nil,nil,nil
+        Pet.cancel(player)
+        return
+    end
     local pos=root.Position
     local x,y,z=pos.X,pos.Y,pos.Z
     local ok,credit=R.validStep(p.last,x,y,z,t,if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance)
