@@ -1043,15 +1043,19 @@ local function resize()
     noticeScale.Scale=scale
     skipScale.Scale=scale
     if portrait then
-        reveal.Size=U(338,456)
+        -- Reflow horizontally before scaling. A 320px safe area used to
+        -- shrink the persistent Later button to 38.5px; keep the 44px action.
+        local revealWidth=math.clamp(math.floor(v.X-24),256,338)
+        local contentWidth=revealWidth-36
+        reveal.Size=U(revealWidth,456)
         revealStripe.Size=U(3,422)
-        revealWell.Position=U(61,10)
-        revealRarity.Position=U(18,235); revealRarity.Size=U(302,22)
-        revealName.Position=U(18,261); revealName.Size=U(302,52)
-        revealStatus.Position=U(18,315); revealStatus.Size=U(302,37)
-        equipReveal.Position=U(18,354); equipReveal.Size=U(302,52)
-        laterReveal.Position=U(18,408); laterReveal.Size=U(302,44)
-        revealTarget=math.clamp(math.min((v.X-24)/338,(v.Y-24)/456,1),.4,1)
+        revealWell.Position=U(math.floor((revealWidth-216)/2),10)
+        revealRarity.Position=U(18,235); revealRarity.Size=U(contentWidth,22)
+        revealName.Position=U(18,261); revealName.Size=U(contentWidth,52)
+        revealStatus.Position=U(18,315); revealStatus.Size=U(contentWidth,37)
+        equipReveal.Position=U(18,354); equipReveal.Size=U(contentWidth,52)
+        laterReveal.Position=U(18,408); laterReveal.Size=U(contentWidth,44)
+        revealTarget=math.clamp(math.min((v.X-24)/revealWidth,(v.Y-24)/456,1),.4,1)
     else
         reveal.Size=U(520,250)
         revealStripe.Size=U(3,218)
