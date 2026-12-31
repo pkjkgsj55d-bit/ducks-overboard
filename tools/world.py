@@ -162,11 +162,23 @@ def beach(g,a,tint,title):
     disc(g,'Ochre',pos(a,94,3.7),17.4,1.4,'D5AA75')
     disc(g,'Beach',pos(a,94,5.15),17,1.7,'F0D4A4',solid=True,material='Sand')
     palm(g,pos(a,100,5.8,-11),a-1.27,1.03)
-    for s in (-1,1):
-        disc(g,'Signpost',pos(a,108,9.4,s*4),.45,7.2,BEAM)
-        disc(g,'Cap',pos(a,108,13,s*4),.57,.8,tint)
-    plaque(g,title.upper(),pos(a,107.45,11),a+pi,INK,10.5)
-    part(g,'RouteTrim',pos(a,107.45,9.15),(10.9,.52,.64),tint,yaw(a))
+    if title == 'Lilac':
+        # Mainland approach is now continuous south of this beach. Keep the
+        # full-size plaque ashore, angled toward arriving players, with every
+        # visible component outside the 16-stud walking corridor.
+        sign_base = pos(a,94,0,-12.65)
+        sign_a = a + pi - 50*pi/180
+        for s in (-1,1):
+            disc(g,'Signpost',add(sign_base,pos(sign_a,0,9.4,s*4)),.45,7.2,BEAM)
+            disc(g,'Cap',add(sign_base,pos(sign_a,0,13,s*4)),.57,.8,tint)
+        plaque(g,title.upper(),add(sign_base,(0,11,0)),sign_a,INK,10.5)
+        part(g,'RouteTrim',add(sign_base,(0,9.15,0)),(10.9,.52,.64),tint,yaw(sign_a))
+    else:
+        for s in (-1,1):
+            disc(g,'Signpost',pos(a,108,9.4,s*4),.45,7.2,BEAM)
+            disc(g,'Cap',pos(a,108,13,s*4),.57,.8,tint)
+        plaque(g,title.upper(),pos(a,107.45,11),a+pi,INK,10.5)
+        part(g,'RouteTrim',pos(a,107.45,9.15),(10.9,.52,.64),tint,yaw(a))
     disc(g,'ParasolPole',pos(a,100,9.3,11),.2,6.8,WHITE)
     for i in range(3):
         disc(g,'Parasol',pos(a,100,12.6+i*.64,11),5-i*1.6,.76,
