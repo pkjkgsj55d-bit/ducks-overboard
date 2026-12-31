@@ -1,30 +1,31 @@
 {
     "status":  "test-only",
     "provenance":  "Noncanonical integrated practice candidate; not production, native render/physics proof or Roblox publication.",
-    "source_branch":  "test/unified-main1-giant-shop-starter",
-    "source_sha":  "8ae0d5d31054c125c1d031898ca8a5a4bd95e6af",
+    "source_branch":  "test/stormglass-truthful-map-copy",
+    "source_sha":  "67fc361967ee5c9da51865d5b643d6cd09ac4ac7",
     "canonical_base":  "7169fd02a1bc001824a059fad7a29a28175b0f48",
     "reviewed_parents":  {
-                             "main1_giant_shop":  "9a61b6a6e6b0fe657aae8876af5207843958a537",
-                             "starter_jump":  "f1d7146adf6457737385d3b143e11cc5e2523248"
+                             "superjump":  "8ae0d5d31054c125c1d031898ca8a5a4bd95e6af",
+                             "certificate_server":  "7f02cec1607cf8b59768e2dc2bd689b000985ddc",
+                             "route_ui":  "84df2b1c0ef6849a77e7b535aa075b159b0d05eb",
+                             "truthful_copy":  "09fb3d12245e327b4e53093e9a9cb7e2b744e4a4"
                          },
-    "filename":  "DucksOverboard-Superjump-Expedition-test-candidate.rbxl",
-    "sha256":  "52c6da0c90e961d8958c27dd5539e4a9e0c657ece8b9b5e7792c18b83d823fee",
-    "bytes":  1303687,
-    "practice_features":  "All prior loading, four pet slots/followers/fusion, weather variants, expedition, gems, milestone wheel, rebirth, repeatable 350-credit obby, readability and portraits, bright Main1 (10.01384x playable footprint), working ferry, three calm routes, southern live giant-wave challenge and earned wardrobe; now also server-authoritative earned jump upgrades at supported starter deck, with verified return reapplying earned entitlement and temporary baseline58 while in obby/water.",
+    "filename":  "DucksOverboard-Stormglass-Expedition-test-candidate.rbxl",
+    "sha256":  "b3ee20e253c604ad055f9a042dbc9b89171dd0dc56f84878f31c3821ceeb3727",
+    "bytes":  1312035,
+    "practice_features":  "Prior loading, four pet slots/followers/fusion, weather variants, expedition, gems, milestone wheel, rebirth, repeatable 350-credit obby, readability and portraits, bright Main1 (10.01384x playable footprint), ferry, three calm routes, southern giant-wave challenge, earned starter/outer jump upgrades and real wardrobe; now actual earned three-certificate Stormglass access, separate route-pass review/confirm UI, free world gate travel, three real Stormglass island routes and ordinary physical rescue banking/return. Corrected static map signage describes truthful requirements and free travel rather than a false preview lock.",
     "validation":  {
-                       "source":  "Exact normal merge; sole fixture conflict, Dock byte-identical to reviewed starter parent. Public noreply and sensitive-pattern scan clear.",
+                       "source":  "Exact final 67fc361, reviewed server and route UI ancestors, truthful static copy correction and stronger final rejection assertion; public noreply and scope checked.",
                        "core_groups":  48,
-                       "compile":  "14K LOC pass, analyzer/API checks",
-                       "geometry":  "714 original parts transforms unchanged except RGB, 13 walkables and seabed, 489 expansion parts/16 walkables, 252 scenic ornaments",
-                       "starter":  "Actual legitimate stage1/2/3/4 JumpPower58/82/104/128, peaks8.57/17.11/27.56/41.73; legacy wave, physical bank, water baseline, hostile warp/hover, four-slot strongest, frozen midair unequip, obby58 and restored128, second player/reset",
-                       "giant":  "Stage1 fails south crest, earned82 full sweep/one landing receipt, six actual carries and bank +6 credits/+6 rescues/+48 tokens, no instant grant",
-                       "shop":  "Wallet41 -\u003e 26 after spend15; lifetime41 and power82 preserved, replay rejected, actual rendered wearer; supported starter return restores earned82",
-                       "author":  "23 strict scenes, 3 GUI adapters, all pure/compile/build/Bright and Blood pass, exact identical hash",
-                       "independent":  "15 strict scenes rerun in detached exact worktree: starter_jump_upgrade/main1_slice/map_transit/map_expansion/jump_service/wardrobe_visuals/expedition/obby_gate/pet_inventory/weather/hud_hazard/camera_sign/water/lighthouse/two_players; 3 actual UI adapters and starter/giant pure checks; lighthouse five repairs by299s; exact Rojo hash",
-                       "blood":  "Frozen check, VM8/8, lint0, Luau parity",
-                       "native":  "Native Studio graphics/input/physics/mobile/controller/FPS remain unverified; no active user Studio changed."
+                       "compile":  "15K LOC pass, analyzer/API checks",
+                       "geometry":  "714 original transforms, 13 walkables plus seabed, 489 expansion parts/16 walkables, 252 scenic perimeter, no route geometry changed",
+                       "certificates":  "Actual legitimate 402 physical rescues, XP1412, earned four obby payouts and lifetime1802, genuine voyage prestige; 120/450/1200 credits paid from actual earned wallet, ordered receipts and no replay; private proof, other actor denied; gate free, new physical bank/return, missing return model or prompt fails readiness and safely recovers tenant; ownership retained",
+                       "stormglass":  "Three real island routes; separate tools-only imported-profile regression 9 physical rescued/+9 normal credits/+72 tokens, actual earned no-fixture gate route separately verified",
+                       "UI":  "Route quote, unavailable/stale/cancel/duplicate, ordered three exact receipts, portrait/44px controls, wardrobe and legacy; no fake READY/teleport",
+                       "author":  "25 strict scenarios plus 4 GUI adapters pass; exact runtime hash confirmed unchanged from approved truthful copy",
+                       "independent":  "Final exact change independently reviewed and passed; prior exact84 route/full earned progression rerun 11 strict, 4 GUI, 8 layout cases, Blood8/8 and geometry/core pass",
+                       "native":  "Native graphics, input/physics, mobile/controller, FPS and persistence remain unverified; no user Studio interrupted."
                    },
-    "exclusions":  "Practice memory only; Main2 locked (no permit), giant enabled south only; stage5 entitlement policy but no actual stage5 starter playtest claimed, no live persistence or Robux, alternate egg art not included, no production publication.",
-    "date_utc":  "2026-12-31T10:16:52Z"
+    "exclusions":  "Practice memory only; no live saves, Robux or publishing. Stormglass routes calm; only south Main1 giant enabled. Alternate egg art and sculpted pet comparisons separate, not merged into gameplay. Native acceptance pending.",
+    "date_utc":  "2026-12-31T11:04:35Z"
 }
