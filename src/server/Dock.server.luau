@@ -18,11 +18,11 @@ end)
 -- Optional for historical strict fixtures; actual Rojo server has the module.
 local hasEvidence,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
 local evidenceWriter=nil
-local All=if hasMap then Storm.All else C
+local All=if hasMap then (Storm.AllMaps or Storm.All) else C
 local StarterMovementBounds=table.freeze({minX=-125,maxX=125,minZ=-125,maxZ=125})
 local function zone(player) return if hasMap then Transit.zone(player) else "starter" end
 local function remoteRoute(current)
-    return if current=="outer" then Outer elseif current=="stormglass" then Storm else nil
+    return if current=="outer" then Outer elseif current=="stormglass" then Storm else Storm and Storm.Extras and Storm.Extras[current]
 end
 local Net=Rep.Dock
 local epoch=workspace:GetServerTimeNow()
@@ -161,6 +161,19 @@ local function sync(player,p)
         end
         player:SetAttribute("StormTaken",table.concat(storm))
         player:SetAttribute("StormBeacons",Storm.beaconBits(p))
+        if Storm.Extras then
+            for _,id in ipairs({"embervault","aurora"}) do
+                local route=Storm.Extras[id]
+                local extra={}
+                for i=1,#route.Spots do
+                    local spot=route.StartId+i
+                    extra[i]=if p.taken[spot]==math.huge then "2" elseif p.taken[spot] then "1" else "0"
+                end
+                local prefix=if id=="embervault" then "Ember" else "Aurora"
+                player:SetAttribute(prefix.."Taken",table.concat(extra))
+                player:SetAttribute(prefix.."Marks",route.markBits(p))
+            end
+        end
     end
     player:SetAttribute("Album",bits(p.seen,#C.Birds))
     player:SetAttribute("Saved",p.total)
@@ -299,7 +312,7 @@ end
 -- pose on ordinary Heartbeats is deliberately NOT a server hitch.
 -- Bound every possible intervening path, not just the claimed endpoints.
 local function hitchHazardFree(current,previous,safe,gap)
-    if current=="stormglass" then return true end -- currently calm
+    if current=="stormglass" or (Storm.Extras and Storm.Extras[current]) then return true end -- currently calm
     local radius=11+S.Allowance*gap+math.sqrt((safe.x-previous.x)^2+(safe.z-previous.z)^2)
     local steps=math.ceil((gap+.1)/.04)
     for i=0,steps do
@@ -498,9 +511,12 @@ if hasMap then
         local built=g~=nil and type(g:GetAttribute("GeometryParts"))=="number"
             and g:FindFirstChild("outer")~=nil and g:FindFirstChild("stormglass")~=nil
             and g:FindFirstChild("StarterLink")~=nil
+        if built and Storm.Extras then
+            for id in pairs(Storm.Extras) do if not g:FindFirstChild(id) then built=false;break end end
+        end
         if built then
-            for _,id in ipairs({"main1_ferry","outer_ferry_back","main2_gate","storm_return"}) do
-                local gate=g:FindFirstChild(id)
+            for _,spec in ipairs(Map.Gates) do
+                local gate=g:FindFirstChild(spec.id)
                 local anchor=gate and gate:FindFirstChild("Server transit prompt anchor")
                 local prompt=anchor and anchor:FindFirstChild("VerifiedTransit")
                 if not prompt or not prompt:IsA("ProximityPrompt") then built=false;break end
@@ -524,7 +540,8 @@ if hasMap then
             skillIdle=e.skillIdle,physical=p.total,xp=p.points,lifetimeCreditedDucks=e.lifetimeCreditedDucks,
             inventory=e.inventory,rarities=e.rarities,unlockedJumpStage=j.unlockedStage,
             appliedJumpStage=if freshDeck then j.appliedStage else 1,
-            expedition=e.expedition}
+            expedition=e.expedition,routeMarks={stormglass=Storm.beaconCount(Storm.beaconBits(p)),
+                embervault=if Storm.Extras then Storm.Extras.embervault.markCount(p) else 0}}
         -- Validated immutable private PetService proof; no client grant.
         -- MapTransitRules independently validates it; nil remains locked.
     end
@@ -548,7 +565,13 @@ if hasMap then
         prepare=function(player,receipt)
             local p=roster[player]
             if not p or #p.flock~=0 or (receipt.to~="starter" and not remoteRoute(receipt.to)) then return false end
-            if receipt.to=="stormglass" and (receipt.gateId~="main2_gate" or receipt.from~="starter") then return false end
+            if receipt.mode~="fast_travel" then
+                local known=false
+                for _,gate in ipairs(Map.Gates) do
+                    if gate.id==receipt.gateId and gate.from==receipt.from and gate.to==receipt.to then known=true;break end
+                end
+                if not known then return false end
+            end
             -- The receipt is generated only inside private MapExpansionSession
             -- after T.main2Eligible and actual support/proximity proof. No
             -- separate debug teleport, permit grant, or client request here.
@@ -568,6 +591,8 @@ if hasMap then
             if not p or not r or not hum or p.character~=char or hum.Health<=0 or #p.flock~=0 then return false end
             if math.abs(r.Position.X-receipt.arrival.x)>.25 or math.abs(r.Position.Z-receipt.arrival.z)>.25
                 or math.abs(C.feet(r,hum)-Map.Floor)>.5 then return false end
+            local supported,kind=support(r,hum,receipt.to)
+            if not supported or kind~="deck" then return false end
             if remoteRoute(receipt.to) then return seedRemote(player,p,r,hum,now(),receipt.to) end
             if receipt.to~="starter" then return false end
             hum.JumpPower=58

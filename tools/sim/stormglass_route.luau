@@ -86,6 +86,7 @@ local A,B=new("A"),new("B")
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.6)
+for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
 local Transit=server.cache.MapExpansionSession
 local Jump=server.cache.JumpProgressionService
 local Pet=server.cache.PetService
@@ -102,9 +103,9 @@ local back=prompt("outer_ferry_back")
 local main2=prompt("main2_gate")
 check(ferry.Enabled and back.Enabled,"both ferry prompts")
 local function trigger(b,pr)
-    context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+    context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(if pr.Parent and pr.Parent.Parent and pr.Parent.Parent.Name=="main2_gate" or pr.Parent and pr.Parent.Parent and pr.Parent.Parent.Name=="storm_return" then .45 else .18)
 end
-local function walk(b,x,z,feet)
+local function walkDirect(b,x,z,feet)
     feet=feet or 6
     for _=1,1500 do
         local p=b.r.Position
@@ -119,6 +120,28 @@ local function walk(b,x,z,feet)
         if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
     end
     error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
+end
+-- When the real central hub is relocated, travel its actual safe spine;
+-- never fake a warp across the unwalkable gulf to preserve old assertions.
+local function walk(b,x,z,feet)
+    if M.hubDistrict and Transit.zone(b.p)=="starter" and b.r.Position.Z< -140 and z> -130 then
+        walkDirect(b,0,-192)
+        walkDirect(b,-32,-162)
+        walkDirect(b,-32,-20)
+        walkDirect(b,-8,-20)
+    end
+    walkDirect(b,x,z,feet)
+end
+local function walkToMain2(b)
+    local goal=nil
+    for _,g in ipairs(M.Gates) do if g.id=="main2_gate" then goal=g;break end end
+    if math.abs(goal.z)>100 then
+        if b.r.Position.Z> -140 then
+            walk(b,0,0);walkDirect(b,-8,-20);walkDirect(b,-32,-20);walkDirect(b,-32,-162)
+        end
+        walkDirect(b,0,-192)
+    end
+    walkDirect(b,goal.x,goal.z)
 end
 local function eventCount(b,n)
     local count=0
@@ -146,7 +169,7 @@ local function eq(a,b,why) check(a==b,why.." "..tostring(a).." != "..tostring(b)
 local function here(b) return math.abs(b.r.Position.X-1680)<1 and math.abs(b.r.Position.Z-1200)<1 end
 eq(Jump.snapshot(A.p).appliedStage,4,"actual imported stage4 support")
 eq(A.h.JumpPower,128,"actual power128")
-walk(A,12.6,-12.6)
+walkToMain2(A)
 trigger(A,main2)
 eq(Transit.zone(A.p),"starter","mature actual gate still locked without permit")
 eq(A.p:GetAttribute("MapTransitMessage"),"Stormglass needs all 3 earned certificates and prestige 1.","exact truthful lock reason")
@@ -161,9 +184,9 @@ A.p:SetAttribute("MapZone","starter")
 -- A legal imported permit proof is supplied ONLY by test fixture private getter.
 proof[A.p]=X.read(exp)
 proof[B.p]=bad
-walk(B,12.6,-12.6);trigger(B,main2)
+walkToMain2(B);trigger(B,main2)
 eq(Transit.zone(B.p),"starter","corrupt imported chain rejected")
-walk(A,12.6,-12.6)
+walkToMain2(A)
 -- Gate requires supported actual pose; even a legitimately earned jump is not entry.
 local x,z=A.r.Position.X,A.r.Position.Z
 for i=1,5 do local t=i/30;A.r.CFrame=CFrame.new(x,9+128*t-98.1*t*t,z);step(1/30) end
@@ -268,7 +291,7 @@ client.Destroying:Fire();wave.Destroying:Fire()
 -- A genuine private authority outage must return safely rather than leaving
 -- the player stuck behind a remote gate requiring unavailable profile proof.
 proof[A.p]=X.read(exp)
-walk(A,12.6,-12.6);trigger(A,main2)
+walkToMain2(A);trigger(A,main2)
 check(here(A) and Transit.zone(A.p)=="stormglass","allowed re-entry after real permit")
 unavailable[A.p]=true
 wait(.12)

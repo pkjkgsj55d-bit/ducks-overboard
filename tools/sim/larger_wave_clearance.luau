@@ -58,6 +58,7 @@ local A,B=new("A"),new("B")
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.6)
+for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
 local Transit=server.cache.MapExpansionSession
 local Jump=server.cache.JumpProgressionService
 local Pet=server.cache.PetService

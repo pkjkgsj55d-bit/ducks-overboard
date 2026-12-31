@@ -52,6 +52,7 @@ local A,B=new("A"),new("B")
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.6)
+for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
 local Transit=server.cache.MapExpansionSession
 local Jump=server.cache.JumpProgressionService
 local Pet=server.cache.PetService
@@ -70,7 +71,7 @@ check(ferry.Enabled and back.Enabled,"both ferry prompts")
 local function gateStatus(id)
  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
 end
-check(gateStatus("main2_gate")=="3 certificates / level 10 / jump 4 / free" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
 check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
 
 local function trigger(b,pr)
