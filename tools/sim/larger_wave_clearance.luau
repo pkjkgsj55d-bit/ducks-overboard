@@ -296,7 +296,7 @@ camera.Parent=workspace
 raw[workspace].p.CurrentCamera=camera
 A.p:SetAttribute("LowFX",true)
 local waveClient=runScript("MapExpansionWaves",{player=A.p})
-local function challenge(id,power,wantClear)
+local function challenge(id,power,wantClear,interruptAfterCross)
     getFerry(A)
     eq(Transit.zone(A.p),"outer","real outer tenancy")
     near(A.h.JumpPower,power,"actual applied stage before wave")
@@ -348,8 +348,27 @@ local function challenge(id,power,wantClear)
         A.r.AssemblyLinearVelocity=Vector3.new(0,0,speed)
         step(1/30)
         if A.r.Position.Z<1300 then break end
+        if interruptAfterCross and t>=entry+M.WaveBand/relative+.07 then
+            -- Actual verified crossing is airborne, not landed. A server
+            -- hitch cannot clear pending contact or award the missing landing.
+            check(Jump.snapshot(A.p).flightActive and A.r.Position.Z>1345,"accepted flight before interrupted landing")
+            eq(eventCount(A,"Leap"),beforeLeap,"no receipt before landing")
+            local u=t+.3
+            A.r.CFrame=CFrame.new(0,9+math.max(0,power*u-98.1*u*u),at+speed*u)
+            step(.3)
+            break
+        end
     end
-    if wantClear then
+    if interruptAfterCross then
+        eq(eventCount(A,"Leap"),beforeLeap,"no receipt from interrupted pending crest")
+        eq(eventCount(A,"Splash"),beforeSplash+1,"pending contact fails closed on hitch")
+        eq(A.p:GetAttribute("Flock"),"","pending crest hitch cannot preserve flock")
+        eq(credits(A),beforeCredits,"no hitch credits")
+        eq(saved(A),beforeSaved,"no hitch physical")
+        eq(tokens(A),beforeTokens,"no hitch tokens")
+        eq(score(A),beforeXP,"no hitch XP")
+        wait(.3);eq(eventCount(A,"Leap"),beforeLeap,"no interrupted receipt replay")
+    elseif wantClear then
         eq(eventCount(A,"Wave"),beforeWave,"no false wave loss")
         eq(eventCount(A,"Splash"),beforeSplash,"no invalid flight reset")
         eq(eventCount(A,"Leap"),beforeLeap+1,"full sweep and deck landing receipt once")
@@ -381,7 +400,7 @@ local function challenge(id,power,wantClear)
         eq(tokens(A),beforeTokens,"no failure tokens")
         eq(score(A),beforeXP,"no failure XP")
     end
-    print("ACTUAL CHALLENGE",id,power,if wantClear then "CLEARED+LANDED+BANKED" else "BELOW-TIER LOST", "peak",peak,"cycle",crest.cycle)
+    print("ACTUAL CHALLENGE",id,power,if interruptAfterCross then "INTERRUPTED NO RECEIPT" elseif wantClear then "CLEARED+LANDED+BANKED" else "BELOW-TIER LOST", "peak",peak,"cycle",crest.cycle)
     walk(A,-22,1200);trigger(A,back);wait(.2)
     eq(Transit.zone(A.p),"starter","safe return")
     near(A.h.JumpPower,power,"earned power restored after return")
@@ -394,6 +413,7 @@ challenge("breaker",104,true)
 challenge("tsunami",104,false)
 earn(4,495,128)
 challenge("tsunami",128,true)
+challenge("tsunami",128,true,true)
 waveClient.Destroying:Fire()
 -- Beginner second player takes an explicitly calm north route while the
 -- actual southern tsunami is active. No fake hazard or award across lanes.
