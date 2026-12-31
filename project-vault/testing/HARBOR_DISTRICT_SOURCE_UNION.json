@@ -1,0 +1,214 @@
+{
+  "base": "ef07467e8db3b868f51fb9d25381cf606ceb91b5",
+  "visual": "4ff642d688ef99820633c42ac0042d0ca4cf8528",
+  "linked_map": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd",
+  "runtimeScope": [
+    "src",
+    "default.project.json",
+    "tools/world.py"
+  ],
+  "runtimeOverlap": [],
+  "runtimeChanges": [
+    {
+      "path": "src/client/Ambience.client.luau",
+      "blob": "8afe7cffbd72388108187a85df68e71fb2cadc43",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/Beaches.client.luau",
+      "blob": "278b55b6a72eccd023bb2834882d3ab14dbafcbd",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/Cozy.client.luau",
+      "blob": "62a73e1926ed0c1268a42c9e92b15772976a5d2d",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/Lookout.client.luau",
+      "blob": "09c8428510ba7943819e88a313a5a9d65bd94059",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/client/MapExpansionWaves.client.luau",
+      "blob": "2127e82e2f942227d93d7bfca9cf200c667deff2",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/client/Ocean.luau",
+      "blob": "7517ece8b186c739dfecc12b76e92f2d5043de99",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetClient.client.luau",
+      "blob": "44ec2ad27b60062fbadae021bfa0f3afc516272a",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/Comet.luau",
+      "blob": "991b244546232e0cca6362a5c3ef5798fa560fe1",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/CometData1.luau",
+      "blob": "3a7be13eb2443bc4df3258b7344978bc1bd9ce49",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/CometData2.luau",
+      "blob": "98ef2f062af16a556b981be1e723f379293134f2",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/Gull.luau",
+      "blob": "c0d1a8d6bb0b3907c2b3ec68cb94a633a842fe32",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/GullData1.luau",
+      "blob": "7c3571d30d7e7033ff339a1583f8f301744366cf",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/GullData2.luau",
+      "blob": "6562c19ccb8f8d66bd9de99dc55df8cdca213247",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/Lantern.luau",
+      "blob": "6dd5f331f36a52ed85591ced4ebd0fed599942ad",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/LanternData1.luau",
+      "blob": "2303e7276dd94ce42511b3c9bf1e61be516e6128",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/LanternData2.luau",
+      "blob": "158b956d9d525206fc736d66312594c7be9ebea4",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/Nautilus.luau",
+      "blob": "65afda43b529793cc68760e925d2a9e9b374facd",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/NautilusData1.luau",
+      "blob": "3ed4c95d69708999c476f09b82827c9f3e37a437",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/NautilusData2.luau",
+      "blob": "523e7edb439d3667209304cf11f4c2f66957901d",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/Oracle.luau",
+      "blob": "b180c2c50a1bddc410cea586270ae527a632b520",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/OracleData1.luau",
+      "blob": "2c727dd897340f1b353d9510672bbdfd916727f0",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/Sproutling.luau",
+      "blob": "5bb09e9cc3ff74fbb32fa10bad0e76179bcffa75",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/SproutlingData1.luau",
+      "blob": "2fe24143c4ad485c6fff1ad562be73f2cc3b51fa",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetData/SproutlingData2.luau",
+      "blob": "18c0f63af83d8aa6617bff22c5fc53150a294573",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetMeshes.luau",
+      "blob": "db64286140ee3266f659497e60eb42388369ad2e",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/PetVisuals.luau",
+      "blob": "fa37ff16fcd0670d7a3930ae475a34a95e00838b",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/Scenery.client.luau",
+      "blob": "422e9fd6c8794c37a6dc2c203ee3624c9944317b",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/client/Sky.client.luau",
+      "blob": "1784deebca9794b134253c3e8b45ddf2ff5f1548",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/SkyLanterns.client.luau",
+      "blob": "21b8f7fb644525f2c41c44035eee5d082dd85caf",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/client/Wildlife.client.luau",
+      "blob": "1bc2197573e8092b7ad7bc913c3ca766596b2aa1",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/server/Dock.server.luau",
+      "blob": "2c612d5d44448b0184f00b7faf533b1fc9ee75f6",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/server/EggMapArt.luau",
+      "blob": "006c76f5ee32901448560c01357f55a43d80f1d0",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/server/MapExpansion.server.luau",
+      "blob": "d7d879f10eadc7882f633a888cda3a1b2b817d58",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/server/MapExpansionSession.luau",
+      "blob": "41fc38b6d2dfbfd6e6202091670cdbad3a700b3b",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/server/PetService.luau",
+      "blob": "1197d8c72e139b839e6939b00b67b2c0e68bcfbc",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    },
+    {
+      "path": "src/shared/Landscape.luau",
+      "blob": "042ea0cf7b9c2c2860e6241768e60e6a667408b4",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/shared/MapExpansionPolicy.luau",
+      "blob": "72ee0300c027a24fe7667c700b6442fd72fc1700",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/shared/MapTransitRules.luau",
+      "blob": "0b8bef89c7e89c6d65e5d2e0be2064b389b0270a",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/shared/ScenicBoundaryPolicy.luau",
+      "blob": "59948380145345697f2e1fc3f9064dd96a4a7eb2",
+      "source": "b8c965306e59120d5fcb5ff00e1ebe6078214ddd"
+    },
+    {
+      "path": "src/shared/SkyLanterns.luau",
+      "blob": "299a91909ac3854899cb541d34d67e76ac32d03d",
+      "source": "4ff642d688ef99820633c42ac0042d0ca4cf8528"
+    }
+  ],
+  "unchangedRuntimePaths": 75
+}

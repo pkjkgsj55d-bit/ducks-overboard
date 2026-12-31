@@ -52,16 +52,18 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison'):
+if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
             g=child.get('$properties',{})
             if child.get('$className') in ('Part','WedgePart','SpawnLocation'):
-                yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency'])])+'}'
+                yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency']),*(str(g.get(k,True)).lower() for k in ('CanCollide','CanQuery','CanTouch','Anchored'))])+'}'
             elif child.get('$className')=='Model': yield from walk(child,name)
     out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
 out.append(open(here/'mock.luau').read())
+if a.scene == 'harbor_district_visual':
+    out.append(open(here/'linked_main1.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)

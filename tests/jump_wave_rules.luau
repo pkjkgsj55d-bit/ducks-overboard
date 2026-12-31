@@ -4,7 +4,7 @@ local groups=0
 local function test(name,f) f(); groups+=1; print("PASS",name) end
 local function sample(t,u,feet,side)
     local w=assert(M.waveAt("outer",1,t))
-    return {x=side or 0,z=1200-(w.front+u),feetY=feet,t=t}
+    return {x=side or 0,z=420-(w.front+u),feetY=feet,t=t}
 end
 local function full(power,cycle,feet)
     local f=W.new("outer","flight")
@@ -60,8 +60,8 @@ test("sample ordering, invalid time/power and missing active phase fail closed",
     local _,ok=W.observe(f,sample(1,-5,21),sample(1,5,21),82); assert(not ok)
     _,ok=W.observe(f,sample(1,-5,21),sample(1.3,5,21),82); assert(not ok)
     _,ok=W.observe(f,sample(1,-5,21),sample(1.1,5,21),math.huge); assert(not ok)
-    local a={x=0,z=1200,feetY=21,t=20}
-    local b={x=0,z=1200,feetY=21,t=20.1}
+    local a={x=0,z=420,feetY=21,t=20}
+    local b={x=0,z=420,feetY=21,t=20.1}
     local hits; hits,ok=W.observe(f,a,b,82)
     assert(ok and #hits==0 and #W.landed(f,true)==0)
 end)

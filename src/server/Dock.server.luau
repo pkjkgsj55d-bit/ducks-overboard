@@ -270,12 +270,13 @@ local function supportAt(at,feet,current)
     local model=if current=="starter" then workspace:FindFirstChild("Harbor") else geometry and geometry:FindFirstChild(current)
     if not model then return false,"air",nil end
     if not (feet==feet and feet>=0 and feet<=7 and math.abs(at.X)<1e6 and math.abs(at.Y)<1e6 and math.abs(at.Z)<1e6) then return false,"air",nil end
+    local linked=if current=="starter" and geometry then geometry:FindFirstChild("StarterLink") else nil
     local cast=supportCasts[current]
-    if not cast or cast.model~=model then
+    if not cast or cast.model~=model or cast.linked~=linked then
         local params=RaycastParams.new()
         params.FilterType=Enum.RaycastFilterType.Include
-        params.FilterDescendantsInstances={model}
-        cast={model=model,params=params}
+        params.FilterDescendantsInstances=if linked then {model,linked} else {model}
+        cast={model=model,linked=linked,params=params}
         supportCasts[current]=cast
     end
     local hit=workspace:Raycast(at,Vector3.new(0,-math.max(.25,at.Y-feet+.85),0),cast.params)
@@ -496,6 +497,7 @@ if hasMap then
         local g=workspace:FindFirstChild("MapExpansionPreview")
         local built=g~=nil and type(g:GetAttribute("GeometryParts"))=="number"
             and g:FindFirstChild("outer")~=nil and g:FindFirstChild("stormglass")~=nil
+            and g:FindFirstChild("StarterLink")~=nil
         if built then
             for _,id in ipairs({"main1_ferry","outer_ferry_back","main2_gate","storm_return"}) do
                 local gate=g:FindFirstChild(id)
@@ -600,6 +602,94 @@ local function starterFail(player,p,root,human,t)
     sync(player,p)
     Net.Feedback:FireClient(player,"Splash",lost)
 end
+-- A contiguous grounded crossing preserves the actual position and earned
+-- horizontal credit. Two adjacent halves never authorize a free remote warp.
+-- Keep the existing bank-first/empty-flock contract for both directions.
+local function linkedCross(player,p,root,human,t,current)
+    if current~="starter" and current~="outer" then return false end
+    local previous,m=p.last,p.motion
+    local at=root.Position
+    local to=Map.linkSide(at.X,at.Z)
+    if not to or to==current then return false end
+    if not(previous and m and m.character==player.Character and m.zone==current
+        and previous.time<t and t-previous.time<=.16
+        and math.abs(m.t-(epoch+previous.time))<=.02
+        and math.abs(m.x-previous.x)<=.02 and math.abs(m.z-previous.z)<=.02
+        and Map.linkSide(previous.x,previous.z)==current) then return false end
+    local allowance=if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance
+    local linkBounds={minX=-Map.Link.halfWidth,maxX=Map.Link.halfWidth,minZ=Map.Link.startZ,maxZ=Map.Link.endZ}
+    local ok,credit=JPolicy.horizontal(previous,at.X,at.Z,t,allowance,linkBounds)
+    local d=math.sqrt((at.X-previous.x)^2+(at.Z-previous.z)^2)
+    if not ok or d>math.min(5,allowance*(t-previous.time)+1.2) then return false end
+    local feet=C.feet(root,human)
+    local supported,kind,y=support(root,human,to)
+    local inFlight=Jump.snapshot(player).flightActive
+    if not (m.supported and m.supportKind=="deck" and supported and kind=="deck" and not inFlight) then
+        -- Normal jump input at the seam must not scatter or teleport a
+        -- legitimate player. Keep its current vertical physics in the old
+        -- zone, stop only crossing Z, then run the ordinary full validator.
+        -- No destination authority or synthetic ground/flight is granted.
+        if not ((m.supported and m.supportKind=="deck") or inFlight)
+            or math.abs(previous.z-Map.Link.seamZ)>5 or math.abs(at.Z-Map.Link.seamZ)>5 then return false end
+        local stopZ=Map.Link.seamZ+(if current=="starter" then -.18 else .18)
+        root.CFrame=root.CFrame+Vector3.new(0,0,stopZ-at.Z)
+        local v=root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity=Vector3.new(v.X,v.Y,0)
+        return false
+    end
+    local before={x=m.x,z=m.z,feetY=m.feetY,t=m.t,grounded=true}
+    local after={x=at.X,z=at.Z,feetY=feet,t=workspace:GetServerTimeNow(),grounded=true}
+    local crossed,why=Transit.walkAcross(player,current,to,before,after)
+    if not crossed then
+        if why~="BANK_FIRST" and why~="ACTIVE_ACTIVITY" then return false end
+        -- Valid movement but blocked district change: stop at the last
+        -- verified source-side deck, keeping the flock and spent credit.
+        local offset=at.Y-feet
+        if offset<1 or offset>8 then return false end
+        local targetFeet=Map.Floor+.18
+        local target=Vector3.new(previous.x,targetFeet+offset,previous.z)
+        local good,sourceKind,sourceY=supportAt(target,targetFeet,current)
+        if not good or sourceKind~="deck" then return false end
+        invalidateEvidence(player)
+        root.AssemblyLinearVelocity=Vector3.zero
+        root.AssemblyAngularVelocity=Vector3.zero
+        root.CFrame=CFrame.new(target)
+        p.last={x=target.X,y=target.Y,z=target.Z,time=t,credit=credit}
+        p.motion={accepted=true,character=player.Character,zone=current,x=target.X,z=target.Z,feetY=targetFeet,
+            t=workspace:GetServerTimeNow(),supported=true,supportKind="deck",supportY=sourceY}
+        if not Jump.step(player) then
+            if current=="starter" then starterFail(player,p,root,human,t)
+            else remoteFail(player,p,root,human,t,current) end
+            return true
+        end
+        rememberDeck(p,root,current,t)
+        if t>=(p.nextLinkNotice or 0) then
+            p.nextLinkNotice=t+2
+            player:SetAttribute("MapTransitMessage",if why=="BANK_FIRST" then "Bank your flock before crossing the boardwalk." else "Finish your current activity before crossing.")
+            player:SetAttribute("MapTransitNotice",(player:GetAttribute("MapTransitNotice") or 0)+1)
+        end
+        return true
+    end
+    invalidateEvidence(player)
+    p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=credit}
+    p.motion={accepted=true,character=player.Character,zone=to,x=at.X,z=at.Z,feetY=feet,
+        t=workspace:GetServerTimeNow(),supported=true,supportKind="deck",supportY=y}
+    p.safeDeck=nil
+    p.challengeContact=nil
+    Jump.reset(player)
+    if not Jump.step(player) then
+        if to=="starter" then starterFail(player,p,root,human,t)
+        else remoteFail(player,p,root,human,t,to,nil,true) end
+        return true
+    end
+    rememberDeck(p,root,to,t)
+    -- No capture, bank, XP, token, receipt, stamina reset or new movement
+    -- allowance on the seam. Ordinary next sample owns all route gameplay.
+    publishEvidence(player,p,root,human)
+    player:SetAttribute("MapTransitMessage",if to=="outer" then "Outer Harbor: follow Coral Watch to the exchange." else "Starter Harbor: follow the pier to the lighthouse.")
+    player:SetAttribute("MapTransitNotice",(player:GetAttribute("MapTransitNotice") or 0)+1)
+    return true
+end
 local function update(player,p,t,frameDt)
     if R.refresh(p,t) then sync(player,p) end
     if not player.Character then invalidateEvidence(player);Pet.cancel(player); return end
@@ -623,6 +713,7 @@ local function update(player,p,t,frameDt)
     if hasMap then
         if Transit.isTransitioning(player) then invalidateEvidence(player);return end
         local current=zone(player)
+        if linkedCross(player,p,root,human,t,current) then return end
         if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end
         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
         local corrected=recoverHitch(player,p,root,human,t,"starter",frameDt)

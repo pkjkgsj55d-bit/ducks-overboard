@@ -210,13 +210,13 @@ for i=1,12 do
 end
 eq(Transit.zone(A.p),"outer","actual ferry")
 fresh=deck(A,"outer");check(fresh.generation>previous.generation and not E.continues(previous,fresh),"zone discontinuity")
-walk(A,0,1102);local spot=O.Spots[1];walk(A,spot.x,spot.z)
+walk(A,0,322);local spot=O.Spots[1];walk(A,spot.x,spot.z)
 check(read(A).zone=="outer" and A.p:GetAttribute("Flock")~="","ordinary accepted capture")
 previous=read(A)
-A.r.CFrame=CFrame.new(0,200,1200);wait(.07)
+A.r.CFrame=CFrame.new(0,200,420);wait(.07)
 eq(read(A),nil,"hostile remote body invalidated")
 wait(.3);fresh=deck(A,"outer");check(fresh.generation>previous.generation,"remote recovery discontinuity")
-walk(A,-22,1200);previous=deck(A,"outer")
+walk(A,-22,420);previous=deck(A,"outer")
 context={player=A.p};back.Triggered:Fire(A.p);context=nil
 eq(read(A),nil,"actual return immediately invalidated");wait(.25)
 fresh=deck(A,"starter");check(fresh.generation>previous.generation,"return fresh zone")

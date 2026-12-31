@@ -65,6 +65,18 @@ function S.reset(pl,reason,moveTo)
 
     return moved and recovered
 end
+-- Called exclusively inside Dock after a verified accepted ground sample
+-- and destination raycast. No public event, teleport or independent grant.
+function S.walkAcross(pl,from,to,before,after)
+    if not pl.Parent or not S.ready() then return false,"NOT_BOUND" end
+    local current=S.ensure(pl)
+    local evidence=call(binding.inspect,pl,from)
+    if sessions[pl]~=current or not S.ready() then return false,"STALE_RECEIPT" end
+    local nextState,ok,why=T.walkAcross(current,from,to,evidence,before,after)
+    if not ok then return false,why end
+    set(pl,nextState)
+    return true,"OK"
+end
 function S.leave(pl)
     sessions[pl]=nil
 end

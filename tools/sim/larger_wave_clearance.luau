@@ -252,12 +252,12 @@ end
 obby();obby()
 assertStage(1,58)
 local function fullTrip()
-    walk(A,0,1102)
+    walk(A,0,322)
     for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
-    walk(A,0,1102);walk(A,0,1160);walk(A,40,1200);walk(A,98,1200)
+    walk(A,0,322);walk(A,0,380);walk(A,40,420);walk(A,98,420)
     for i=4,6 do local s=O.Spots[i];walk(A,s.x,s.z) end
     check(A.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","full physical flock")
-    walk(A,98,1200);walk(A,0,1200)
+    walk(A,98,420);walk(A,0,420)
 end
 local function earn(stage,target,expected)
     getFerry(A)
@@ -268,7 +268,7 @@ local function earn(stage,target,expected)
     end
     check(score(A)>=target,"actual XP threshold")
     check(petState.A.lifetimeCreditedDucks>=({0,40,150,500})[stage],"actual lifetime threshold")
-    walk(A,-22,1200);trigger(A,back)
+    walk(A,-22,420);trigger(A,back)
     wait(.2)
     assertStage(stage,expected)
     starterLeap(expected)
@@ -291,7 +291,7 @@ end
 local Hazard=server.cache.Main1HazardRules
 local camera=Instance.new("Camera")
 camera.CameraType=Enum.CameraType.Custom
-camera.CFrame=CFrame.new(0,20,1345)
+camera.CFrame=CFrame.new(0,20,565)
 camera.Parent=workspace
 raw[workspace].p.CurrentCamera=camera
 A.p:SetAttribute("LowFX",true)
@@ -302,9 +302,9 @@ local function challenge(id,power,wantClear,interruptAfterCross)
     near(A.h.JumpPower,power,"actual applied stage before wave")
     local start,crest=nextWave(id,16)
     untilTime(start-12)
-    walk(A,0,1298)
+    walk(A,0,518)
     for i=7,8 do local q=O.Spots[i];walk(A,q.x,q.z) end
-    walk(A,0,1345)
+    walk(A,0,565)
     local fl=A.p:GetAttribute("Flock") or ""
     local carried=0
     for _ in string.gmatch(fl,"[^,]+") do carried+=1 end
@@ -320,7 +320,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
     local entry=power/196.2-(M.WaveBand/2)/relative
     local launch=start+(270-145-(M.WaveBand/2+relative*entry))/crest.speed
     untilTime(launch)
-    local prediction=Hazard.forecast(workspace:GetServerTimeNow(),0,1345,power,speed)
+    local prediction=Hazard.forecast(workspace:GetServerTimeNow(),0,565,power,speed)
     check(prediction and prediction.active and prediction.wave==id,"same actual forecast class")
     eq(prediction.canClear,wantClear,"truthful current power/speed forecast")
     if wantClear then check(prediction.jumpNow,"actual predicted launch window") end
@@ -347,11 +347,11 @@ local function challenge(id,power,wantClear,interruptAfterCross)
         A.r.CFrame=CFrame.new(0,9+y,at+speed*t)
         A.r.AssemblyLinearVelocity=Vector3.new(0,0,speed)
         step(1/30)
-        if A.r.Position.Z<1300 then break end
+        if A.r.Position.Z<520 then break end
         if interruptAfterCross and t>=entry+M.WaveBand/relative+.07 then
             -- Actual verified crossing is airborne, not landed. A server
             -- hitch cannot clear pending contact or award the missing landing.
-            check(Jump.snapshot(A.p).flightActive and A.r.Position.Z>1345,"accepted flight before interrupted landing")
+            check(Jump.snapshot(A.p).flightActive and A.r.Position.Z>565,"accepted flight before interrupted landing")
             eq(eventCount(A,"Leap"),beforeLeap,"no receipt before landing")
             local u=t+.3
             A.r.CFrame=CFrame.new(0,9+math.max(0,power*u-98.1*u*u),at+speed*u)
@@ -383,7 +383,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
         eq(eventCount(A,"Leap"),beforeLeap+1,"landing cannot replay")
         eq(A.p:GetAttribute("Worth"),worth+carried,"no duplicated daring")
         untilTime(start+12)
-        walk(A,0,1298);walk(A,0,1200)
+        walk(A,0,518);walk(A,0,420)
         eq(saved(A),beforeSaved+carried,"ordinary actual physical bank")
         eq(credits(A),beforeCredits+carried,"ordinary actual credit bank")
         eq(tokens(A),beforeTokens+8*carried,"ordinary actual token bank")
@@ -394,7 +394,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
         eq(eventCount(A,"Wave"),beforeWave+1,"below-tier real crest loss")
         eq(eventCount(A,"Splash"),beforeSplash,"valid jump but failed crest, not generic movement reject")
         eq(eventCount(A,"Leap"),beforeLeap,"no false receipt")
-        check(math.abs(A.r.Position.Z-1200)<1,"safe outer hub recovery")
+        check(math.abs(A.r.Position.Z-420)<1,"safe outer hub recovery")
         eq(A.p:GetAttribute("Flock"),"","flock released")
         eq(credits(A),beforeCredits,"no failure credits")
         eq(saved(A),beforeSaved,"no failure physical")
@@ -402,7 +402,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
         eq(score(A),beforeXP,"no failure XP")
     end
     print("ACTUAL CHALLENGE",id,power,if interruptAfterCross then "INTERRUPTED NO RECEIPT" elseif wantClear then "CLEARED+LANDED+BANKED" else "BELOW-TIER LOST", "peak",peak,"cycle",crest.cycle)
-    walk(A,-22,1200);trigger(A,back);wait(.2)
+    walk(A,-22,420);trigger(A,back);wait(.2)
     eq(Transit.zone(A.p),"starter","safe return")
     near(A.h.JumpPower,power,"earned power restored after return")
     check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"live visual cleanup")
@@ -424,19 +424,19 @@ near(B.h.JumpPower,58,"beginner independent baseline")
 local t,w=nextWave("tsunami",10)
 untilTime(t-3)
 local bWave,bLeap,bCredits,bTokens,bSaved=eventCount(B,"Wave"),eventCount(B,"Leap"),credits(B),tokens(B),saved(B)
-walk(B,0,1102)
+walk(B,0,322)
 local s=O.Spots[1]
 walk(B,s.x,s.z)
 local active=M.waveAt("outer",3,workspace:GetServerTimeNow())
 check(active and active.id=="tsunami","north pickup while real southern tsunami active")
 eq(B.p:GetAttribute("OuterTaken"):sub(1,1),"2","actual calm pickup")
-walk(B,0,1102);walk(B,0,1200)
+walk(B,0,322);walk(B,0,420)
 eq(eventCount(B,"Wave"),bWave,"north route no giant loss")
 eq(eventCount(B,"Leap"),bLeap,"no fake clearance receipt north")
 eq(credits(B),bCredits+1,"ordinary calm route credit")
 eq(tokens(B),bTokens+8,"ordinary calm route token")
 eq(saved(B),bSaved+1,"ordinary calm route physical")
 eq(saved(A),aBefore,"no cross-player reward")
-walk(B,-22,1200);trigger(B,back)
+walk(B,-22,420);trigger(B,back)
 eq(Transit.zone(B.p),"starter","beginner safe return")
 print("PASS actual earned stage3 breaker and stage4 tsunami, below-tier real losses, full sweep/landing one-time reward, actual ordinary banks, beginner calm route while tsunami active")

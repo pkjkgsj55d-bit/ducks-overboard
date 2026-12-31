@@ -7,7 +7,7 @@ local function check(ok,why) if not ok then error("BOUNDARY SIM FAILED: "..why) 
 runScript("ScenicBoundary",{})
 for _=1,50 do step(1/30) end
 local root=workspace:FindFirstChild("BrightCoastalBoundary")
-check(root and root:GetAttribute("DecorativeParts")==252,"exact static budget")
+check(root and root:GetAttribute("DecorativeParts")==168,"exact static budget")
 local saved={}
 local total=0
 for _,zone in ipairs(B.Zones) do
@@ -33,7 +33,7 @@ for _,zone in ipairs(B.Zones) do
     end
     check(segments==24 and withFoliage==6,"varied tree/crystal clusters")
 end
-check(total==252,"actual part count")
+check(total==168,"actual part count")
 for _=1,120 do step(1/30) end
 for p,cf in pairs(saved) do check(p.CFrame==cf,"unexpected per-frame transform") end
-print("PASS actual static builder: 252 parts, 72 cliff segments, 18 canopy/crystal clusters, all transforms stable/noncolliding, exact sea/play bounds")
+print("PASS actual static builder: 168 parts, 48 cliff segments, 12 canopy/crystal clusters, all transforms stable/noncolliding, exact sea/play bounds")
