@@ -89,6 +89,42 @@ end
 local function line(parent,name,color,x,y,w,h,rotation)
  return frame(parent,name,color,S(x,y),S(w,h),.5,rotation)
 end
+-- ReplicatedFirst can run before Shared, the character and spatial parts
+-- arrive. A model handle alone is not evidence that the player can see/play
+-- the local area. This is presentation only: never signal readiness to Dock.
+local Map
+local function localDeck(char,root)
+ if not char or not char:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
+  or root.Parent~=char then return false end
+ if not Map then
+  local shared=Rep:FindFirstChild("Shared")
+  local policy=shared and shared:FindFirstChild("MapExpansionPolicy")
+  if not policy or not shared:FindFirstChild("RescueCellLayout") then return false end
+  local ok,module=pcall(require,policy)
+  if not ok or type(module)~="table" then return false end
+  Map=module
+ end
+ local zone=player:GetAttribute("MapZone") or "starter"
+ if zone~="starter" and not Map.Zones[zone] then return false end
+ local pos=root.Position
+ if not Map.onWalkable(zone,pos.X,pos.Z) then return false end
+ local expansion=workspace:FindFirstChild("MapExpansionPreview")
+ local model=if zone=="starter" then workspace:FindFirstChild("Harbor") else expansion and expansion:FindFirstChild(zone)
+ if not model then return false end
+ local linked=if zone=="starter" and expansion then expansion:FindFirstChild("StarterLink") else nil
+ -- Include only the current world's authored support roots; unrelated
+ -- character limbs, local effects and other worlds must not count.
+ local params=RaycastParams.new()
+ params.FilterType=Enum.RaycastFilterType.Include
+ params.FilterDescendantsInstances=if linked then {model,linked} else {model}
+ params.RespectCanCollide=true
+ local hit=workspace:Raycast(pos,Vector3.new(0,-16,0),params)
+ local part=hit and hit.Instance
+ if not part or not part:IsA("BasePart") or not part.Anchored or not part.CanCollide or not part.CanQuery then return false end
+ if not (part:IsDescendantOf(model) or (linked and part:IsDescendantOf(linked))) then return false end
+ -- Shallow water beds are real support too, but not the dry arrival deck.
+ return math.abs(hit.Position.Y-Map.Floor)<=.15
+end
 local function build()
  gui=make(nil,"ScreenGui",{Name="HarborLoading",ResetOnSpawn=false,DisplayOrder=1000,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,
   IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets,ClipToDeviceSafeArea=true})
@@ -189,15 +225,17 @@ local function build()
   if not force and elapsed<nextCheck then return end
   nextCheck=elapsed+.1
   local engine=game:IsLoaded()
-  local harbor=Rep:FindFirstChild("Dock")~=nil and workspace:FindFirstChild("Harbor")~=nil
+  local world=Rep:FindFirstChild("Dock")~=nil and workspace:FindFirstChild("Harbor")~=nil
   local char=player.Character
-  local crew=char~=nil and char:FindFirstChild("HumanoidRootPart")~=nil and type(player:GetAttribute("Saved"))=="number"
+  local root=char and char:FindFirstChild("HumanoidRootPart")
+  local harbor=engine and world and localDeck(char,root)
+  local crew=root~=nil and type(player:GetAttribute("Saved"))=="number"
   local state=Policy.evaluate(elapsed,engine,harbor,crew,skipRequested)
   if state.reason then
    finish(); return
   end
   if state.phase=="ENGINE" then status.Text="Connecting to the harbor…"; detail.Text="Waiting for Roblox"
-  elseif state.phase=="HARBOR" then status.Text="Charting the harbor…"; detail.Text="Waiting for the world"
+  elseif state.phase=="HARBOR" then status.Text="Charting the harbor…"; detail.Text=if world then "Waiting for local deck" else "Waiting for the world"
   else status.Text="Finding your crew…"; detail.Text="Waiting for rescue profile" end
   if state.canSkip then detail.Text="Taking longer than usual" end
   local completed={state.engine,state.harbor,state.crew}
@@ -228,5 +266,6 @@ local function build()
  tick(true)
  if not finished then task.delay(.12,function() showHarborArt(art) end) end
 end
+listen(script.Destroying,finish)
 local good,err=pcall(build)
 if not good then warn("[Ducks] Custom loading unavailable",err); finish() end
