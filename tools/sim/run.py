@@ -12,7 +12,7 @@ a=argparse.ArgumentParser(); a.add_argument('scene'); a.add_argument('--seed',de
 api=root/'build'/'api.json'; api.parent.mkdir(exist_ok=True)
 if not api.exists():
     urllib.request.urlretrieve('https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json',api)
-driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else a.scene)+".luau")
+driver=here/(("sequential_portals" if a.scene in ("multiworld_portal_network","portal_prefetch_integration") else a.scene)+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
@@ -56,7 +56,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed'):
+if a.scene in ('loading_screen','beaches_lifecycle','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -93,9 +93,10 @@ out.append(open(here/'mock.luau').read())
 if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
-if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed'):
+if a.scene in ('seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)

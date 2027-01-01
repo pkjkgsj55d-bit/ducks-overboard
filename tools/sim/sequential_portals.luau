@@ -199,6 +199,21 @@ local function score(b)return b.p:GetAttribute("Score") end
 
 
 local T=server.cache.MapTransitRules
+local prefetchCounts={}
+if PREFETCH_INTEGRATION then
+    -- Test-only engine option/control: runtime remains StreamingEnabled=false.
+    raw[workspace].p.StreamingEnabled=true
+    function methods.RequestStreamAroundAsync(pl,target,timeout)
+        local pending=Transit.snapshot(pl)
+        check(pending.phase=="transit" and Transit.isTransitioning(pl),"prefetch not privately prepared")
+        check(pending.pending.walkthrough and pl:GetAttribute("MapTransitActive")==true,"prefetch outside active walkthrough")
+        local a=M.arrival(pending.pending.to)
+        check(target.X==a.x and target.Y==M.Floor and target.Z==a.z,"prefetch target not exact authorized arrival")
+        check(timeout>0 and timeout<T.PortalLeadSeconds,"prefetch timeout outside lead")
+        prefetchCounts[pl]=(prefetchCounts[pl] or 0)+1
+        task.wait(.07)
+    end
+end
 local E=server.cache.AcceptedMovementEvidence
 local Storm=server.cache.StormglassRescueRoute
 local function eq(a,b,msg) check(a==b,msg.." ("..tostring(a).." != "..tostring(b)..")") end
@@ -221,6 +236,7 @@ end
 local function cross(b,g,side,lateral,expect)
     side=side or -1;lateral=lateral or 0
     local startZone=Transit.zone(b.p)
+    local startPrefetch=prefetchCounts[b.p] or 0
     local seenLoading,seenOverlay=false,false
     local targetX=g.x-g.nx*side*4+g.nz*lateral
     local targetZ=g.z-g.nz*side*4-g.nx*lateral
@@ -253,6 +269,9 @@ local function cross(b,g,side,lateral,expect)
     end
     wait(.5)
     eq(Transit.zone(b.p),expect,"accepted aperture "..g.id)
+    if PREFETCH_INTEGRATION then
+        eq(prefetchCounts[b.p] or 0,startPrefetch+(if expect~=startZone then 1 else 0),"authorized aperture only prefetch")
+    end
     if b==A then assertDraw(expect) end
     if expect~=startZone then
         check(seenLoading,"actual loading lead before zone commit")
@@ -510,5 +529,9 @@ else
     eq(done,true,"actual visited fast travel")
     eq(Transit.zone(A.p),"aurora","fast travel exact destination")
     eq(authCalls,4,"exact once authorization per request")
+    if PREFETCH_INTEGRATION then
+        check((prefetchCounts[A.p] or 0)>=8 and (prefetchCounts[B.p] or 0)>=4,"actual valid gates/returns/visited fast travel prefetched")
+        print("PASS actual prepared-only prefetch across earned gates/returns/fast travel",prefetchCounts[A.p],prefetchCounts[B.p])
+    end
 end
 print("PASS actual four-map walk-through sequence, nine banked-site gates, no skip, isolated peer, truthful loading, returns, native-independent client art cleanup and privileged visited fast travel")

@@ -114,9 +114,9 @@ local function build(lane)
     local flowers=Instance.new("Model")
     flowers.Name="Flowers"
     local b={model=model,flowers=flowers,center=on(94,0),plants={},bees={}}
-    -- The Lilac pier's sign stands where the other beaches have their feature, so its easel and flowers trade places.
+    -- Lilac keeps its original painter corner on the east shore, clear of the ferry and rescue site.
     local lilac=lane.name=="Lilac"
-    local at=if lilac then on(104.8,-9.9) else on(93.5,-13.6)
+    local at=if lilac then on(85.5,-10) else on(93.5,-13.6)
     -- Features face the middle of the beach. The telescope looks out to sea instead.
     local face=if lane.name=="Bluebell" then C(at)*A(0,math.atan2(-lane.x,-lane.z),0) else CFrame.lookAt(at,b.center)*A(0,pi,0)
     if features[lane.name] then features[lane.name](model,face) end
@@ -144,7 +144,9 @@ local function move(b,t)
         -- The same slow wind as the dune grass, bending each stem from its foot.
         local push=.05+.09*sin(t*1.7-f.phase)+.03*sin(t*4.1-f.phase*2)
         local foot=f.root*A(push,0,push*.4)
-        for _,p in ipairs(f.parts) do table.insert(parts,p.part) table.insert(frames,foot*p.rel) end
+        for _,p in ipairs(f.parts) do
+            if p.part:IsDescendantOf(b.flowers) and p.part:IsDescendantOf(workspace) then table.insert(parts,p.part);table.insert(frames,foot*p.rel) end
+        end
     end
     for _,bee in ipairs(b.bees) do
         -- Hive to flowers and back, pausing at each end.
@@ -157,20 +159,28 @@ local function move(b,t)
         local p,q=where(t),where(t+.08)
         local body=CFrame.lookAt(p,V(q.X,p.Y+(q.Y-p.Y)*.4,q.Z))
         for _,x in ipairs(bee.parts) do
-            table.insert(parts,x.part)
-            table.insert(frames,if x.wing then body*x.rel*A(0,0,x.wing*(.35+.5*sin(t*42))) else body*x.rel)
+            if x.part:IsDescendantOf(b.flowers) and x.part:IsDescendantOf(workspace) then
+                table.insert(parts,x.part)
+                table.insert(frames,if x.wing then body*x.rel*A(0,0,x.wing*(.35+.5*sin(t*42))) else body*x.rel)
+            end
         end
     end
-    workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
+    if #parts>0 then workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
 end
 local wait,nextLook=0,0
 local near=nil
-Run.Heartbeat:Connect(function(dt)
+local lastRoot,lastLow
+local heartbeat=Run.Heartbeat:Connect(function(dt)
     local low=player:GetAttribute("LowFX")==true
+    local zone=player:GetAttribute("MapZone")
+    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if root and (not root:IsA("BasePart") or not root:IsDescendantOf(workspace) or (zone and zone~="" and zone~="starter" and zone~="outer")) then root=nil end
+    -- LowFX and root identity transitions must beat the proximity poll.
+    -- Otherwise normal mode can bulk-move a previously detached flower array.
+    if root~=lastRoot or low~=lastLow then nextLook=0;lastRoot=root;lastLow=low end
     nextLook-=dt
     if nextLook<=0 then
         nextLook=.3
-        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local best,away=nil,math.huge
         for _,spot in ipairs(beaches) do
             local d=if root then ((root.Position-spot.center)*V(1,0,1)).Magnitude else math.huge
@@ -183,18 +193,40 @@ Run.Heartbeat:Connect(function(dt)
             if show and not spot.made then spot.made=build(spot.lane) end
             local b=spot.made
             if b then
-                if show~=spot.shown then b.model.Parent=if show then folder else nil end
-                if b.low~=low then
-                    b.low=low
-                    b.flowers.Parent=if low then nil else b.model
-                end
+                local parent=if show then folder else nil
+                if b.model.Parent~=parent then b.model.Parent=parent end
+                local flowerParent=if low then nil else b.model
+                if b.flowers.Parent~=flowerParent then b.flowers.Parent=flowerParent end
                 if show and away<55 then near=b end
             end
             spot.shown=show
         end
     end
     wait+=dt
-    if low or not near or wait<1/24 then return end
+    if low or not near or not root or near.flowers.Parent~=near.model or not near.flowers:IsDescendantOf(workspace) or wait<1/24 then return end
     wait%=1/24
     move(near,workspace:GetServerTimeNow()%3600)
+end)
+script.Destroying:Connect(function()
+    heartbeat:Disconnect()
+    for _,spot in ipairs(beaches) do
+        local b=spot.made
+        if b then
+            -- Cached cohorts may be unparented by LowFX or distance.
+            -- Release detached unparented owned parts, not parts transferred to another live owner.
+            for _,list in ipairs({b.plants,b.bees}) do
+                for _,item in ipairs(list) do
+                    for _,detail in ipairs(item.parts) do
+                        if detail.part.Parent==nil then detail.part:Destroy() end
+                    end
+                end
+            end
+            if b.flowers.Parent~=b.model then b.flowers:Destroy() end
+            b.model:Destroy()
+            spot.made=nil
+        end
+    end
+    table.clear(parts);table.clear(frames)
+    near=nil
+    folder:Destroy()
 end)

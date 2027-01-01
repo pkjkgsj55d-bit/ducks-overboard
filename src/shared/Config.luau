@@ -46,7 +46,10 @@ local C = {
 }
 for lane, dir in ipairs(C.Lanes) do
     for _,spec in ipairs({{29,0,1},{43,0,2},{55,-10,lane+2},{55,10,7},{73,0,1},{95,0,8}}) do
-        table.insert(C.Spots, {lane=lane,kind=spec[3],x=dir.x*spec[1]-dir.z*spec[2],z=dir.z*spec[1]+dir.x*spec[2]})
+        local x,z=dir.x*spec[1]-dir.z*spec[2],dir.z*spec[1]+dir.x*spec[2]
+        -- Stable Lilac site18 on the same beach, clear of the ferry prompt.
+        if lane==3 and spec[1]==95 then x,z=11.5,104.5 end
+        table.insert(C.Spots, {lane=lane,kind=spec[3],x=x,z=z})
     end
 end
 -- Preserve legacy IDs 1..24: the golden schedule and original rescue route
