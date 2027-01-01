@@ -12,7 +12,7 @@ a=argparse.ArgumentParser(); a.add_argument('scene'); a.add_argument('--seed',de
 api=root/'build'/'api.json'; api.parent.mkdir(exist_ok=True)
 if not api.exists():
     urllib.request.urlretrieve('https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json',api)
-driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else a.scene)+".luau")
+driver=here/(("sequential_portals" if a.scene in ("multiworld_portal_network","portal_prefetch_integration") else a.scene)+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
@@ -96,6 +96,7 @@ if a.scene == 'harbor_district_visual':
 if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)
