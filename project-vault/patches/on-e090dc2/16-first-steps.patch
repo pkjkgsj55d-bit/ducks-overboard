@@ -1,0 +1,972 @@
+diff --git a/src/client/FirstTrail.client.luau b/src/client/FirstTrail.client.luau
+index 2ec76c4..d828153 100644
+--- a/src/client/FirstTrail.client.luau
++++ b/src/client/FirstTrail.client.luau
+@@ -22,7 +22,7 @@ local function bar(size)
+     local p=Instance.new("Part")
+     p.Name="Arrow"
+     p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
+-    p.Material,p.Color,p.Size,p.CFrame=Enum.Material.Neon,gold,size,far
++    p.Material,p.Color,p.Size,p.CFrame=Enum.Material.SmoothPlastic,gold,size,far
+     p.Transparency=1
+     p.Parent=folder
+     return p
+@@ -51,7 +51,10 @@ beam.Name,beam.Shape="Beacon light",Enum.PartType.Cylinder
+ local edges={}
+ for i=1,Count do edges[i]={edge(),edge()} end
+ local shown=false
++local target
+ local function hide()
++    folder:SetAttribute("Objective",nil)
++    target=nil
+     if not shown then return end
+     shown=false
+     board.Enabled=false
+@@ -62,7 +65,6 @@ local function hide()
+     end
+     pointer[1].Transparency,pointer[2].Transparency=1,1
+ end
+-local target
+ local nextLook=0
+ local function goal(x,z,t)
+     local saved=player:GetAttribute("Saved")
+@@ -139,31 +141,52 @@ end
+ local function finished()
+     return (player:GetAttribute("Saved") or 0)>0 and player:GetAttribute("HasPet")==true
+ end
+-local connection
+ local aimed=false
++local connection,destruction
++local stopped=false
++local function stop()
++    if stopped then return end
++    stopped=true
++    hide()
++    if connection then connection:Disconnect() end
++    if destruction then destruction:Disconnect() end
++    folder:Destroy()
++end
+ local nextDraw=0
+ connection=Run.RenderStepped:Connect(function()
+     if finished() then
+-        connection:Disconnect()
+-        folder:Destroy()
++        stop()
+         return
+     end
+-    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local character=player.Character
++    local root=character and character:FindFirstChild("HumanoidRootPart")
++    local human=character and character:FindFirstChildOfClass("Humanoid")
+     local epoch=Net:GetAttribute("Epoch")
+     local away=(player:GetAttribute("MapZone") or "starter")~="starter" or player:GetAttribute("SecretObbyActive")==true
+-    if not root or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 then hide() return end
++    -- The wrapper can detach before Character/HRP are cleared on respawn.
++    if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
++        or root.Parent~=character or not human or human.Parent~=character or human.Health<=0
++        or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 or C.feet(root,human)<C.WaterLine then hide() return end
+     -- Swimming: the panel already says to get out, so do not draw a path across the water.
+     if root.Position.Y<C.Floor+1 then hide() return end
+     local x,z=root.Position.X,root.Position.Z
+     local clock=workspace:GetServerTimeNow()
+     -- Light effects: still arrows, moved only a few times a second.
+     local low=player:GetAttribute("LowFX")==true
+-    if low and shown and clock<nextDraw then return end
++    local objective=if #(player:GetAttribute("Flock") or "")>0 then "bank" elseif (player:GetAttribute("Saved") or 0)>0 then "egg" else "duck"
++    local saved,taken=player:GetAttribute("Saved"),player:GetAttribute("Taken")
++    if not saved or not taken or #taken<#C.Spots or (objective=="egg" and (player:GetAttribute("HasPet")~=false or (player:GetAttribute("PetTokens") or 0)<Egg.cost))
++        or (objective=="bank" and saved>0) then hide() return end
++    if low and shown and clock<nextDraw and folder:GetAttribute("Objective")==objective and (not target or taken:sub(target,target)=="0") then return end
+     nextDraw=clock+.2
+     local tx,tz,color,point=goal(x,z,clock-epoch)
+     if not tx then hide() return end
+     local slide=if low then 0 else clock*3.2
+     local marks=T.marks(T.path(C,x,z,tx,tz,if hasHub then Map else nil),3,Gap,slide,Count)
++    -- Advertise only a visible route or a nearby target pointer. A short bank
++    -- path can have no marks; keep the ordinary HUD rather than a false cue.
++    if #marks==0 and (not point or (tx-x)^2+(tz-z)^2>7^2) then hide() return end
++    if folder:GetAttribute("Objective")~=objective then folder:SetAttribute("Objective",objective) end
+     shown=true
+     -- Once, when the loading screen clears: turn a new player and their view down the trail.
+     if not aimed and not player.PlayerGui:FindFirstChild("HarborLoading") then
+@@ -186,7 +209,7 @@ connection=Run.RenderStepped:Connect(function()
+     for i,a in ipairs(arrows) do
+         local m=marks[i]
+         -- Fade in near the feet and out at the far end, so the arrows seem to flow.
+-        local clear=if m then math.clamp(.05+.06*i+math.max(0,1-(slide%Gap)/1.2)*(if i==1 then .7 else 0),.05,1) else 1
++        local clear=if m then math.clamp(.02+.04*i+math.max(0,1-(slide%Gap)/1.2)*(if i==1 and not low then .7 else 0),.05,1) else 1
+         for side,part in ipairs(a) do
+             part.Transparency=clear
+             edges[i][side].Transparency=clear
+@@ -215,3 +238,4 @@ connection=Run.RenderStepped:Connect(function()
+         end
+     end
+ end)
++destruction=script.Destroying:Connect(stop)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index f42c5da..a3e636d 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -791,13 +791,20 @@ local function render()
+     end
+     crew.Text=reward
+     crew.TextColor3=if boost>0 then gold else mint
+-    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+-    if not root then
++    local character=player.Character
++    local root=character and character:FindFirstChild("HumanoidRootPart")
++    local human=character and character:FindFirstChildOfClass("Humanoid")
++    if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
++        or root.Parent~=character or not human or human.Parent~=character or human.Health<=0 then
+         if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
++        if status.Text:match("^[123]/3   ") then
++            status.Text,hint.Text="Waiting for your character","Your rescue route will return"
++            miniStep.Text=status.Text
++        end
+         return
+     end
+     local v=root.Position
+-    local lane,r=C.locate(v.X,v.Z)
++    local lane,r,side=C.locate(v.X,v.Z)
+     local dist,eta,num=C.wave(t,lane)
+     local count=#kinds
+     local title,tip="Find a duckling",if goal then "Save "..left.." "..goal.next else "Walk up to bring it along"
+@@ -817,8 +824,7 @@ local function render()
+     if count==0 and started and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
+         title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at Pet Egg Market"
+     end
+-    local human=player.Character:FindFirstChildOfClass("Humanoid")
+-    local inWater=human and C.feet(root,human)<C.WaterLine
++    local inWater=C.feet(root,human)<C.WaterLine
+     if inWater then
+         title,tip="Get out of the water!","Swim to a pier and jump up"
+         danger=true
+@@ -834,7 +840,7 @@ local function render()
+     if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
+         local velocity=root.AssemblyLinearVelocity
+         local dir=C.Lanes[lane]
+-        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
++        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z,side)
+         if impact then
+             if not inWater then tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs" end
+             if impact<1.45 then
+@@ -924,6 +930,24 @@ local function render()
+         tip=if completed==9 then (if ember then "9 sites banked - earn Aurora requirements" else "All 9 sanctuary sites banked")
+             else tostring(completed).."/9 distinct sites banked"
+     end
++    -- Use the existing HUD, after district copy but below water and wave alerts.
++    if not danger and not inWater and not inRemote and top.Visible and gui.Enabled
++        and not gui.Parent:FindFirstChild("HatchCinema") and not player:GetAttribute("SecretObbyActive")
++        and (player:GetAttribute("DashLeg") or 0)==0
++        and (hub or localCell or localTrunk) and (total==0 or player:GetAttribute("HasPet")==false) then
++        local trail=workspace:FindFirstChild("FirstTrail")
++        local step=trail and trail:GetAttribute("Objective")
++        if step=="duck" and count==0 and total==0 then
++            title,tip="1/3   Find a duckling","Follow the gold arrows"
++        elseif step=="bank" and count>0 and total==0 then
++            title,tip="2/3   Bring it home","Lead your flock into the bank ring"
++        elseif step=="egg" and count==0 and player:GetAttribute("HasPet")==false then
++            local egg=FirstEgg.position
++            local near=(v-egg).Magnitude<=(Catalog.EggDistance or 18)
++            title="3/3   Hatch your first pet"
++            tip=if near then "Open the "..FirstEgg.name.." in front of you" else "Follow the gold arrows to the eggs"
++        end
++    end
+     if danger then
+         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
+         if closeJournal then setBook(false); lastClose=t end
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index 3b847a3..a0839ee 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -15,6 +15,7 @@ local Shared=Rep:WaitForChild("Shared")
+ local Catalog=require(Shared:WaitForChild("PetCatalog"))
+ local CarryCredit=require(Shared:WaitForChild("CarryCapacity"))
+ local Config=require(Shared:WaitForChild("Config"))
++local hasHub,Hub=pcall(function() return require(Shared.MapExpansionPolicy) end)
+ local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
+ local Art=require(script.Parent:WaitForChild("PetUiArt"))
+ local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
+@@ -273,11 +274,6 @@ local function ownedCount()
+     for _,id in ipairs(petIds) do if ((state.owned or {})[id] or 0)>0 then count+=1 end end
+     return count
+ end
+-local function promptKey()
+-    local input=Inputs:GetLastInputType()
+-    if input.Name:find("Gamepad") then return "R3" elseif input==Enum.UserInputType.Touch then return "Tap prompt" end
+-    return "E"
+-end
+ local function announce(str)
+     if str and str~="" then
+         noticeText.Text=str
+@@ -470,13 +466,15 @@ local function eggArt(parent,egg,c,x,y,w,h)
+     part(Vector3.new(.14,2.7,2.7),CFrame.new(0,-1.38,0)*CFrame.Angles(0,0,math.pi/2),hex("264651"),Enum.PartType.Cylinder,Enum.Material.Metal)
+     return inset
+ end
++local function hatchStatus(egg,r,t)
++    local d=if r then (r.Position-egg.position).Magnitude else nil
++    local busy=t<hatchSafeAt or (state.phase or "")~=""
++    return Policy.hatchStatus(d,Catalog.EggDistance,if received then state.tokens else nil,egg.cost,busy)
++end
+ local function requestHatch(egg)
+-    if os.clock()<hatchSafeAt then announce("Preparing companion…"); return end
+-    local r=root()
+-    if not r or (r.Position-egg.position).Magnitude>(Catalog.EggDistance or 18) then announce("Find this egg at the east Pet Egg Market."); return end
+-    if not received then announce("Opening your rescue ledger."); return end
+-    if state.tokens<egg.cost then announce("Earn tokens by bringing ducks back safely."); return end
+-    send("Hatch",egg.id)
++    local ready,_,reason=hatchStatus(egg,root(),os.clock())
++    if not ready then announce(reason);return end
++    if not send("Hatch",egg.id) then announce("Please try again in a moment.") end
+ end
+ local refreshHero
+ -- Nobody's first hatch should start with a table of numbers: one egg, one button, and the odds one tap away.
+@@ -507,7 +505,7 @@ refreshRows=function()
+     scroller.Visible=tab~="Collection" and tab~="Team"
+     if grid then grid.Parent=nil end
+     local sideEggs=not portrait and panelWidth>=620
+-    local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool,landscape,sideEggs)
++    local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool)
+     local eggHeight=eggRows.height
+     if sideEggs and tab=="Eggs" and not firstHatch() then
+         list.Parent=nil
+@@ -525,32 +523,39 @@ refreshRows=function()
+         for i,egg in ipairs(Catalog.Eggs) do
+             local color=if egg.id=="harbor" then gold else hex("BBAAFF")
+             local card=row(eggHeight,i,color)
+-            local artW=if landscape then 76 elseif sideEggs then 94 elseif portrait then 89 else 124
+-            local left=if landscape then 92 elseif sideEggs then 112 elseif portrait then 106 else 149
+             local width=if sideEggs then cardWidth else panelWidth-51
+-            eggArt(card,egg,color,10,if sideEggs then 29 else 12,artW,if landscape then math.min(72,shortCardHeight-80) elseif sideEggs then 130 elseif portrait then 166 else 143)
+-            local title=text(card,if sideEggs then 11 else left,if sideEggs then 3 else 10,width-(if sideEggs then 22 else left)-8,23,egg.name,if sideEggs or portrait then 16 else 19,cream,true,Enum.Font.FredokaOne)
++            local artW=if width<280 then 78 else 91
++            local left=artW+22
++            local actionW=width-left-12
++            card.Name="EggCard_"..egg.id
++            eggArt(card,egg,color,11,10,artW,91)
++            text(card,left,7,actionW,24,egg.name,if width<280 then 17 else 20,cream,true,Enum.Font.FredokaOne)
++            local distance=text(card,left,eggRows.distanceY,actionW,21,"",12,mint,true,Enum.Font.GothamMedium)
++            distance.Name="EggStatus"
++            local b=button(card,left,eggRows.hatchY,actionW,44,"Hatch  •  "..egg.cost.." tokens",color)
++            b.Name="HatchEgg"
++            if actionW<155 then b.TextSize=12 end
++            eggButtons[i]={button=b,distance=distance,egg=egg,accent=color}
++            b.Activated:Connect(function() requestHatch(egg) end)
+             local pool,adjusted=Inventory.odds(state,egg)
++            eggButtons[i].adjusted=adjusted
+             local sum=0
+             for _,v in ipairs(pool) do sum+=v.weight end
+-            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then (if (state.luckMultiplier or 1)>1 then "LUCK ODDS / CREDIT x" else "DROP ODDS / CREDIT x") elseif portrait or sideEggs then "BASE ODDS / CREDIT x" else "BASE ODDS / CREDIT x",11,muted,true,Enum.Font.GothamMedium) end
++            stripe(card,12,108,width-24,1,hex("466172"))
++            text(card,13,eggRows.oddsY,width-92,18,"COMPANION  /  CREDIT",10,muted,true,Enum.Font.GothamBold)
++            text(card,width-84,eggRows.oddsY,76,18,if adjusted then "LIVE ODDS" else "BASE ODDS",10,muted,false,Enum.Font.GothamBold)
+             for n,v in ipairs(pool) do
+                 local pet=Catalog.Pets[v.id]
+                 local y=eggRows.start+(n-1)*eggRows.rowH
+                 local c=if pet then rarityColor(pet) else cream
+                 local lineH=eggRows.rowH
+-                if n%2==0 then local shade=frame(card,left-4,y,width-left-12,lineH,ink,4); shade.BackgroundTransparency=.38 end
+-                stripe(card,left,y+4,2,7,c)
+-                text(card,left+7,y,width-left-(if sideEggs or portrait then 59 else 76),lineH,pet and (pet.name.."\n"..pet.rarity.." / "..creditLabel(v.id,nil,true)) or v.id,10,c,true,Enum.Font.GothamMedium)
+-                text(card,width-(if sideEggs or portrait then 55 else 80),y,if sideEggs or portrait then 48 else 69,lineH,percent(v.weight,sum),12,c)
++                if n%2==0 then local shade=frame(card,9,y,width-18,lineH,ink,4); shade.BackgroundTransparency=.38 end
++                stripe(card,13,y+5,3,20,c)
++                text(card,23,y,width-101,lineH,pet and (pet.name.."\n"..pet.rarity.." / "..creditLabel(v.id,nil,true)) or v.id,11,c,true,Enum.Font.GothamMedium)
++                text(card,width-78,y,64,lineH,percent(v.weight,sum),13,cream)
+             end
+             local roster=if egg.id=="rift" then "ALTERNATE MYTHICS: Moth + Hydra" else "MYTHICS: Leviathan + Jackal"
+             text(card,9,eggRows.rosterY,width-18,34,roster.."\nSame base tier odds as the other egg",11,cream,true,Enum.Font.GothamMedium)
+-            local b=button(card,if sideEggs then 9 else 12,eggRows.hatchY,if sideEggs then width-18 elseif portrait then 100 else 124,44,"HATCH  /  "..egg.cost,color)
+-            local distance=text(card,9,eggRows.distanceY,width-18,17,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
+-            distance.Visible=not landscape or shortCardHeight>=180
+-            eggButtons[i]={button=b,distance=distance,egg=egg,accent=color}
+-            b.Activated:Connect(function() requestHatch(egg) end)
+         end
+     elseif tab=="Collection" then
+         local displayIds=table.clone(petIds)
+@@ -897,7 +902,10 @@ local stopEggPrompts=EggPrompts.bind(player,Catalog.Eggs,function(i)
+     toggle(true)
+     if i>1 and (portrait or panelWidth<620) then
+         task.defer(function()
+-            if not stopped and panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end
++            if not stopped and panel.Visible and tab=="Eggs" and (portrait or panelWidth<620) then
++                local rowH=Policy.eggRows(#Catalog.Eggs[1].pool).height
++                scroller.CanvasPosition=Vector2.new(0,(i-1)*(rowH+list.Padding.Offset))
++            end
+         end)
+     end
+ end)
+@@ -1300,13 +1308,13 @@ local function render()
+     openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PETS\n"..(state.tokens or 0) else "COMPANIONS"
+     if panel.Visible then
+         if tab=="Eggs" then
+-            local _,adjusted=Inventory.odds(state,Catalog.Eggs[1])
+-            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck-adjusted odds / active guarantees included" else "Current odds / active guarantees included") else "Base odds / both eggs count"
++            local adjusted=eggButtons[1] and eggButtons[1].adjusted
++            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck and guarantees included" else "Guarantees included") else "Both eggs count toward guarantees"
+             if Inventory.v2(state) and state.practiceOnly then
+                 local event=Weather.at(server).event
+                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
+             end
+-            sectionTitle.Text=if firstHatch() then "Every egg holds a pet. They follow you and help you earn more" elseif ownedCount()==0 then "At the egg market • "..promptKey().." nearby | "..oddsText else oddsText
++            sectionTitle.Text=if firstHatch() then "Every egg holds a pet. They follow you and help you earn more" else "Pet Egg Market  •  "..oddsText
+         elseif tab=="Collection" then
+             local chosen=selectedPet and Catalog.Pets[selectedPet]
+             local learned=selectedPet and ((state.owned or {})[selectedPet] or 0)>0
+@@ -1340,17 +1348,19 @@ local function render()
+             if panel.Visible then toggle(false) end
+             if reveal.Visible then clearReveal() end
+         end
+-        local lane,along=Config.locate(r.Position.X,r.Position.Z)
++        local lane,along,side=Config.locate(r.Position.X,r.Position.Z)
+         local dist=Config.wave(workspace:GetServerTimeNow()-epoch,lane)
+         local dir=Config.Lanes[lane]
+         local v=r.AssemblyLinearVelocity
+-        local impact=Config.contact(dist,along,v.X*dir.x+v.Z*dir.z)
++        local starter=(player:GetAttribute("MapZone") or "starter")=="starter"
++        local safe=hasHub and Hub.onHubSafe(r.Position.X,r.Position.Z)
++        local impact=starter and not safe and Config.contact(dist,along,v.X*dir.x+v.Z*dir.z,side)
+         if impact and impact<1.45 then if panel.Visible then toggle(false) end; if reveal.Visible then clearReveal() end; announce("Wave ahead • jump!") end
+     end
+     for _,item in ipairs(eggButtons) do
+-        local d=if r then math.floor((r.Position-item.egg.position).Magnitude+.5) else 999
+-        item.distance.Text=if d<=(Catalog.EggDistance or 18) then (if (state.tokens or 0)>=item.egg.cost then "Ready to hatch" else "Earn "..math.max(0,item.egg.cost-(state.tokens or 0)).." more tokens") else d.." studs away  •  Pet Egg Market"
+-        local afford=(state.tokens or 0)>=item.egg.cost and d<=(Catalog.EggDistance or 18)
++        local afford,label=hatchStatus(item.egg,r,t)
++        item.distance.Text=label
++        item.distance.TextColor3=if afford then mint else cream
+         item.button.BackgroundColor3=if afford then item.accent else hex("334D60")
+         item.button.TextColor3=if afford then ink else cream
+     end
+diff --git a/src/client/PetUiPolicy.luau b/src/client/PetUiPolicy.luau
+index 09ae294..107ad21 100644
+--- a/src/client/PetUiPolicy.luau
++++ b/src/client/PetUiPolicy.luau
+@@ -28,14 +28,28 @@ end
+ function Policy.gridWidth(panelW,columns)
+     return math.floor((panelW-54-10*(columns-1))/columns)
+ end
+--- Each actual drop row has two lines (name/tier); footer never overlaps.
+-function Policy.eggRows(count,landscape,sideEggs)
++-- Keep the action in the first 110 pixels, including the shortest landscape viewport.
++-- The full odds list scrolls below it. Both cards use the same measured row stride.
++function Policy.eggRows(count)
+     assert(count>=1 and count<=64)
+-    local start=if landscape then 30 elseif sideEggs then 40 else 55
+-    local rowH=27
+-    local rosterY=start+count*rowH+7
+-    local height=start+count*rowH+126
+-    return {start=start,rowH=rowH,height=height,rosterY=rosterY,hatchY=height-49,distanceY=height-72}
++    local start,rowH=136,30
++    local rosterY=start+count*rowH+6
++    return {start=start,rowH=rowH,rosterY=rosterY,height=rosterY+44,
++        distanceY=32,hatchY=57,oddsY=113}
++end
++function Policy.hatchStatus(distance,radius,balance,cost,busy)
++    if not distance then return false,"Waiting for character","Waiting for your character." end
++    if balance==nil then return false,"Loading tokens","Opening your rescue ledger." end
++    if busy then return false,"Action in progress","Finish your current action first." end
++    if distance>radius then
++        return false,math.ceil(distance).." studs away","Move within "..radius.." studs of this egg at the east Pet Egg Market."
++    end
++    if balance<cost then
++        local left=cost-balance
++        local short="Earn "..left.." more token"..(if left==1 then "" else "s")
++        return false,short,short.." by rescuing ducks."
++    end
++    return true,"Ready to hatch"
+ end
+ -- The first egg card: picture on the left, one big HATCH, and the odds beside it or, on a narrow phone, above it.
+ function Policy.firstEgg(wide,space)
+diff --git a/src/client/Whale.client.luau b/src/client/Whale.client.luau
+index f68c302..6e6534c 100644
+--- a/src/client/Whale.client.luau
++++ b/src/client/Whale.client.luau
+@@ -134,8 +134,14 @@ local function hide()
+     center,wasLeaping=nil,false
+     call.Enabled=false
+ end
++local stopped=false
++-- Checked again at the moment of a tap, which can come just before the next frame notices a change.
++local function wanted()
++    return not stopped and routes[player:GetAttribute("MapZone") or "starter"]~=nil and player:GetAttribute("LowFX")~=true
++        and player:GetAttribute("SecretObbyActive")~=true and player.Character~=nil and player.Character:FindFirstChild("HumanoidRootPart")~=nil
++end
+ local stopTap=Tap.world(150,function()
+-    if not center then return nil end
++    if not center or not wanted() or root.Parent~=workspace then return nil end
+     return center,10
+ end,function()
+     local t=workspace:GetServerTimeNow()
+@@ -151,11 +157,11 @@ local beat=Run.Heartbeat:Connect(function()
+     local lines=routes[zone]
+     local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+     local time=t%Every
+-    if not lines or not me or time>=Pass or player:GetAttribute("LowFX")==true or player:GetAttribute("SecretObbyActive")==true then hide() return end
++    if not wanted() or time>=Pass then hide() return end
+     local line=lines[math.floor(t/Every)%2+1]
+     local at,jump=pose(line,time)
+     if (at.Position-me.Position).Magnitude>520 then hide() return end
+-    if not root.Parent then root.Parent=workspace end -- first: bulk moves only reach parts that are in the world
++    if root.Parent~=workspace then root.Parent=workspace end -- first: bulk moves only reach parts that are in the world
+     center=if at.Position.Y>-3 then at.Position else nil
+     draw(mother,at,t,if jump then 3.4*sin(pi*jump) else .25*abs(sin(t*2.2)))
+     -- The calf follows at her side, a moment later, with a smaller leap of its own.
+@@ -199,5 +205,6 @@ local beat=Run.Heartbeat:Connect(function()
+     workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
+ end)
+ script.Destroying:Connect(function()
++    stopped=true
+     beat:Disconnect() stopTap() root:Destroy()
+ end)
+diff --git a/src/client/WorldEvents.client.luau b/src/client/WorldEvents.client.luau
+index 03ea5f7..fd0ae5b 100644
+--- a/src/client/WorldEvents.client.luau
++++ b/src/client/WorldEvents.client.luau
+@@ -9,6 +9,7 @@ local Presentation=require(script.Parent:WaitForChild("WeatherPresentation"))
+ local Shared=Rep:WaitForChild("Shared")
+ local E=require(Shared:WaitForChild("WorldEvents"))
+ local C=require(Shared:WaitForChild("Config"))
++local hasHub,Hub=pcall(function() return require(Shared.MapExpansionPolicy) end)
+ local hasHazard,Hazard=pcall(function() return require(Shared.Main1HazardRules) end)
+ local Dock=Rep:WaitForChild("Dock")
+ local state=Dock:WaitForChild("WorldEventState")
+@@ -265,12 +266,12 @@ local function danger(now,hrp)
+     if zone=="stormglass" or zone=="embervault" or zone=="aurora" then return false end
+     local epoch=Dock:GetAttribute("Epoch")
+     if type(epoch)~="number" then return false end
+-    local lane,r=C.locate(at.X,at.Z)
+-    if r<=C.Bank then return false end
++    local lane,r,side=C.locate(at.X,at.Z)
++    if r<=C.Bank or (hasHub and Hub.onHubSafe(at.X,at.Z)) then return false end
+     local distance=C.wave(now-epoch,lane)
+     local dir=C.Lanes[lane]
+     local velocity=hrp.AssemblyLinearVelocity
+-    local impact=C.contact(distance,r,velocity.X*dir.x+velocity.Z*dir.z)
++    local impact=C.contact(distance,r,velocity.X*dir.x+velocity.Z*dir.z,side)
+     return impact~=nil and impact<1.45
+ end
+ local neutral=Color3.fromHex("6B91B2")
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index f0d3859..b55e1fa 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -203,7 +203,9 @@ function C.feet(root,human)
+     return root.Position.Y-root.Size.Y/2-human.HipHeight-(if human.RigType.Name=="R6" then 2 else 0)
+ end
+ -- Time until the FRONT edge reaches the player, not the wave's center.
+-function C.contact(distance,along,outwardSpeed)
++function C.contact(distance,along,outwardSpeed,side)
++    -- Same lateral reach as Rescue.breaker. A parallel meadow is outside the pier.
++    if side and side>19 then return nil end
+     if not distance or along<=C.Bank then return nil end
+     local speed=C.WaveSpeed+outwardSpeed
+     if speed<=0 or distance<along-3.2 then return nil end
+diff --git a/tests/expanded_rarity_ui.luau b/tests/expanded_rarity_ui.luau
+index ecb6e72..9e5ab75 100644
+--- a/tests/expanded_rarity_ui.luau
++++ b/tests/expanded_rarity_ui.luau
+@@ -1,13 +1,16 @@
+ local P=require("../src/client/PetUiPolicy")
+ local I=require("../src/client/PetUiInventory")
+-for _,size in ipairs({{750,330},{844,390},{390,844},{1024,768},{1366,768},{1920,1080}}) do
+- local landscape,portrait,panelW=P.measure(size[1],size[2])
++for _,size in ipairs({{280,500},{320,568},{620,304},{644,304},{750,330},{844,390},{390,844},{1024,768},{1366,768},{1920,1080}}) do
++ local landscape,portrait,panelW,panelH=P.measure(size[1],size[2])
+  local side=not portrait and panelW>=620
+- local card=P.eggRows(10,landscape,side)
++ local card=P.eggRows(10)
++ local width=if side then P.gridWidth(panelW,2) else panelW-51
++ local bodyH=panelH-(if landscape then 162 elseif portrait then 267 else 293)
++ assert(width>=239 and card.hatchY+44+4<=bodyH)
++ assert(card.distanceY+21<=card.hatchY and card.hatchY+44<=card.oddsY)
++ assert(card.oddsY+18<=card.start)
+  assert(card.start+10*card.rowH<=card.rosterY)
+- assert(card.rosterY+34<=card.distanceY)
+- assert(card.distanceY+17<=card.hatchY)
+- assert(card.hatchY+44<=card.height)
++ assert(card.rosterY+34<=card.height)
+  print(size[1],size[2],card.height,"10 two-line rows + independent status and hatch")
+ end
+ local egg={id="harbor",pool={{id="a",weight=5000},{id="b",weight=5000}}}
+@@ -47,3 +50,18 @@ do
+     assert(n>3000)
+     print("PASS first egg card at "..n.." screen sizes")
+ end
++
++for _,cost in ipairs({40,90}) do
++ for _,d in ipairs({0,17.99,18,18.01,18.25,18.5,19,200.1}) do
++  for _,balance in ipairs({0,cost-1,cost,cost+10}) do
++   local ok,label,reason=P.hatchStatus(d,18,balance,cost,false)
++   assert(ok==(d<=18 and balance>=cost))
++   assert(ok==(label=="Ready to hatch") and ok==(reason==nil))
++   if d>18 then assert(label==math.ceil(d).." studs away") end
++   assert(not P.hatchStatus(d,18,balance,cost,true))
++  end
++ end
++ assert(not P.hatchStatus(nil,18,cost,cost,false))
++ assert(not P.hatchStatus(0,18,nil,cost,false))
++end
++print("Hatch readiness matches exact distance and token thresholds for both prices")
+diff --git a/tests/run.luau b/tests/run.luau
+index 48be36b..97d3c93 100644
+--- a/tests/run.luau
++++ b/tests/run.luau
+@@ -410,6 +410,8 @@ test("jump cue respects approach speed, distance and safe zone",function()
+     equal(C.contact(nil,50,0),nil)
+     equal(C.contact(24,18,0),nil)
+     equal(C.contact(42,50,20),nil)
++    assert(C.contact(65,50,20,19))
++    equal(C.contact(65,50,20,19.01),nil)
+     for _,speed in ipairs({0,10,20}) do
+         local atCue=50+3.2+(.47*(C.WaveSpeed+speed))
+         local eta=C.contact(atCue,50,speed)
+diff --git a/tools/check.py b/tools/check.py
+index e85438f..1cc3266 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -18,6 +18,7 @@ check('luau','tests/pet_gallery.luau')
+ check('luau','tests/rare_ducks.luau')
+ check('luau','tests/game_rewards.luau')
+ check('luau','tests/pets.luau')
++check('luau','tests/expanded_rarity_ui.luau')
+ check('luau','tests/carry_capacity.luau')
+ check('luau','tests/landscape.luau')
+ check('luau','tests/stamina.luau')
+diff --git a/tools/sim/egg_market.luau b/tools/sim/egg_market.luau
+new file mode 100644
+index 0000000..e23f53b
+--- /dev/null
++++ b/tools/sim/egg_market.luau
+@@ -0,0 +1,114 @@
++-- Local UI only. Drive real PetClient with replicated state and record submitted requests.
++VERBOSE=false
++local function tickUI(seconds) for _=1,math.ceil(seconds*30) do step(1/30) end end
++local p,r=addPlayer("Market",844,330,2)
++local ctx=petContext(p)
++local catalog=assert(loadstring(SRC.PetCatalog))()
++local holder=make("Folder");holder.Name="PetEggs";holder.Parent=workspace
++for _,egg in ipairs(catalog.Eggs) do
++    local part=make("Part");part.Name=egg.name;part.CFrame=CFrame.new(egg.position);part.Parent=holder
++end
++local mod=make("Folder");mod.Name="MapExpansionPolicy";mod.Parent=shared;data[mod].mod=mod.Name
++local submitted={}
++Rep.Dock.PetAction.OnServerEvent:Connect(function(_,action,id)
++    if action=="Hatch" then table.insert(submitted,id) end
++end)
++os=setmetatable({clock=function() return clock end},{__index=os})
++p:SetAttribute("Saved",1)
++p:SetAttribute("HasPet",true) -- a first hatch has its own simple card here, tested in first_egg
++Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow())
++local client=runScript("PetClient",ctx)
++local gui=assert(p.PlayerGui:FindFirstChild("PetLookout"))
++for _,o in ipairs(gui:GetDescendants()) do
++    if o:IsA("GuiObject") and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end
++end
++local function balance(tokens,phase)
++    Rep.Dock.PetState:FireClient(p,{tokens=tokens,owned={sproutling=1},equipped="",phase=phase or "",cooldownUntil=0,marks={},preview=""})
++end
++local function findText(s)
++    for _,o in ipairs(gui:GetDescendants()) do
++        if (o:IsA("TextLabel") or o:IsA("TextButton")) and o.Text==s then return o end
++    end
++end
++local function inspect(i)
++    holder:FindFirstChild(catalog.Eggs[i].name).InspectEggClient.Triggered:Fire()
++    tickUI(.25)
++    check(p:GetAttribute("LocalPetPanelOpen"),"inspect did not open")
++end
++local function move(i,d)
++    local pos=catalog.Eggs[i].position
++    r.CFrame=CFrame.new(pos.X+d,pos.Y,pos.Z)
++    tickUI(.24)
++end
++setSize(gui,750,330)
++balance(40)
++tickUI(1.2)
++move(1,18.25)
++inspect(1)
++local function card(i)
++    local name="EggCard_"..catalog.Eggs[i].id
++    for _,obj in ipairs(gui:GetDescendants()) do if obj.Name==name then return obj end end
++    error("missing "..name)
++end
++local function checkCard(i,label)
++    local item=card(i)
++    local button=item.HatchEgg
++    check(item.EggStatus.Visible and item.EggStatus.Text==label,"expected "..label..", saw "..item.EggStatus.Text)
++    check(button.Position.Y.Offset+button.Size.Y.Offset+4<=item.Parent.Size.Y.Offset,"hatch below first screen")
++    check(button.Size.Y.Offset>=44 and button.Size.X.Offset>=120,"small hatch button")
++    check(button.Text:find(catalog.Eggs[i].cost.." tokens",1,true),"missing price")
++    return button
++end
++local function click(i,label,expected)
++    local before=#submitted
++    checkCard(i,label).Activated:Fire()
++    if expected then
++        check(#submitted==before+1 and submitted[#submitted]==catalog.Eggs[i].id,"wrong action sent")
++    else check(#submitted==before,"unavailable action sent") end
++end
++click(1,"19 studs away",false)
++local header=false
++for _,obj in ipairs(gui:GetDescendants()) do
++    if obj:IsA("TextLabel") and obj.Text:find("^Pet Egg Market") then header=true end
++end
++check(header,"missing market heading")
++check(findText("Move within 18 studs of this egg at the east Pet Egg Market."),"wrong market feedback")
++for _,size in ipairs({{280,500},{320,568},{390,844},{620,304},{644,304},{750,330},{844,390},{1366,768}}) do
++    setSize(gui,size[1],size[2])
++    tickUI(.25)
++    checkCard(1,"19 studs away")
++    checkCard(2,"28 studs away")
++    local rows=0
++    for _,obj in ipairs(card(1):GetChildren()) do
++        if obj:IsA("TextLabel") and obj.Text:sub(-1)=="%" then rows+=1 end
++    end
++    check(rows==#catalog.Eggs[1].pool,"missing odds rows")
++end
++move(1,18);click(1,"Ready to hatch",true)
++move(1,17.99);click(1,"Ready to hatch",true)
++balance(39);tickUI(.24);click(1,"Earn 1 more token",false)
++balance(40,"route");tickUI(.24);click(1,"Action in progress",false)
++balance(40);move(1,18)
++-- Step away between the last display refresh and activation.
++r.CFrame=CFrame.new(124.25,9,-182)
++click(1,"Ready to hatch",false)
++setSize(gui,320,568)
++move(2,0);inspect(2)
++local second=card(2)
++local stride=ctx.cache.PetUiPolicy.eggRows(#catalog.Eggs[1].pool).height+10
++check(second.Parent.CanvasPosition.Y==stride,"portrait prompt did not scroll to Rift Egg")
++click(2,"Earn 50 more tokens",false)
++balance(90);move(2,18);click(2,"Ready to hatch",true)
++move(2,18.25);click(2,"19 studs away",false)
++print("PASS actual PetClient, eight sizes, two prices, odds, portrait anchor, action and distance boundaries")
++-- At 13 s a lane-2 wave is at 115, but the near coast is not the classic pier.
++r.CFrame=CFrame.new(100,9,-100)
++Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow()-13)
++tickUI(.15)
++check(p:GetAttribute("LocalPetPanelOpen"),"false pier alert closed a menu on Honey Commons")
++-- The real pier, same wave timing.
++r.CFrame=CFrame.new(94,9,0)
++tickUI(.25)
++check(not p:GetAttribute("LocalPetPanelOpen") and findText("Wave ahead • jump!"),"missing real pier alert")
++client.Destroying:Fire()
++print("PASS meadow stays open, real pier still closes menu on wave")
+diff --git a/tools/sim/first_trail_objective.luau b/tools/sim/first_trail_objective.luau
+new file mode 100644
+index 0000000..a3e67ab
+--- /dev/null
++++ b/tools/sim/first_trail_objective.luau
+@@ -0,0 +1,64 @@
++-- Real FirstTrail and Lookout scripts with synthetic replicated projection only.
++-- The actual first rescue, bank, and earned hatch are tested in main_spawn_hub.
++VERBOSE=false
++local C=assert(loadstring(SRC.Config))()
++for _,n in ipairs({"FirstTrail","MapExpansionPolicy"}) do
++    if not shared:FindFirstChild(n) then local m=make("Folder");m.Name=n;m.Parent=shared;data[m].mod=n end
++end
++local p,r=addPlayer("Guide",844,390,2)
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function at(x,y,z) r.CFrame=CFrame.new(x,y,z);wait(.3) end
++local function set(k,v) p:SetAttribute(k,v);wait(.3) end
++p:SetAttribute("MapZone","starter");p:SetAttribute("Saved",0);p:SetAttribute("Taken",string.rep("0",#C.Spots));p:SetAttribute("Flock","");p:SetAttribute("HasPet",false);p:SetAttribute("PetTokens",40)
++Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow())
++r.CFrame=CFrame.new(0,9,-192)
++local script=runScript("FirstTrailClient",{player=p});runScript("Lookout",{player=p})
++local gui=assert(p.PlayerGui:FindFirstChild("Lookout"));setSize(gui,844,390);wait(.3)
++local trail=assert(workspace:FindFirstChild("FirstTrail"))
++local function find(text) for _,q in ipairs(gui:GetDescendants()) do if q:IsA("TextLabel") and q.Text==text then return q end end end
++local function objective(o)
++    assert(trail:GetAttribute("Objective")==o,("expected objective %s, saw %s"):format(tostring(o),tostring(trail:GetAttribute("Objective"))))
++    local visible=0;for _,q in ipairs(trail:GetChildren()) do if q.Transparency<1 then visible+=1 end end
++    assert((o==nil)==(visible==0),"objective disagrees with visible pointers")
++end
++local function hud(text) assert(find(text),"missing HUD "..text) end
++objective("duck");hud("1/3   Find a duckling")
++set("LowFX",true);objective("duck");local before=trail:GetChildren()[1].CFrame.Position;wait(.5);assert((trail:GetChildren()[1].CFrame.Position-before).Magnitude<.001)
++set("LocalPetPanelOpen",true);assert(not find("1/3   Find a duckling"),"pet modal kept tutorial HUD");set("LocalPetPanelOpen",false);hud("1/3   Find a duckling")
++local cinema=Instance.new("ScreenGui");cinema.Name="HatchCinema";cinema.Parent=p.PlayerGui;gui.Enabled=false;wait(.15);assert(not find("1/3   Find a duckling") and not gui.Enabled and gui.DisplayOrder==3,"hatch priority");cinema:Destroy();gui.Enabled=true;wait(.15);hud("1/3   Find a duckling")
++set("SecretObbyActive",true);objective(nil);set("SecretObbyActive",false);objective("duck")
++set("DashLeg",1);objective(nil);set("DashLeg",0);objective("duck")
++set("MapZone","outer");objective(nil);assert(not find("1/3   Find a duckling"));set("MapZone","starter");objective("duck")
++at(0,4,-192);objective(nil);hud("Get out of the water!");assert(gui.DisplayOrder==5);at(0,9,-192);objective("duck")
++-- Remove the character root without moving or awarding anything.
++local char=r.Parent;r.Parent=nil;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));r.Parent=char;wait(.3);objective("duck")
++-- A missing whole wrapper is not a valid current character, even if its
++-- named root and Humanoid are still attached to that wrapper.
++char.Parent=nil;wait(.3);objective(nil);assert(not find("1/3   Find a duckling"));char.Parent=workspace;wait(.3);objective("duck");hud("1/3   Find a duckling")
++local human=char:FindFirstChildOfClass("Humanoid")
++human.Health=0;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));human.Health=100;wait(.3);objective("duck")
++human.Parent=nil;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));human.Parent=char;wait(.3);objective("duck")
++-- A stale/destroyed root or a nonphysical namesake cannot drive a guide.
++local oldRoot=r;r:Destroy();wait(.15);objective(nil);assert(not find("1/3   Find a duckling"))
++local impostor=Instance.new("Folder");impostor.Name="HumanoidRootPart";impostor.Parent=char;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));impostor:Destroy()
++r=Instance.new("Part");r.Name="HumanoidRootPart";r.Size=Vector3.new(2,2,1);r.CFrame=CFrame.new(0,9,-192);r.AssemblyLinearVelocity=Vector3.zero;r.Parent=char;wait(.3);objective("duck");hud("1/3   Find a duckling")
++assert(oldRoot.Parent==nil,"replaced root restored unexpectedly")
++-- The same actual classic pier forecast still beats guide/menu UI. The client
++-- epoch is captured at startup; move during its current 13-second wave.
++local remaining=13-(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"))
++if remaining>0 then wait(remaining) end
++at(94,9,0);assert(gui.DisplayOrder==5 and not find("1/3   Find a duckling"),"classic pier warning lost to guide")
++at(0,9,-192);objective("duck")
++-- A private taken projection is never an objective for an already rescued duck.
++set("Taken",string.rep("1",#C.Spots));objective(nil);set("Taken",string.rep("0",#C.Spots));objective("duck")
++-- Actual natural zero-length bank route: at the local Honey bank center.
++at(100,9,-100);set("Flock","1");objective(nil);assert(not find("2/3   Bring it home"))
++at(118,9,-100);objective("bank");hud("2/3   Bring it home")
++p:SetAttribute("Flock","");p:SetAttribute("Saved",1);wait(.3);objective("egg");hud("3/3   Hatch your first pet")
++at(124.25,9,-182);objective("egg");hud("Follow the gold arrows to the eggs")
++at(124,9,-182);objective("egg");hud("Open the Harbor Egg in front of you")
++at(106,9,-182);objective("egg");hud("Open the Harbor Egg in front of you")
++p:SetAttribute("PetTokens",39);wait(.04);objective(nil);wait(.2);assert(not find("3/3   Hatch your first pet"));p:SetAttribute("PetTokens",40);wait(.3);objective("egg")
++script.Destroying:Fire();wait(.3);assert(not workspace:FindFirstChild("FirstTrail"),"teardown retained guide")
++assert(not find("3/3   Hatch your first pet"),"teardown kept stale instruction")
++print("PASS actual client tutorial visible/empty route, LowFX, modal/cinematic, remote/obby/dash/water/root, affordability and teardown")
+diff --git a/tools/sim/harbor_plate.luau b/tools/sim/harbor_plate.luau
+index 15c3e13..3e85bf7 100644
+--- a/tools/sim/harbor_plate.luau
++++ b/tools/sim/harbor_plate.luau
+@@ -1,11 +1,13 @@
+ -- Exercise the optional artwork lifecycle. Byte-for-byte Zstd decode is verified
+ -- separately by the packer. The simulator supplies the engine codec boundary.
+ VERBOSE=false
+-local me=addPlayer("Cover",1404,918,2)
++local me,root=addPlayer("Cover",1404,918,2)
+ local original=game.GetService
+ local codec={}
++local decodes=0
+ function codec:Base64Decode(input)
+     assert(buffer.len(input)==571552)
++    decodes+=1
+     return input
+ end
+ function codec:DecompressBuffer(_,algorithm)
+@@ -27,6 +29,7 @@ local ctx={player=me}
+ local f=assert(loadstring(SRC.Loading,"Loading"))
+ local env=envFor(ctx,"Loading",{Parent=parent,Destroying=signal()})
+ env.os={clock=function() return clock end}
++env.RaycastParams={new=function() return {} end}
+ setfenv(f,env)
+ resume(coroutine.create(f),ctx)
+ local gui=me.PlayerGui.HarborLoading
+@@ -34,19 +37,67 @@ setSize(gui,1404,918)
+ for _=1,9 do step(1/30) end
+ local art=gui.MidnightSea.HarborArt
+ assert(art:FindFirstChild("HarborRescue"),"no plate")
+-assert(art.HarborRescue.ImageContent.object)
++local image=assert(art.HarborRescue.ImageContent.object)
++assert(data[image].size.X==512 and data[image].size.Y==288 and decodes==1)
+ local harbor=Instance.new("Model")
+ harbor.Name="Harbor"
+ harbor.Parent=workspace
+--- The cover only lifts once the player stands on a real deck.
+-for _,n in ipairs({"MapExpansionPolicy","RescueCellLayout"}) do if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end end
+-parent.FindFirstChild=function(_,n) return if n=="Shared" then shared else nil end
+-local deck=Instance.new("Part") deck.Anchored,deck.CanCollide,deck.CanQuery=true,true,true
+-deck.Size,deck.CFrame=Vector3.new(40,1,40),CFrame.new(0,5.5,-170) deck.Parent=harbor
+-function methods.Raycast(_,from) return {Instance=deck,Position=Vector3.new(from.X,6,from.Z)} end
+-me.Character.HumanoidRootPart.CFrame=CFrame.new(0,9,-170)
++-- Mount actual generated Harbor data in phases, not an unconditional
++-- raycast result or synthetic floor. The visual plate must survive partial
++-- replication, then dispose only after the actual authored dry support arrives.
++local hub=Instance.new("Model");hub.Name="MainSpawnHub";hub.Parent=harbor
++local shallows=Instance.new("Model");shallows.Name="HubShallows";shallows.Parent=harbor
++local function authored(prefix,group)
++    for _,h in ipairs(HARBOR) do
++        if h[2]:sub(1,#prefix)==prefix then
++            local part=Instance.new(h[3]);part.Name=h[2];part.Size=Vector3.new(unpack(h[4]))
++            local c=h[5]
++            part.CFrame=CFrame.fromMatrix(Vector3.new(c[1],c[2],c[3]),Vector3.new(c[4],c[7],c[10]),Vector3.new(c[5],c[8],c[11]),Vector3.new(c[6],c[9],c[12]))
++            part.CanCollide=h[10];part.CanQuery=h[11];part.CanTouch=h[12];part.Anchored=h[13];part.Transparency=h[9]
++            if h[3]=="Part" then part.Shape=Enum.PartType[h[8]] end
++            part.Parent=group
++            return part
++        end
++    end
++    error("missing actual authored part "..prefix)
++end
++local marker=authored("GrandSpawn_",hub)
++authored("GrandDeck_",hub)
++local dry=authored("GrandWalkable_",nil)
++local wet=authored("HubSeabed_",shallows)
++root.CFrame=CFrame.new(marker.Position.X,9,marker.Position.Z)
++local map=make("Folder");map.Name="MapExpansionPolicy";data[map].mod="MapExpansionPolicy";map.Parent=shared
++assert(shared:FindFirstChild("RescueCellLayout") and dry.Shape==Enum.PartType.Cylinder and dry.Position.Y+dry.Size.X/2==6 and wet.Position.Y+wet.Size.Y/2==1.6)
++local rays=0
++function methods.Raycast(_,from,ray,params)
++    assert(params.FilterType==Enum.RaycastFilterType.Include and params.RespectCanCollide and #params.FilterDescendantsInstances==1 and params.FilterDescendantsInstances[1]==harbor)
++    assert(ray.Y==-16)
++    rays+=1
++    local best
++    for _,part in ipairs(harbor:GetDescendants()) do
++        if part:IsA("BasePart") and part.CanQuery and part.CanCollide then
++            local dx,dz=from.X-part.Position.X,from.Z-part.Position.Z
++            local s,c=part.Size,part.CFrame
++            local r=c.r
++            local top,inside
++            if part:IsA("Part") and part.Shape==Enum.PartType.Cylinder then
++                top=part.Position.Y+s.X/2;inside=dx*dx+dz*dz<=(s.Y/2)^2+1e-6
++            else
++                top=part.Position.Y+s.Y/2;inside=math.abs(dx*r[1]+dz*r[7])<=s.X/2 and math.abs(dx*r[3]+dz*r[9])<=s.Z/2
++            end
++            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
++                best={Instance=part,Position=Vector3.new(from.X,top,from.Z)}
++            end
++        end
++    end
++    return best
++end
+ me:SetAttribute("Saved",0)
+ ready=true
+ for _=1,9 do step(1/30) end
++assert(me.PlayerGui:FindFirstChild("HarborLoading")==gui and art.HarborRescue.ImageContent.object==image and not data[image].dead and rays>0,"plate survives partial Harbor with real wade support only")
++dry.Parent=hub
++for _=1,9 do step(1/30) end
+ assert(not me.PlayerGui:FindFirstChild("HarborLoading"))
++assert(data[image].dead and decodes==1,"owned artwork released once after actual dry support")
+ print("PASS optional plate mount, image buffer dimensions, readiness dismissal (codec stub)")
+diff --git a/tools/sim/main1_slice.luau b/tools/sim/main1_slice.luau
+index 8514927..9f32f8e 100644
+--- a/tools/sim/main1_slice.luau
++++ b/tools/sim/main1_slice.luau
+@@ -321,15 +321,28 @@ check(Transit.zone(A.p)=="starter" and A.h.JumpPower==82,"earned starter stage r
+ -- no prestige, no test-granted currency. Spend 15 while lifetime qualifies stage2.
+ getFerry(B)
+ local function lifetime(b) return petState[b.p.Name].lifetimeCreditedDucks end
++-- Shared-clock changes can legitimately alter B's earlier starter banks.
++-- A six-duck loop from 39 overshoots 41; never relax the exact spend test.
++-- Fill in complete six-duck trips only while that cannot overshoot, then use
++-- genuine single north pickups, each with an ordinary physical bank receipt.
+ for _=1,8 do
+-    if lifetime(B)>=40 then break end
++    if lifetime(B)>35 then break end
+     wait(12);fullTrip(B)
+ end
+--- Extra giant scenario changes shared clock and thus calm route pickup timing.
+--- Earn one more actual north pickup if the threshold was reached at exactly 40.
+-if lifetime(B)==40 then
++for _=1,6 do
++    if lifetime(B)>=41 then break end
++    local life,cash,physical,token,previousXP=lifetime(B),credits(B),saved(B),tokens(B),score(B)
++    local found,home=eventCount(B,"Found"),eventCount(B,"Home")
++    local wave,splash,soak=eventCount(B,"Wave"),eventCount(B,"Splash"),eventCount(B,"Soak")
++    check((B.p:GetAttribute("Flock") or "")=="","exact top-up starts empty")
+     wait(12);walk(B,0,322);local q=O.Spots[1];walk(B,q.x,q.z)
++    check(B.p:GetAttribute("OuterTaken"):sub(1,1)=="2" and eventCount(B,"Found")==found+1,"single actual north pickup")
++    check(lifetime(B)==life and credits(B)==cash and saved(B)==physical and tokens(B)==token,"pickup alone never pays")
+     walk(B,0,322);walk(B,0,380);walk(B,0,420)
++    check((B.p:GetAttribute("Flock") or "")=="" and eventCount(B,"Home")==home+1,"one actual top-up bank")
++    check(lifetime(B)==life+1 and credits(B)==cash+1 and saved(B)==physical+1 and tokens(B)==token+8 and score(B)>previousXP,"exact one physical/credit/lifetime bank")
++    check(eventCount(B,"Wave")==wave and eventCount(B,"Splash")==splash and eventCount(B,"Soak")==soak,"safe north top-up no losses")
++    print("ACTUAL EXACT TOP-UP",life,"->",lifetime(B))
+ end
+ local before=lifetime(B);local beforeWallet=credits(B)
+ check(before>=41 and beforeWallet==before,"exact physical lifetime and wallet")
+diff --git a/tools/sim/main_spawn_hub.luau b/tools/sim/main_spawn_hub.luau
+index 56970f7..6487021 100644
+--- a/tools/sim/main_spawn_hub.luau
++++ b/tools/sim/main_spawn_hub.luau
+@@ -53,6 +53,13 @@ walk(B,0,-192)
+ local a,r=A.p,A.r
+ local init=petState[a.Name].tokens
+ runScript("FirstTrailClient",{player=a})
++runScript("Lookout",{player=a})
++local function objective(title)
++    for _,label in ipairs(a.PlayerGui.Lookout:GetDescendants()) do
++        if label:IsA("TextLabel") and label.Text==title then return end
++    end
++    check(false,"missing HUD message "..title)
++end
+ local trail=workspace:FindFirstChild("FirstTrail")
+ -- Check the actual visible authored painted deck (not just invisible collision support).
+ -- Flat Block tops and horizontal Cylinder discs are exact footprints here.
+@@ -134,10 +141,12 @@ local function follow(limit,done)
+     error("actual trail led nowhere end="..r.Position.X..","..r.Position.Z,0)
+ end
+ wait(15)
++objective("1/3   Find a duckling")
+ local found=follow(40,function() return (a:GetAttribute("Flock") or "")~="" end)
+ check(E.read(a) and E.read(a).supportKind=="deck","actual physical rescue from new spawn")
+ local firstCell=M.starterCell(r.Position.X,r.Position.Z)
+ check(firstCell and firstCell.near and found<12,"fresh default guide reaches new near coast in first 12 seconds")
++wait(.12) objective("2/3   Bring it home")
+ local home=follow(40,function() return a:GetAttribute("Saved")>0 end)
+ local n=a:GetAttribute("Saved")
+ check(M.starterCell(r.Position.X,r.Position.Z)==firstCell and home<4,"actual first near coast local bank")
+@@ -148,6 +157,8 @@ check((a:GetAttribute("Flock") or "")=="" and ev(A,"Found")==n and a:GetAttribut
+ print("PAINT",sampleCount,"intersections",intersections,"minimum gap",clearance,"max top",bestTop,"worst",worst)
+ check(sampleCount>100 and bestTop>=6.32,"actual arrows cross painted raised surface")
+ check(intersections==0 and clearance>=.025,"all sampled arrow footprints clear actual floor paint")
++wait(.12) objective("3/3   Hatch your first pet")
++objective("Open the Harbor Egg in front of you")
+ local before=petState[a.Name].tokens
+ context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
+ wait(.8)
+diff --git a/tools/sim/pet_ui_setup.luau b/tools/sim/pet_ui_setup.luau
+new file mode 100644
+index 0000000..7545710
+--- /dev/null
++++ b/tools/sim/pet_ui_setup.luau
+@@ -0,0 +1,22 @@
++-- Strict API classes are backed by Roblox's real API dump. Add only fixture service behavior.
++local cas=Instance.new("ContextActionService")
++local oldService=game.GetService
++game.GetService=function(g,n) if n=="ContextActionService" then return cas end return oldService(g,n) end
++local actions={OtherAction=function()end}
++function methods.BindAction(_,name,fn) actions[name]=fn end
++function methods.UnbindAction(_,name) actions[name]=nil end
++function methods.GetGuiInset() return Vector2.zero,Vector2.zero end
++function methods.GetMouseLocation() return Vector2.zero end
++function methods.GetGuiObjectsAtPosition() return {} end
++task.defer=function(f) task.delay(0,f) end
++local makeTween=methods.Create
++methods.Create=function(...)
++ local x=makeTween(...)
++ x.Completed=signal()
++ x.Cancel=function() end
++ return x
++end
++-- Procedural PetVisuals module remains actual. Disable optional editable-mesh/native cinematic asset fetch.
++local function petContext(p) return {player=p,cache={PetMeshes={get=function()return nil end,request=function()end,create=function()return nil end},HatchCinema={prepare=function()end}}} end
++local function check(ok,why) assert(ok,"PET CLIENT LIFECYCLE: "..why) end
++LASTINPUT=Enum.UserInputType.Touch
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index 1d7655b..ab860bc 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -61,7 +61,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -102,6 +102,8 @@ if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
++if a.scene=='egg_market':
++    out.append(open(here/'pet_ui_setup.luau').read())
+ out.append(open(driver).read())
+ open(root/'build'/'sim.luau','w').write('\n'.join(out))
+ sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)
+diff --git a/tools/sim/whale.luau b/tools/sim/whale.luau
+index 19e4a71..be9e463 100644
+--- a/tools/sim/whale.luau
++++ b/tools/sim/whale.luau
+@@ -49,6 +49,12 @@ local body=parts()[1]
+ local call=body:FindFirstChild("Call") check(call and not call.Enabled,"calls by herself")
+ AIM=body.CFrame.Position context={player=p} UIS.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},false) context=nil
+ step(1/30) step(1/30) check(call.Enabled and pings==1,"does not answer a tap "..pings) for _=1,75 do step(1/30) end check(not call.Enabled,"never stops calling")
++-- A tap in the same moment as a change, before the next frame, and the folder taken away in mid-pass.
++local function tapNow() AIM=body.CFrame.Position context={player=p} UIS.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},false) context=nil end
++till(35) for _,q in ipairs({{"LowFX",true,false},{"MapZone","aurora","starter"},{"SecretObbyActive",true,false}}) do
++    for _=1,4 do step(1/30) end pings=0 p:SetAttribute(q[1],q[2]) tapNow() check(pings==0,"answers a tap after "..q[1].." changed") p:SetAttribute(q[1],q[3])
++end
++out().Parent=nil pings=0 tapNow() check(pings==0,"answers while taken away") for _=1,4 do step(1/30) end check(out(),"does not return after being taken away")
+ p:SetAttribute("SoundOff",true) till(20) pings=0 till(40) check(pings==0,"loud while muted") p:SetAttribute("SoundOff",false)
+ p:SetAttribute("LowFX",true) till(25) check(not out(),"shown with Light effects") p:SetAttribute("LowFX",false)
+ p:SetAttribute("MapZone","aurora") till(25) check(not out(),"follows to other worlds") p:SetAttribute("MapZone","starter") till(25) check(out(),"does not come back")
