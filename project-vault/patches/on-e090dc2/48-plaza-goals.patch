@@ -1,0 +1,508 @@
+diff --git a/src/client/CameraFloor.client.luau b/src/client/CameraFloor.client.luau
+index 0a28f07..3900840 100644
+--- a/src/client/CameraFloor.client.luau
++++ b/src/client/CameraFloor.client.luau
+@@ -29,6 +29,8 @@ local born=player.CharacterAdded:Connect(function(character)
+     task.wait(.2)
+     local camera=workspace.CurrentCamera
+     if not root or player.Character~=character or not camera or camera.CameraType~=Enum.CameraType.Custom then return end
++    -- First person looks where the character looks already.
++    if (camera.CFrame.Position-camera.Focus.Position).Magnitude<1.5 then return end
+     local look=root.CFrame.LookVector
+     local flat=Vector3.new(look.X,0,look.Z)
+     if flat.Magnitude<.1 then return end
+diff --git a/src/client/GoalBoard.client.luau b/src/client/GoalBoard.client.luau
+new file mode 100644
+index 0000000..99e5dda
+--- /dev/null
++++ b/src/client/GoalBoard.client.luau
+@@ -0,0 +1,88 @@
++-- "Your Harbor Goals": a board on the start plaza with everything there is to work toward, and how far you are.
++-- It only reads your own progress. Nothing here nags: no timers, no streaks, nothing that runs out.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local player=Players.LocalPlayer
++local Shared=Rep:WaitForChild("Shared")
++local function need(name) return require(Shared:WaitForChild(name)) end
++local C,M,P,S,R,F,L=need("Config"),need("MapExpansionPolicy"),need("Places"),need("Secrets"),need("RareDucks"),need("SkyFinds"),need("Mission")
++local V=Vector3.new
++local hex=Color3.fromHex
++local X,Z,Floor=21,-208,6.2
++local folder,rows=nil,{}
++local function part(name,size,at,color,material)
++    local p=Instance.new("Part")
++    p.Name,p.Size,p.CFrame,p.Color,p.Material=name,size,at,hex(color),material or Enum.Material.SmoothPlastic
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Parent=folder
++    return p
++end
++local function label(parent,x,y,w,h,color,align)
++    local t=Instance.new("TextLabel")
++    t.Position,t.Size,t.BackgroundTransparency=UDim2.fromScale(x,y),UDim2.fromScale(w,h),1
++    t.Font,t.TextScaled,t.TextColor3,t.TextXAlignment=Enum.Font.FredokaOne,true,hex(color),align or Enum.TextXAlignment.Left
++    t.Text=""
++    t.Parent=parent
++    return t
++end
++local function ones(text) local _,n=(player:GetAttribute(text) or ""):gsub("1","") return n end
++-- What to show: name, what you have, out of how many, and a line that says how to get on.
++local function goals()
++    local saved=player:GetAttribute("Saved")
++    saved=if type(saved)=="number" then saved else 0
++    local goal,left=L.goal(saved)
++    local places=0
++    for zone,id in string.gmatch(player:GetAttribute("Places") or "","([^:;]+):([^;]+)") do if zone=="starter" and id~="paid" then places+=1 end end
++    return {
++        {"Repair the lighthouse",L.stage(saved),#L.Stages,if goal then left.." more "..(if left==1 then "duck " else "ducks ")..goal.next else "It shines again!","FFD847"},
++        {"Discover Duck Harbor",places,P.count(C,M,"starter"),"Walk somewhere new","7FE3DC"},
++        {"Messages in bottles",ones("Secrets"),#S.List,"Look in quiet corners","9BE08A"},
++        {"Meet the rare ducks",ones("RareDucks"),#R.List,"Each one has its own home","FF9CC8"},
++        {"Sky charms",ones("SkyCharms"),6,"Find 5 glowing drops in a world event","B9A2FF"},
++    }
++end
++local function refresh()
++    for i,g in ipairs(goals()) do
++        local r=rows[i]
++        local have=math.min(g[2],g[3])
++        local done=have>=g[3]
++        r.name.Text=g[1]
++        r.count.Text=if done then "DONE!" else have.."/"..g[3]
++        r.tip.Text=if done then "All done. Wonderful!" else g[4]
++        r.fill.Size=UDim2.fromScale(math.max(.001,have/g[3]),1)
++    end
++end
++local function build()
++    folder=Instance.new("Folder")
++    folder.Name="Harbor goals"
++    local at=CFrame.lookAt(V(X,Floor+6.1,Z),V(X,Floor+6.1,0))
++    for _,x in ipairs({-6.6,6.6}) do part("Goal post",V(.5,11.6,.5),at*CFrame.new(x,-.3,.35),"6E4A2E",Enum.Material.Wood) end
++    part("Goal rim",V(13.3,9.3,.25),at*CFrame.new(0,0,.2),"F1B35B")
++    local board=part("Goal board",V(12.7,8.7,.4),at,"1D4560")
++    local face=Instance.new("SurfaceGui")
++    face.Face,face.SizingMode,face.PixelsPerStud,face.MaxDistance,face.LightInfluence=Enum.NormalId.Front,Enum.SurfaceGuiSizingMode.PixelsPerStud,40,75,.35
++    label(face,.05,.025,.9,.12,"FFF4D7",Enum.TextXAlignment.Center).Text="YOUR HARBOR GOALS"
++    for i,g in ipairs(goals()) do
++        local y=.165+(i-1)*.163
++        local back=Instance.new("Frame")
++        back.Position,back.Size,back.BackgroundColor3,back.BorderSizePixel=UDim2.fromScale(.05,y+.073),UDim2.fromScale(.9,.02),hex("0E2A3C"),0
++        back.Parent=face
++        local fill=Instance.new("Frame")
++        fill.BackgroundColor3,fill.BorderSizePixel,fill.Size=hex(g[5]),0,UDim2.fromScale(.001,1)
++        fill.Parent=back
++        rows[i]={fill=fill,name=label(face,.05,y,.68,.07,"FFFFFF"),count=label(face,.74,y,.21,.07,g[5],Enum.TextXAlignment.Right),tip=label(face,.05,y+.098,.9,.047,"BFE3EE")}
++    end
++    face.Parent=board
++    refresh()
++    folder.Parent=workspace
++end
++local live=true
++script.Destroying:Connect(function() live=false if folder then folder:Destroy() folder=nil end end)
++while live do
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local zone=player:GetAttribute("MapZone")
++    local near=root~=nil and (zone==nil or zone=="starter") and player:GetAttribute("SecretObbyActive")~=true
++        and (root.Position.X-X)^2+(root.Position.Z-Z)^2<100^2
++    if near and not folder then build() elseif near then refresh() elseif folder then folder:Destroy() folder=nil table.clear(rows) end
++    task.wait(1)
++end
+diff --git a/src/client/SkyFinds.client.luau b/src/client/SkyFinds.client.luau
+index 3ca0349..db37e91 100644
+--- a/src/client/SkyFinds.client.luau
++++ b/src/client/SkyFinds.client.luau
+@@ -81,7 +81,19 @@ local function drop(n,i,color)
+     return {model=m,core=core,glow=glow,x=p.x,z=p.z}
+ end
+ dress()
+-local charmed=player:GetAttributeChangedSignal("SkyCharms"):Connect(dress)
++local had=nil
++local charmed=player:GetAttributeChangedSignal("SkyCharms"):Connect(function()
++    dress()
++    -- The server says so only after the charm is really yours.
++    local have=player:GetAttribute("SkyCharms") or ""
++    if had then
++        for i,e in ipairs(E.Events) do
++            if have:sub(i,i)=="1" and had:sub(i,i)~="1" then say("You earned the "..F.Names[e.id].charm.."!") end
++        end
++    end
++    had=have
++end)
++had=player:GetAttribute("SkyCharms")
+ local shown,before=nil,""
+ local live=true
+ script.Destroying:Connect(function() live=false charmed:Disconnect() stand:Destroy() folder:Destroy() end)
+@@ -109,7 +121,7 @@ while live do
+             if before=="" and found==0 then
+                 if player:GetAttribute("LocalNewcomer")~=true then say("Find 5 "..look.drop.."s around the harbor for a charm!") end
+             elseif found>0 and found<F.Need then say(look.drop:sub(1,1):upper()..look.drop:sub(2).." "..found.." of "..F.Need) bell(.9+.12*found)
+-            elseif found==F.Need then say("All 5 found! "..look.charm) bell(1.7) end
++            elseif found==F.Need then say("You found all 5!") bell(1.7) end
+             before=mask
+         end
+         if player:GetAttribute("LowFX")~=true then
+diff --git a/src/client/WardrobeShow.client.luau b/src/client/WardrobeShow.client.luau
+new file mode 100644
+index 0000000..704e8dc
+--- /dev/null
++++ b/src/client/WardrobeShow.client.luau
+@@ -0,0 +1,121 @@
++-- Captain's Wardrobe: figures on the start plaza wear the things you can earn, with the real price beside each.
++-- Walk up to one and you try it on for a while. Only you see that. Nothing is bought, owned or equipped here.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local player=Players.LocalPlayer
++local Shared=Rep:WaitForChild("Shared")
++local Economy=require(Shared:WaitForChild("ExpeditionEconomy"))
++local W=require(Shared:WaitForChild("ExpeditionWearables"))
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local hex=Color3.fromHex
++local pi=math.pi
++local Floor,Row,Keep,Reach=6.2,-207.5,15,3.6
++local show={{"copper_trail",-11.5,"5FA8D8"},{"signal_pin",-16.3,"F0A0B8"},{"cobalt_badge",-21.1,"FFF1CF"},{"solar_trail",-25.9,"7C6BC4"},{"prism_crest",-30.7,"63B59A"}}
++local wares={}
++for _,item in ipairs(Economy.Catalog) do wares[item.id]=item end
++local folder=nil
++local function part(parent,name,size,at,color,shape,material)
++    local p=Instance.new("Part")
++    p.Name,p.Size,p.CFrame,p.Color,p.Shape,p.Material=name,size,at,hex(color),shape or Enum.PartType.Block,material or Enum.Material.SmoothPlastic
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Parent=parent
++    return p
++end
++local function price(item)
++    local text=item.cost.." "..(if item.currency=="gems" then "Gems" else "Credits")
++    if item.physical>0 then text..="\nafter "..item.physical.." rescues" end
++    if item.prestige>0 then text..=" and rebirth "..item.prestige end
++    return text
++end
++local function figure(id,x,shirt)
++    local item=wares[id]
++    local base=CFrame.lookAt(V(x,Floor,Row),V(x,Floor,0))
++    part(folder,"Plinth",V(.7,4,4),base*C(0,.35,0)*A(0,0,pi/2),"167E84",Enum.PartType.Cylinder)
++    part(folder,"Plinth top",V(.14,3.6,3.6),base*C(0,.76,0)*A(0,0,pi/2),"FFF1D6",Enum.PartType.Cylinder)
++    local m=Instance.new("Model")
++    m.Name="Mannequin "..id
++    local wood="E8D3B0"
++    part(m,"Left leg",V(.9,2,.9),base*C(-.5,1.83,0),"35506B")
++    part(m,"Right leg",V(.9,2,.9),base*C(.5,1.83,0),"35506B")
++    local torso=part(m,"UpperTorso",V(2,2,1),base*C(0,3.83,0),shirt)
++    part(m,"Left arm",V(.8,1.9,.8),base*C(-1.45,3.85,0)*A(0,0,-.12),wood)
++    part(m,"Right arm",V(.8,1.9,.8),base*C(1.45,3.85,0)*A(0,0,.12),wood)
++    part(m,"Head",V(1.25,1.25,1.25),base*C(0,5.45,0),wood)
++    local root=part(m,"HumanoidRootPart",V(2,2,1),torso.CFrame,shirt)
++    root.Transparency=1
++    m:SetAttribute("ExpeditionWearable_"..W.Items[id].slot,id)
++    m.Parent=folder
++    if W.Items[id].slot=="trail" then
++        -- A figure stands still, so its ribbon is drawn sweeping around the stand.
++        local hot=id=="solar_trail"
++        for k=0,7 do
++            local a=pi*.95+k*.3
++            local r=part(folder,"Ribbon",V(.1,.95-.07*k,.95),base*C(1.95*math.cos(a+pi/2),1.5+.1*k,-1.95*math.sin(a+pi/2))*A(0,a+pi/2,0),if hot then (if k%2==0 then "F1B35B" else "FFE3A0") else (if k%2==0 then "C98050" else "E7A070"),nil,Enum.Material.Neon)
++            r.Transparency=.15+.09*k
++        end
++    end
++    local tag=Instance.new("BillboardGui")
++    tag.Name,tag.Size,tag.StudsOffset,tag.MaxDistance,tag.AlwaysOnTop="Price",UDim2.fromScale(4.5,2.1),V(0,3.1,0),48,false
++    tag.Adornee=torso
++    local words=Instance.new("TextLabel")
++    words.Size,words.BackgroundColor3,words.BackgroundTransparency=UDim2.fromScale(1,1),hex("153442"),.12
++    words.Font,words.TextScaled,words.TextColor3=Enum.Font.FredokaOne,true,hex("FFF4D7")
++    words.Text=item.name.."\n"..price(item)
++    words.Parent=tag
++    local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(.12,0) corner.Parent=words
++    tag.Parent=torso
++end
++local function build()
++    folder=Instance.new("Folder")
++    folder.Name="Captains wardrobe"
++    for _,s in ipairs(show) do figure(s[1],s[2],s[3]) end
++    local at=CFrame.lookAt(V(-21.1,Floor+10.6,Row-1.6),V(-21.1,Floor+10.6,0))
++    for _,x in ipairs({-8.2,8.2}) do part(folder,"Sign post",V(.45,11.6,.45),at*C(x,-4.9,.35),"6E4A2E",nil,Enum.Material.Wood) end
++    local board=part(folder,"Sign",V(17,2.3,.4),at,"27476B")
++    part(folder,"Sign rim",V(17.5,2.8,.25),at*C(0,0,.18),"F1B35B")
++    local face=Instance.new("SurfaceGui")
++    face.Face,face.SizingMode,face.PixelsPerStud,face.MaxDistance=Enum.NormalId.Front,Enum.SurfaceGuiSizingMode.PixelsPerStud,40,110
++    local words=Instance.new("TextLabel")
++    words.Size,words.Position,words.BackgroundTransparency=UDim2.fromScale(.94,.84),UDim2.fromScale(.03,.08),1
++    words.Font,words.TextScaled,words.TextColor3=Enum.Font.FredokaOne,true,hex("FFF4D7")
++    words.Text="CAPTAIN'S WARDROBE\nWalk up to try something on. Get it in the Shop."
++    words.Parent=face
++    face.Parent=board
++    folder.Parent=workspace
++end
++local function put(name,value) if player:GetAttribute(name)~=value then player:SetAttribute(name,value) end end
++local trying,slot,till,near=nil,nil,0,nil
++local function stop()
++    if slot then put("LocalTryOn_"..slot,nil) end
++    trying,slot=nil,nil
++end
++local live=true
++script.Destroying:Connect(function() live=false stop() if folder then folder:Destroy() folder=nil end end)
++while live do
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local zone=player:GetAttribute("MapZone")
++    local home=root~=nil and (zone==nil or zone=="starter") and player:GetAttribute("SecretObbyActive")~=true
++    local x,z=if root then root.Position.X else 0,if root then root.Position.Z else 0
++    local close=home and (x+21)^2+(z-Row)^2<105^2
++    if close and not folder then build() elseif not close and folder then folder:Destroy() folder=nil end
++    local now=workspace:GetServerTimeNow()
++    local at=nil
++    if close then
++        for _,s in ipairs(show) do if (x-s[2])^2+(z-Row)^2<Reach^2 then at=s[1] break end end
++    end
++    if at then
++        till=now+Keep
++        if at~=near then
++            stop()
++            trying,slot=at,W.Items[at].slot
++            if player:GetAttribute("ExpeditionWearable_"..slot)==at then stop()
++            else
++                put("LocalTryOn_"..slot,at)
++                local hides=slot=="trail" and player:GetAttribute("LowFX")==true
++                put("Tip",if hides then "Light effects hides trails. Turn it off to try this one" else "Trying on the "..wares[at].name.."! Run around and see")
++            end
++        end
++    elseif trying and (now>=till or till-now>Keep+1 or not home) then stop() end
++    near=at
++    task.wait(.25)
++end
+diff --git a/src/client/WardrobeVisuals.client.luau b/src/client/WardrobeVisuals.client.luau
+index 28f79c0..4c37c8d 100644
+--- a/src/client/WardrobeVisuals.client.luau
++++ b/src/client/WardrobeVisuals.client.luau
+@@ -96,6 +96,9 @@ local function sync(record)
+  end
+  for _,slot in ipairs(W.Slots) do
+   local id=record.player:GetAttribute("ExpeditionWearable_"..slot)
++  -- Trying something on at the Captain's Wardrobe. Local and for a moment; what you own and wear is untouched.
++  local trial=if record.player==me then me:GetAttribute("LocalTryOn_"..slot) else nil
++  if type(trial)=="string" and W.Items[trial] then id=trial end
+   local item=if type(id)=="string" then W.Items[id] else nil
+   local anchor=char and (if slot=="trail" then char:FindFirstChild("HumanoidRootPart")
+    elseif slot=="crest" then char:FindFirstChild("Head")
+@@ -129,9 +132,33 @@ local function watch(pl)
+   table.insert(record.connections,pl:GetAttributeChangedSignal("ExpeditionWearable_"..slot):Connect(function() sync(record) end))
+  end
+  table.insert(record.connections,pl:GetPropertyChangedSignal("Character"):Connect(function() sync(record) end))
++ if pl==me then
++  for _,slot in ipairs(W.Slots) do
++   table.insert(record.connections,pl:GetAttributeChangedSignal("LocalTryOn_"..slot):Connect(function() sync(record) end))
++  end
++ end
+  sync(record)
+ end
+ local links={}
++-- The wardrobe's figures wear the same pieces players do.
++local figures={}
++local function undress() for _,who in ipairs(figures) do unwatch(who) end table.clear(figures) end
++local function dress(folder)
++ if folder.Name~="Captains wardrobe" then return end
++ undress()
++ for _,model in ipairs(folder:GetChildren()) do
++  if model:IsA("Model") then
++   local who={Character=model,GetAttribute=function(_,name) return model:GetAttribute(name) end}
++   table.insert(figures,who)
++   records[who]={player=who,slots={},connections={}}
++   sync(records[who])
++  end
++ end
++end
++table.insert(links,workspace.ChildAdded:Connect(dress))
++table.insert(links,workspace.ChildRemoved:Connect(function(folder) if folder.Name=="Captains wardrobe" then undress() end end))
++local standing=workspace:FindFirstChild("Captains wardrobe")
++if standing then dress(standing) end
+ table.insert(links,Players.PlayerAdded:Connect(watch))
+ table.insert(links,Players.PlayerRemoving:Connect(unwatch))
+ for _,pl in ipairs(Players:GetPlayers()) do watch(pl) end
+diff --git a/src/server/SkyFinds.server.luau b/src/server/SkyFinds.server.luau
+index a12afa3..cbd94a1 100644
+--- a/src/server/SkyFinds.server.luau
++++ b/src/server/SkyFinds.server.luau
+@@ -43,14 +43,13 @@ Run.Heartbeat:Connect(function()
+                 show(player,"SkyDrops",F.pack(b.found))
+             end
+         end
+-        if b.count>=F.Need and not b.paid then
+-            -- Tried again on the next pass if saving failed.
+-            b.paid=Rewards.earned(player,F.source(id))>0 or Rewards.discover(player,F.source(id),"a "..F.Names[id].charm)
+-            if b.paid then
+-                local all=true
+-                for _,e in ipairs(E.Events) do if (Rewards.earned(player,F.source(e.id)) or 0)==0 then all=false end end
+-                if all and Rewards.earned(player,F.Set)==0 then Rewards.discover(player,F.Set,"all six sky charms") end
+-                show(player,"SkyCharms",charms(player))
++        if b.count>=F.Need and not b.done then
++            -- Whatever could not be saved is tried again on the next pass: first the charm, then the full set.
++            local paid=Rewards.earned(player,F.source(id))>0 or Rewards.discover(player,F.source(id),"a "..F.Names[id].charm)
++            if paid then
++                local have=charms(player)
++                show(player,"SkyCharms",have)
++                b.done=have:find("0",1,true)~=nil or Rewards.earned(player,F.Set)>0 or Rewards.discover(player,F.Set,"all six sky charms")
+             end
+         end
+     end
+diff --git a/tools/sim/goal_board.luau b/tools/sim/goal_board.luau
+new file mode 100644
+index 0000000..653159d
+--- /dev/null
++++ b/tools/sim/goal_board.luau
+@@ -0,0 +1,18 @@
++-- The goal board tells the truth about your own progress, fits its board, stays out of the way and out of other worlds.
++VERBOSE=false
++local p,r=addPlayer("A",844,390,2) p:SetAttribute("MapZone","starter") r.CFrame=CFrame.new(0,9,-192)
++local function check(ok,why) assert(ok,"GOAL BOARD: "..why) end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local sc=runScript("GoalBoard",{player=p}) wait(.5)
++local f=workspace:FindFirstChild("Harbor goals") check(f,"missing")
++local function has(t) for _,x in ipairs(f:GetDescendants()) do if x:IsA("TextLabel") and x.Text==t then return true end end return false end
++check(has("0/17") and has("0/6") and has("3 more ducks to light the lamp"),"empty start")
++for _,x in ipairs(f:GetDescendants()) do if x:IsA("BasePart") then check(not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way") end
++ if x:IsA("TextLabel") or x:IsA("Frame") then local a,b=x.Position,x.Size check((a and a.X.Scale or 0)+b.X.Scale<=1.001 and (a and a.Y.Scale or 0)+b.Y.Scale<=1.001,"runs off the board") end end
++p:SetAttribute("Saved",11) p:SetAttribute("Places","outer:reef;starter:hub_spawn;starter:paid;starter:pier_1") p:SetAttribute("SkyCharms","111111") p:SetAttribute("Secrets","1010") wait(1.2)
++check(has("1 more duck for fresh paint") and has("1/5") and has("2/17") and has("DONE!"),"wrong numbers")
++p:SetAttribute("Saved",500) wait(1.2) check(has("All done. Wonderful!"),"finished lighthouse")
++p:SetAttribute("MapZone","outer") wait(1.2) check(not workspace:FindFirstChild("Harbor goals"),"in another world")
++p:SetAttribute("MapZone","starter") wait(1.2) check(workspace:FindFirstChild("Harbor goals"),"does not come back")
++sc.Destroying:Fire() wait(.2) check(not workspace:FindFirstChild("Harbor goals"),"teardown")
++print("PASS goal board")
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index fa4bf2f..8422e8d 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -89,8 +89,8 @@ local function fireAdded(par,s) local a=par while a do local ad=data[a] if ad.si
+ Im.__newindex=function(s,k,v) local d=data[s]
+  if k=="Parent" then
+   assert(not d.dead,"Parent of destroyed "..d.cls)
+-  if d.parent then local l=data[d.parent].ch table.remove(l,table.find(l,s)) end
+-  d.parent=v if v then table.insert(data[v].ch,s) fireAdded(v,s) end return end
++  if d.parent then local l=data[d.parent].ch table.remove(l,table.find(l,s)) if data[d.parent].sig.ChildRemoved then data[d.parent].sig.ChildRemoved:Fire(s) end end
++  d.parent=v if v then table.insert(data[v].ch,s) fireAdded(v,s) if data[v] and data[v].sig.ChildAdded then data[v].sig.ChildAdded:Fire(s) end end return end
+  check(d.cls,k,v) 
+  if d.cls=="IntValue" and k=="Value" then assert(v%1==0) end
+  if k=="Position" and API[d.cls].is.BasePart then d.p.CFrame=CFrame.new(v) return end
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index e9c1e8f..4f9364e 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -69,7 +69,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -106,7 +106,7 @@ out.append(open(here/'mock.luau').read())
+ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
+diff --git a/tools/sim/sky_finds.luau b/tools/sim/sky_finds.luau
+index 78bfeec..4141701 100644
+--- a/tools/sim/sky_finds.luau
++++ b/tools/sim/sky_finds.luau
+@@ -30,23 +30,55 @@ local home=A.r.CFrame
+ A.r.CFrame=CFrame.new(first.x,80,first.z) wait(.3)
+ check(A.p:GetAttribute("SkyDrops")=="00000","found from the air")
+ A.r.CFrame=home wait(1.5)
+--- Accepted deck evidence is the server's own; feed it spot by spot.
++-- Really walk there, at walking speed, judged by the server's own movement check.
++do
++    local goal,slot=nil,nil
++    for n,i in ipairs(ep) do if i<=5 then goal,slot=F.Spots[i],n break end end
++    check(goal,"no drop near the start")
++    local y=A.r.Position.Y
++    for _,to in ipairs({{A.r.Position.X,-174},{goal.x,-174},{goal.x,goal.z}}) do
++        while true do
++            local dx,dz=to[1]-A.r.Position.X,to[2]-A.r.Position.Z
++            local d=math.sqrt(dx*dx+dz*dz)
++            if d<.05 then break end
++            local m=math.min(d,18/30)
++            A.r.CFrame=CFrame.new(A.r.Position.X+dx/d*m,y,A.r.Position.Z+dz/d*m) step(1/30)
++        end
++    end
++    wait(.6)
++    check(A.p:GetAttribute("SkyDrops"):sub(slot,slot)=="1","walked to a drop and nothing happened "..A.p:GetAttribute("SkyDrops").." "..A.r.Position.X.." "..A.r.Position.Z)
++end
++-- The other cases (water, other worlds, failed saves) feed the evidence by hand, spot by spot.
+ local Ev=server.cache.AcceptedMovementEvidence
+ local read=Ev.read
+ local pos=nil
+-local fake=table.clone(Ev) fake.read=function(p) if p==A.p and pos then return {supported=true,supportKind=pos.kind,zone=pos.zone,x=pos.x,z=pos.z,characterIdentity=p.Character} end return read(p) end
++local fake=table.clone(Ev) fake.read=function(p) if p==A.p and not pos then return nil end if p==A.p then return {supported=true,supportKind=pos.kind,zone=pos.zone,x=pos.x,z=pos.z,characterIdentity=p.Character} end return read(p) end
+ server.cache.AcceptedMovementEvidence=fake
+ local leave local sig=Players.PlayerRemoving local oc=sig.Connect
+ sig.Connect=function(s,f) leave=f return oc(s,f) end serve("SkyFindsServer") sig.Connect=oc wait(1)
+ pos={kind="sea",zone="starter",x=first.x,z=first.z} wait(.6) check(A.p:GetAttribute("SkyDrops")=="00000","found in the water")
+ pos={kind="deck",zone="outer",x=first.x,z=first.z} wait(.6) check(A.p:GetAttribute("SkyDrops")=="00000","found in another world")
+ local base=tokens(A)
++-- The full set is tried again when its own save fails.
++do
++    local R=server.cache.Rewards
++    if R and R.earned then
++        local saved,tries=table.clone(R),0
++        local fakeR=table.clone(R)
++        fakeR.earned=function(p,s) if p==B.p and s==F.Set then return 0 end return if p==B.p then 10 else saved.earned(p,s) end
++        fakeR.discover=function(p,s,w) if p==B.p and s==F.Set then tries+=1 return tries>=3 end return saved.discover(p,s,w) end
++        server.cache.Rewards=fakeR serve("SkyFindsServer") server.cache.Rewards=saved
++        local where=nil local old=fake.read fake.read=function(p) if p==B.p and where then return {supported=true,supportKind="deck",zone="starter",x=where.x,z=where.z,characterIdentity=p.Character} end return old(p) end
++        for _,i in ipairs(ep) do where=F.Spots[i] wait(.6) end wait(2) where=nil
++        check(A.p:GetAttribute("SkyDrops")=="00000","another player's finds leaked")
++        check(tries==3,"the full set bonus is not tried again "..tries)
++    else error("no rewards module "..tostring(R)) end
++end
+ local reward=Pet.reward Pet.reward=function() return false end
+ for n,i in ipairs(ep) do local s=F.Spots[i] pos={kind="deck",zone="starter",x=s.x+2,z=s.z} wait(.8) check(A.p:GetAttribute("SkyDrops")==string.rep("1",n)..string.rep("0",5-n),"drop "..n.." "..tostring(A.p:GetAttribute("SkyDrops"))) check(count()==5-n,"drop still shown") end
+ check(tokens(A)==base and A.p:GetAttribute("SkyCharms")=="000000","a failed save shows a charm")
+ Pet.reward=reward wait(1)
+ check(tokens(A)==base+F.Each and select(2,A.p:GetAttribute("SkyCharms"):gsub("1",""))==1,"charm not paid "..tokens(A)-base)
+-check(B.p:GetAttribute("SkyDrops")=="00000" and B.p:GetAttribute("SkyCharms")=="000000","another player's finds leaked")
+ wait(3) check(tokens(A)==base+F.Each,"paid twice")
+ local lit=0 for _,g in ipairs(art["Sky Charms"]:GetChildren()) do if g.Name=="Charm" and g.Material==Enum.Material.Neon then lit+=1 end end check(lit==1,"the stand does not show it")
+ -- A short disconnect keeps this event's finds.
+diff --git a/tools/sim/wardrobe_show.luau b/tools/sim/wardrobe_show.luau
+new file mode 100644
+index 0000000..1e06299
+--- /dev/null
++++ b/tools/sim/wardrobe_show.luau
+@@ -0,0 +1,36 @@
++-- The plaza wardrobe: figures wear the real pieces at the real price; trying on is local, ends by itself, and owns nothing.
++VERBOSE=false
++local p,r=addPlayer("A",844,390,2) local b=addPlayer("B",844,390,2)
++p:SetAttribute("MapZone","starter")
++local E,W=require("./ExpeditionEconomy"),require("./ExpeditionWearables")
++local M=require("./MapExpansionPolicy")
++local function check(ok,why) assert(ok,"WARDROBE SHOW: "..why) end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++r.CFrame=CFrame.new(0,9,-192)
++local look=runScript("WardrobeVisuals",{player=p})
++local shop=runScript("WardrobeShow",{player=p}) wait(.6)
++local f=workspace:FindFirstChild("Captains wardrobe") check(f,"not built")
++local n,parts=0,0
++for _,x in ipairs(f:GetDescendants()) do if x:IsA("BasePart") then parts+=1 check(not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way") end end
++for _,item in ipairs(E.Catalog) do if W.canBuy(item.id) then
++ local m=f:FindFirstChild("Mannequin "..item.id) check(m,"missing "..item.id) n+=1
++ local worn=m:FindFirstChild("ExpeditionWearable_"..W.Items[item.id].slot) check(worn and #worn:GetChildren()>0,"bare figure "..item.id)
++ local text=m.UpperTorso.Price:FindFirstChildOfClass("TextLabel").Text
++ check(text:find(item.name,1,true) and text:find(item.cost.." "..(if item.currency=="gems" then "Gems" else "Credits"),1,true) and text:find(item.physical.." rescues",1,true),"wrong price "..text)
++ local at=m.UpperTorso.Position for _,o in ipairs({{2,0},{-2,0},{0,2},{0,-2}}) do check(M.onWalkable("starter",at.X+o[1],at.Z+o[2]),"over the edge") end
++end end
++check(n==5,"figures "..n) check(parts<=90,"too many parts "..parts)
++local function mine(slot) return p.Character:FindFirstChild("ExpeditionWearable_"..slot) end
++check(not mine("badge"),"dressed without asking")
++r.CFrame=CFrame.new(-21.1,9,-206) wait(.6)
++check(mine("badge") and p:GetAttribute("ExpeditionWearable_badge")==nil,"no try-on")
++check(not b.Character:FindFirstChild("ExpeditionWearable_badge"),"others dressed too")
++r.CFrame=CFrame.new(-11.5,9,-206) wait(.6) check(mine("trail") and not mine("badge"),"one at a time")
++r.CFrame=CFrame.new(0,9,-180) wait(10) check(mine("trail"),"ends too soon") wait(8) check(not mine("trail") and p:GetAttribute("LocalTryOn_trail")==nil,"never ends")
++-- Your own piece comes back after trying another.
++p:SetAttribute("ExpeditionWearable_trail","copper_trail") wait(.2) r.CFrame=CFrame.new(-25.9,9,-206) wait(.6) check(p:GetAttribute("LocalTryOn_trail")=="solar_trail","no solar")
++r.CFrame=CFrame.new(0,9,-60) wait(17) check(mine("trail") and p:GetAttribute("LocalTryOn_trail")==nil,"own trail lost")
++p:SetAttribute("MapZone","outer") wait(.6) check(not workspace:FindFirstChild("Captains wardrobe"),"stays in other worlds")
++p:SetAttribute("MapZone","starter") r.CFrame=CFrame.new(-25.9,9,-206) wait(.8) check(workspace["Captains wardrobe"]["Mannequin prism_crest"]:FindFirstChild("ExpeditionWearable_crest"),"bare after coming back")
++shop.Destroying:Fire() wait(.3) check(not workspace:FindFirstChild("Captains wardrobe") and p:GetAttribute("LocalTryOn_trail")==nil,"teardown")
++print("PASS wardrobe show, parts",parts)
