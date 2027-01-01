@@ -1,0 +1,349 @@
+diff --git a/src/client/AuroraSky.client.luau b/src/client/AuroraSky.client.luau
+new file mode 100644
+index 0000000..a24d7dc
+--- /dev/null
++++ b/src/client/AuroraSky.client.luau
+@@ -0,0 +1,76 @@
++-- Slow green and violet curtains of light over Aurora Sanctuary. Local looks only, and only built when you arrive.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local Rep=game:GetService("ReplicatedStorage")
++local player=Players.LocalPlayer
++local M=require(Rep:WaitForChild("Shared"):WaitForChild("MapExpansionPolicy"))
++local hex=Color3.fromHex
++local V=Vector3.new
++local center=M.arrival("aurora")
++local sin,cos,pi=math.sin,math.cos,math.pi
++-- from, to: compass angles in turns of pi around the arrival point, 0 is straight north. Nearer curtains hang lower.
++local curtains={
++    {from=-.62,to=.18,far=520,low=150,tall=150,count=12,a="6CFFC2",b="7C8CFF"},
++    {from=-.1,to=.7,far=600,low=190,tall=190,count=12,a="59F2D0",b="C07BFF"},
++    {from=.82,to=1.3,far=560,low=170,tall=150,count=8,a="8BFFB0",b="8F7BFF"},
++}
++local anchor=nil
++local strips={}
++local function build()
++    anchor=Instance.new("Part")
++    anchor.Name="Aurora sky"
++    anchor.Anchored,anchor.CanCollide,anchor.CanTouch,anchor.CanQuery,anchor.CastShadow=true,false,false,false,false
++    anchor.Transparency,anchor.Size=1,V(1,1,1)
++    anchor.CFrame=CFrame.new(center.x,0,center.z)
++    local fade=NumberSequence.new({
++        NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.16,.35),
++        NumberSequenceKeypoint.new(.5,.62),NumberSequenceKeypoint.new(1,1),
++    })
++    for c,k in ipairs(curtains) do
++        local color=ColorSequence.new(hex(k.a),hex(k.b))
++        for i=1,k.count do
++            local foot,top=Instance.new("Attachment"),Instance.new("Attachment")
++            foot.Parent,top.Parent=anchor,anchor
++            local beam=Instance.new("Beam")
++            beam.Name="Curtain"
++            beam.Attachment0,beam.Attachment1=foot,top
++            beam.Color,beam.Transparency=color,fade
++            beam.LightEmission,beam.LightInfluence,beam.FaceCamera,beam.Segments=1,0,true,8
++            -- Neighbors overlap a little, so a curtain reads as one sheet of light.
++            local wide=pi*(k.to-k.from)*k.far/k.count
++            beam.Width0,beam.Width1=wide*1.12,wide*1.3
++            beam.Parent=anchor
++            table.insert(strips,{foot=foot,top=top,k=k,u=(i-.5)/k.count,phase=c*2.1})
++        end
++    end
++end
++local function drift(t)
++    for _,s in ipairs(strips) do
++        local k=s.k
++        local wave=sin(s.u*9+t*.11+s.phase)
++        local a=pi*(k.from+(k.to-k.from)*s.u)+.03*sin(t*.07+s.phase)
++        local far=k.far+46*wave
++        local low=k.low+20*sin(s.u*6-t*.09+s.phase)
++        local tall=k.tall*(.85+.25*sin(s.u*13+t*.16+s.phase))
++        local x,z=sin(a)*far,-cos(a)*far
++        s.foot.Position=V(x,low,z)
++        s.top.Position=V(x*1.05,low+tall,z*1.05)
++    end
++end
++local nextMove=0
++local function look()
++    local here=player:GetAttribute("MapZone")=="aurora"
++    if not here then if anchor then anchor.Parent=nil end return end
++    if not anchor then build() end
++    drift(workspace:GetServerTimeNow())
++    anchor.Parent=workspace
++end
++player:GetAttributeChangedSignal("MapZone"):Connect(look)
++look()
++Run.Heartbeat:Connect(function()
++    if not anchor or not anchor.Parent or player:GetAttribute("LowFX")==true then return end
++    local t=workspace:GetServerTimeNow()
++    if t<nextMove and nextMove-t<1 then return end
++    nextMove=t+1/15
++    drift(t)
++end)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index a0244d5..54dac94 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -622,6 +622,30 @@ local function clearTrail(trail)
+     table.clear(trail.birds)
+     table.clear(trail.path)
+     if trail.summary then trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil end
++    if trail.badge then trail.badge:Destroy();trail.badge=nil;trail.badgeText=nil end
++end
++
++-- A big number on the last duck of every line, so friends can show off how many they are bringing home.
++local function flockBadge(trail,root,total)
++    local last=trail.birds[#trail.birds]
++    if total<2 or not last then
++        if trail.badge then trail.badge:Destroy();trail.badge=nil;trail.badgeText=nil end
++        return
++    end
++    if trail.badge and trail.badge.Parent~=root then trail.badge:Destroy();trail.badge=nil end
++    if not trail.badge then
++        local gui=Instance.new("BillboardGui")
++        gui.Name="Flock badge";gui.Size=UDim2.fromScale(2.5,1.5);gui.StudsOffset=V(0,2.5,0);gui.MaxDistance=75
++        gui.LightInfluence=0;gui.Parent=root
++        local text=Instance.new("TextLabel");text.Name="Count"
++        text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1
++        text.TextColor3=white;text.TextStrokeColor3=navy;text.TextStrokeTransparency=0
++        text.TextScaled=true;text.Font=Enum.Font.FredokaOne;text.Parent=gui
++        trail.badge,trail.badgeText=gui,text
++    end
++    trail.badge.Adornee=last.PrimaryPart or last:FindFirstChildOfClass("Part")
++    trail.badgeText.Text="x"..total
++    trail.badgeText.TextColor3=if total>=20 then sun else white
+ end
+ 
+ local function flockSummary(trail,root,total,visible)
+@@ -673,7 +697,9 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+             birds[i] = nil
+         end
+         trail.trim, trail.signature,trail.total,trail.low = trim, signature,total,low
++        trail.badgeRoot=nil
+     end
++    if trail.badgeRoot~=root then trail.badgeRoot=root;flockBadge(trail,root,trail.total or 0) end
+     if isLocal then flockSummary(trail,root,trail.total or 0,#birds) end
+     local pos = root.Position
+     local flat = V(pos.X, floorY+0.16, pos.Z)
+diff --git a/src/client/Sky.client.luau b/src/client/Sky.client.luau
+index cc59402..c5490c0 100644
+--- a/src/client/Sky.client.luau
++++ b/src/client/Sky.client.luau
+@@ -18,7 +18,8 @@ local looks={
+     {at=.6,clock=15.9,bright=2.35,ambient=hex("77768A"),outdoor=hex("A09DAA"),haze=.8,air=hex("FFE0B0"),decay=hex("F2B58A"),tint=hex("FFF6E6"),glow=.07,exposure=.03,cloud=hex("FFF0D6")},
+     {at=1,clock=16.9,bright=2.25,ambient=hex("807590"),outdoor=hex("A797AE"),haze=1.0,air=hex("FFC9A0"),decay=hex("EE9C96"),tint=hex("FFF1E2"),glow=.09,exposure=.08,cloud=hex("FFD6BE")},
+ }
+-local function blend(u)
++local cover=nil
++local function blend(u,twilight)
+     local a,b=looks[1],looks[2]
+     if u>looks[2].at then a,b=looks[2],looks[3] end
+     local k=(u-a.at)/(b.at-a.at)
+@@ -28,11 +29,19 @@ local function blend(u)
+     Lighting.Brightness=n("bright")
+     Lighting.ExposureCompensation=n("exposure")
+     Lighting.Ambient,Lighting.OutdoorAmbient=c("ambient"),c("outdoor")
++    if twilight then
++        Lighting.ClockTime,Lighting.Brightness=twilight.clock,twilight.bright
++        Lighting.Ambient,Lighting.OutdoorAmbient=hex(twilight.ambient),hex(twilight.outdoor)
++    end
+     air.Haze,air.Color,air.Decay=n("haze"),c("air"),c("decay")
+     grade.TintColor=c("tint")
+     rays.Intensity=n("glow")
+     local clouds=workspace.Terrain:FindFirstChildOfClass("Clouds")
+-    if clouds then clouds.Color=c("cloud") end
++    if clouds then
++        cover=cover or clouds.Cover or .5
++        clouds.Color=c("cloud")
++        clouds.Cover=if twilight then twilight.cloud else cover
++    end
+ end
+ -- Where you are and what is happening tint the light. It fades over about a second and a half, never jumps.
+ local Shared=Rep:WaitForChild("Shared")
+@@ -83,14 +92,20 @@ local function mood(t,dt)
+     Lighting.ExposureCompensation=day.exp+now.exp
+ end
+ local nextSun=0
++local evening=nil
+ while true do
+     -- Joins in late afternoon, so the first impression is warm light.
+     local t=workspace:GetServerTimeNow()-epoch
+     local low=player:GetAttribute("LowFX")==true
++    -- A world with its own evening sky switches as you arrive, while the portal still covers the view.
++    local own=Mood.Places[player:GetAttribute("MapZone") or ""]
++    own=own and own.twilight
++    if own~=evening then evening,nextSun=own,0 end
+     if t>=nextSun then
+         local u=.5-.5*math.cos(2*math.pi*(t/Cycle+.16))
+-        blend(u)
++        blend(u,evening)
+         readDay()
++        if evening then u=1 end -- lanterns and night music follow the sky you see
+         player:SetAttribute("Dusk",math.floor(u*100+.5)/100)
+         -- Moving the sun makes the engine redo its lighting, so Light effects does it rarely.
+         nextSun=t+(if low then 12 else 2)
+diff --git a/src/client/WeatherPresentation.luau b/src/client/WeatherPresentation.luau
+index 8dea170..b7e7265 100644
+--- a/src/client/WeatherPresentation.luau
++++ b/src/client/WeatherPresentation.luau
+@@ -11,7 +11,7 @@ function P.card(E,now,activeCycle,rewardsWired,variantsWired)
+         local left=math.max(0,math.ceil(s.endTime-now))
+         local caption=if rewardsWired then ("%.2fx earned rewards"):format(e.multiplierBps/10000)
+             elseif variantsWired then ("Free hatch variant %.2f%%"):format(e.variantBps/100)
+-            else "Weather only - perks not live"
++            else "A special sky, just to enjoy"
+         return {active=true,event=e,cycle=s.cycle,startTime=s.startTime,remaining=left,
+             title=e.name.."  "..P.clock(left),caption=caption}
+     end
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index 4658ee4..348761f 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -63,9 +63,9 @@ local palettes={
+     market={land="F4CD87",inner="DDAB64",water="6FE6CE",trim="FFC743",rock="B89C78"},
+     mangrove={land="EBD3A0",inner="6DCD7D",water="4DD8BB",trim="24CA9D",rock="A0BC84"},
+     moon={land="F0D2C2",inner="C4ACDF",water="75DBE0",trim="AC7CF0",rock="A9A6C9"},
+-    storm={land="8B9CE4",inner="626BC0",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
++    storm={land="BDB1EC",inner="9C8DDD",edge="FFF3D6",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
+     ember={land="E39578",inner="9D4945",water="F5A866",trim="FFE088",rock="76403E"},
+-    aurora={land="B5DFF3",inner="7EDBD0",water="75BBF3",trim="AAF9FA",rock="6B8DB7"},
++    aurora={land="E4ECF7",inner="CFDDF0",edge="8C7BE0",water="9FD8F5",trim="AAF9FA",rock="6B8DB7"},
+ }
+ local function shelter(parent,x,z,tint,storm)
+     disc(parent,"Rest pavilion inlay",x,6.06,z,9,.08,tint,false)
+@@ -153,7 +153,7 @@ local function buildZone(zone)
+     local cx,cz=(sea.maxX+sea.minX)/2,(sea.maxZ+sea.minZ)/2
+     local isStorm=zone.id~="outer"
+     -- Main1 shares the original water sheet; no coplanar Z-fighting.
+-    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,if zone.id=="embervault" then "B85D60" elseif zone.id=="aurora" then "4596B8" else "349EE4",false) end
++    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,if zone.id=="embervault" then "B85D60" elseif zone.id=="aurora" then "2B6E9E" else "349EE4",false) end
+     local bottom=board(model,"Wade floor",cx,1.1,cz,w,1,d,"CBB99D",true)
+     bottom.Transparency=1
+     for _,p in ipairs(zone.islands) do
+@@ -162,8 +162,11 @@ local function buildZone(zone)
+         disc(island,"Coastal shallows",p.x,3.09,p.z,p.r+5,.15,pal.water,false)
+         disc(island,"Island skirt",p.x,3.65,p.z,p.r+1.2,1.2,pal.rock,false)
+         -- This top surface is the exact walkable circle from policy.
+-        disc(island,"Walkable island",p.x,4.55,p.z,p.r,2.9,pal.land,true,if isStorm then Enum.Material.Slate else Enum.Material.Sand)
+-        disc(island,"Inland surface",p.x,6.04,p.z,p.r*.73,.08,pal.inner,false,if isStorm then Enum.Material.Slate else Enum.Material.Grass)
++        -- Ground must never be mistaken for sea: smooth pale stone in Stormglass, snow in Aurora, each with a bold shoreline.
++        local ground=if zone.id=="aurora" then Enum.Material.Snow elseif zone.id=="stormglass" then Enum.Material.Marble elseif isStorm then Enum.Material.Slate else Enum.Material.Sand
++        disc(island,"Walkable island",p.x,4.55,p.z,p.r,2.9,pal.edge or pal.land,true,if pal.edge then Enum.Material.SmoothPlastic else ground)
++        if pal.edge then disc(island,"Shore ground",p.x,6.01,p.z,p.r-2.4,.03,pal.land,false,ground) end
++        disc(island,"Inland surface",p.x,6.04,p.z,p.r*.73,.08,pal.inner,false,if isStorm then ground else Enum.Material.Grass)
+         if p.route~=0 then
+             local d0=zone.routes[p.route]
+             local size=if d0.dx==0 then V(18,.055,p.r*1.7) else V(p.r*1.7,.055,18)
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
+index 3139e5e..91a7dd3 100644
+--- a/src/shared/PlaceMood.luau
++++ b/src/shared/PlaceMood.luau
+@@ -1,5 +1,6 @@
+ -- How the light feels in each place and moment. Pure numbers; Sky.client applies them. Always bright: moods tint, never darken.
+ local M={}
++-- twilight: this place keeps its own early evening sky. The ground light stays high, so paths and ducks are easy to see.
+ local function mood(t) return table.freeze(t) end
+ M.None=mood({tint="FFFFFF",air="FFFFFF",mix=0,haze=0,sat=0,con=0,exp=0})
+ M.Places=table.freeze({
+@@ -11,7 +12,8 @@ M.Places=table.freeze({
+     outer=mood({tint="F2FFF8",air="A9EBDD",mix=.4,haze=.15,sat=.06,con=.02,exp=.02}),
+     stormglass=mood({tint="EAF0FF",air="9DB4F2",mix=.65,haze=.35,sat=.03,con=.05,exp=.03}),
+     embervault=mood({tint="FFF0E0",air="FFB98A",mix=.65,haze=.35,sat=.07,con=.04,exp=.03}),
+-    aurora=mood({tint="ECFFFA",air="A6F0E0",mix=.65,haze=.25,sat=.08,con=.03,exp=.04}),
++    aurora=mood({tint="F3F6FF",air="7F8FE0",mix=.6,haze=.1,sat=.1,con=.04,exp=.04,
++        twilight=table.freeze({clock=18.7,bright=1.6,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
+ })
+ -- Added on top of the place.
+ M.Moments=table.freeze({
+diff --git a/tests/weather_presentation.luau b/tests/weather_presentation.luau
+index 0c44202..ce2620e 100644
+--- a/tests/weather_presentation.luau
++++ b/tests/weather_presentation.luau
+@@ -6,7 +6,7 @@ for i=0,47 do
+  local t=i*1800; local s=E.at(t)
+  local active=P.card(E,t,s.cycle,false,false)
+  eq(active.active,true); eq(active.event.id,s.event.id); eq(active.remaining,480)
+- assert(active.title:find("08:00",1,true) and active.caption=="Weather only - perks not live")
++ assert(active.title:find("08:00",1,true) and active.caption=="A special sky, just to enjoy")
+  local endActive=P.card(E,t+479.5,s.cycle,true,true); eq(endActive.remaining,1)
+  assert(endActive.title:find("00:01",1,true))
+  local endQuiet=P.card(E,t+480,s.cycle,false,false)
+diff --git a/tools/sim/accepted_movement_evidence.luau b/tools/sim/accepted_movement_evidence.luau
+index 8308bac..9f67c8f 100644
+--- a/tools/sim/accepted_movement_evidence.luau
++++ b/tools/sim/accepted_movement_evidence.luau
+@@ -116,8 +116,8 @@ local a,b=deck(A,"starter"),deck(B,"starter")
+ check(a.characterIdentity~=b.characterIdentity and not E.continues(a,b),"players independent")
+ check(table.isfrozen(a) and not pcall(function() a.x=999 end),"snapshot immutable")
+ check(read(A)==a and not E.continues(a,a),"same sample not new motion")
+--- 15Hz consumer deliberately skips at least one real 30Hz sample.
+-wait(.1)
++-- A slower consumer deliberately skips at least one real sample. Wait for exactly that, whatever the sampling phase.
++for _=1,8 do local now=read(A) if now and now.sequence>a.sequence+1 then break end step(1/30) end
+ local a2=deck(A,"starter")
+ check(a2.sequence>a.sequence+1 and E.continues(a,a2),"legitimate skipped sequence continuous")
+ -- No client mirror edits can change the accepted snapshot.
+@@ -231,9 +231,11 @@ local bFresh=deck(B,"starter")
+ local waves=eventCount(B,"Wave")
+ wait(.4)
+ eq(eventCount(B,"Wave"),waves+1,"actual starter crest loss")
+-eq(read(B),nil,"crest-rejected sample unavailable")
++-- A wave scatters part of the flock and leaves the player standing where they were, so their motion carries on.
++local after=read(B)
++check(after and after.x==bFresh.x and after.z==bFresh.z and after.sequence>bFresh.sequence,"wave leaves the player in place")
+ wait(.5)
+-check(deck(B,"starter").generation>bFresh.generation,"wave recovery breaks generation")
++check(deck(B,"starter").generation==bFresh.generation,"standing through a wave is one continuous stay")
+ -- Quarantined malformed B cannot leak sample; A unaffected.
+ local aNow=read(A)
+ raw[B.h].p.HipHeight="broken";step(1/30);wait(.1)
+diff --git a/tools/sim/aurora_sky.luau b/tools/sim/aurora_sky.luau
+new file mode 100644
+index 0000000..3d23458
+--- /dev/null
++++ b/tools/sim/aurora_sky.luau
+@@ -0,0 +1,27 @@
++-- Aurora has its own evening sky and curtains of light. Every other world keeps the shared day.
++VERBOSE=false runScript("Dock",{}) step(1/30)
++for _,n in ipairs({"PlaceMood","MapExpansionPolicy"}) do if not shared:FindFirstChild(n) then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++local p,r=addPlayer("P",844,390,2) Players.PlayerAdded:Fire(p) for _=1,10 do step(1/30) end
++local L=svcget("Lighting")
++for _,n in ipairs({{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandGrade"},{"SunRaysEffect","LateSun"}}) do
++ if not L:FindFirstChild(n[2]) then local x=make(n[1]) x.Name=n[2] x.Parent=L end end
++local function wait(s) for _=1,s*30 do step(1/30) end end
++p:SetAttribute("MapZone","starter")
++runScript("Sky",{player=p}) runScript("AuroraSky",{player=p}) wait(4)
++assert(L.ClockTime<17.5,"the harbor stays in daylight")
++local function sky() return workspace:FindFirstChild("Aurora sky") end
++assert(not sky())
++p:SetAttribute("MapZone","aurora") r.CFrame=CFrame.new(7900,9,1200) wait(3)
++assert(L.ClockTime==18.7 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
++assert(L.OutdoorAmbient.R>.65,"the ground must stay bright")
++local a=sky() assert(a)
++local beams,up=0,nil
++for _,x in ipairs(a:GetDescendants()) do if x:IsA("Beam") then beams+=1 up=up or x
++ assert(x.Attachment1.Position.Y-x.Attachment0.Position.Y>60,"curtain upside down or flat")
++ assert(x.Attachment0.Position.Y>90,"curtain touches the ground") end end
++assert(beams==32,beams.." curtains")
++local before=up.Attachment0.Position wait(3) assert((up.Attachment0.Position-before).Magnitude>.05,"curtains drift")
++p:SetAttribute("LowFX",true) wait(.2) before=up.Attachment0.Position wait(3) assert((up.Attachment0.Position-before).Magnitude==0,"still under Light effects")
++p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","stormglass") r.CFrame=CFrame.new(1680,9,1200) wait(3)
++assert(not sky() and L.ClockTime<17.5,"day comes back after leaving")
++print("PASS aurora sky")
+diff --git a/tools/sim/supply_visual.luau b/tools/sim/supply_visual.luau
+index 1901bc0..4797fa1 100644
+--- a/tools/sim/supply_visual.luau
++++ b/tools/sim/supply_visual.luau
+@@ -91,6 +91,12 @@ p:SetAttribute("Flock","");peer:SetAttribute("Flock","");p:SetAttribute("MapZone
+ r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(2.5)
+ local own,again=extraCounts();check(own==first and again==visible,"return rebuild exact waiting duck density")
+ check(not r:FindFirstChild("Flock overflow"),"bank/departure destroys overflow indicator")
++check(not r:FindFirstChild("Flock badge") and not pr:FindFirstChild("Flock badge"),"no count badge without ducks")
++p:SetAttribute("Flock","1,2,3");peer:SetAttribute("Flock","2,2,2,2,2");wait(1)
++check(r["Flock badge"].Count.Text=="x3" and pr["Flock badge"].Count.Text=="x5","true flock size on both lines, past the three ducks drawn for friends")
++check(r["Flock badge"].Adornee and r["Flock badge"].Adornee.Parent,"badge rides on a real duck")
++p:SetAttribute("Flock","");peer:SetAttribute("Flock","");wait(1)
++check(not r:FindFirstChild("Flock badge") and not pr:FindFirstChild("Flock badge"),"badge goes home with the ducks")
+ 
+ -- Full actual authored dry support plus clearance against current local
+ -- beach/Cozy geometry. Visual assertions never grant or move server ducks.
