@@ -1,0 +1,87 @@
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index a8e74da..d6b26f8 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -744,6 +744,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+     if not path[1] or (flat-path[1]).Magnitude > 12 or trail.root ~= root then
+         table.clear(path)
+         trail.root = root
++        trail.at,trail.jump,trail.rest,trail.rising,trail.since = nil,nil,0,0,t -- nothing carries over a move or a new body
+         table.insert(path,flat)
+     elseif (flat-path[1]).Magnitude >= 0.42 then
+         table.insert(path,1,flat)
+@@ -753,11 +754,15 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+     -- How settled the line is, from 0 on the move to 1 at rest, and when its friend last jumped.
+     local dt = math.clamp(t-(trail.at or t),0,0.25)
+     if dt > 0 then
+-        local moving = (flat-trail.was).Magnitude > 2*dt
++        local pace = (flat-trail.was).Magnitude/dt
++        local moving = pace > 2
++        if pace > 70 then trail.jump = nil end -- far faster than running: put somewhere else
+         trail.rest = math.clamp((trail.rest or 0)+dt*(if moving then -6 else 3),0,1)
+         if moving then trail.since = t end
+-        local rise = (pos.Y-trail.high)/dt -- faster than this is a lift or a move by the server, not a jump
+-        if rise > 28 and rise < 110 and t-(trail.jump or -9) > 0.6 then trail.jump = t end
++        -- A jump keeps rising. One sudden step up is a correction by the server, or a lift.
++        local rise = (pos.Y-trail.high)/dt
++        trail.rising = if rise > 28 and rise < 110 then (trail.rising or 0)+1 else 0
++        if trail.rising == 2 and t-(trail.jump or -9) > 0.6 then trail.jump = t end
+     end
+     trail.at,trail.was,trail.high = t,flat,pos.Y
+     if #birds == 0 then return end
+diff --git a/tools/sim/flock_life.luau b/tools/sim/flock_life.luau
+index 2a24454..84d6c18 100644
+--- a/tools/sim/flock_life.luau
++++ b/tools/sim/flock_life.luau
+@@ -5,16 +5,18 @@ runScript("Dock",{}) step(1/30)
+ local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
+ runScript("Lookout",{player=p})
+ local y=9
+-local function go(x,z,n,each) for i=1,n do r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if each then each(i) end end end
++local held=nil
++local function go(x,z,n,each) for i=1,n do if held then p:SetAttribute("Flock",held) end r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if each then each(i) end end end
+ -- Walk in, take three ducks, then lead them along the ring.
+ go(0,-9,30)
+ local old={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do old[m]=true end
+-p:SetAttribute("Flock","1,2,3")
+-for i=1,40 do go(0,-9+i*.4,1) p:SetAttribute("Flock","1,2,3") end
++held="1,2,3"
++for i=1,40 do go(0,-9+i*.4,1) end
+ local mine={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do if m:IsA("Model") and not old[m] and m:FindFirstChild("Eye",true) then local e=m:FindFirstChild("Eye",true).Position if (e-r.Position).Magnitude<12 then table.insert(mine,m) end end end
+ need(#mine==3,"expected three ducks, saw "..#mine)
+ local function pick(m) local best=nil for _,q in ipairs(m:GetDescendants()) do if q:IsA("BasePart") and (not best or q.Size.X*q.Size.Y*q.Size.Z>best.Size.X*best.Size.Y*best.Size.Z) then best=q end end return best end
+ local body={} for i,m in ipairs(mine) do body[i]=pick(m) end
++local function mineNow() body={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=m:IsA("Model") and not m.Name:find("Lagoon") and m:FindFirstChild("Eye",true) if e then local dx,dz=e.Position.X-r.Position.X,e.Position.Z-r.Position.Z if math.abs(dx)<1.5 and math.abs(dz)<9 then table.insert(body,pick(m)) end end end need(#body==3,"lost sight of the ducks: "..#body) end
+ local function watch(n,jump)
+     local low,high={},{} local at=r.Position local peak={}
+     go(at.X,at.Z,n,function(i)
+@@ -29,9 +31,26 @@ local idle=watch(600) for k,v in ipairs(idle) do need(v>.6 and v<1.8,"no pastime
+ watch(60)
+ local jump,peak=watch(50,true) for k,v in ipairs(jump) do need(v>1.7 and v<2.6,"did not jump along: "..v) end
+ need(peak[1]~=peak[2] and peak[2]~=peak[3],"all jumped at the same moment")
+-p:SetAttribute("LowFX",true) watch(60)
+-mine={} body={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=m:IsA("Model") and m:FindFirstChild("Eye",true) if e and (e.Position-r.Position).Magnitude<12 and not old[m] then table.insert(body,pick(m)) end end
+-need(#body>=3,"ducks gone in light effects")
++-- A friend's ducks do the same on your screen.
++local f,fr=addPlayer("F",1280,720,3) Players.PlayerAdded:Fire(f) step(1/30)
++local before={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do before[m]=true end
++local function friend(h) fr.CFrame=CFrame.new(-12,h or 9,7) fr.AssemblyLinearVelocity=Vector3.zero f:SetAttribute("Flock","4,5,6") go(r.Position.X,r.Position.Z,1) end
++for _=1,60 do friend() end
++local theirs={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=not before[m] and m:IsA("Model") and m:FindFirstChild("Eye",true) if e and (e.Position-fr.Position).Magnitude<12 then table.insert(theirs,pick(m)) end end
++need(#theirs==3,"a friend's three ducks, saw "..#theirs)
++local top=0 local rest=theirs[1].Position.Y for i=1,50 do local s=i/30 friend(9+math.max(0,58*s-98*s*s)) top=math.max(top,theirs[1].Position.Y-rest) end
++need(top>1.5,"a friend's ducks did not jump: "..top)
++f:SetAttribute("Flock","") fr.CFrame=CFrame.new(300,9,300) step(1/30)
++-- Being moved somewhere else mid jump leaves nothing over: no late hop, no pastime on arrival.
++watch(60) watch(7,true)
++local zed=r.Position.Z go(0,zed-16,2)
++mineNow()
++for k,v in ipairs(watch(24)) do need(v<.25,"hop left over after a move: "..v) end
++-- Light effects switched on mid jump puts them back on the deck at once.
++watch(60) y=10.5 watch(1) for k,v in ipairs(watch(24)) do need(v<1,"one step up is not a jump: "..v) end watch(60) watch(7,true) p:SetAttribute("LowFX",true) watch(4) mineNow()
++for _,v in ipairs(watch(20)) do need(v<.1,"still hopping after Light effects came on: "..v) end
++watch(60)
++mineNow()
+ for _,v in ipairs(watch(300)) do need(v<.1,"moves in light effects "..v) end
+ for _,v in ipairs((watch(50,true))) do need(v<.1,"jumps in light effects "..v) end
+ print("PASS flock life",calm[1],idle[1],jump[1],peak[1],peak[2],peak[3])
