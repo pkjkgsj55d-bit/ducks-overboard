@@ -134,11 +134,15 @@ connection=Run.RenderStepped:Connect(function()
         stop()
         return
     end
-    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    local character=player.Character
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    local human=character and character:FindFirstChildOfClass("Humanoid")
     local epoch=Net:GetAttribute("Epoch")
     local away=(player:GetAttribute("MapZone") or "starter")~="starter" or player:GetAttribute("SecretObbyActive")==true
-    local human=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-    if not root or not human or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 or C.feet(root,human)<C.WaterLine then hide() return end
+    -- The wrapper can detach before Character/HRP are cleared on respawn.
+    if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
+        or root.Parent~=character or not human or human.Parent~=character or human.Health<=0
+        or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 or C.feet(root,human)<C.WaterLine then hide() return end
     local x,z=root.Position.X,root.Position.Z
     local clock=workspace:GetServerTimeNow()
     -- Light effects: still arrows, moved only a few times a second.

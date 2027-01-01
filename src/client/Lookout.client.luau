@@ -679,8 +679,11 @@ local function render()
     end
     crew.Text=reward
     crew.TextColor3=if boost>0 then gold else mint
-    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    if not root then
+    local character=player.Character
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    local human=character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
+        or root.Parent~=character or not human or human.Parent~=character or human.Health<=0 then
         if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
         if status.Text:match("^[123]/3   ") then
             status.Text,hint.Text="Waiting for your character","Your rescue route will return"
@@ -708,8 +711,7 @@ local function render()
     if count==0 and started and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
         title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at Pet Egg Market"
     end
-    local human=player.Character:FindFirstChildOfClass("Humanoid")
-    local inWater=human and C.feet(root,human)<C.WaterLine
+    local inWater=C.feet(root,human)<C.WaterLine
     if inWater then
         title,tip="Get out of the water!","Swim to a pier and jump up"
         danger=true

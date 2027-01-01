@@ -32,6 +32,17 @@ set("MapZone","outer");objective(nil);assert(not find("1/3   Find a duckling"));
 at(0,4,-192);objective(nil);hud("Get out of the water!");assert(gui.DisplayOrder==5);at(0,9,-192);objective("duck")
 -- Remove the character root without moving or awarding anything.
 local char=r.Parent;r.Parent=nil;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));r.Parent=char;wait(.3);objective("duck")
+-- A missing whole wrapper is not a valid current character, even if its
+-- named root and Humanoid are still attached to that wrapper.
+char.Parent=nil;wait(.3);objective(nil);assert(not find("1/3   Find a duckling"));char.Parent=workspace;wait(.3);objective("duck");hud("1/3   Find a duckling")
+local human=char:FindFirstChildOfClass("Humanoid")
+human.Health=0;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));human.Health=100;wait(.3);objective("duck")
+human.Parent=nil;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));human.Parent=char;wait(.3);objective("duck")
+-- A stale/destroyed root or a nonphysical namesake cannot drive a guide.
+local oldRoot=r;r:Destroy();wait(.15);objective(nil);assert(not find("1/3   Find a duckling"))
+local impostor=Instance.new("Folder");impostor.Name="HumanoidRootPart";impostor.Parent=char;wait(.15);objective(nil);assert(not find("1/3   Find a duckling"));impostor:Destroy()
+r=Instance.new("Part");r.Name="HumanoidRootPart";r.Size=Vector3.new(2,2,1);r.CFrame=CFrame.new(0,9,-192);r.AssemblyLinearVelocity=Vector3.zero;r.Parent=char;wait(.3);objective("duck");hud("1/3   Find a duckling")
+assert(oldRoot.Parent==nil,"replaced root restored unexpectedly")
 -- The same actual classic pier forecast still beats guide/menu UI. The client
 -- epoch is captured at startup; move during its current 13-second wave.
 local remaining=13-(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"))
