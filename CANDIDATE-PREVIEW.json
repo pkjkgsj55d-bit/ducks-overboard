@@ -1,22 +1,20 @@
 {
-    "status":  "test-only",
-    "provenance":  "Selected seven independently reviewed playtest corrections on the prior verified Best-of-All Playtest Repairs candidate. Source remains isolated draft PR113, no main or live release.",
-    "source_branch":  "draft/best-of-all-native-retest",
-    "source_sha":  "5cda52f1aff7910cf1f40b82888f385542104f9f",
-    "source_tree":  "6ac14277e911dedafefc470a82760869bad1775b",
-    "canonical_base":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-    "main_sha":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-    "source_parent":  "590e30a216357736a3e8844f8204ca2b2832255b",
-    "previous_candidate":  "5f1ae937e44864618a9a379fbdd8608b164dc199",
-    "filename":  "DucksOverboard-Best-of-All-Native-Retest-test-candidate.rbxl",
-    "sha256":  "e86d6f863ad5f59fff226fcf406caae10e61e699c822970872346526e3e7246f",
-    "bytes":  2925007,
-    "practice_features":  "Retained 702 Main1 sites, four earned worlds, carry/upgrade economy, weather and consolidated gameplay. Corrected visible first-trail arrow, menu cursor ownership, Beaches LowFX lifecycle, seam-edge authority, optional bounded portal prefetch, initial loading support witness, and final ferry site18 clearance. Stable Lilac site18 now (11.5,104.5), both old lateral approaches remain empty and deliberate captures return naturally; original sixteen-piece easel art retained at (10,85.5), clear of all sites and walking corridor. Exact Lilac route exposure becomes 12 of 48 successful unassisted phases, other lanes remain 18; wave rules unchanged.",
-    "validation":  {
-                       "author":  "Full checker and 30 strict actual source scene executions passed; corrected both lateral/ferry and intentional peer capture/bank, 240-frame easel clearance, loading/cursor/arrow/seam/LowFX, optional prefetch and four-map enabled/disabled, genuine120/all50, giant/lag/evidence, high-epoch obby, first hatch, passive/UI/culler/hazard/supply and peer. Repeat build hash matched.",
-                       "independent":  "Independent exact checker and 17 focused actual scenes passed with matching deterministic hash. Actual refined site natural/ferry route and original strict easel clearance, all seven scopes, preserved original geometry, four-map gate and true120 regression checked.",
-                       "visual":  "Generated authored geometry and strict engine simulation, not native Roblox pixels, measured device FPS, real streaming, or live services. Exact candidate native Studio acceptance pending; StreamingEnabled remains false."
-                   },
-    "exclusions":  "Test-only local place, no production Roblox release, real paid gamepass or live saves. Profile V3 and broad experimental teammate content excluded. Previous artifacts and current teammate All-In-One preserved; LATEST-PREVIEW unchanged.",
-    "date_utc":  "2027-01-01T08:05:27Z"
+  "status": "test-only",
+  "provenance": "Original full Harbor simulator UI theme on the independently verified first-rescue and Egg Market draft. No canonical or live release.",
+  "source_branch": "draft/harbor-simulator-ui-complete",
+  "source_sha": "aa93ac07fdf8d712bf11a819d23832b30bf4d96d",
+  "source_tree": "b1042fcc25882683e5461d3541407ae4f4bb6b45",
+  "source_parent": "9e682ecc26203ee14224f3bcc2a8f65c312ec990",
+  "main_sha": "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
+  "previous_candidate": "df4f52f773c7b025c9da378c4a87733d81b36684",
+  "filename": "DucksOverboard-Harbor-Simulator-UI-test-candidate.rbxl",
+  "sha256": "62f1c56ffd369b4e3042e794e72a0c622a92476243b641b43e27b0910955b29f",
+  "bytes": 2947157,
+  "practice_features": "Original bright outlined native UI, collectible navigation and earned currency rail; existing companion/egg, journal, upgrade, travel, expedition/wardrobe and route certificates; initial/portal loading, contextual weather and activity cards, consistent authored world labels. Existing gameplay authority, prices, rewards, unlocks and geometry retained.",
+  "validation": {
+    "independent": "Exact full checker, 31 actual source scenarios, additional no duplicate/direct text gradients and exact normalized authored geometry checks, deterministic two build hashes matched. Source branch draft PR115.",
+    "native": "Native Studio visual, readability, input hit testing, FPS and actual streaming remain pending; StreamingEnabled remains false. No paid or live services were invoked."
+  },
+  "exclusions": "Test-only local Roblox place; no production release, main merge, live saves or paid actions. Existing LATEST-PREVIEW and prior/teammate artifacts unchanged.",
+  "date_utc": "2027-01-01T11:13:37Z"
 }
