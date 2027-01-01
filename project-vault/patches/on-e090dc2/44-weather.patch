@@ -1,0 +1,1009 @@
+diff --git a/src/client/Ambience.client.luau b/src/client/Ambience.client.luau
+index 8ad2dc6..8dd5587 100644
+--- a/src/client/Ambience.client.luau
++++ b/src/client/Ambience.client.luau
+@@ -340,6 +340,8 @@ end
+ local zone=player:GetAttributeChangedSignal("MapZone"):Connect(function()
+     if not stopped then refreshRoot() end
+ end)
++-- Our own sounds finished loading: start the air again with them.
++local ready=player:GetAttributeChangedSignal("OwnSounds"):Connect(function() if not stopped then stopAudio() end end)
+ local heartbeat=Run.Heartbeat:Connect(function(dt)
+     if stopped then return end
+     local epoch=refreshRoot()
+@@ -365,7 +367,7 @@ end)
+ script.Destroying:Connect(function()
+     if stopped then return end
+     stopped=true
+-    zone:Disconnect();heartbeat:Disconnect()
++    ready:Disconnect();zone:Disconnect();heartbeat:Disconnect()
+     clearRoot();harbor=nil
+ end)
+ refreshRoot()
+diff --git a/src/client/CameraFloor.client.luau b/src/client/CameraFloor.client.luau
+new file mode 100644
+index 0000000..eaaa61f
+--- /dev/null
++++ b/src/client/CameraFloor.client.luau
+@@ -0,0 +1,21 @@
++-- The decks are drawn on top of invisible solid floors, and Roblox's camera ignores invisible parts. So when you looked up,
++-- the camera sank through the deck and the whole screen went dark. This stops it just above the deck, or above the sea
++-- when you are in the water. It only slides the camera closer to you; your view direction stays the same.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local Config=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
++local player=Players.LocalPlayer
++local DECK,SEA=Config.Floor+.7,Config.Sea+.7
++Run:BindToRenderStep("DucksCameraFloor",Enum.RenderPriority.Camera.Value+1,function()
++    local camera=workspace.CurrentCamera
++    if not camera or camera.CameraType~=Enum.CameraType.Custom then return end
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    if not root then return end
++    local at,focus=camera.CFrame.Position,camera.Focus.Position
++    local low=if root.Position.Y-3>=Config.Floor-.6 then DECK else SEA
++    if at.Y>=low or focus.Y<=low+.3 then return end
++    local k=(focus.Y-low)/(focus.Y-at.Y)
++    local to=focus+(at-focus)*k
++    camera.CFrame+=to-at
++end)
++script.Destroying:Connect(function() Run:UnbindFromRenderStep("DucksCameraFloor") end)
+diff --git a/src/client/MoonPath.client.luau b/src/client/MoonPath.client.luau
+new file mode 100644
+index 0000000..b93dbf9
+--- /dev/null
++++ b/src/client/MoonPath.client.luau
+@@ -0,0 +1,54 @@
++-- The moon's shimmer on the sea: a path of soft light strips that always leads from you toward the moon.
++-- Lets everyone notice the moon without tilting the camera. It turns red with a Blood Moon and fades behind clouds.
++local Players=game:GetService("Players")
++local Lighting=game:GetService("Lighting")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local Config=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
++local sin=math.sin
++local plain,red=Color3.fromHex("DCE8FF"),Color3.fromHex("FF8A80")
++local folder=Instance.new("Folder")
++folder.Name="Moon path"
++local strips={}
++for i=1,22 do
++    local p=Instance.new("Part")
++    p.Name,p.Material,p.Color,p.Transparency="Moon shimmer",Enum.Material.Neon,plain,1
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Parent=folder
++    -- Closer together near you, wider and further apart toward the horizon.
++    local k=i/22
++    strips[i]={part=p,far=34+300*k*k+40*k,wide=3+15*k,deep=.25+1.1*k,phase=i*2.4}
++end
++local since=9
++Run.Heartbeat:Connect(function(dt)
++    since+=dt
++    local low=player:GetAttribute("LowFX")==true
++    if since<(if low then .5 else 1/15) then return end
++    since=0
++    local zone=player:GetAttribute("MapZone")
++    local night=(player:GetAttribute("Moonlight") or 0)*(1-(player:GetAttribute("Cloudy") or 0))
++    local camera=workspace.CurrentCamera
++    local way=Lighting:GetMoonDirection()
++    local flat=Vector3.new(way.X,0,way.Z)
++    -- Only over the harbor seas, and only while the moon really stands over the water.
++    local on=night>.05 and camera~=nil and (zone==nil or zone=="starter" or zone=="outer")
++        and player:GetAttribute("SecretObbyActive")~=true and way.Y>.05 and flat.Magnitude>.2
++    if not on then
++        if folder.Parent then folder.Parent=nil end
++        return
++    end
++    flat=flat.Unit
++    local side=Vector3.new(-flat.Z,0,flat.X)
++    local eye=camera.CFrame.Position
++    local t=workspace:GetServerTimeNow()%100000
++    local color=if player:GetAttribute("SkyEvent")=="blood_moon" then red else plain
++    for i,s in ipairs(strips) do
++        local w=s.wide*(.75+.25*sin(t*.9+s.phase))
++        local at=Vector3.new(eye.X,Config.Sea+.07,eye.Z)+flat*s.far+side*(s.wide*.22*sin(t*.5+s.phase*1.7))
++        s.part.Size=Vector3.new(w,.05,s.deep)
++        s.part.CFrame=CFrame.lookAt(at,at+flat)
++        s.part.Transparency=1-night*(if low and i%2==0 then 0 else .34+.16*sin(t*1.3+s.phase*2))
++        if s.part.Color~=color then s.part.Color=color end
++    end
++    if folder.Parent~=workspace then folder.Parent=workspace end
++end)
+diff --git a/src/client/NightLife.client.luau b/src/client/NightLife.client.luau
+new file mode 100644
+index 0000000..4485561
+--- /dev/null
++++ b/src/client/NightLife.client.luau
+@@ -0,0 +1,59 @@
++-- Moon jellies: soft lights that drift up beside the piers after dark. Red under a Blood Moon, deeper down in the rain.
++-- Local decoration in the water beside the walkways. Nobody can touch or catch them.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local Config=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
++local hex,sin,cos=Color3.fromHex,math.sin,math.cos
++local V=Vector3.new
++local folder=Instance.new("Folder")
++folder.Name="Moon jellies"
++local tints={hex("8FF3FF"),hex("C7A8FF"),hex("9DFFD6")}
++local red=hex("FF5A62")
++local jellies={}
++local function soft(size,color,clear)
++    local p=Instance.new("Part")
++    p.Name="Moon jelly"
++    p.Shape,p.Material,p.Color,p.Size,p.Transparency=Enum.PartType.Ball,Enum.Material.Neon,color,V(size,size,size),clear
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Parent=folder
++    return p
++end
++for index,lane in ipairs(Config.Lanes) do
++    for i=1,4 do
++        local along,side=48+i*15,(if i%2==0 then -1 else 1)*(24+(i*5)%8)
++        local tint=tints[(index+i)%3+1]
++        table.insert(jellies,{
++            home=V(lane.x*along-lane.z*side,Config.Sea,lane.z*along+lane.x*side),
++            bell=soft(1.5,tint,1),heart=soft(.7,hex("FFFFFF"),1),tint=tint,phase=index*2.1+i*1.7,
++        })
++    end
++end
++local since=0
++Run.Heartbeat:Connect(function(dt)
++    since+=dt
++    local low=player:GetAttribute("LowFX")==true
++    if since<(if low then .5 else 1/15) then return end
++    since=0
++    local night=player:GetAttribute("Moonlight") or 0
++    local zone=player:GetAttribute("MapZone")
++    local on=night>.05 and (zone==nil or zone=="starter") and player:GetAttribute("SecretObbyActive")~=true
++    if not on then
++        if folder.Parent then folder.Parent=nil end
++        return
++    end
++    if folder.Parent~=workspace then folder.Parent=workspace end
++    local t=workspace:GetServerTimeNow()%100000
++    local blood=player:GetAttribute("SkyEvent")=="blood_moon"
++    local deep=(player:GetAttribute("Rain") or 0)*.5
++    for i,j in ipairs(jellies) do
++        local show=night*(if low and i%3~=0 then 0 else 1)
++        local beat=.5+.5*sin(t*1.5+j.phase)
++        local at=j.home+V(2.4*sin(t*.11+j.phase),.1-deep+.3*beat,2.4*cos(t*.09+j.phase*1.3))
++        j.bell.Position,j.heart.Position=at,at+V(0,.2,0)
++        j.bell.Transparency=1-show*(.38+.2*beat)
++        j.heart.Transparency=1-show*(.55+.35*beat)
++        local color=if blood then red else j.tint
++        if j.bell.Color~=color then j.bell.Color=color end
++    end
++end)
+diff --git a/src/client/NightSky.client.luau b/src/client/NightSky.client.luau
+index bc02cac..5f68b9a 100644
+--- a/src/client/NightSky.client.luau
++++ b/src/client/NightSky.client.luau
+@@ -53,7 +53,7 @@ local function point(angle,up)
+ end
+ local nextLook,wasLow=0,nil
+ Run.Heartbeat:Connect(function()
+-    local night=player:GetAttribute("Moonlight") or 0
++    local night=(player:GetAttribute("Moonlight") or 0)*(1-.95*(player:GetAttribute("Cloudy") or 0))
+     if night<=.02 or player:GetAttribute("SecretObbyActive")==true then
+         if dome and dome.Parent then dome.Parent=nil end
+         return
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 725ee00..0355f84 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -432,6 +432,7 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+         for _,i in ipairs(near) do spots.selected[i]=true;table.insert(spots.ids,i) end
+     end
+     local ids,selected=spots.ids,spots.selected
++    local rain=(Players.LocalPlayer and Players.LocalPlayer:GetAttribute("Rain")) or 0
+     -- Bound complete models, not just visible ones. Departed/taken models are
+     -- reclaimed; never allocate descriptors or iterate all sites per frame.
+     for i in pairs(active) do
+@@ -471,6 +472,11 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+             local phase = t*3 + i*3.77
+             local tilt = if close then 0.09*sin(phase) else 0
+             local hop = if close then 0.12+0.11*cos(phase*2) else 0.05
++            -- Ducks love the rain: they splash about in it.
++            if close and rain>0 and not low then
++                hop += rain*.34*math.abs(sin(phase*1.5))
++                tilt += rain*.10*sin(phase*3)
++            end
+             -- Waiting ducks ride up and over a passing breaker.
+             local lane, along = config.locate(spot.base.X,spot.base.Z)
+             local crest = if config.Spots[i].cell then nil else waves[lane].distance
+diff --git a/src/client/OwnSounds.client.luau b/src/client/OwnSounds.client.luau
+new file mode 100644
+index 0000000..2ef9190
+--- /dev/null
++++ b/src/client/OwnSounds.client.luau
+@@ -0,0 +1,20 @@
++-- Loads our own sounds in the background. Only the ones that really arrive are used; the rest keep their built-in stand-in.
++local Players=game:GetService("Players")
++local Content=game:GetService("ContentProvider")
++local player=Players.LocalPlayer
++local S=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundIds"))
++task.wait(3) -- the harbor itself loads first
++local loaded=0
++for _,name in ipairs({"WaveBreak","DucksHome","EggHatch","Peep1","Peep2","Peep3","Peep4","HarborLoop"}) do
++    local link=S.link(name)
++    if link then
++        local s=Instance.new("Sound")
++        s.SoundId=link
++        local fine=false
++        local ok=pcall(function() Content:PreloadAsync({s},function(_,status) fine=status==Enum.AssetFetchStatus.Success end) end)
++        if ok and fine then S.Ready[name]=true loaded+=1 end
++        s:Destroy()
++    end
++end
++if loaded>0 then player:SetAttribute("OwnSounds",loaded) end
++print("[Ducks] Own sounds loaded "..loaded.." of 8")
+diff --git a/src/client/Sky.client.luau b/src/client/Sky.client.luau
+index 9980e47..7fd0dee 100644
+--- a/src/client/Sky.client.luau
++++ b/src/client/Sky.client.luau
+@@ -15,7 +15,12 @@ local rays=Lighting:WaitForChild("LateSun")
+ local Shared=Rep:WaitForChild("Shared")
+ local Day=require(Shared:WaitForChild("DayNight"))
+ local Mood=require(Shared:WaitForChild("PlaceMood"))
++local Clock=require(Shared:WaitForChild("SkyClock"))
++local Weather=require(Shared:WaitForChild("Weather"))
+ local cover=nil
++local density,fogEnd=air.Density or .285,Lighting.FogEnd or 570
++-- Ordinary weather. Aurora and Embervault have their own air, so the harbor's clouds do not follow you there.
++local sky={look=Weather.Kinds.clear,k=0,glow=0}
+ -- Our own sky object, so the moon is large and the stars are many. Roblox draws its usual sky behind them.
+ local MoonSize,SunSize=15,14
+ local heaven=Instance.new("Sky")
+@@ -36,8 +41,8 @@ local function blend(second,twilight)
+         Lighting.GeographicLatitude=25
+         Lighting.Ambient,outdoor=hex(twilight.ambient),hex(twilight.outdoor)
+     else
+-        Lighting.ClockTime,Lighting.Brightness=n("clock")%24,trial("TestBright") or n("bright")
+-        Lighting.GeographicLatitude=n("lat")
++        Lighting.ClockTime,Lighting.Brightness=n("clock")%24,trial("TestBright") or n("bright")*(1-.3*sky.k*sky.look.cloud)
++        Lighting.GeographicLatitude=trial("TestLat") or n("lat")
+         Lighting.Ambient=c("ambient")
+     end
+     Lighting.ExposureCompensation=if twilight then .08 else trial("TestExposure") or n("exp")
+@@ -52,6 +57,11 @@ local function blend(second,twilight)
+         local depth=if event.look.night then .4 else .9
+         fog=fog:Lerp(Color3.new(e.R*depth,e.G*depth,e.B*depth),event.k*event.look.mix)
+     end
++    if sky.k>0 then
++        local e,dark=hex(sky.look.air),1-.72*Day.moonlight(second)
++        fog=fog:Lerp(Color3.new(e.R*dark,e.G*dark,e.B*dark),sky.k*.75)
++    end
++    Lighting.FogEnd=fogEnd-sky.k*sky.look.fog*170
+     Lighting.FogColor=fog
+     if twilight and not bare then
+         bare=Instance.new("Sky")
+@@ -73,7 +83,8 @@ local function blend(second,twilight)
+         cover=cover or clouds.Cover or .5
+         clouds.Color=c("cloud")
+         -- Fewer clouds at night, so the moon and stars show.
+-        clouds.Cover=if twilight then twilight.cloud else cover*(1-.45*Day.moonlight(second))
++        local open=cover*(1-.45*Day.moonlight(second))
++        clouds.Cover=if twilight then twilight.cloud else open+(math.max(open,.9)-open)*sky.k*sky.look.cloud
+     end
+     return if twilight then 1 else n("dusk")
+ end
+@@ -95,6 +106,18 @@ local function readEvent(server)
+     event.k=if event.look then Mood.eventStrength(id,server,state:GetAttribute("StartsAt"),state:GetAttribute("EndsAt"),moonlight) else 0
+     tell(if event.k>0 then id else "")
+ end
++local function readWeather(server,zone)
++    local id,look,k=Weather.at(server)
++    local pick=trial("TestWeather")
++    if Weather.Kinds[pick or ""] then id,look,k=pick,Weather.Kinds[pick],1 end
++    if Weather.Own[zone or ""] then id,look,k="clear",Weather.Kinds.clear,0 end
++    sky.look,sky.k,sky.glow=look,k,if look.storm then Weather.glow(server,k>=1) else 0
++    local function put(name,value) if player:GetAttribute(name)~=value then player:SetAttribute(name,value) end end
++    put("Weather",id)
++    put("Rain",math.floor(look.rain*k*20+.5)/20)
++    put("Cloudy",math.floor(look.cloud*k*20+.5)/20)
++    put("Windy",math.floor(look.wind*k*20+.5)/20)
++end
+ local function readDay()
+     day.tint,day.air,day.decay,day.haze,day.exp=grade.TintColor,air.Color,air.Decay,air.Haze,Lighting.ExposureCompensation
+ end
+@@ -134,6 +157,18 @@ local function mood(t,dt)
+     air.Decay=day.decay:Lerp(now.air,mix*.6)
+     air.Haze=day.haze+now.haze*(1-.4*moonlight)
+     Lighting.ExposureCompensation=day.exp+now.exp
++    air.Density=density+sky.k*sky.look.fog*.085
++    if sky.k>0 then
++        local w,dark=sky.look,1-.72*moonlight
++        local tone=hex(w.air)
++        tone=Color3.new(tone.R*dark,tone.G*dark,tone.B*dark)
++        grade.TintColor=grade.TintColor:Lerp(times(grade.TintColor,hex(w.tint)),sky.k)
++        air.Color=air.Color:Lerp(tone,sky.k*(.25+.5*w.cloud))
++        air.Decay=air.Decay:Lerp(tone,sky.k*(.25+.5*w.cloud))
++        air.Haze+=sky.k*(w.fog*1.1+w.cloud*.3)
++        -- Lightning far out at sea: the whole sky swells a little, once.
++        Lighting.ExposureCompensation+=sky.glow*(if player:GetAttribute("LowFX")==true then .12 else .24)
++    end
+     local e,k2=event.look,event.k
+     if e and k2>0 then
+         grade.TintColor=grade.TintColor:Lerp(times(grade.TintColor,hex(e.tint)),k2)
+@@ -155,7 +190,9 @@ while true do
+     local own=Mood.Places[player:GetAttribute("MapZone") or ""]
+     own=own and own.twilight
+     if own~=evening then evening,nextSun=own,0 end
+-    local second=trial("TestTime") or Day.at(server).second
++    local second,racing=Clock.at(server)
++    if trial("TestTime") then second,racing=trial("TestTime"),false end
++    readWeather(server,player:GetAttribute("MapZone"))
+     if t>=nextSun or nextSun-t>20 or trial("TestTime")~=nil then
+         moonlight=if evening then 0 else Day.moonlight(second)
+         if evening then event.look,event.k=nil,0 tell("") else readEvent(server) end
+@@ -164,7 +201,7 @@ while true do
+         player:SetAttribute("Dusk",math.floor(dusk*100+.5)/100)
+         player:SetAttribute("Moonlight",math.floor(moonlight*50+.5)/50)
+         -- Moving the sun makes the engine redo its shadows. Small steps look smooth; Light effects has no shadows and steps rarely.
+-        nextSun=t+(if low then 4 else .5)
++        nextSun=t+(if racing then (if low then .5 else .1) elseif low then 4 else .5)
+     end
+     -- Color and haze are cheap, and small steps keep the fade smooth.
+     local step=if low then .5 else .1
+diff --git a/src/client/Weather.client.luau b/src/client/Weather.client.luau
+new file mode 100644
+index 0000000..612ad30
+--- /dev/null
++++ b/src/client/Weather.client.luau
+@@ -0,0 +1,171 @@
++-- Rain, snow, embers, lightning and thunder around the camera. Which weather it is comes from Sky (player attributes), so
++-- the light and the rain always agree. Looks and sound only. One emitter follows the camera; the ripples are a small pool.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local Shared=Rep:WaitForChild("Shared")
++local W=require(Shared:WaitForChild("Weather"))
++local Config=require(Shared:WaitForChild("Config"))
++local V,C=Vector3.new,CFrame.new
++local hex=Color3.fromHex
++local folder=Instance.new("Folder")
++folder.Name="Local weather"
++local function quiet(p)
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    return p
++end
++local above=quiet(Instance.new("Part"))
++above.Name,above.Size,above.Transparency="Cloud",V(76,1,76),1
++above.Parent=folder
++local fall=Instance.new("ParticleEmitter")
++fall.Name="Falling"
++fall.EmissionDirection,fall.Enabled,fall.Rate=Enum.NormalId.Bottom,false,0
++fall.Texture="rbxasset://textures/particles/smoke_main.dds"
++fall.Parent=above
++local looks={
++    rain={color="DCEBFA",size=.3,squash=2.6,life=.62,speed=62,spread=2,clear=.35,light=.55,rate=230,low=45},
++    snow={color="FFFFFF",size=.34,squash=0,life=7,speed=5,spread=24,clear=.1,light=.35,rate=26,low=7},
++    embers={color="FFB066",size=.22,squash=0,life=7,speed=4,spread=40,clear=.15,light=0,rate=10,low=3},
++}
++local shown=nil
++local function dress(name)
++    if shown==name then return end
++    shown=name
++    local l=looks[name]
++    fall.Color=ColorSequence.new(hex(l.color))
++    fall.Size,fall.Squash=NumberSequence.new(l.size),NumberSequence.new(l.squash)
++    fall.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.12,l.clear),NumberSequenceKeypoint.new(.85,l.clear),NumberSequenceKeypoint.new(1,1)})
++    fall.Lifetime,fall.Speed=NumberRange.new(l.life*.85,l.life),NumberRange.new(l.speed*.9,l.speed)
++    fall.SpreadAngle=Vector2.new(l.spread,l.spread)
++    fall.LightInfluence,fall.LightEmission=l.light,if name=="embers" then .8 else .1
++    fall.Orientation=if name=="rain" then Enum.ParticleOrientation.FacingCameraWorldUp else Enum.ParticleOrientation.FacingCamera
++end
++-- Rings where drops land on the sea. They sit on the water, so every deck hides the ones beneath it.
++local rings={}
++for i=1,18 do
++    local p=quiet(Instance.new("Part"))
++    p.Name,p.Shape,p.Material="Ripple ring",Enum.PartType.Cylinder,Enum.Material.SmoothPlastic
++    p.Color,p.Transparency,p.Size=hex("E6FAFF"),1,V(.04,.3,.3)
++    p.Parent=folder
++    rings[i]={part=p,born=-9,at=V(0,-50,0),life=.8+.05*(i%5)}
++end
++-- A forked bolt far out at sea, drawn for a third of a second.
++local bolt={}
++for i=1,7 do
++    local p=quiet(Instance.new("Part"))
++    p.Name,p.Material,p.Color,p.Transparency="Lightning",Enum.Material.Neon,hex("F2F4FF"),1
++    p.Parent=folder
++    bolt[i]=p
++end
++local random=Random.new()
++local function strike(n,from)
++    local a=(n*2.399963)%(2*math.pi)
++    local base=V(from.X+math.cos(a)*420,0,from.Z+math.sin(a)*420)
++    local at,y=base+V(0,190,0),190
++    for i,p in ipairs(bolt) do
++        local start=if i==6 then bolt[2].Position else at
++        y=if i>5 then start.Y-26 else y-38
++        local to=V(start.X+random:NextNumber(-16,16)+(if i>5 then 22 else 0),y,start.Z+random:NextNumber(-16,16))
++        p.Size=V(if i>5 then 1 else 1.8,if i>5 then 1 else 1.8,(to-start).Magnitude)
++        p.CFrame=CFrame.lookAt((start+to)/2,to)
++        at=if i<=5 then to else at
++    end
++end
++-- Sounds that ship with Roblox, kept low.
++local function loop(file,pitch,low,high)
++    local s=Instance.new("Sound")
++    s.SoundId,s.PlaybackSpeed,s.Looped,s.Volume="rbxasset://sounds/"..file,pitch,true,0
++    local eq=Instance.new("EqualizerSoundEffect")
++    eq.LowGain,eq.MidGain,eq.HighGain=low,-3,high
++    eq.Parent=s
++    s.Parent=folder
++    return s
++end
++local hiss,gust=loop("action_falling.mp3",1.45,-20,-7),loop("action_falling.mp3",.4,2,-20)
++local thunder=loop("impact_water.mp3",.17,8,-30)
++thunder.Looped=false
++local function level(s,want,step)
++    local v=s.Volume+math.clamp(want-s.Volume,-step*.06,step*.06)
++    if v~=s.Volume then s.Volume=v end
++    if v>.001 and not s.IsPlaying then s:Play() elseif v<=.001 and s.IsPlaying then s:Stop() end
++end
++local covered,nextRoof,nextRing=false,0,1
++local lastStrike,rumble=nil,nil
++local since,ringDue=0,0
++Run.Heartbeat:Connect(function(dt)
++    since+=dt
++    if since<1/20 then return end
++    local step=math.min(since,.25)
++    since=0
++    local camera=workspace.CurrentCamera
++    local zone=player:GetAttribute("MapZone")
++    local own=W.Own[zone or ""]
++    local hidden=player:GetAttribute("SecretObbyActive")==true or camera==nil
++    local rain=if own or hidden then 0 else player:GetAttribute("Rain") or 0
++    local wind=if own or hidden then 0 else player:GetAttribute("Windy") or 0
++    local off=player:GetAttribute("SoundOff")==true
++    local low=player:GetAttribute("LowFX")==true
++    local name=if hidden then nil elseif own then own elseif rain>0 then "rain" else nil
++    local live=name~=nil or wind>0 or hiss.Volume>0 or gust.Volume>0 or fall.Enabled or rumble~=nil
++    if not live then
++        if folder.Parent then folder.Parent=nil end
++        return
++    end
++    if folder.Parent~=workspace then folder.Parent=workspace end
++    local now=workspace:GetServerTimeNow()
++    local eye=if camera then camera.CFrame.Position else V(0,20,0)
++    -- No rain under a roof. One short look up, twice a second.
++    if name and (now>=nextRoof or nextRoof-now>1) then
++        nextRoof=now+.5
++        local skip=RaycastParams.new()
++        skip.FilterType=Enum.RaycastFilterType.Exclude
++        skip.FilterDescendantsInstances={folder,player.Character}
++        covered=workspace:Raycast(eye,V(0,40,0),skip)~=nil
++    end
++    if name then
++        dress(name)
++        local l=looks[name]
++        above.CFrame=C(eye+V(0,if name=="rain" then 22 else 15,0))
++        fall.Acceleration=V(wind*9,0,wind*4)
++        fall.Rate=math.floor((if low then l.low else l.rate)*(if name=="rain" then rain else 1))
++        fall.Enabled=not covered or name~="rain"
++    elseif fall.Enabled then fall.Enabled=false end
++    level(hiss,if off then 0 else rain*(if covered then .05 else .085),step)
++    level(gust,if off then 0 else wind*.05,step)
++    -- Rings on the sea near you, only where there is sea.
++    local sea=(zone==nil or zone=="starter" or zone=="outer") and not low
++    ringDue+=if sea then rain*step*20 else 0
++    while ringDue>=1 do
++        ringDue-=1
++        local r=rings[nextRing]
++        nextRing=nextRing%#rings+1
++        local a,far=random:NextNumber(0,2*math.pi),random:NextNumber(5,34)
++        r.at,r.born=V(eye.X+math.cos(a)*far,Config.Sea+.09,eye.Z+math.sin(a)*far),now
++    end
++    for _,r in ipairs(rings) do
++        local k=(now-r.born)/r.life
++        if k>=0 and k<1 then
++            local wide=.3+2*k
++            r.part.Size=V(.04,wide,wide)
++            r.part.CFrame=C(r.at)*CFrame.Angles(0,0,math.pi/2)
++            r.part.Transparency=.55+.45*k
++            r.on=true
++        elseif r.on then r.on=false r.part.Transparency=1 end
++    end
++    -- Lightning far away, then thunder that takes its time.
++    local n,age=nil,nil
++    if player:GetAttribute("Weather")=="storm" and not hidden then n,age=W.strike(now,(player:GetAttribute("Cloudy") or 0)>=1) end
++    if n and n~=lastStrike and age<.5 then
++        lastStrike=n
++        if not low then strike(n,eye) end
++        rumble=now+2.2
++    end
++    local lit=if n and n==lastStrike and not low and age<.34 then .12+.88*(age/.34) else 1
++    if bolt[1].Transparency~=lit then for _,p in ipairs(bolt) do p.Transparency=lit end end
++    if rumble and now>=rumble then
++        rumble=nil
++        thunder.Volume=if off then 0 else .2
++        thunder:Play()
++    end
++end)
+diff --git a/src/client/Wildlife.client.luau b/src/client/Wildlife.client.luau
+index e3d9f94..f5225a7 100644
+--- a/src/client/Wildlife.client.luau
++++ b/src/client/Wildlife.client.luau
+@@ -64,11 +64,19 @@ for i=1,5 do
+     end
+     gulls[i]={beast=g,radius=62+i*11,height=34+i*4.5,speed=(if i%2==0 then -1 else 1)*(.085+.01*i),phase=i*1.9}
+ end
+-local function fly(g,t)
++-- At night and in the rain the gulls drift off over the sea, and come back when it clears.
++local function fly(g,t,step,roost)
++    g.away=math.clamp((g.away or 0)+(if roost then step/14 else -step/14),0,1)
++    if g.away==1 then
++        if not g.gone then g.gone=true for i=1,#g.beast.parts do g.beast.frames[i]=C(0,-80,0) end workspace:BulkMoveTo(g.beast.parts,g.beast.frames,Enum.BulkMoveMode.FireCFrameChanged) end
++        return
++    end
++    g.gone=false
++    local off=g.away*g.away*(3-2*g.away)
+     local f=t+g.phase*7
+     local a=f*g.speed+g.phase
+-    local r=g.radius+9*sin(f*.13)
+-    local at=V(r*cos(a),g.height+4*sin(f*.21)+.5*sin(f*.9),r*sin(a))
++    local r=g.radius+9*sin(f*.13)+off*320
++    local at=V(r*cos(a),g.height+4*sin(f*.21)+.5*sin(f*.9)+off*30,r*sin(a))
+     local way=if g.speed>0 then 1 else -1
+     local ahead=V(-sin(a)*way,.10*cos(f*.21),cos(a)*way)
+     -- Bank into the circle. Glide most of the time, with a few strong beats to climb.
+@@ -137,11 +145,14 @@ local function scuttle(c,t,dt,eye3)
+         clawL=cf*C(-.56,.44,-.42)*A(.3+wave,.3,0),clawR=cf*C(.56,.44,-.42)*A(.3-wave,-.3,0)})
+     blink(c.beast,t,c.seed)
+ end
+-local function flit(b,t)
++-- Butterflies settle low in the grass with their wings folded when it rains or gets dark.
++local function flit(b,t,step,roost)
++    b.sit=math.clamp((b.sit or 0)+(if roost then step/3 else -step/3),0,1)
++    local up=1-b.sit
+     local f=t*.55+b.phase
+-    local at=b.home+V(2.6*sin(f)+.9*sin(f*2.7),.7*sin(f*1.9)+.22*sin(t*9+b.phase),2.6*cos(f*.8)+.8*sin(f*3.1))
+-    local cf=C(at)*A(.2,f*1.3+.6*sin(f*2),0)
+-    local flap=.25+.95*math.abs(sin(t*11+b.phase))
++    local at=b.home+V((2.6*sin(f)+.9*sin(f*2.7))*up,(.7*sin(f*1.9)+.22*sin(t*9+b.phase))*up-1.55*b.sit,(2.6*cos(f*.8)+.8*sin(f*3.1))*up)
++    local cf=C(at)*A(.2*up,(f*1.3+.6*sin(f*2))*up,0)
++    local flap=(.25+.95*math.abs(sin(t*11+b.phase)))*up+(1.35+.06*sin(t*1.3+b.phase))*b.sit
+     draw(b.beast,{body=cf,L=cf*A(0,0,-flap),R=cf*A(0,0,flap)})
+ end
+ local since,shown=0,true
+@@ -160,8 +171,10 @@ Run.Heartbeat:Connect(function(dt)
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+     local eye3=if root then root.Position else Vector3.zero
+     local t=workspace:GetServerTimeNow()%100000
+-    for _,g in ipairs(gulls) do fly(g,t) end
++    local rain=player:GetAttribute("Rain") or 0
++    local roost=rain>.15 or (player:GetAttribute("Moonlight") or 0)>.5
++    for _,g in ipairs(gulls) do fly(g,t,step,roost) end
+     -- Far animals rest where they are. Each is placed once first, so none waits at the map's center.
+     for _,c in ipairs(crabs) do if not c.placed or (c.home-eye3).Magnitude<75 then c.placed=true scuttle(c,t,step,eye3) end end
+-    for _,b in ipairs(flutters) do if not b.placed or (b.home-eye3).Magnitude<55 then b.placed=true flit(b,t) end end
++    for _,b in ipairs(flutters) do if not b.placed or (b.home-eye3).Magnitude<55 then b.placed=true flit(b,t,step,roost) end end
+ end)
+diff --git a/src/shared/DayNight.luau b/src/shared/DayNight.luau
+index 08354fc..26d7a6d 100644
+--- a/src/shared/DayNight.luau
++++ b/src/shared/DayNight.luau
+@@ -17,9 +17,9 @@ D.Looks=table.freeze({
+     look({at=643,fog="F2C4A6",clock=16.9,lat=25,bright=2.25,ambient="807590",outdoor="A797AE",haze=1,air="FFC9A0",decay="EE9C96",tint="FFF1E2",glow=.09,exp=.08,cloud="FFD6BE",dusk=.65}),
+     look({at=690,fog="DDA0A8",clock=17.5,lat=25,bright=1.4,ambient="7A7096",outdoor="A092B8",haze=1.3,air="F9AFA0",decay="CC80A2",tint="FFE9E2",glow=.06,exp=.14,cloud="F4AEB4",dusk=.85}),
+     look({at=720,fog="8E7CBE",clock=18,lat=30,bright=.35,ambient="6C70A0",outdoor="9094C6",haze=1.3,air="A18FD2",decay="6E66B2",tint="F0E8FF",glow=.02,exp=.24,cloud="A794C6",dusk=1}),
+-    look({at=789,fog="33437E",clock=19.1,lat=50,bright=1.8,ambient="5C6BA0",outdoor="8094CA",haze=.9,air="4A62B4",decay="2A3F8C",tint="E4EBFF",glow=.02,exp=.27,cloud="7687C0",dusk=1}),
+-    look({at=1080,fog="1C2856",clock=24,lat=62,bright=2.3,ambient="5E70A8",outdoor="8298D2",haze=.7,air="3A5296",decay="22357A",tint="E0EAFF",glow=.02,exp=.3,cloud="8093CC",dusk=1}),
+-    look({at=1371,fog="38478A",clock=28.9,lat=50,bright=1.8,ambient="6070A2",outdoor="8497CC",haze=.9,air="5468B0",decay="36468E",tint="E8ECFF",glow=.02,exp=.27,cloud="8A93C6",dusk=1}),
++    look({at=789,fog="33437E",clock=19.1,lat=64,bright=1.8,ambient="5C6BA0",outdoor="8094CA",haze=.9,air="4A62B4",decay="2A3F8C",tint="E4EBFF",glow=.02,exp=.27,cloud="7687C0",dusk=1}),
++    look({at=1080,fog="1C2856",clock=24,lat=71,bright=2.3,ambient="5E70A8",outdoor="8298D2",haze=.7,air="3A5296",decay="22357A",tint="E0EAFF",glow=.02,exp=.3,cloud="8093CC",dusk=1}),
++    look({at=1371,fog="38478A",clock=28.9,lat=64,bright=1.8,ambient="6070A2",outdoor="8497CC",haze=.9,air="5468B0",decay="36468E",tint="E8ECFF",glow=.02,exp=.27,cloud="8A93C6",dusk=1}),
+     look({at=1440,fog="F0BFC4",clock=30,lat=25,bright=.35,ambient="737398",outdoor="9C96BC",haze=1.4,air="F6BFC0",decay="D794B0",tint="FFEFEA",glow=.03,exp=.18,cloud="F4C2C6",dusk=.9}),
+ })
+ -- t: server time in seconds. Gives the phase, how long it has lasted and how long is left.
+diff --git a/src/shared/SkyClock.luau b/src/shared/SkyClock.luau
+new file mode 100644
+index 0000000..f3d8725
+--- /dev/null
++++ b/src/shared/SkyClock.luau
+@@ -0,0 +1,50 @@
++-- What the sky shows right now. Usually that is DayNight's clock. World events keep their own fixed schedule, so when a
++-- night event starts in daylight, the sun sets for it first, and a day event gets its sun. Afterwards the sky moves on
++-- to the real time of day. Only the look of the sky changes.
++local script=getfenv().script
++local function need(name) return if script then require(script.Parent[name]) else nil end
++local D=need("DayNight") or require("./DayNight")
++local E=need("WorldEvents") or require("./WorldEvents")
++local S={Ramp=60}
++S.Night=table.freeze({blood_moon=true,meteor_shower=true,celestial_starlight=true})
++S.Day=table.freeze({solar_flare=true,eclipse=true})
++local function ease(k) return k*k*(3-2*k) end
++-- The short way round: forward, unless that would race through most of a day.
++local function way(gap)
++    gap%=D.Cycle
++    return if gap>900 then gap-D.Cycle else gap
++end
++-- Where the sky starts and ends for an event, in seconds of the day.
++local function plan(from,to,id)
++    local night,day=S.Night[id],S.Day[id]
++    if not night and not day then return nil end
++    local low,high=if night then D.Day+60 else 60,if night then D.Cycle-60 else D.Day-80
++    local r=D.at(from).second
++    local a=if r>=low and r<=high then r else low
++    local rate=math.min(1,(high-a)/(to-from))
++    return {from=from,to=to,a=a,rate=rate,last=a+(to-from)*rate,keep=a==r and rate==1}
++end
++local function around(t)
++    for _,at in ipairs({t,t+S.Ramp,t-S.Ramp}) do
++        local s=E.at(math.max(0,at))
++        -- The event of this half hour, whether or not it is still running.
++        local id=E.at(s.startTime).event.id
++        if t>=s.startTime-S.Ramp and t<s.endTime+S.Ramp then return plan(s.startTime,s.endTime,id) end
++    end
++    return nil
++end
++-- The second of the day to show, and whether the sky is moving faster than usual.
++function S.at(t)
++    local real=D.at(t).second
++    local p=around(t)
++    if not p or p.keep then return real,false end
++    if t<p.from then
++        local k=ease(1-(p.from-t)/S.Ramp)
++        local start=D.at(p.from).second
++        return (real+way(p.a-start)*k)%D.Cycle,p.a~=start
++    elseif t<=p.to then return p.a+(t-p.from)*p.rate,false end
++    local k=ease((t-p.to)/S.Ramp)
++    local gap=way(D.at(p.to).second-p.last)
++    return (real-gap*(1-k))%D.Cycle,gap~=0
++end
++return table.freeze(S)
+diff --git a/src/shared/SoundIds.luau b/src/shared/SoundIds.luau
+index c0ef576..0da34ed 100644
+--- a/src/shared/SoundIds.luau
++++ b/src/shared/SoundIds.luau
+@@ -1,17 +1,20 @@
+--- Our own sounds, once someone has uploaded them to Roblox and shared them with this game. Put the number here.
+--- While a number is 0 the game keeps using the sounds that ship with Roblox.
++-- Our own original sounds (made by our own code, no recordings or samples). They are private to the account that uploaded them.
++-- A game owned by another account must have them shared with it first. Until a sound has really loaded on this device,
++-- get() returns nothing and the game keeps using the sounds that ship with Roblox, so nothing ever falls silent.
+ local S={}
+ S.Ids={
+-    WaveBreak=0,    -- 4 s, the water comes down at 1.75 s
+-    Peep1=0,Peep2=0,Peep3=0,Peep4=0,
+-    DucksHome=0,    -- 1.3 s chime
+-    EggHatch=0,     -- 2.2 s, the shell opens at .62 s
+-    HarborLoop=0,   -- 40 s, loops without a seam
++    WaveBreak=78202366453446,    -- 4 s, the water comes down at 1.75 s
++    Peep1=100349025166584,Peep2=94788358611475,Peep3=83614938668496,Peep4=119156394300966,
++    DucksHome=75403596824922,    -- 1.3 s chime
++    EggHatch=103047609834205,     -- 2.2 s, the shell opens at .62 s
++    HarborLoop=96836253961863,   -- 40 s, loops without a seam
+ }
+-function S.get(name)
++S.Ready={} -- set by OwnSounds.client once a sound has loaded
++function S.link(name)
+     local id=S.Ids[name]
+     return if type(id)=="number" and id>0 and id%1==0 then string.format("rbxassetid://%.0f",id) else nil
+ end
++function S.get(name) return if S.Ready[name] then S.link(name) else nil end
+ -- One of the duckling's peeps. The same duck always has the same voice.
+ function S.peep(i) return S.get("Peep"..(i-1)%4+1) end
+ return S
+diff --git a/src/shared/Weather.luau b/src/shared/Weather.luau
+new file mode 100644
+index 0000000..c9d75b5
+--- /dev/null
++++ b/src/shared/Weather.luau
+@@ -0,0 +1,60 @@
++-- Ordinary weather, the same for everyone. It follows from the shared clock, so nothing is sent and anyone who joins
++-- or respawns is in the same rain. Looks and sound only: no effect on waves, movement, rewards or odds.
++-- A world event always clears the weather first, so the two never fight.
++local script=getfenv().script
++local E=if script then require(script.Parent.WorldEvents) else require("./WorldEvents")
++local W={Slot=240,Fade=18}
++local function kind(t) return table.freeze(t) end
++-- rain: how much falls. cloud: how covered the sky is, 0 to 1. fog and haze: soft distance, never so much that waves hide.
++W.Kinds=table.freeze({
++    clear=kind({rain=0,cloud=0,fog=0,wind=0,tint="FFFFFF",air="FFFFFF",name="Clear"}),
++    breeze=kind({rain=0,cloud=.15,fog=0,wind=1,tint="FFFFFF",air="E6F4FF",name="Windy"}),
++    mist=kind({rain=0,cloud=.3,fog=.45,wind=0,tint="F8FBFF",air="DCE8F2",name="Morning mist"}),
++    fog=kind({rain=0,cloud=.55,fog=1,wind=0,tint="F1F6FB",air="CBD8E4",name="Fog"}),
++    rain=kind({rain=.5,cloud=.65,fog=.25,wind=.3,tint="E9F1FA",air="A9BED2",name="Rain"}),
++    downpour=kind({rain=1,cloud=.9,fog=.45,wind=.6,tint="DFE9F5",air="94A9C0",name="Heavy rain"}),
++    storm=kind({rain=.85,cloud=1,fog=.35,wind=1,storm=true,tint="D8E1F3",air="8290B0",name="Thunderstorm"}),
++})
++-- Mostly fair. A storm is rare enough to be worth looking up for.
++W.Rota=table.freeze({"clear","breeze","rain","clear","clear","mist","breeze","clear","downpour","clear","fog","clear","breeze","storm","clear","rain","clear"})
++-- Worlds with their own air. Aurora always snows, Embervault drops embers, and neither follows the harbor's weather.
++W.Own=table.freeze({aurora="snow",embervault="embers"})
++-- true while a world event is on, or about to be
++local function busy(t)
++    return E.at(math.max(0,t)).event~=nil or E.at(t+W.Fade).event~=nil
++end
++function W.slot(n) return W.Rota[(n*7)%#W.Rota+1] end
++-- kind and how strong it is, 0 to 1. Fades in and out within its own slot, so two kinds never overlap.
++function W.at(t)
++    local n=math.floor(t/W.Slot)
++    local id=W.slot(n)
++    if id=="clear" then return id,W.Kinds.clear,0 end
++    local since,left=t-n*W.Slot,(n+1)*W.Slot-t
++    local k=math.min(since,left)/W.Fade
++    local s=E.at(t)
++    if s.event then k=0 else k=math.min(k,(t-s.endTime)/W.Fade,(s.nextStart-t)/W.Fade) end
++    k=math.clamp(k,0,1)
++    if k<=0 then return "clear",W.Kinds.clear,0 end
++    return id,W.Kinds[id],k
++end
++-- Lightning: one soft glow at a time, at least 20 seconds apart. It swells and fades, and never flickers.
++W.Every,W.Glow=26,1.3
++-- storming: whether a full storm is on. Without it, the schedule decides.
++function W.strike(t,storming)
++    if storming==nil then
++        local id,_,k=W.at(t)
++        storming=id=="storm" and k>=1
++    end
++    if not storming then return nil end
++    local n=math.floor(t/W.Every)
++    local start=2+((n*.6180339)%1)*4
++    local age=t-n*W.Every-start
++    if age<0 then return nil end
++    return n,age
++end
++function W.glow(t,storming)
++    local _,age=W.strike(t,storming)
++    if not age or age>W.Glow then return 0 end
++    return if age<.25 then age/.25 else 1-(age-.25)/(W.Glow-.25)
++end
++return table.freeze(W)
+diff --git a/tests/sound_ids.luau b/tests/sound_ids.luau
+index b51a09f..460cd7f 100644
+--- a/tests/sound_ids.luau
++++ b/tests/sound_ids.luau
+@@ -1,9 +1,12 @@
+ local S=require("../src/shared/SoundIds")
+ for name,id in pairs(S.Ids) do assert(type(id)=="number" and id>=0 and id%1==0,name) end
++assert(S.link("WaveBreak") and S.get("WaveBreak")==nil and S.peep(1)==nil,"a sound is used before it has loaded")
++for name in pairs(S.Ids) do S.Ready[name]=true end
+ local keep=table.clone(S.Ids)
+ for name in pairs(S.Ids) do S.Ids[name]=0 end
+ assert(S.get("WaveBreak")==nil and S.peep(1)==nil and S.get("Nope")==nil)
+ S.Ids.Peep2=123456789012345 assert(S.peep(2)=="rbxassetid://123456789012345" and S.peep(6)==S.peep(2) and S.peep(3)==nil)
+ S.Ids.Peep2=-1 assert(S.peep(2)==nil)
+ for name,id in pairs(keep) do S.Ids[name]=id end
++table.clear(S.Ready) assert(S.get("HarborLoop")==nil)
+ print("PASS sound ids")
+diff --git a/tests/weather.luau b/tests/weather.luau
+new file mode 100644
+index 0000000..6efb855
+--- /dev/null
++++ b/tests/weather.luau
+@@ -0,0 +1,43 @@
++-- Weather: fair most of the time, never on top of a world event, no jumps, gentle lightning. And the sky fits every event.
++local W=require("../src/shared/Weather")
++local S=require("../src/shared/SkyClock")
++local D=require("../src/shared/DayNight")
++local E=require("../src/shared/WorldEvents")
++local start=1798761600
++local seen,wet,total={},0,0
++local wasK,wasId,lastGlow,glowing=0,"clear",-99,0
++for t=start,start+36000,.5 do
++    local id,look,k=W.at(t)
++    total+=1 seen[id]=(seen[id] or 0)+1 if look.rain>0 then wet+=1 end
++    assert(k>=0 and k<=1)
++    if E.at(t).event then assert(k==0,"weather during a world event") assert(W.glow(t)==0) end
++    if id==wasId then assert(math.abs(k-wasK)<.06,"weather jumps") else assert(k<.06 and wasK<.06,"weather cuts from "..wasId.." to "..id) end
++    wasK,wasId=k,id
++end
++for id in pairs(W.Kinds) do assert(seen[id] and seen[id]>100,"never "..id) end
++assert(seen.clear/total>.5 and wet/total>.08 and wet/total<.35,"balance "..seen.clear/total.." "..wet/total)
++local strikes,lit=0,false
++for t=start,start+36000,.05 do
++    local g=W.glow(t) assert(g>=0 and g<=1)
++    assert(math.abs(g-glowing)<.25,"lightning flickers")
++    if g>0 and not lit then assert(t-lastGlow>=20,"strikes too close") lastGlow=t strikes+=1 end
++    lit,glowing=g>0,g
++end
++assert(strikes>5)
++-- The sky during events, over every event and every time of day (the two schedules repeat together after 2 hours).
++local was=nil
++local events={}
++for t=start,start+6*7200,.5 do
++    local s=S.at(t)
++    assert(s>=0 and s<D.Cycle)
++    if was then local d=(s-was+720)%D.Cycle-720 assert(d<=14 and d>=-8,"sky jumps "..d.." at "..t-start) end
++    was=s
++    local e=E.at(t).event
++    if e then
++        if S.Night[e.id] then assert(s>=D.Day+50 and s<=D.Cycle-50,e.id.." by daylight") end
++        if S.Day[e.id] then assert(s>=50 and s<=D.Day-50,e.id.." at night") end
++        events[e.id]=true
++    elseif E.at(t+61).event==nil and t-E.at(t).endTime>61 then assert(s==D.at(t).second,"the sky lost the time") end
++end
++local n=0 for _ in pairs(events) do n+=1 end assert(n==6)
++print("PASS weather and sky clock")
+diff --git a/tools/check.py b/tools/check.py
+index 861031b..ec42a6c 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -18,6 +18,7 @@ check('luau','tests/wave_end.luau')
+ check('luau','tests/warmth.luau')
+ check('luau','tests/day_night.luau')
+ check('luau','tests/stars.luau')
++check('luau','tests/weather.luau')
+ check('luau','tests/pet_gallery.luau')
+ check('luau','tests/rare_ducks.luau')
+ check('luau','tests/game_rewards.luau')
+diff --git a/tools/sim/camera_floor.luau b/tools/sim/camera_floor.luau
+new file mode 100644
+index 0000000..1407313
+--- /dev/null
++++ b/tools/sim/camera_floor.luau
+@@ -0,0 +1,33 @@
++-- Looking up never sinks the camera through a deck or the sea, the view direction stays, and nothing changes above the floor.
++-- And the moon's path lies on the water toward the moon.
++VERBOSE=false
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",844,390,2) Players.PlayerAdded:Fire(p) step(1/30)
++local cam=Instance.new("Camera") cam.CameraType=Enum.CameraType.Custom raw[workspace].p.CurrentCamera=cam
++local bound={} local old=methods.BindToRenderStep
++methods.BindToRenderStep=function(s,name,prio,f) bound[name]=f end
++runScript("CameraFloor",{player=p}) methods.BindToRenderStep=old
++local f=assert(bound.DucksCameraFloor)
++local function look(feet,pitch,dist)
++ r.CFrame=CFrame.new(0,feet+3,-192)
++ local focus=Vector3.new(0,feet+4.5,-192)
++ local cf=CFrame.new(focus)*CFrame.Angles(pitch,0,0)*CFrame.new(0,0,dist)
++ cam.Focus=CFrame.new(focus) cam.CFrame=cf f() return cf,cam.CFrame,focus
++end
++for pitch=-1.3,1.3,.1 do for _,dist in ipairs({2,12,30,100}) do for _,feet in ipairs({6,3,14}) do
++ local a,b,focus=look(feet,pitch,dist)
++ local floor=if feet>=5.4 then 6.69 else 3.69
++ assert(b.Position.Y>=math.min(a.Position.Y,floor) and b.Position.Y>=floor-.01,"camera under the floor")
++ assert((a.LookVector-b.LookVector).Magnitude<1e-4,"the view turned")
++ if a.Position.Y>=6.71 then assert((a.Position-b.Position).Magnitude<1e-4,"camera moved without need") end
++ assert((b.Position-focus).Magnitude<=dist+.01)
++end end end
++cam.CameraType=Enum.CameraType.Scriptable local a,b=look(6,1,20) assert((a.Position-b.Position).Magnitude<1e-4,"a cutscene was touched") cam.CameraType=Enum.CameraType.Custom
++local way=Vector3.new(.6,.4,-.69).Unit methods.GetMoonDirection=function() return way end
++runScript("MoonPath",{player=p}) local function wait(s) for _=1,s*30 do step(1/30) end end
++cam.CFrame=CFrame.new(0,14,-192)
++wait(1) assert(not workspace:FindFirstChild("Moon path"),"moon path by day")
++p:SetAttribute("Moonlight",1) wait(1) local m=workspace:FindFirstChild("Moon path") assert(m)
++local n=0 for _,x in ipairs(m:GetChildren()) do local d=x.Position-Vector3.new(0,0,-192) d=Vector3.new(d.X,0,d.Z) assert(d.Unit:Dot(Vector3.new(way.X,0,way.Z).Unit)>.95,"not toward the moon") assert(x.Position.Y<3.2 and not x.CanCollide and not x.CanQuery and not x.CanTouch) if x.Transparency<.9 then n+=1 end end assert(n>=20)
++p:SetAttribute("Cloudy",1) wait(1) assert(not workspace:FindFirstChild("Moon path"))
++print("PASS camera floor and moon path")
+diff --git a/tools/sim/day_night.luau b/tools/sim/day_night.luau
+index ae5ea7b..6f0b823 100644
+--- a/tools/sim/day_night.luau
++++ b/tools/sim/day_night.luau
+@@ -1,12 +1,13 @@
+ -- The real sky script through a whole day and night: smooth, readable, same for everyone, and world events always clean up.
+ VERBOSE=false
+-for _,n in ipairs({"PlaceMood","DayNight"}) do if not shared:FindFirstChild(n) then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++for _,n in ipairs({"PlaceMood","DayNight","SkyClock","Weather","WorldEvents"}) do if not shared:FindFirstChild(n) then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+ runScript("Dock",{}) step(1/30)
+ local L=svcget("Lighting")
+ for _,n in ipairs({{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandGrade"},{"SunRaysEffect","LateSun"}}) do
+  if not L:FindFirstChild(n[2]) then local x=make(n[1]) x.Name=n[2] x.Parent=L end end
+ local air,grade=L.CoastalAtmosphere,L.IslandGrade
+ local D=loadstring(SRC.DayNight)() local M=loadstring(SRC.PlaceMood)()
++local K=require("./SkyClock")
+ local p=addPlayer("P",844,390,2) Players.PlayerAdded:Fire(p)
+ p:SetAttribute("MapZone","starter")
+ runScript("Sky",{player=p})
+@@ -19,22 +20,23 @@ local function near(a,b,why) for k,v in pairs(a) do local w=b[k]
+ local state=Rep.Dock:FindFirstChild("WorldEventState") or make("Folder") state.Name="WorldEventState" state.Parent=Rep.Dock
+ state:SetAttribute("EventId","")
+ wait(6)
+-local was,night,day=nil,0,0
++local was,night,day,rushed=nil,0,0,false
+ for _=1,1450 do
+  step(1) step(.1)
+- local now=snap() local s=D.at(workspace:GetServerTimeNow())
++ local now=snap() local at,racing=K.at(workspace:GetServerTimeNow()) local s=D.at(at)
+  assert(lum(now.out)>.5 and lum(now.amb)>.38,"too dark at "..s.second)
+- if was then
++ if was and not racing and not rushed then
+   assert(math.abs(now.bright-was.bright)<.12 and math.abs(now.exp-was.exp)<.05 and math.abs(now.haze-was.haze)<.2,"light jumps at "..s.second)
+   assert(math.abs(lum(now.out)-lum(was.out))<.03 and math.abs(lum(now.tint)-lum(was.tint))<.04,"color jumps at "..s.second)
+  end
+- local up=now.clock>=6 and now.clock<18 if s.since>3 and s.left>3 then assert(up==not s.night,"sun and night disagree at "..s.second) end
++ local up=now.clock>=6 and now.clock<18 if s.since>3 and s.left>3 and not racing then assert(up==not s.night,"sun and night disagree at "..s.second) end
+  if s.night then night+=1 else day+=1 end
+- was=now
++ was,rushed=now,racing
+ end
+ assert(night>600 and day>600,"both halves seen")
+ assert(L:FindFirstChild("Harbor sky") and L["Harbor sky"].MoonAngularSize>=14,"a moon worth looking at")
+ workspace:SetAttribute("TestTime",1080) wait(5) assert(lum(L.FogColor)<.2,"pale line at the night horizon")
++workspace:SetAttribute("TestWeather","clear")
+ -- Every event, at its own time of day: visible, readable, then gone without a trace.
+ for id,e in pairs(M.Events) do
+  for _,low in ipairs({false,true}) do
+diff --git a/tools/sim/living.luau b/tools/sim/living.luau
+index d9e56cd..d164d59 100644
+--- a/tools/sim/living.luau
++++ b/tools/sim/living.luau
+@@ -9,6 +9,7 @@ for _,h in HARBOR do local g=groups[h[1]] if not g then g=Instance.new("Model")
+ local palm=Instance.new("Model") palm.Name="Bush" for i=1,3 do local q=Instance.new("Part") q.Name="Leafy" q.Size=Vector3.new(1,1,1) q.CFrame=CFrame.new(30,6+i,30) q.Parent=palm end palm:SetAttribute("Sway",1) palm.Parent=harbor
+ -- Count bulk moves too, since animals are drawn that way.
+ local bulkParts=0 local realBulk=methods.BulkMoveTo methods.BulkMoveTo=function(w,p,c,m) bulkParts+=#p for i=1,#p do local x=c[i] check(x.X==x.X and x.Y==x.Y and x.Z==x.Z,"broken pose") end return realBulk(w,p,c,m) end
++workspace:SetAttribute("TestTime",360) workspace:SetAttribute("TestWeather","clear") -- gulls fly by day
+ runScript("Dock",{}) step(1/30)
+ local p,r=addPlayer("P",844,332,2) Players.PlayerAdded:Fire(p) for i=1,5 do step(1/30) end
+ local ctx={player=p} for _,n in {"Lookout","Sky","Cozy","Ambience","Wildlife"} do runScript(n,ctx) end
+diff --git a/tools/sim/local_weather.luau b/tools/sim/local_weather.luau
+new file mode 100644
+index 0000000..756fe04
+--- /dev/null
++++ b/tools/sim/local_weather.luau
+@@ -0,0 +1,48 @@
++-- Real sky, weather, animals and night life together: rain follows the shared clock, stops for world events and under roofs,
++-- respects the sound and Light effects settings, and never blocks anyone.
++VERBOSE=false
++runScript("Dock",{}) step(1/30)
++local L=svcget("Lighting")
++for _,n in ipairs({{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandGrade"},{"SunRaysEffect","LateSun"}}) do
++ if not L:FindFirstChild(n[2]) then local x=make(n[1]) x.Name=n[2] x.Parent=L end end
++local p,r=addPlayer("P",844,390,2) Players.PlayerAdded:Fire(p) for _=1,5 do step(1/30) end
++local cam=Instance.new("Camera") cam.CFrame=CFrame.new(20,16,60) raw[workspace].p.CurrentCamera=cam
++p:SetAttribute("MapZone","starter") workspace:SetAttribute("TestTime",360)
++local ctx={player=p} for _,n in ipairs({"Sky","WeatherClient","NightLife","Wildlife","NightSky"}) do runScript(n,ctx) end
++local function wait(s) for _=1,math.ceil(s*20) do step(.05) end end
++local function sky() return workspace:FindFirstChild("Local weather") end
++local function sound(part) for _,x in ipairs(part:GetDescendants()) do if x:IsA("Sound") and x.Volume>0 then return true end end return false end
++workspace:SetAttribute("TestWeather","clear") wait(4) assert(not sky(),"weather on a clear day")
++local clear={haze=L.CoastalAtmosphere.Haze,dens=L.CoastalAtmosphere.Density,exp=L.ExposureCompensation,fog=L.FogEnd}
++workspace:SetAttribute("TestWeather","downpour") wait(6)
++local w=sky() assert(w and w.Cloud.Falling.Enabled and w.Cloud.Falling.Rate>150,"no rain") assert(sound(w),"silent rain")
++for _,x in ipairs(w:GetDescendants()) do if x:IsA("BasePart") then assert(x.Anchored and not x.CanCollide and not x.CanTouch and not x.CanQuery) end end
++for _,x in ipairs(w:GetDescendants()) do if x:IsA("Sound") then assert(x.Volume<=.2,"weather is loud") end end
++local rings=0 for _,x in ipairs(w:GetChildren()) do if x.Name=="Ripple ring" and x.Transparency<1 then rings+=1 end end assert(rings>4,"no ripples "..rings)
++assert(L.FogEnd>=clear.fog-90 and L.CoastalAtmosphere.Density<.4,"too thick to play in")
++-- Settings.
++p:SetAttribute("SoundOff",true) wait(4) assert(not sound(w)) p:SetAttribute("SoundOff",false)
++p:SetAttribute("LowFX",true) wait(3) assert(w.Cloud.Falling.Rate<60) for _,x in ipairs(w:GetChildren()) do if x.Name=="Ripple ring" then assert(x.Transparency==1) end end p:SetAttribute("LowFX",false)
++-- A roof over the camera.
++local roof=make("Part") roof.Anchored=true roof.Size=Vector3.new(40,1,40) roof.CFrame=CFrame.new(20,26,60) roof.Parent=workspace
++local old=methods.Raycast methods.Raycast=function() return {Instance=roof} end wait(2) assert(not w.Cloud.Falling.Enabled,"rain under a roof") methods.Raycast=old
++-- Storm: thunder after lightning.
++workspace:SetAttribute("TestWeather","storm") local lit,loud=0,0 local top=-9
++for _=1,20*70 do step(.05) for _,x in ipairs(w:GetChildren()) do if x.Name=="Lightning" and x.Transparency<.9 then lit+=1 break end end top=math.max(top,L.ExposureCompensation) end
++assert(lit>=4 and lit<60,"bolts "..lit) assert(top>clear.exp+.1 and top<clear.exp+.35,"lightning "..top)
++-- Fog stays playable, then everything comes back.
++workspace:SetAttribute("TestWeather","fog") wait(6) assert(L.FogEnd>=380 and L.CoastalAtmosphere.Density<.4)
++workspace:SetAttribute("TestWeather","clear") wait(8)
++assert(math.abs(L.CoastalAtmosphere.Haze-clear.haze)<.05 and math.abs(L.CoastalAtmosphere.Density-clear.dens)<.001 and math.abs(L.ExposureCompensation-clear.exp)<.03 and L.FogEnd==clear.fog,"weather leaves something behind")
++assert(not sky(),"weather still running")
++-- Night life, and day life gone.
++local function jellies() return workspace:FindFirstChild("Moon jellies") end
++assert(not jellies()) workspace:SetAttribute("TestTime",1080) wait(20)
++local j=jellies() assert(j) local seen=0 for _,x in ipairs(j:GetChildren()) do assert(not x.CanCollide and not x.CanQuery and not x.CanTouch) if x.Transparency<.7 then seen+=1 end end assert(seen>=10,"jellies "..seen)
++local flying=0 for _,x in ipairs(workspace.Wildlife:GetChildren()) do if x.Position.Y>25 then flying+=1 end end assert(flying==0,flying.." gull parts at night")
++workspace:SetAttribute("TestTime",360) wait(20) assert(not jellies())
++flying=0 for _,x in ipairs(workspace.Wildlife:GetChildren()) do if x.Position.Y>25 then flying+=1 end end assert(flying>20,"the gulls did not come back")
++-- Worlds with their own air.
++p:SetAttribute("MapZone","aurora") wait(4) assert(sky() and sky().Cloud.Falling.Rate>5 and p:GetAttribute("Rain")==0,"no snow in Aurora")
++p:SetAttribute("MapZone","starter") p:SetAttribute("SecretObbyActive",true) workspace:SetAttribute("TestWeather","rain") wait(5) assert(not sky() or not sky().Cloud.Falling.Enabled)
++print("PASS local weather")
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 1dfb040..ca1942d 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -191,7 +191,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
+ function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
+ function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
+ local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
+-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds","Warmth","DayNight","SoftWater","Stars"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds","Warmth","DayNight","SoftWater","Stars","SkyClock","Weather"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+ local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
+  warn=function(...) print("WARN",...) end,
+  require=function(h)
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index d6fea5a..141773f 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -40,6 +40,7 @@ script_aliases = {
+     "Landscape.server.luau": "LandscapeServer",
+     "WorldEvents.server.luau": "WorldEventsServer",
+     "WorldEvents.client.luau": "WorldEventsClient",
++    "Weather.client.luau": "WeatherClient",
+     "FirstTrail.client.luau": "FirstTrailClient",
+     "PierDash.server.luau": "PierDashServer",
+     "PierDash.client.luau": "PierDashClient",
