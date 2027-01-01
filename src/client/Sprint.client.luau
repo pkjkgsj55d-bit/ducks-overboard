@@ -211,7 +211,7 @@ player:GetAttributeChangedSignal("Saved"):Connect(function()
     local kind=lastInput()
     task.delay(2.5,function()
         tip.Text=if kind==Enum.UserInputType.Touch then "Tap RUN to sprint. Ducks tire you out!"
-            elseif kind==Enum.UserInputType.Gamepad1 then "Click the left stick to sprint" else "Shift to sprint  ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢  Ctrl for shift lock"
+            elseif kind==Enum.UserInputType.Gamepad1 then "Click the left stick to sprint" else "Shift to sprint  /  Ctrl for shift lock"
         tip.Visible=not UI.blocked(player,gui,false) and not UI.activity(gui)
         task.wait(6)
         tip.Visible=false

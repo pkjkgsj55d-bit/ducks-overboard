@@ -72,7 +72,9 @@ for _,d in ipairs(views) do
     eventSize(d[1],d[2]);checkCard(slime,d[1],d[2]);assert(not normal.Visible)
     assert(slime.Headline.Text=="SLIME RAIN" and slime.Headline.TextSize>=15)
     assert(slime.Remaining.Text:match("^%d%d:%d%d$") and slime.Remaining.TextSize>=19)
-    assert(slime.HatchHint.Text=="20% SLIME HATCH ODDS" and slime.HatchHint.TextSize>=11)
+    local compact=d[1]<940 or d[2]<330
+    assert(slime.HatchHint.Text==(if compact then "20% SLIME HATCH ODDS" else "20% SLIME HATCH CHANCE") and slime.HatchHint.TextSize>=11)
+    assert(slime.TimeRail.Visible==not compact,"original desktop-only meter")
     local base=rect(slime,d[1],d[2])
     for _,name in ipairs({"Headline","Remaining","HatchHint"}) do
         local l=slime[name];local q=rect(l,base.w,base.h)

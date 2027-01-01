@@ -110,7 +110,7 @@ local function resize()
     caption.Position=U(34,20);caption.Size=U(placement.w-42,14)
     title.TextSize=if placement.w<210 then 12 else 14
     caption.TextSize=11
-    compact=true
+    compact=v.X<940 or v.Y<330
     banner.AnchorPoint=Vector2.zero;banner.Position=U(slime.x,slime.y)
     banner.Size=U(slime.w,60);bannerScale.Scale=1
     mascot.Position=U(7,8);mascotScale.Scale=.54
@@ -121,7 +121,7 @@ local function resize()
     countdown.Position=timerBack.Position;countdown.Size=timerBack.Size;countdown.TextSize=19
     hint.Position=U(7,32);hint.Size=U(slime.w-14,18);hint.TextSize=if slime.w<190 then 11 else 13
     hint.Visible=true
-    meter.Position=U(8,53);meter.Size=U(slime.w-16,5);meter.Visible=true
+    meter.Position=U(8,53);meter.Size=U(slime.w-16,5);meter.Visible=not compact
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
