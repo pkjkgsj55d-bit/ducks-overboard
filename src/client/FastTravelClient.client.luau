@@ -4,7 +4,9 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local GuiService=game:GetService("GuiService")
 local Input=game:GetService("UserInputService")
+local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local Dock=Rep:WaitForChild("Dock")
 local Action=Dock:WaitForChild("FastTravelAction")
 local State=Dock:WaitForChild("FastTravelState")
@@ -46,6 +48,7 @@ local gui=make(pg,"ScreenGui",{Name="FastTravelGui",ResetOnSpawn=false,
     DisplayOrder=5,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets})
 local open=button(gui,0,0,106,44,"FAST TRAVEL\nLOCKED",mid)
 open.Name="FastTravelButton";open.AnchorPoint=Vector2.new(1,0)
+local rail=Rail.decorate(open,"travel",player);Rail.label(rail,"Travel")
 local dim=make(gui,"Frame",{Name="FastTravelDim",Size=UDim2.fromScale(1,1),BackgroundColor3=ink,
     BackgroundTransparency=.28,BorderSizePixel=0,Active=true,Visible=false})
 local panel=frame(gui,0,0,420,480,mid,16);panel.Name="FastTravelModal"
@@ -97,10 +100,11 @@ end
 local function normalVisibility()
     gui.DisplayOrder=if blockedByHud() then 4 else 5
     open.Visible=not panel.Visible and not travelling() and not blockedByHud() and player:GetAttribute("LocalPetPanelOpen")~=true
-        and player:GetAttribute("LocalRescueJournalOpen")~=true and player:GetAttribute("LocalUpgradeOpen")~=true
+        and player:GetAttribute("LocalRescueJournalOpen")~=true and player:GetAttribute("LocalUpgradeOpen")~=true and not Rail.blocked(player,pg)
     open.Text=if state.owned then "FAST TRAVEL" else "FAST TRAVEL\nLOCKED"
     open.BackgroundColor3=if state.owned then mint else mid
     open.TextColor3=if state.owned then ink else cream
+    Rail.badge(rail,if state.owned then nil else "LOCK")
 end
 local function hide()
     panel.Visible=false;dim.Visible=false
@@ -186,9 +190,7 @@ local function layout()
     list.Position=U(12,116);list.Size=U(width-24,listHeight)
     refresh.Position=U(12,height-54);refresh.Size=U(96,44)
     status.Position=U(116,height-56);status.Size=U(width-128,48)
-    local y=if w<372 and h>=470 then 286 else 211
-    if h<410 then open.Size=U(82,44) else open.Size=U(106,44) end
-    open.Position=UDim2.new(1,-12,0,math.max(5,math.min(y,h-50)))
+    Rail.place(rail,w,h)
     if panel.Visible then render() end
 end
 local function show()
@@ -219,19 +221,19 @@ watchLookout(pg:FindFirstChild("Lookout"))
 pg.DescendantAdded:Connect(function(item)
     if item.Parent~=pg then return end
     if item.Name=="Lookout" then watchLookout(item)
-    elseif item.Name=="HatchCinema" then reconcileHud() end
+    elseif item.Name=="HatchCinema" or item.Name=="HarborLoading" or item.Name=="PortalTravel" then reconcileHud() end
 end)
 pg.DescendantRemoving:Connect(function(item)
-    if item:IsA("ScreenGui") and (item.Name=="Lookout" or item.Name=="HatchCinema") then
+    if item:IsA("ScreenGui") and (item.Name=="Lookout" or item.Name=="HatchCinema" or item.Name=="HarborLoading" or item.Name=="PortalTravel") then
         task.delay(0,reconcileHud)
     end
 end)
-open.Activated:Connect(show)
+open.Activated:Connect(function() if not Rail.blocked(player,pg) then show() end end)
 close.Activated:Connect(hide)
 refresh.Activated:Connect(function() if not state.busy then request("state") end end)
 gui:GetAttributeChangedSignal("OpenStoreRequest"):Connect(show)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-for _,attr in ipairs({"MapTransitActive","PortalTransition"}) do
+for _,attr in ipairs({"MapTransitActive","PortalTransition","SecretObbyActive"}) do
     player:GetAttributeChangedSignal(attr):Connect(function()
         if travelling() or phase()=="arrived" then hide() else normalVisibility() end
     end)
@@ -253,5 +255,14 @@ State.OnClientEvent:Connect(function(rawState)
 end)
 player:SetAttribute("LocalFastTravelOpen",false)
 layout();normalVisibility()
+-- A detached transitional ScreenGui can disappear without a Lookout layer
+-- change. Reconcile the closed launcher only; never auto-open the modal.
+local elapsed,railLink=0,nil
+railLink=Run.Heartbeat:Connect(function(dt)
+    if not gui.Parent then railLink:Disconnect();return end
+    elapsed+=dt
+    if elapsed>=.15 then elapsed=0;if not panel.Visible then normalVisibility() end end
+end)
+gui.Destroying:Connect(function() if railLink then railLink:Disconnect() end end)
 -- Fetch projection after subscribing, not just relying on the join RemoteEvent.
 request("state")

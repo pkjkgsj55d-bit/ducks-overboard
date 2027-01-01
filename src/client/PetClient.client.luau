@@ -19,6 +19,7 @@ local hasHub,Hub=pcall(function() return require(Shared.MapExpansionPolicy) end)
 local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
 local Art=require(script.Parent:WaitForChild("PetUiArt"))
 local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local Inventory=require(script.Parent:WaitForChild("PetUiInventory"))
 local function creditLabel(id,tier,compact)
     local bps=type(CarryCredit.speciesBps)=="function" and CarryCredit.speciesBps(id,tier or "Normal")
@@ -103,6 +104,10 @@ local openBtn=button(gui,0,0,132,56,"COMPANIONS",gold)
 openBtn.AnchorPoint=Vector2.new(1,0)
 openBtn.Position=UDim2.new(1,-12,0,151)
 local dockScale=make(openBtn,"UIScale",{Scale=1})
+openBtn.Name="HarborPetsButton"
+local shopBtn=button(gui,0,0,76,46,"SHOP",gold);shopBtn.Name="HarborShopButton"
+local petRail,shopRail=Rail.decorate(openBtn,"pets",player),Rail.decorate(shopBtn,"shop",player)
+Rail.label(petRail,"Pets");Rail.label(shopRail,"Shop")
 local skillDock=glass(gui,0,0,370,126)
 skillDock.AnchorPoint=Vector2.new(.5,1)
 skillDock.Position=UDim2.new(.5,0,1,-16)
@@ -848,9 +853,13 @@ listen(player:GetAttributeChangedSignal("LocalRescueJournalOpen"),function()
     end
 end)
 openBtn.Activated:Connect(function()
-    if player:GetAttribute("LocalUpgradeOpen")==true then return end
+    if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible then return end
     if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
     toggle()
+end)
+shopBtn.Activated:Connect(function()
+    if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible or not Shop.available(state) or not Expedition.available(state) then return end
+    expeditionMode="Shop";setTab("Expedition");toggle(true)
 end)
 close.Activated:Connect(function() toggle(false) end)
 eggsTab.Activated:Connect(function() setTab("Eggs") end)
@@ -1051,7 +1060,8 @@ local function resize()
     unequip.Position=U(30+settingsW+2*fw,footerY); unequip.Size=U(fw,44)
     panelScale.Scale=panelTarget
     local scale=math.clamp(math.min((v.X-22)/396,if compact then .90 else v.Y/620),.56,1)
-    dockScale.Scale=scale
+    dockScale.Scale=1
+    Rail.place(petRail,v.X,v.Y);Rail.place(shopRail,v.X,v.Y)
     skillScale.Scale=scale
     noticeScale.Scale=scale
     skipScale.Scale=scale
@@ -1254,13 +1264,16 @@ local function render()
     end
     local saved=(player:GetAttribute("Saved") or 0)>0
     local step=Policy.firstStep(saved,ownedCount(),state.equipped,firstSkillDone)
-    openBtn.Size=if received and step=="rescue" then U(78,44) else U(132,56)
+    local railVisible=not panel.Visible and not skip.Visible and not reveal.Visible and not Rail.blocked(player,gui.Parent)
+    openBtn.Visible=railVisible;shopBtn.Visible=railVisible
+    Rail.available(petRail,railVisible)
+    local shopReady=Shop.available(state) and Expedition.available(state)
+    Rail.available(shopRail,railVisible and shopReady)
+    Rail.badge(shopRail,if shopReady then nil else "WAIT")
+    Rail.label(petRail,if received and step=="equip" then "Equip" else "Pets")
     if saved and not invited then
         invited=true
-        if ownedCount()==0 and not player:GetAttribute("LowFX") then
-            ease(openBtn,.2,{BackgroundColor3=cream})
-            task.delay(.28,function() if openBtn.Parent then ease(openBtn,.35,{BackgroundColor3=gold}) end end)
-        end
+
     end
     openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
     if panel.Visible then
@@ -1293,7 +1306,7 @@ local function render()
         local pos=Inputs:GetMouseLocation()-inset
         local over=false
         for _,obj in player.PlayerGui:GetGuiObjectsAtPosition(pos.X,pos.Y) do
-            if obj:IsDescendantOf(gui) and (obj:IsDescendantOf(skillDock) or obj:IsDescendantOf(openBtn) or obj:IsDescendantOf(reveal)) then over=true; break end
+            if obj:IsDescendantOf(gui) and (obj:IsDescendantOf(skillDock) or obj:IsDescendantOf(openBtn) or obj:IsDescendantOf(shopBtn) or obj:IsDescendantOf(reveal)) then over=true; break end
         end
         if not over then lastMouseAim=aim(false) end
     end

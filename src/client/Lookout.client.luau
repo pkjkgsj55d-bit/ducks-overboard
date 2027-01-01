@@ -15,6 +15,7 @@ local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
 local FirstEgg=Catalog.Eggs[1]
 local Mission=require(Rep.Shared:WaitForChild("Mission"))
 local Layout=require(script.Parent:WaitForChild("HudLayout"))
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local Net=Rep:WaitForChild("Dock")
 local feedback=Net:WaitForChild("Feedback")
 local trimEvent=Net:WaitForChild("Trim")
@@ -159,6 +160,7 @@ local function capacity()
 end
 local statRim=line(top,10,85,366,1,hex("507786"))
 local wallet=txt(top,10,86,115,19,"Tokens  0",12,gold,true,Enum.Font.GothamBlack)
+local currencyRail=Rail.wallet(gui)
 local stars=txt(top,136,86,110,19,"LV 1 • 0 XP",12,mutedText,false,Enum.Font.GothamBold)
 local crew=txt(top,250,86,126,19,"Crew  0/24",12,mint,false,Enum.Font.GothamBold)
 local toast=glass(gui,0,0,300,32,8)
@@ -685,6 +687,7 @@ local function render()
     if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
         or root.Parent~=character or not human or human.Parent~=character or human.Health<=0 then
         if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
+        Rail.updateWallet(currencyRail,player,gui.AbsoluteSize.X,gui.AbsoluteSize.Y,false)
         if status.Text:match("^[123]/3   ") then
             status.Text,hint.Text="Waiting for your character","Your rescue route will return"
         end
@@ -852,6 +855,7 @@ local function render()
     pulse.BackgroundColor3=if danger then red else mint
     topEdge.Color=if danger then red else hex("6F9CB1")
     topEdge.Transparency=if danger then .1 else .56
+    Rail.updateWallet(currencyRail,player,gui.AbsoluteSize.X,gui.AbsoluteSize.Y,not danger and top.Visible and not Rail.blocked(player,gui.Parent))
     -- The distinct danger stripe keeps jump instructions visible without dismissing queued feed.
 end
 task.spawn(function()

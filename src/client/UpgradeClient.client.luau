@@ -6,6 +6,7 @@ local GuiService=game:GetService("GuiService")
 local Input=game:GetService("UserInputService")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local Dock=Rep:WaitForChild("Dock")
 local Action=Dock:WaitForChild("PetAction")
 local State=Dock:WaitForChild("PetState")
@@ -32,6 +33,7 @@ local gui=make(pg,"ScreenGui",{Name="UpgradeGui",ResetOnSpawn=false,DisplayOrder
     ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets})
 local open=button(gui,"UpgradeButton","UPGRADES")
 open.AnchorPoint=Vector2.new(1,0)
+local rail=Rail.decorate(open,"upgrades",player);Rail.label(rail,"Upgrades")
 local dim=make(gui,"Frame",{Name="UpgradeDim",Size=UDim2.fromScale(1,1),BackgroundColor3=ink,BackgroundTransparency=.28,
     BorderSizePixel=0,Active=true,Visible=false})
 local panel=round(make(gui,"Frame",{Name="UpgradeModal",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
@@ -138,18 +140,7 @@ local function layout()
     status.Position=U(12,height-94);status.Size=U(width-24,38)
     refresh.Position=U(12,height-50);refresh.Size=U(86,44)
     buy.Position=U(104,height-50);buy.Size=U(width-116,44)
-    -- Narrow and short screens share the companion row without competing
-    -- with the right-side travel/physical sprint controls below it.
-    local offset,y=-12,260
-    if h<410 and w>=h then
-        offset,y=-182,151 -- leave sprint/lock space in short landscape
-    elseif w<372 and h>=470 then
-        offset,y=-146,151 -- before the compact centered weather row
-    elseif w<h and h<=520 then
-        offset,y=-146,207 -- beside travel, above portrait RUN/LOCK
-    end
-    open.Size=U(106,44)
-    open.Position=UDim2.new(1,offset,0,y)
+    Rail.place(rail,w,h)
 end
 local function hide()
     if not panel.Visible then return end
@@ -163,14 +154,14 @@ local function sync()
     local deny=blocked()
     gui.DisplayOrder=if deny then 4 else 5
     if deny then hide() end
-    open.Visible=not deny and not panel.Visible
+    open.Visible=not deny and not panel.Visible and not Rail.blocked(player,pg)
 end
 local function requestState()
     if blocked() or os.clock()-requestAt<.35 then return end
     requestAt=os.clock();Action:FireServer("State");return true
 end
 open.Activated:Connect(function()
-    if blocked() then return end
+    if blocked() or Rail.blocked(player,pg) then return end
     lastFocus=GuiService.SelectedObject;panel.Visible=true;dim.Visible=true
     player:SetAttribute("LocalUpgradeOpen",true)
     scroll.CanvasPosition=Vector2.zero;layout();render();sync();GuiService.SelectedObject=close

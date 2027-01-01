@@ -214,7 +214,8 @@ ck(flock(A)==120 and count(A)==120,"actual complete 120 physical flock")
 -- Actual client receives the actual server's authoritative PetState.
 local ctx={player=A.p}
 runScript("Lookout",ctx);setSize(A.p.PlayerGui.Lookout,320,568)
-local ui=assert(loadstring(SRC.UpgradeClient,"UpgradeClient"));local uenv=envFor(ctx,"UpgradeClient",{Parent={},Destroying=signal()})
+local moduleParent={};function moduleParent:WaitForChild(n) assert(SRC[n]);return {__mod=n,Parent=self} end
+local ui=assert(loadstring(SRC.UpgradeClient,"UpgradeClient"));local uenv=envFor(ctx,"UpgradeClient",{Parent=moduleParent,Destroying=signal()})
 uenv.os=table.clone(os);uenv.os.clock=function() return clock end
 setfenv(ui,uenv);resume(coroutine.create(ui),ctx)
 local up=A.p.PlayerGui.UpgradeGui;setSize(up,320,568)
