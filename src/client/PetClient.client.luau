@@ -140,7 +140,7 @@ Art.corner(panel,9,9,gold,false)
 -- The right rim is drawn by the responsive panel stroke; no fixed-width ornament.
 local eyebrow=text(panel,22,25,376,19,"CAPTAIN’S CABINET   /   COMPANIONS",11,mint,true,Enum.Font.GothamMedium)
 local headline=text(panel,22,42,385,36,"Companions",29,cream,true,Enum.Font.FredokaOne)
-local close=button(panel,431,21,49,52,"CLOSE",cream)
+local close=button(panel,431,21,49,52,"CLOSE",cream);close.Modal=true
 local balancePlate=frame(panel,22,86,456,39,hex("081622"),9)
 Art.bearing(balancePlate,8,7,24,gold)
 edge(balancePlate,gold,.66)
@@ -207,7 +207,7 @@ local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.FredokaOne
 local revealStatus=text(reveal,250,114,251,39,"",14,muted,true,Enum.Font.GothamMedium)
 local equipReveal=button(reveal,250,153,250,44,"EQUIP COMPANION",gold)
 local equipProgress=make(equipReveal,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,2,1,-2),Size=UDim2.new(0,0,0,3),BackgroundColor3=gold,BorderSizePixel=0,Visible=false})
-local laterReveal=button(reveal,250,202,250,44,"Later",cream)
+local laterReveal=button(reveal,250,202,250,44,"Later",cream);laterReveal.Modal=true
 equipReveal.Visible=false
 laterReveal.Visible=false
 local revealId=nil
@@ -246,7 +246,7 @@ local revealUntil=0
 local pendingReveal=nil
 local hatchSequence=0
 local panelTarget=1
-local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream)
+local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream);skip.Modal=true
 skip.AnchorPoint=Vector2.new(.5,1)
 skip.Position=UDim2.new(.5,0,1,-18)
 skip.Visible=false

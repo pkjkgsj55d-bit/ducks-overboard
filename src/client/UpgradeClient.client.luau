@@ -39,7 +39,7 @@ local panel=round(make(gui,"Frame",{Name="UpgradeModal",AnchorPoint=Vector2.new(
 make(panel,"UIGradient",{Color=ColorSequence.new(hex("244752"),hex("0A1B2A")),Rotation=112})
 make(panel,"UIStroke",{Color=gold,Transparency=.35,Thickness=1.5})
 local title=txt(panel,"UpgradeTitle","UPGRADES",23,gold)
-local close=button(panel,"UpgradeClose","X")
+local close=button(panel,"UpgradeClose","X");close.Modal=true
 local scroll=make(panel,"ScrollingFrame",{Name="UpgradeScroll",BackgroundTransparency=1,BorderSizePixel=0,
     Selectable=true,ScrollBarThickness=4,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,CanvasSize=U(0,248)})
 local card=round(make(scroll,"Frame",{Name="CarryCard",BackgroundColor3=ink,BorderSizePixel=0}),12)

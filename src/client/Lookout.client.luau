@@ -183,7 +183,7 @@ local chatBypass=false
 local bookMark=line(book,21,15,30,3,gold)
 local bookEyebrow=txt(book,21,21,298,16,"HARBOR  /  RESCUE",11,mint,true,Enum.Font.GothamMedium)
 local bookTitle=txt(book,21,40,308,30,"Rescue journal",24,cream,true,Enum.Font.GothamBlack)
-local close=button(book,354,20,65,48,"CLOSE",cream)
+local close=button(book,354,20,65,48,"CLOSE",cream);close.Modal=true
 local chatHint=txt(book,16,30,100,26,"Chat open",13,cream,true,Enum.Font.GothamMedium)
 chatHint.Name="JournalChatHint"
 chatHint.Visible=false

@@ -52,7 +52,7 @@ local panel=frame(gui,0,0,420,480,mid,16);panel.Name="FastTravelModal"
 panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5);panel.Active=true;panel.Visible=false
 make(panel,"UIStroke",{Color=gold,Transparency=.35,Thickness=1.5})
 local title=txt(panel,16,10,276,38,"FAST TRAVEL",23,gold,true)
-local close=button(panel,350,8,46,44,"X",gold);close.Name="FastTravelClose"
+local close=button(panel,350,8,46,44,"X",gold);close.Name="FastTravelClose";close.Modal=true
 local description=txt(panel,16,56,388,52,"Only travel to areas already unlocked through their portals. Free portals always stay available.",13,cream,true)
 local list=make(panel,"ScrollingFrame",{Name="Destinations",Position=U(12,116),Size=U(396,295),
     CanvasSize=U(0,0),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=5,
