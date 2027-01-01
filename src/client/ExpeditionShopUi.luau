@@ -79,6 +79,34 @@ end
 local function icon(c,p,x,y,id)
  local item=supported[id]; local color=c.hex(item.color)
  local box=c.frame(p,x,y,49,48,c.ink,8)
+ -- The owned PetClient render path supplies the shared theme. Legacy direct
+ -- route fixtures may use the original lightweight graphic below.
+ local T=c.harborTheme
+ if T then
+  box.BackgroundColor3=Color3.fromHex("FFFFFF")
+  T.gradient(box,"405E76","1C3046",90);T.rim(box,T.Palette.ink,2)
+  local function shape(x,y,w,h,col,rad,rot) return T.outlined(box,x,y,w,h,col,rad,rot,T.Palette.ink) end
+  local function paint(x,y,w,h,col,rad,rot) return T.shape(box,x,y,w,h,col,rad,rot) end
+  local tint=item.color
+  if item.slot=="trail" then
+   shape(.19,.32,.66,.15,tint,.36,-24);shape(.27,.60,.58,.13,tint,.36,-24)
+   paint(.29,.34,.35,.035,"FFFDF1",.5,-24)
+  elseif item.slot=="charm" then
+   shape(.37,.25,.27,.57,tint,.12);shape(.29,.13,.43,.22,"FFF3B0",.12)
+   paint(.39,.38,.23,.08,"FFFFFF",.4);shape(.27,.76,.47,.12,tint,.3)
+  elseif item.slot=="crest" then
+   shape(.14,.40,.32,.32,tint,.08,45);shape(.43,.20,.36,.50,"B3A0FF",.08,45)
+   paint(.48,.25,.14,.10,"FFFDF1",.3,45)
+  elseif item.slot=="badge" then
+   shape(.20,.18,.60,.60,tint,.19);shape(.32,.30,.36,.36,"265A9D",.15)
+   paint(.26,.24,.34,.06,"E7F5FF",.4)
+  else
+   shape(.23,.17,.54,.50,tint,.30);shape(.43,.58,.14,.20,tint,.10)
+   paint(.32,.24,.26,.06,"FFFDF1",.4)
+  end
+  paint(.15,.89,.70,.035,T.Palette.foam,.5)
+  return
+ end
  c.stripe(box,5,42,39,2,color)
  -- Graphic category glyph, not a claim this is the actual 3D item.
  if item.slot=="trail" then
@@ -101,13 +129,17 @@ function M.render(c,card,label,action)
  local hasAction=items[1] and (M.owned(s,items[1].id) or M.buy(s,items[1].id))
  if not hasAction then
   local intro=card(78,c.gold)
-  label(intro,12,5,w-24,26,"Harbor shop / wardrobe",19,c.gold,true)
-  label(intro,12,31,w-24,43,"Spend earned Credits or Gems. Buy once, then choose what to wear. One per slot; visible on your avatar.",12,c.cream,false)
+  local tx=12
+  if c.harborTheme and w>=420 then local i=c.harborTheme.icon(intro,"shop");i.Position=UDim2.fromOffset(10,9);i.Size=UDim2.fromOffset(54,54);tx=72 end
+  label(intro,tx,5,w-tx-12,26,"Harbor shop / wardrobe",19,c.gold,true)
+  label(intro,tx,31,w-tx-12,43,"Spend earned Credits or Gems. Buy once, then choose what to wear. One per slot; visible on your avatar.",12,c.cream,false)
  end
  -- Fast Travel is a separate optional platform pass, never an earned-item grant.
  local travel=card(154,c.mint); travel.Name="FastTravelStoreCard"
- label(travel,12,5,w-24,26,"Fast Travel Pass",18,c.gold,true)
- label(travel,12,32,w-24,64,"Optional game pass. Travel only to areas already earned through their portals. Review availability and actual price separately.",12,c.cream,false)
+ local tx=12
+ if c.harborTheme and w>=420 then local i=c.harborTheme.icon(travel,"travel");i.Position=UDim2.fromOffset(10,10);i.Size=UDim2.fromOffset(54,54);tx=72 end
+ label(travel,tx,5,w-tx-12,26,"Fast Travel Pass",18,c.gold,true)
+ label(travel,tx,32,w-tx-12,64,"Optional game pass. Travel only to areas already earned through their portals. Review availability and actual price separately.",12,c.cream,false)
  action(travel,12,103,w-24,44,"OPEN FAST TRAVEL PASS","FastTravelStoreOpen",true,function()
   local players=game:GetService("Players")
   local pg=players.LocalPlayer and players.LocalPlayer:FindFirstChild("PlayerGui")

@@ -60,9 +60,10 @@ local function build(id,route)
     gui.Name="Later District Bank";gui.Size=UDim2.fromOffset(190,48);gui.MaxDistance=120;gui.AlwaysOnTop=false;gui.Parent=post
     local label=Instance.new("TextLabel")
     label.Size=UDim2.fromScale(1,1);label.TextScaled=true;label.Text="BANK FLOCK HERE"
-    label.Font=Enum.Font.GothamBold;label.TextColor3=tint;label.BackgroundColor3=Color3.fromHex("263348")
+    label.Font=Enum.Font.FredokaOne;label.TextStrokeColor3=Color3.fromHex("291B24");label.TextStrokeTransparency=.12;label.TextColor3=tint;label.BackgroundColor3=Color3.fromHex("263348")
     label.BackgroundTransparency=.12;label.Parent=gui
     local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,12);corner.Parent=label
+    local rim=Instance.new("UIStroke");rim.Name="HarborLabelRim";rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;rim.Color=tint;rim.Thickness=2;rim.Parent=label
 end
 local last=0
 local conn=Run.Heartbeat:Connect(function()

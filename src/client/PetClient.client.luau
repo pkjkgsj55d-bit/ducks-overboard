@@ -19,6 +19,7 @@ local hasHub,Hub=pcall(function() return require(Shared.MapExpansionPolicy) end)
 local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
 local Art=require(script.Parent:WaitForChild("PetUiArt"))
 local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local Inventory=require(script.Parent:WaitForChild("PetUiInventory"))
 local function creditLabel(id,tier,compact)
     local bps=type(CarryCredit.speciesBps)=="function" and CarryCredit.speciesBps(id,tier or "Normal")
@@ -36,7 +37,8 @@ local function listen(signal,callback)
     table.insert(connections,c)
     return c
 end
--- Original marine expedition visual system. One style, rarity accents used sparingly.
+-- Original harbor cartoon theme. Bright surfaces, dark stroke and foam caps;
+-- retain existing rarity/state colors and native action hitboxes.
 local hex=Color3.fromHex
 local ink,mid,cream,gold,mint,red=hex("091722"),hex("153442"),hex("FFF4D7"),hex("EBC27A"),hex("8CE8DA"),hex("FF8E81")
 local muted=hex("B1C7C9")
@@ -61,7 +63,10 @@ local function frame(parent,x,y,w,h,color,r)
     return rounded(make(parent,"Frame",{Position=U(x,y),Size=U(w,h),BackgroundColor3=color,BorderSizePixel=0}),r)
 end
 local function text(parent,x,y,w,h,str,size,color,left,font)
-    return make(parent,"TextLabel",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=size,TextColor3=color or cream,BackgroundTransparency=1,TextWrapped=true,Font=font or Enum.Font.GothamBold,TextXAlignment=if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center})
+    local heading=(font==Enum.Font.FredokaOne or size>=18)
+    return make(parent,"TextLabel",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=size,TextColor3=color or cream,BackgroundTransparency=1,TextWrapped=true,
+        Font=font or Enum.Font.GothamBold,TextStrokeColor3=hex(Rail.Palette.ink),TextStrokeTransparency=if heading then .16 else 1,
+        TextXAlignment=if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center})
 end
 local activeTweens=setmetatable({},{__mode="k"})
 local function ease(target,time,props,style)
@@ -76,10 +81,17 @@ local function ease(target,time,props,style)
     tween:Play()
 end
 local function button(parent,x,y,w,h,str,bg)
-    local b=rounded(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=14,TextColor3=ink,BackgroundColor3=bg or cream,BorderSizePixel=0,TextWrapped=true,Font=Enum.Font.FredokaOne,Selectable=true,AutoButtonColor=false}),10)
-    local g=gradient(b,Color3.new(1,1,1),hex("B4C0B9"),105)
-    local bevel=edge(b,hex("FFE6AD"),.54,1)
-    local st=edge(b,cream,.72)
+    -- The root launchers are decorated separately by the frozen HarborRail.
+    local launcher=parent:IsA("ScreenGui") and (str=="COMPANIONS" or str=="SHOP")
+    local b=rounded(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=14,TextColor3=if launcher then ink else cream,BackgroundColor3=bg or cream,BorderSizePixel=0,TextWrapped=true,Font=Enum.Font.FredokaOne,Selectable=true,AutoButtonColor=false,
+        TextStrokeColor3=hex(Rail.Palette.ink),TextStrokeTransparency=if launcher then 1 else 0}),10)
+    if launcher then gradient(b,Color3.new(1,1,1),hex("B4C0B9"),105);edge(b,hex("FFE6AD"),.54,1) else
+        local bevel=Rail.rim(b,Rail.Palette.ink,2.5);bevel.Name="HarborButtonRim";bevel.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        -- Tint only the decorative child, never the direct white action text.
+        local gloss=Rail.shape(b,.08,.06,.84,.10,"FFFFFF",.5);gloss.Name="HarborGloss";gloss.BackgroundTransparency=.42
+        Rail.gradient(gloss,"FFFFFF","B8C8DF",90)
+    end
+    local st=edge(b,cream,.72,1.25)
     local scale=if parent:IsA("ScreenGui") then nil else make(b,"UIScale",{Scale=1})
     b.MouseEnter:Connect(function() if scale then ease(scale,.12,{Scale=1.025}) end; ease(st,.16,{Transparency=.25}) end)
     b.MouseLeave:Connect(function() if scale then ease(scale,.13,{Scale=1}) end; ease(st,.16,{Transparency=.72}) end)
@@ -90,9 +102,11 @@ local function button(parent,x,y,w,h,str,bg)
     return b
 end
 local function glass(parent,x,y,w,h)
-    local p=frame(parent,x,y,w,h,mid,16)
-    gradient(p,hex("244752"),hex("0A1B2A"),112)
-    edge(p,hex("E9C083"),.46,1)
+    -- White base avoids multiplying a colored gradient by a dark RGB panel.
+    local p=frame(parent,x,y,w,h,Color3.new(1,1,1),16)
+    Rail.gradient(p,"377A97","143047",112)
+    local rim=Rail.rim(p,Rail.Palette.ink,2.8);rim.Name="HarborSurfaceRim"
+    edge(p,hex(Rail.Palette.spray),.42,1)
     return p
 end
 local function stripe(parent,x,y,w,h,c)
@@ -103,6 +117,10 @@ local openBtn=button(gui,0,0,132,56,"COMPANIONS",gold)
 openBtn.AnchorPoint=Vector2.new(1,0)
 openBtn.Position=UDim2.new(1,-12,0,151)
 local dockScale=make(openBtn,"UIScale",{Scale=1})
+openBtn.Name="HarborPetsButton"
+local shopBtn=button(gui,0,0,76,46,"SHOP",gold);shopBtn.Name="HarborShopButton"
+local petRail,shopRail=Rail.decorate(openBtn,"pets",player),Rail.decorate(shopBtn,"shop",player)
+Rail.label(petRail,"Pets");Rail.label(shopRail,"Shop")
 local skillDock=glass(gui,0,0,370,126)
 skillDock.AnchorPoint=Vector2.new(.5,1)
 skillDock.Position=UDim2.new(.5,0,1,-16)
@@ -405,7 +423,7 @@ local function row(height,order,accentColor)
     r.Size=UDim2.new(1,-5,0,height)
     r.LayoutOrder=order
     r.ClipsDescendants=true
-    if accentColor then stripe(r,0,13,3,height-26,accentColor) end
+    if accentColor then stripe(r,1,13,4,height-26,accentColor) end
     return r
 end
 local function mount(viewport,id,animated,aspectHint,variant)
@@ -436,9 +454,10 @@ local function rarityColor(pet)
     return hex("BFEAD1")
 end
 local function eggArt(parent,egg,c,x,y,w,h)
-    local inset=frame(parent,x,y,w,h,hex("081B2A"),12)
-    gradient(inset,c:Lerp(ink,.88),ink,120)
-    edge(inset,c,.48)
+    local inset=frame(parent,x,y,w,h,Color3.new(1,1,1),12)
+    gradient(inset,c:Lerp(hex("8ECFE7"),.55),hex("2E546F"),120)
+    local rim=Rail.rim(inset,Rail.Palette.ink,2);rim.Name="HarborPortraitRim"
+    edge(inset,c,.28)
     Art.portrait(inset,w,h,c,egg.id=="rift")
     local view=make(inset,"ViewportFrame",{Position=U(0,0),Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Ambient=hex("9CB6D4"),LightColor=hex("FFF2D2"),LightDirection=Vector3.new(-1,-1,-.8)})
     local world=make(view,"WorldModel",{})
@@ -663,7 +682,7 @@ local function refreshRows()
             fuse.Name="FuseStack"..i
             fuse.Active=canFuse~=nil
             fuse.Selectable=canFuse~=nil
-            if not canFuse then fuse.TextColor3=cream end
+            if not canFuse then fuse.TextColor3=muted end
             fuse.Activated:Connect(function() openConfirm(key) end)
         end
         if #keys==0 then
@@ -761,7 +780,7 @@ refreshHero=function()
     heroEquip=b
     b.Selectable=if isV2 then stack~=nil and Inventory.add(state,selectedStack)~=nil else count>0 and not equipped
     b.Active=b.Selectable
-    if count==0 then b.TextColor3=cream end
+    if count==0 then b.TextColor3=muted end
     b.Activated:Connect(function()
         if Inventory.v2(state) then
             local slots,reason=Inventory.add(state,selectedStack)
@@ -798,7 +817,7 @@ setTab=function(value)
     for _,entry in ipairs({{eggsTab,"Eggs"},{collectionTab,"Collection"},{teamTab,"Team"},{expeditionTab,"Expedition"},{previewTab,"Preview"}}) do
         local active=tab==entry[2] or (tab=="Stacks" and entry[2]=="Collection")
         entry[1].BackgroundColor3=if active then gold else hex("294B55")
-        entry[1].TextColor3=if active then ink else cream
+        entry[1].TextColor3=if active then cream else muted
     end
     sectionTitle.Text=if tab=="Eggs" then "Current or base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" elseif tab=="Expedition" then "PRACTICE / Earned expedition rewards" else "Studio only  /  Cinematics and skill practice"
     expeditionBalance()
@@ -819,7 +838,7 @@ end
 local function toggle(forceOpen)
     if skip.Visible then return end
     local show=if forceOpen~=nil then forceOpen else not panel.Visible
-    if show and player:GetAttribute("LocalUpgradeOpen")==true then return end
+    if show and (player:GetAttribute("LocalUpgradeOpen")==true or not Rail.characterReady(player) or Rail.transitionBusy(player,gui.Parent)) then return end
     if show then
         if reveal.Visible and clearReveal then clearReveal() end
         if not panel.Visible then
@@ -848,9 +867,13 @@ listen(player:GetAttributeChangedSignal("LocalRescueJournalOpen"),function()
     end
 end)
 openBtn.Activated:Connect(function()
-    if player:GetAttribute("LocalUpgradeOpen")==true then return end
+    if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible then return end
     if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
     toggle()
+end)
+shopBtn.Activated:Connect(function()
+    if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible or not Shop.available(state) or not Expedition.available(state) then return end
+    expeditionMode="Shop";setTab("Expedition");toggle(true)
 end)
 close.Activated:Connect(function() toggle(false) end)
 eggsTab.Activated:Connect(function() setTab("Eggs") end)
@@ -960,8 +983,11 @@ end,false,Enum.KeyCode.T,Enum.KeyCode.ButtonL2)
 listen(Inputs.InputBegan,function(input,processed)
     if processed or Inputs:GetFocusedTextBox() then return end
     if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
-        if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
-        toggle()
+        if panel.Visible then toggle(false)
+        elseif not Rail.blocked(player,gui.Parent) and not skip.Visible and not reveal.Visible then
+            if ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
+            toggle(true)
+        end
     end
     if Run:IsStudio() and input.KeyCode==Enum.KeyCode.F8 then
         toggle(true); setTab("Preview")
@@ -1051,7 +1077,8 @@ local function resize()
     unequip.Position=U(30+settingsW+2*fw,footerY); unequip.Size=U(fw,44)
     panelScale.Scale=panelTarget
     local scale=math.clamp(math.min((v.X-22)/396,if compact then .90 else v.Y/620),.56,1)
-    dockScale.Scale=scale
+    dockScale.Scale=1
+    Rail.place(petRail,v.X,v.Y);Rail.place(shopRail,v.X,v.Y)
     skillScale.Scale=scale
     noticeScale.Scale=scale
     skipScale.Scale=scale
@@ -1228,7 +1255,7 @@ local function render()
         equipReveal.Selectable=ready==true
         if justReady and revealPersistent and GuiService.SelectedObject==laterReveal and Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=equipReveal end
         equipReveal.BackgroundColor3=if ready then gold else hex("514461")
-        equipReveal.TextColor3=if ready then ink else cream
+        equipReveal.TextColor3=if ready then cream else muted
         equipReveal.Text=if ready then (if isV2 then "ADD TO TEAM" else "EQUIP COMPANION") elseif isV2 and reason=="Team full" then "TEAM FULL" elseif isV2 and reason=="No free copy" then "ALREADY EQUIPPED" else "Preparing companion…"
         equipProgress.Visible=not ready and t<equipReadyAt
         equipProgress.Size=UDim2.new(math.clamp(1-(equipReadyAt-t)/1.3,0,1),0,0,3)
@@ -1242,25 +1269,31 @@ local function render()
             heroEquip.Selectable=ready
             heroEquip.Text=if ready then "ADD" elseif reason=="Team full" then "FULL" elseif reason=="No free copy" then "NO FREE" else "WAIT"
             heroEquip.BackgroundColor3=if ready then gold else hex("415660")
-            heroEquip.TextColor3=if ready then ink else cream
+            heroEquip.TextColor3=if ready then cream else muted
         elseif state.equipped~=selectedPet then
             local ready=Policy.canEquip(t,hatchSafeAt,selectedPet,state.owned or {})
             heroEquip.Active=ready
             heroEquip.Selectable=ready
             heroEquip.Text=if ready then "EQUIP" else "PREPARING…"
             heroEquip.BackgroundColor3=if ready then gold else hex("415660")
-            heroEquip.TextColor3=if ready then ink else cream
+            heroEquip.TextColor3=if ready then cream else muted
         end
     end
     local saved=(player:GetAttribute("Saved") or 0)>0
     local step=Policy.firstStep(saved,ownedCount(),state.equipped,firstSkillDone)
-    openBtn.Size=if received and step=="rescue" then U(78,44) else U(132,56)
+    -- CharacterRemoving can arrive after the wrapper has detached. Clear
+    -- only this invalid menu; ordinary hatch controls and close remain live.
+    if panel.Visible and (not Rail.characterReady(player) or Rail.transitionBusy(player,gui.Parent)) then closePanel() end
+    local railVisible=not panel.Visible and not skip.Visible and not reveal.Visible and not Rail.blocked(player,gui.Parent)
+    openBtn.Visible=railVisible;shopBtn.Visible=railVisible
+    Rail.available(petRail,railVisible)
+    local shopReady=Shop.available(state) and Expedition.available(state)
+    Rail.available(shopRail,railVisible and shopReady)
+    Rail.badge(shopRail,if shopReady then nil else "WAIT")
+    Rail.label(petRail,if received and step=="equip" then "Equip" else "Pets")
     if saved and not invited then
         invited=true
-        if ownedCount()==0 and not player:GetAttribute("LowFX") then
-            ease(openBtn,.2,{BackgroundColor3=cream})
-            task.delay(.28,function() if openBtn.Parent then ease(openBtn,.35,{BackgroundColor3=gold}) end end)
-        end
+
     end
     openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
     if panel.Visible then
@@ -1293,7 +1326,7 @@ local function render()
         local pos=Inputs:GetMouseLocation()-inset
         local over=false
         for _,obj in player.PlayerGui:GetGuiObjectsAtPosition(pos.X,pos.Y) do
-            if obj:IsDescendantOf(gui) and (obj:IsDescendantOf(skillDock) or obj:IsDescendantOf(openBtn) or obj:IsDescendantOf(reveal)) then over=true; break end
+            if obj:IsDescendantOf(gui) and (obj:IsDescendantOf(skillDock) or obj:IsDescendantOf(openBtn) or obj:IsDescendantOf(shopBtn) or obj:IsDescendantOf(reveal)) then over=true; break end
         end
         if not over then lastMouseAim=aim(false) end
     end
@@ -1319,7 +1352,7 @@ local function render()
         item.distance.Text=label
         item.distance.TextColor3=if afford then mint else cream
         item.button.BackgroundColor3=if afford then item.accent else hex("334D60")
-        item.button.TextColor3=if afford then ink else cream
+        item.button.TextColor3=if afford then cream else muted
     end
     local id=activeId()
     local pet=Catalog.Pets[id]

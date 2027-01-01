@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
 local P=require(Rep:WaitForChild("Shared"):WaitForChild("PierDash"))
 local Config=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local board=Rep:WaitForChild("PierDash")
@@ -55,6 +56,7 @@ local function text(parent,y,height,size,font,color)
     l.BackgroundTransparency=1
     l.Position,l.Size=UDim2.new(0,8,0,y),UDim2.new(1,-16,0,height)
     l.TextSize,l.Font,l.TextColor3,l.TextWrapped=size,font,color,true
+    UI.label(l,size>=18)
     l.Text=""
     l.Parent=parent
     return l
@@ -67,6 +69,7 @@ local function card(parent)
     local corner=Instance.new("UICorner")
     corner.CornerRadius=UDim.new(0,12)
     corner.Parent=f
+    UI.card(f,"FFD847")
     return f
 end
 local sign=Instance.new("BillboardGui")
@@ -79,12 +82,17 @@ local detail=text(signCard,29,24,14,Enum.Font.GothamMedium,hex("CFE6F5"))
 local gui=Instance.new("ScreenGui")
 gui.Name,gui.ResetOnSpawn,gui.DisplayOrder="PierDash",false,2
 gui.Enabled=false
+gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 gui.Parent=player:WaitForChild("PlayerGui")
 local holder=Instance.new("Frame")
 holder.AnchorPoint=Vector2.new(0,.5)
 holder.Position,holder.Size=UDim2.new(0,12,.5,0),UDim2.fromOffset(182,58)
 holder.BackgroundTransparency=1
 holder.Parent=gui
+local fits=true
+local function resize() fits=UI.place(gui,holder,238,58).visible end
+local resizing=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+resize()
 local raceCard=card(holder)
 local timer=text(raceCard,5,26,22,Enum.Font.GothamBold,cream)
 local goal=text(raceCard,32,20,14,Enum.Font.GothamMedium,mint)
@@ -110,7 +118,7 @@ local function changed()
     end
     shownLeg=now
 end
-player:GetAttributeChangedSignal("DashLeg"):Connect(changed)
+local tracking=player:GetAttributeChangedSignal("DashLeg"):Connect(changed)
 changed()
 local places={"1st","2nd","3rd"}
 local wrote={}
@@ -133,7 +141,7 @@ local function signWords(t)
         write(detail,if record>0 then "Best here: "..P.clock(record).." by "..board:GetAttribute("RecordName") else "Stand here to race all four piers")
     end
 end
-Run.RenderStepped:Connect(function(dt)
+local drawing=Run.RenderStepped:Connect(function(dt)
     local t=workspace:GetServerTimeNow()
     local clock=os.clock()
     local low=player:GetAttribute("LowFX")==true
@@ -141,7 +149,7 @@ Run.RenderStepped:Connect(function(dt)
     if t>=nextWords then
         nextWords=t+.1
         signWords(t)
-        local busy=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
+        local busy=UI.blocked(player,gui,false) or not fits
         local over=now==0 and t<overUntil
         gui.Enabled=(now>0 or over) and not busy
         if now>0 then
@@ -175,4 +183,8 @@ Run.RenderStepped:Connect(function(dt)
             c.part.CFrame=c.rest*C(c.hinge*.85,0,0)*A(0,turn,0)*C(-c.hinge*.85,0,0)
         end
     end
+end)
+
+script.Destroying:Connect(function()
+    resizing:Disconnect();tracking:Disconnect();drawing:Disconnect();gui:Destroy();folder:Destroy()
 end)

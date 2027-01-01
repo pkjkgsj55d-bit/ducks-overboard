@@ -27,7 +27,10 @@ local function title(zone)
 end
 local U,S=UDim2.fromOffset,UDim2.fromScale
 local hex=Color3.fromHex
-local navy,mid,deep,teal,glass,gold,cream=hex("08162D"),hex("102D49"),hex("10243C"),hex("377E86"),hex("79D3C5"),hex("FFC46B"),hex("FFF4D8")
+-- Same palette as the early loader; no additional module/readiness dependency.
+local navy,mid,deep,teal,glass,gold,cream=hex("102239"),hex("1E648A"),hex("203F56"),hex("216C9C"),hex("83D5F6"),hex("FFC348"),hex("FFFDF5")
+local ink,shadow,foam,aqua,muted=hex("152338"),hex("0D2033"),hex("F1FBFF"),hex("3EC7DD"),hex("D5E6EC")
+local coral=hex("FF686C")
 local function make(parent,class,props)
     local v=Instance.new(class)
     for k,x in pairs(props) do v[k]=x end
@@ -66,8 +69,10 @@ local function warnLocal(reason,now)
     notice=make(pg,"ScreenGui",{Name="PortalTravelNotice",ResetOnSpawn=false,DisplayOrder=910,
         ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets,ClipToDeviceSafeArea=true})
     local f=box(notice,"MessageCard",deep,UDim2.new(.5,-140,.08,0),U(280,72),.12)
-    make(f,"UIStroke",{Color=gold,Thickness=1,Transparency=.2})
-    local heading=text(f,"MessageTitle",if reason=="failed" then "Travel cancelled" else "Arrival not confirmed",gold,15,Enum.Font.GothamBold)
+    make(f,"UIStroke",{Name="WarningRim",Color=ink,Thickness=3})
+    make(f,"UIGradient",{Color=ColorSequence.new(foam,glass),Rotation=90})
+    box(f,"WarningStripe",if reason=="failed" then coral else gold,S(0,.1),U(5,58),.5)
+    local heading=text(f,"MessageTitle",if reason=="failed" then "Travel cancelled" else "Arrival not confirmed",if reason=="failed" then coral else gold,15,Enum.Font.GothamBold)
     heading.Position,heading.Size=U(12,6),UDim2.new(1,-24,0,21)
     local msg=text(f,"Message",if reason=="failed" then "You can continue playing." else "The loading view closed. Try again if the area is missing.",cream,12)
     msg.Position,msg.Size=U(12,27),UDim2.new(1,-24,0,40)
@@ -78,35 +83,50 @@ local function show(now)
     clearNotice()
     gui=make(nil,"ScreenGui",{Name="PortalTravel",ResetOnSpawn=false,DisplayOrder=990,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,
         IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets,ClipToDeviceSafeArea=true})
-    local bg=box(gui,"OceanTransit",navy,S(0,0),S(1,1))
+    local bg=box(gui,"OceanTransit",mid,S(0,0),S(1,1))
     bg.Active=true
-    make(bg,"UIGradient",{Color=ColorSequence.new(navy,mid),Rotation=18})
+    make(bg,"UIGradient",{Color=ColorSequence.new(foam,glass),Rotation=18})
     local panel=box(bg,"Passport",deep,U(0,0),U(0,0),.07)
-    make(panel,"UIStroke",{Color=teal,Thickness=1,Transparency=.3})
+    make(panel,"UIStroke",{Name="CollectibleRim",Color=ink,Thickness=3})
+    make(panel,"UIGradient",{Color=ColorSequence.new(foam,glass),Rotation=90})
+    local foamCap=box(panel,"FoamCap",foam,U(12,3),UDim2.new(1,-24,0,2),.5)
+    foamCap.BackgroundTransparency=.42
     local art=box(panel,"PortalArt",mid,U(0,0),U(0,0),.06)
     art.ClipsDescendants=true
+    make(art,"UIStroke",{Name="ArtRim",Color=ink,Thickness=3})
     make(art,"UIGradient",{Color=ColorSequence.new(hex("153D54"),hex("3A707B")),Rotation=78})
     box(art,"SkyLight",gold,S(.68,.07),S(.23,.23),.5)
     box(art,"Water",hex("16475D"),S(0,.52),S(1,.48))
     box(art,"Wave",glass,S(-.05,.59),S(.82,.025),.5,-4)
     box(art,"Pier",hex("9B755A"),S(.1,.82),S(.8,.20),.14)
     local arch=box(art,"PortalArch",gold,S(.33,.08),S(.34,.69),.22)
-    local lit=box(arch,"PortalInterior",teal,S(.09,.075),S(.82,.85),.23)
+    make(arch,"UIStroke",{Color=ink,Thickness=3})
+    local lit=box(arch,"PortalInterior",aqua,S(.09,.075),S(.82,.85),.23)
     make(lit,"UIGradient",{Color=ColorSequence.new(hex("B2FFEC"),hex("36758B")),Rotation=60})
     box(art,"PortalFoot",hex("E6B75D"),S(.28,.80),S(.44,.06),.3)
     -- Fixed original shapes, no external art downloads or artificial load percentage.
     local cap=text(panel,"Eyebrow","DUCKS OVERBOARD!   /   WORLD TRAVEL",glass,12,Enum.Font.GothamBold)
     local heading=text(panel,"Destination",title(state.zone),cream,29,Enum.Font.GothamBlack)
+    heading.TextStrokeColor3=ink; heading.TextStrokeTransparency=.12
     local card=box(panel,"StatusCard",navy,U(0,0),U(0,0),.12)
-    spinner=box(card,"CompassSpinner",teal,U(12,14),U(24,24),.5)
+    make(card,"UIStroke",{Name="StatusRim",Color=ink,Thickness=2})
+    make(card,"UIGradient",{Color=ColorSequence.new(foam,glass),Rotation=90})
+    box(card,"LowerLip",shadow,UDim2.new(0,8,1,-4),UDim2.new(1,-16,0,3),.5)
+    spinner=box(card,"CompassSpinner",aqua,U(12,14),U(24,24),.5)
+    make(spinner,"UIStroke",{Color=ink,Thickness=2})
     box(spinner,"Needle",gold,S(.43,.04),S(.14,.45),.5)
     status=text(card,"Status","Portal accepted",cream,15,Enum.Font.GothamBold)
-    detail=text(card,"Detail","Awaiting server arrival",glass,12)
+    detail=text(card,"Detail","Awaiting server arrival",muted,12)
     stages={}
-    for i=1,3 do stages[i]=box(panel,"Stage"..i,teal,U(0,0),U(0,0),.5) end
+    for i=1,3 do
+        stages[i]=box(panel,"Stage"..i,glass,U(0,0),U(0,0),.5)
+        make(stages[i],"UIStroke",{Color=ink,Thickness=1})
+    end
     skip=make(panel,"TextButton",{Name="HideWaiting",Text="SHOW GAME WHILE WAITING",Font=Enum.Font.GothamBold,TextSize=13,
-        TextColor3=cream,BackgroundColor3=mid,BorderSizePixel=0,AutoButtonColor=true,Visible=false,Selectable=true})
+        TextColor3=ink,BackgroundColor3=aqua,BorderSizePixel=0,AutoButtonColor=true,Visible=false,Selectable=true})
     make(skip,"UICorner",{CornerRadius=UDim.new(0,10)})
+    make(skip,"UIStroke",{Name="ActionRim",Color=ink,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+    make(skip,"UIGradient",{Color=ColorSequence.new(foam,hex("D5E6EC")),Rotation=90})
     local function layout()
         if not gui then return end
         local v=gui.AbsoluteSize
@@ -203,7 +223,7 @@ local function poll(force,dt)
     status.Text=if arrived then "Arriving" else "Portal accepted"
     detail.Text=if arrived then "Waiting for local deck" else "Awaiting server arrival"
     local flags={true,arrived,good and ready==true}
-    for i,m in ipairs(stages) do m.BackgroundColor3=if flags[i] then gold else teal end
+    for i,m in ipairs(stages) do m.BackgroundColor3=if flags[i] then gold else glass end
     skip.Visible=P.canHide(state,now)
     if skip.Visible and Input.GamepadEnabled and not selection then
         selection={previous=GuiService.SelectedObject}

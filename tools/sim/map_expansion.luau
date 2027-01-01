@@ -42,6 +42,23 @@ for _,p in ipairs(root:GetDescendants()) do
     end
 end
 check(parts==root:GetAttribute("GeometryParts") and parts<1400,"bounded part budget")
+local signs=0
+for _,d in ipairs(root:GetDescendants()) do
+    if d:IsA("BillboardGui") and d.Name=="Wayfinding" then
+        signs+=1
+        local box=d:FindFirstChildOfClass("Frame")
+        local count=0
+        check(not d.AlwaysOnTop and box:FindFirstChildOfClass("UIStroke").Thickness==2,"actual sign visibility and rim")
+        for _,word in ipairs(box:GetChildren()) do
+            if word:IsA("TextLabel") then
+                count+=1
+                check(word.TextScaled and word.Font==Enum.Font.FredokaOne and word.TextStrokeTransparency==.12 and #word.Text>0,"actual sign style and text")
+            end
+        end
+        check(count==2 and box:FindFirstChild("GateStatus"),"exact gate status contract")
+    end
+end
+check(signs>0,"actual generated district signs")
 check(walks==49 and solids==53,"25 islands (17 original + 8), 21 bridges (13 original + 8), two promenade spans, arrival plaza, four wade floors")
 -- Actual visible overlap correction, separate from the exact collision layer.
 -- Two boards meet at the exact seam rather than occupying the same footprint.

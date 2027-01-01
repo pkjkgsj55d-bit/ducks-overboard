@@ -76,7 +76,9 @@ end
 local U=UDim2.fromOffset
 local S=UDim2.fromScale
 local hex=Color3.fromHex
-local navy,mid,deep,teal,glass,gold,cream=hex("08162D"),hex("102D49"),hex("10243C"),hex("377E86"),hex("79D3C5"),hex("FFC46B"),hex("FFF4D8")
+-- Standalone palette: ReplicatedFirst must not wait for Shared to style the UI.
+local navy,mid,deep,teal,glass,gold,cream=hex("102239"),hex("1E648A"),hex("203F56"),hex("216C9C"),hex("83D5F6"),hex("FFC348"),hex("FFFDF5")
+local ink,shadow,foam,aqua,muted=hex("152338"),hex("0D2033"),hex("F1FBFF"),hex("3EC7DD"),hex("D5E6EC")
 local function frame(parent,name,color,pos,size,radius,rotation,alpha)
  local f=make(parent,"Frame",{Name=name,Position=pos,Size=size,BackgroundColor3=color,BackgroundTransparency=alpha or 0,BorderSizePixel=0,Rotation=rotation or 0})
  if radius then make(f,"UICorner",{CornerRadius=UDim.new(radius,0)}) end
@@ -128,9 +130,9 @@ end
 local function build()
  gui=make(nil,"ScreenGui",{Name="HarborLoading",ResetOnSpawn=false,DisplayOrder=1000,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,
   IgnoreGuiInset=true,ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets,ClipToDeviceSafeArea=true})
- local bg=frame(gui,"MidnightSea",navy,S(0,0),S(1,1))
+ local bg=frame(gui,"MidnightSea",mid,S(0,0),S(1,1))
  bg.Active=true
- make(bg,"UIGradient",{Color=ColorSequence.new(navy,mid),Rotation=18})
+ make(bg,"UIGradient",{Color=ColorSequence.new(foam,glass),Rotation=18})
  -- Original stylized harbor relief: gold sun, pier boards, lighthouse, duck and companion glints.
  local art=frame(bg,"HarborArt",mid,U(0,0),U(0,0),.04)
  art.ClipsDescendants=true
@@ -166,24 +168,33 @@ local function build()
  local shade=frame(art,"VioletCompanion",hex("9F99EA"),S(.62,.69),S(.13,.13),.18,14)
  make(shade,"UIGradient",{Color=ColorSequence.new(hex("D8C5FF"),hex("7063A1")),Rotation=80})
  line(art,"Glint",cream,.69,.66,.025,.025,45)
- make(art,"UIStroke",{Color=hex("79A8AA"),Thickness=1,Transparency=.35})
+ make(art,"UIStroke",{Name="ArtRim",Color=ink,Thickness=3})
  local content=frame(bg,"TitleAndStatus",navy,U(0,0),U(0,0),nil,nil,1)
  local eyebrow=label(content,"Eyebrow","HARBOR RESCUE  /  CREW ADVENTURE",glass,13,Enum.Font.GothamBold)
  local title=label(content,"GameTitle","DUCKS\nOVERBOARD!",cream,50,Enum.Font.GothamBlack)
+ title.TextStrokeColor3=ink; title.TextStrokeTransparency=.12
  local subtitle=label(content,"Subtitle","Save the flock. Bring the light back.",gold,17,Enum.Font.GothamMedium)
  local tip=label(content,"Tip","TIP  •  Bring rescued ducks home to repair the lighthouse.",glass,13)
  local card=frame(content,"StatusCard",deep,U(0,0),U(0,0),.12)
- make(card,"UIStroke",{Color=teal,Transparency=.22,Thickness=1})
- local spin=frame(card,"CompassSpinner",teal,U(14,12),U(24,24),.5)
+ make(card,"UIStroke",{Name="CollectibleRim",Color=ink,Thickness=3})
+ make(card,"UIGradient",{Color=ColorSequence.new(foam,glass),Rotation=90})
+ frame(card,"FoamCap",foam,U(14,3),UDim2.new(1,-28,0,2),.5,nil,.42)
+ frame(card,"LowerLip",shadow,UDim2.new(0,8,1,-5),UDim2.new(1,-16,0,3),.5)
+ local spin=frame(card,"CompassSpinner",aqua,U(14,12),U(24,24),.5)
+ make(spin,"UIStroke",{Color=ink,Thickness=2})
  frame(spin,"Needle",gold,S(.43,.04),S(.14,.45),.5)
  local status=label(card,"Status","Connecting to the harbor…",cream,15,Enum.Font.GothamBold)
- local detail=label(card,"Detail","Joining the experience",glass,12,Enum.Font.Gotham)
+ local detail=label(card,"Detail","Joining the experience",muted,12,Enum.Font.Gotham)
  local markers={}
- for i=1,3 do markers[i]=frame(card,"Stage"..i,teal,U(0,0),U(8,8),.5,nil,.60) end
- local skip=make(content,"TextButton",{Name="SkipLoading",Text="SHOW GAME WHILE LOADING",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=cream,
-  BackgroundColor3=mid,BorderSizePixel=0,AutoButtonColor=true,Visible=false,Selectable=true})
+ for i=1,3 do
+  markers[i]=frame(card,"Stage"..i,glass,U(0,0),U(8,8),.5,nil,.18)
+  make(markers[i],"UIStroke",{Color=ink,Thickness=1})
+ end
+ local skip=make(content,"TextButton",{Name="SkipLoading",Text="SHOW GAME WHILE LOADING",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=ink,
+  BackgroundColor3=aqua,BorderSizePixel=0,AutoButtonColor=true,Visible=false,Selectable=true})
  make(skip,"UICorner",{CornerRadius=UDim.new(0,10)})
- make(skip,"UIStroke",{Color=glass,Thickness=1,Transparency=.38})
+ make(skip,"UIStroke",{Name="ActionRim",Color=ink,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+ make(skip,"UIGradient",{Color=ColorSequence.new(foam,hex("D5E6EC")),Rotation=90})
  local function layout()
   if finished then return end
   local v=gui.AbsoluteSize
@@ -239,7 +250,10 @@ local function build()
   else status.Text="Finding your crew…"; detail.Text="Waiting for rescue profile" end
   if state.canSkip then detail.Text="Taking longer than usual" end
   local completed={state.engine,state.harbor,state.crew}
-  for i,m in ipairs(markers) do m.BackgroundTransparency=if completed[i] then 0 else .60 end
+  for i,m in ipairs(markers) do
+   m.BackgroundColor3=if completed[i] then gold else glass
+   m.BackgroundTransparency=if completed[i] then 0 else .18
+  end
   skip.Visible=state.canSkip
   if state.canSkip and Input.GamepadEnabled and not selected then
    selected=true; oldSelection=GuiService.SelectedObject

@@ -14,6 +14,7 @@ check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau'
 check('luau','tests/run.luau')
 check('luau','tests/pets.luau')
 check('luau','tests/expanded_rarity_ui.luau')
+check('luau','tests/harbor_rail.luau')
 check('luau','tests/carry_capacity.luau')
 check('luau','tests/landscape.luau')
 check('luau','tests/stamina.luau')

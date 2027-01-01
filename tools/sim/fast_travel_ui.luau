@@ -48,7 +48,8 @@ action.OnServerEvent:Connect(api.handle)
 local function client(pl,w,h)
     local ctx={player=pl}
     local f=assert(loadstring(SRC.FastTravelClient,"FastTravelClient"))
-    local e=envFor(ctx,"FastTravelClient",{Parent={}})
+    local moduleParent={};function moduleParent:WaitForChild(n) assert(SRC[n]);return {__mod=n,Parent=self} end
+    local e=envFor(ctx,"FastTravelClient",{Parent=moduleParent})
     e.os=table.clone(os);e.os.clock=function()return clock end
     setfenv(f,e);resume(coroutine.create(f),ctx)
     local gui=pl.PlayerGui.FastTravelGui;setSize(gui,w,h)

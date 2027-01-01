@@ -6,7 +6,19 @@ for i=1,5 do step(1/30) end local ctx={player=p} runScript("Sprint",ctx) setSize
 local C=loadstring(SRC.Config)() local docks=0
 local function go(x,z,limit) local t=0 while t<(limit or 20) do local q=r.Position local dx,dz=x-q.X,z-q.Z local d=math.sqrt(dx*dx+dz*dz) if d<.5 then break end raw[hu].p.MoveDirection=Vector3.new(dx/d,0,dz/d) local s=math.min(d,hu.WalkSpeed/30) local before=r.CFrame r.CFrame=CFrame.new(q.X+dx/d*s,9,q.Z+dz/d*s) local e=r.Position step(1/30) if math.abs(r.Position.X-e.X)+math.abs(r.Position.Z-e.Z)>2 then docks+=1 return t end t+=1/30 end raw[hu].p.MoveDirection=Vector3.zero return t end
 local function calm() while true do local d,eta=C.wave(clock,1) if not d and eta>12 then return end step(1/30) end end
-calm() local walk=go(0,-90) go(0,0) calm()
+calm() local walk=go(0,-90) go(0,0)
+assert((p:GetAttribute("Saved") or 0)>0,"first true physical bank missing")
+if not TOUCH then
+    for i=1,90 do step(1/30) end
+    local shown
+    for _,v in ipairs(p.PlayerGui.Sprint:GetChildren()) do
+        if v:IsA("TextLabel") and v.Text=="Shift to sprint  /  Ctrl for shift lock" and v.Visible then shown=v end
+    end
+    assert(shown,"first physical bank keyboard reminder not visible with exact readable copy")
+    local edge=shown:FindFirstChildOfClass("UIStroke")
+    assert(edge and edge.ApplyStrokeMode==Enum.ApplyStrokeMode.Border and shown.TextStrokeTransparency<1,"keyboard reminder distinct card/text outline")
+end
+calm()
 for i=1,60 do step(1/30) end calm()
 if TOUCH then for _,b in p.PlayerGui.Sprint:GetChildren() do if b:IsA("TextButton") and b.Text=="RUN" then print("run button visible",b.Visible) b.Activated:Fire() end end else keys.LeftShift=true end
 if not TOUCH then calm() end local t=go(0,-90) print(string.format("far island: walk %.1fs, sprint %.1fs, sent back %d times, bar shown %s",walk,t,docks,tostring(p.PlayerGui.Stamina.Enabled)))

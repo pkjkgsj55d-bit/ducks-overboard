@@ -6,6 +6,7 @@ local GuiService=game:GetService("GuiService")
 local Input=game:GetService("UserInputService")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local Dock=Rep:WaitForChild("Dock")
 local Action=Dock:WaitForChild("PetAction")
 local State=Dock:WaitForChild("PetState")
@@ -20,29 +21,49 @@ local function make(parent,kind,props)
 end
 local function round(o,r) make(o,"UICorner",{CornerRadius=UDim.new(0,r or 12)});return o end
 local function txt(parent,name,s,size,col)
+    local headline=size>=19
     return make(parent,"TextLabel",{Name=name,Text=s,TextSize=size,TextColor3=col or cream,BackgroundTransparency=1,
-        Font=Enum.Font.GothamBold,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left})
+        Font=if headline then Enum.Font.FredokaOne else Enum.Font.GothamBold,TextStrokeColor3=hex(Rail.Palette.ink),TextStrokeTransparency=if headline then .16 else 1,
+        TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left})
 end
 local function button(parent,name,s)
-    return round(make(parent,"TextButton",{Name=name,Text=s,TextSize=15,TextColor3=ink,BackgroundColor3=gold,BorderSizePixel=0,
-        TextWrapped=true,Font=Enum.Font.GothamBold,Selectable=true,AutoButtonColor=true}),10)
+    local launcher=name=="UpgradeButton"
+    local b=round(make(parent,"TextButton",{Name=name,Text=s,TextSize=15,TextColor3=if launcher then ink else cream,BackgroundColor3=gold,BorderSizePixel=0,
+        TextWrapped=true,Font=if launcher then Enum.Font.GothamBold else Enum.Font.FredokaOne,TextStrokeColor3=hex(Rail.Palette.ink),TextStrokeTransparency=if launcher then 1 else 0,
+        Selectable=true,AutoButtonColor=true}),10)
+    if not launcher then
+        local rim=Rail.rim(b,Rail.Palette.ink,2.5);rim.Name="HarborButtonRim";rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        local gloss=Rail.shape(b,.08,.06,.84,.10,"FFFFFF",.5);gloss.Name="HarborGloss";gloss.BackgroundTransparency=.42
+        Rail.gradient(gloss,"FFFFFF","B8C8DF",90)
+    end
+    return b
+end
+local function surface(o,major)
+    o.BackgroundColor3=Color3.new(1,1,1);Rail.gradient(o,"377A97","143047",112)
+    local rim=Rail.rim(o,Rail.Palette.ink,if major then 3 else 2);rim.Name="HarborSurfaceRim"
+    if major then
+        local header=Rail.shape(o,.025,.018,.95,.105,"FFFFFF",.22);header.Name="HarborHeaderBand"
+        Rail.gradient(header,"FF947B","CD3B50",90);Rail.rim(header,Rail.Palette.ink,1.5)
+        local coral=Rail.shape(o,.025,.006,.95,.024,Rail.Palette.coral,.45);coral.Name="HarborCoralRim"
+        local foam=Rail.shape(o,.035,.007,.93,.012,Rail.Palette.foam,.5);foam.Name="HarborFoamCap";Rail.rim(foam,Rail.Palette.spray,1)
+    end
 end
 local pg=player:WaitForChild("PlayerGui")
 local gui=make(pg,"ScreenGui",{Name="UpgradeGui",ResetOnSpawn=false,DisplayOrder=5,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,
     ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets})
 local open=button(gui,"UpgradeButton","UPGRADES")
 open.AnchorPoint=Vector2.new(1,0)
+local rail=Rail.decorate(open,"upgrades",player);Rail.label(rail,"Upgrades")
 local dim=make(gui,"Frame",{Name="UpgradeDim",Size=UDim2.fromScale(1,1),BackgroundColor3=ink,BackgroundTransparency=.28,
     BorderSizePixel=0,Active=true,Visible=false})
 local panel=round(make(gui,"Frame",{Name="UpgradeModal",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
     BackgroundColor3=mid,BorderSizePixel=0,Active=true,Visible=false}),16)
-make(panel,"UIGradient",{Color=ColorSequence.new(hex("244752"),hex("0A1B2A")),Rotation=112})
-make(panel,"UIStroke",{Color=gold,Transparency=.35,Thickness=1.5})
-local title=txt(panel,"UpgradeTitle","UPGRADES",23,gold)
+surface(panel,true)
+local title=txt(panel,"UpgradeTitle","UPGRADES",23,cream)
 local close=button(panel,"UpgradeClose","X");close.Modal=true
 local scroll=make(panel,"ScrollingFrame",{Name="UpgradeScroll",BackgroundTransparency=1,BorderSizePixel=0,
     Selectable=true,ScrollBarThickness=4,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,CanvasSize=U(0,248)})
-local card=round(make(scroll,"Frame",{Name="CarryCard",BackgroundColor3=ink,BorderSizePixel=0}),12)
+local card=round(make(scroll,"Frame",{Name="CarryCard",BackgroundColor3=ink,BorderSizePixel=0}),12);surface(card,false)
 local heading=txt(card,"CarryTitle","CARRY CAPACITY",20,mint)
 local level=txt(card,"CarryLevel","Loading level...",14,gold)
 local current=txt(card,"CarryCurrent","Current capacity: —",19,cream)
@@ -80,7 +101,7 @@ end
 local function blocked()
     local lookout=pg:FindFirstChild("Lookout")
     local transition=player:GetAttribute("PortalTransition")
-    return (data~=nil and data.skillActive) or player:GetAttribute("MapTransitActive")==true or (type(transition)=="string" and transition:find("|loading|",1,true)~=nil) or player:GetAttribute("SecretObbyActive")==true
+    return not Rail.characterReady(player) or (data~=nil and data.skillActive) or player:GetAttribute("MapTransitActive")==true or (type(transition)=="string" and transition:find("|loading|",1,true)~=nil) or player:GetAttribute("SecretObbyActive")==true
         or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
         or player:GetAttribute("LocalFastTravelOpen")==true or pg:FindFirstChild("HatchCinema")~=nil
         or pg:FindFirstChild("HarborLoading")~=nil or pg:FindFirstChild("PortalTravel")~=nil
@@ -88,7 +109,7 @@ local function blocked()
 end
 local function active(b,on)
     b.Active=on;b.Selectable=on;b.AutoButtonColor=on
-    b.BackgroundColor3=if on then gold else mid;b.TextColor3=if on then ink else muted
+    b.BackgroundColor3=if on then gold else mid;b.TextColor3=if on then cream else muted
 end
 local function render()
     local busy=os.clock()<pendingUntil
@@ -138,18 +159,7 @@ local function layout()
     status.Position=U(12,height-94);status.Size=U(width-24,38)
     refresh.Position=U(12,height-50);refresh.Size=U(86,44)
     buy.Position=U(104,height-50);buy.Size=U(width-116,44)
-    -- Narrow and short screens share the companion row without competing
-    -- with the right-side travel/physical sprint controls below it.
-    local offset,y=-12,260
-    if h<410 and w>=h then
-        offset,y=-182,151 -- leave sprint/lock space in short landscape
-    elseif w<372 and h>=470 then
-        offset,y=-146,151 -- before the compact centered weather row
-    elseif w<h and h<=520 then
-        offset,y=-146,207 -- beside travel, above portrait RUN/LOCK
-    end
-    open.Size=U(106,44)
-    open.Position=UDim2.new(1,offset,0,y)
+    Rail.place(rail,w,h)
 end
 local function hide()
     if not panel.Visible then return end
@@ -163,14 +173,14 @@ local function sync()
     local deny=blocked()
     gui.DisplayOrder=if deny then 4 else 5
     if deny then hide() end
-    open.Visible=not deny and not panel.Visible
+    open.Visible=not deny and not panel.Visible and not Rail.blocked(player,pg)
 end
 local function requestState()
     if blocked() or os.clock()-requestAt<.35 then return end
     requestAt=os.clock();Action:FireServer("State");return true
 end
 open.Activated:Connect(function()
-    if blocked() then return end
+    if blocked() or Rail.blocked(player,pg) then return end
     lastFocus=GuiService.SelectedObject;panel.Visible=true;dim.Visible=true
     player:SetAttribute("LocalUpgradeOpen",true)
     scroll.CanvasPosition=Vector2.zero;layout();render();sync();GuiService.SelectedObject=close

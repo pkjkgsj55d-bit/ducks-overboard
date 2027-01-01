@@ -4,6 +4,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
 local Layout=require(script.Parent:WaitForChild("HudLayout"))
 local Presentation=require(script.Parent:WaitForChild("WeatherPresentation"))
 local Shared=Rep:WaitForChild("Shared")
@@ -31,7 +32,7 @@ local card=make(gui,"Frame",{
 })
 make(card,"UICorner",{CornerRadius=UDim.new(0,10)})
 local scale=make(card,"UIScale",{Scale=1})
-local edge=make(card,"UIStroke",{Color=Color3.fromHex("6B91B2"),Thickness=1,Transparency=.3})
+local edge=UI.card(card,"86DFF1")
 local emblem=make(card,"Frame",{
     Position=UDim2.fromOffset(13,10),Size=UDim2.fromOffset(16,16),
     BorderSizePixel=0,Rotation=45,BackgroundColor3=Color3.fromHex("B8B8FF"),
@@ -47,7 +48,9 @@ local caption=make(card,"TextLabel",{
     BackgroundTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,
     Font=Enum.Font.Gotham,TextSize=11,TextColor3=Color3.fromHex("B8C8D5"),Text="",
 })
+UI.label(title,true);UI.label(caption,false)
 local fits=true
+local slimeFits=true
 -- A dedicated alert laid out inside the game's safe area. On desktop keep the
 -- left chat lane and the middle mission card free. Phones reuse the HUD slot.
 local lime=Color3.fromHex("CBFF54")
@@ -79,6 +82,7 @@ local function alertText(name,str,x,y,w,h,size,color)
     })
 end
 local mascot=blob(banner,"Jelly",jade,14,21,55,45,22)
+local mascotScale=make(mascot,"UIScale",{Scale=1})
 blob(mascot,"Tuft",lime,15,-8,25,20,10)
 blob(mascot,"Dome",lime,3,0,49,38,19)
 blob(mascot,"Glaze",Color3.fromHex("F8FFE6"),10,5,12,6,3)
@@ -94,32 +98,30 @@ local compact=false
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
-    local placement=Layout.eventCard(v.X,v.Y)
-    fits=placement.visible
-    scale.Scale=placement.scale
-    card.AnchorPoint=Vector2.new(placement.anchor,0)
-    card.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
+    local touch=game:GetService("UserInputService").TouchEnabled==true
+    local placement=UI.layout(v.X,v.Y,touch,238,36)
+    local slime=UI.layout(v.X,v.Y,touch,238,60)
+    fits=placement.visible;slimeFits=slime.visible
+    scale.Scale=1
+    card.AnchorPoint=Vector2.zero
+    card.Position=U(placement.x,placement.y);card.Size=U(placement.w,36)
+    emblem.Position=U(10,10)
+    title.Position=U(34,2);title.Size=U(placement.w-42,18)
+    caption.Position=U(34,20);caption.Size=U(placement.w-42,14)
+    title.TextSize=if placement.w<210 then 12 else 14
+    caption.TextSize=11
     compact=v.X<940 or v.Y<330
-    if compact then
-        banner.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
-        banner.AnchorPoint=Vector2.new(placement.anchor,0)
-        banner.Size=U(400,60)
-        bannerScale.Scale=placement.width/400
-    else
-        banner.AnchorPoint=Vector2.new(1,0)
-        banner.Position=UDim2.new(1,-12,0,9)
-        banner.Size=U(400,86)
-        bannerScale.Scale=math.min(1.35,(v.X/2-236)/400)
-    end
-    mascot.Position=U(14,if compact then 10 else 21)
-    headline.Position=U(73,if compact then 1 else 6)
-    headline.Size=U(204,if compact then 34 else 46)
-    timerBack.Position=U(284,if compact then 8 else 12)
-    countdown.Position=timerBack.Position
-    hint.Position=U(76,if compact then 33 else 49)
-    hint.TextSize=if compact then 17 else 13
+    banner.AnchorPoint=Vector2.zero;banner.Position=U(slime.x,slime.y)
+    banner.Size=U(slime.w,60);bannerScale.Scale=1
+    mascot.Position=U(7,8);mascotScale.Scale=.54
+    local tw=if slime.w<210 then 54 else 65
+    headline.Position=U(43,3);headline.Size=U(slime.w-43-tw-7,29)
+    headline.TextSize=if slime.w<210 then 15 else 18
+    timerBack.Position=U(slime.w-tw-5,5);timerBack.Size=U(tw,28)
+    countdown.Position=timerBack.Position;countdown.Size=timerBack.Size;countdown.TextSize=19
+    hint.Position=U(7,32);hint.Size=U(slime.w-14,18);hint.TextSize=if slime.w<190 then 11 else 13
     hint.Visible=true
-    meter.Visible=not compact
+    meter.Position=U(8,53);meter.Size=U(slime.w-16,5);meter.Visible=not compact
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
@@ -128,8 +130,8 @@ resize()
 -- edges of the screen so the player's route, waves and skill targets stay clear.
 local function slimeOverlay(mode,showCard,showFX,now)
     local active=mode.active and mode.event.id=="slime_rain"
-    banner.Visible=active and showCard
-    card.Visible=not active and showCard
+    banner.Visible=active and showCard and slimeFits
+    card.Visible=showCard and (not active or not slimeFits)
     spray.Visible=active and showFX
     if not active then
         if #drips>0 then
@@ -285,6 +287,11 @@ local connection=Run.RenderStepped:Connect(function(dt)
         player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
         gui.Parent:FindFirstChild("HatchCinema")~=nil,player:GetAttribute("SecretObbyActive")==true,
         danger(now,hrp),fits,player:GetAttribute("LowFX")==true)
+    local blocked=UI.blocked(player,gui,false)
+    showCard=showCard and not UI.activity(gui) and not blocked
+    -- Keep pooled weather detached under portal/initial loading and other
+    -- contextual blockers; the canonical hazard UI remains independent.
+    showFX=showFX and not blocked
     slimeOverlay(mode,showCard,showFX,now)
     if title.Text~=mode.title then title.Text=mode.title end
     if caption.Text~=mode.caption then caption.Text=mode.caption end

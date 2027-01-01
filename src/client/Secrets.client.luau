@@ -1,8 +1,10 @@
 -- Message bottles, their notes, and the Captain's Log that gives the next clue. Looks only: the server decides what was found.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
-local Tween=game:GetService("TweenService")
+local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
+local R=require(script.Parent:WaitForChild("HarborRail"))
 local S=require(Rep:WaitForChild("Shared"):WaitForChild("Secrets"))
 local hex=Color3.fromHex
 local Near=220
@@ -55,6 +57,9 @@ sheet.Size,sheet.Position=UDim2.fromScale(.92,.86),UDim2.fromScale(.04,.07)
 sheet.BackgroundColor3,sheet.TextColor3=hex("FFF6E0"),hex("4A3524")
 sheet.Font,sheet.TextScaled,sheet.TextWrapped=Enum.Font.GothamBold,true,true
 sheet.BorderSizePixel=0
+R.rim(sheet,R.Palette.ink,3)
+UI.label(sheet,true)
+sheet.TextStrokeTransparency=1
 sheet.Parent=paper
 local pad=Instance.new("UIPadding")
 pad.PaddingLeft,pad.PaddingRight,pad.PaddingTop,pad.PaddingBottom=UDim.new(.05,0),UDim.new(.05,0),UDim.new(.06,0),UDim.new(.06,0)
@@ -64,6 +69,7 @@ local gui=Instance.new("ScreenGui")
 gui.Name="SecretNote"
 gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled=false,6,false
 gui.Parent=player:WaitForChild("PlayerGui")
+gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 local card=Instance.new("TextButton")
 card.AnchorPoint,card.Position=Vector2.new(.5,1),UDim2.new(.5,0,1,-112)
 card.Size=UDim2.new(.86,0,0,118)
@@ -77,9 +83,27 @@ limit.Parent=card
 local round=Instance.new("UICorner")
 round.CornerRadius=UDim.new(0,12)
 round.Parent=card
+UI.card(card,"FFD847")
+UI.label(card,false)
+card.TextColor3=hex("FFFDF1")
+local fits=true
+local function layout()
+    local q=UI.place(gui,card,math.min(350,math.max(170,gui.AbsoluteSize.X-16)),118,true)
+    fits=q.visible
+    card.TextSize=if q.w and q.w<200 then 12 else 15
+end
+local resizing=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout);layout()
 local inset=pad:Clone()
 inset.Parent=card
-local shown=0
+local noticeClock=0
+local live=true
+local drawer=Run.RenderStepped:Connect(function(dt)
+    if not gui.Enabled then return end
+    local obscured=UI.blocked(player,gui,false) or (gui.AbsoluteSize.X<372 and UI.activity(gui,true))
+    card.Visible=fits and not obscured
+    if card.Visible then noticeClock+=dt end
+    if noticeClock>=12 then gui.Enabled=false end
+end)
 card.Activated:Connect(function() gui.Enabled=false end)
 local function sound()
     if player:GetAttribute("SoundOff")==true then return end
@@ -98,7 +122,7 @@ local function refresh(m)
 end
 local before=mask()
 refresh(before)
-player:GetAttributeChangedSignal("Secrets"):Connect(function()
+local discovery=player:GetAttributeChangedSignal("Secrets"):Connect(function()
     local m=mask()
     refresh(m)
     for i,at in ipairs(S.List) do
@@ -106,20 +130,19 @@ player:GetAttributeChangedSignal("Secrets"):Connect(function()
             local nextOne=S.next(m)
             card.Text="\u{201C}"..at.note.."\u{201D}\n\nSecret "..found(m).." of "..#S.List.."   +"..S.Each.." pet tokens"
                 ..(if nextOne then "\nNext clue: "..S.List[nextOne].hint else "")
-            shown+=1
-            local mine=shown
+            noticeClock=0
             gui.Enabled=true
-            card.BackgroundTransparency=1
-            Tween:Create(card,TweenInfo.new(.3),{BackgroundTransparency=0}):Play()
+            card.BackgroundTransparency=0
             sound()
-            task.delay(12,function() if shown==mine then gui.Enabled=false end end)
+
         end
     end
     before=m
 end)
 -- Only bottles close by exist at all, so fifteen secrets cost next to nothing.
 local built={}
-while true do
+script.Destroying:Connect(function() live=false;drawer:Disconnect();discovery:Disconnect();resizing:Disconnect();gui:Destroy();art:Destroy();log:Destroy() end)
+while live do
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     local m=mask()
     log.Parent=if player:GetAttribute("MapZone")=="starter" then art else nil

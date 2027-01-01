@@ -10,6 +10,10 @@ from world import generate
 
 LANES = ("Poppy", "Honey", "Lilac", "Bluebell")
 PHYSICS_FIELDS = ("Anchored", "CanCollide", "CanQuery", "CanTouch", "Size", "CFrame", "Shape", "TopSurface", "BottomSurface")
+# Later additive districts are not part of the original four rescue piers.
+ADDITIVE_GROUPS = ("MainSpawnHub", "HubShallows", "StarterRescueExpanse",
+                   "ExpanseShallows", "GrandRescueCoast", "FerryBypass")
+IDENTITY = [1,0,0,0,1,0,0,0,1]
 
 def parts(node):
     if node.get("$className") in ("Part", "SpawnLocation", "WedgePart"):
@@ -36,16 +40,67 @@ def paired(a, b):
     assert len(a)==len(b)
     return zip(a,b)
 
+def exact_box(obj, center, size, solid, alpha):
+    p=obj["$properties"]
+    assert obj["$className"]=="Part" and p["Shape"]=="Block"
+    assert p["CFrame"]==list(center)+IDENTITY and p["Size"]==list(size)
+    assert p["Anchored"] and p["CanCollide"]==solid and p["CanQuery"]==solid
+    assert not p["CanTouch"] and p["Transparency"]==alpha
+
+
+def check_additive_support(world):
+    # Six legitimate ferry boards and two repaired dry corners are the only
+    # support additions since the old 39-solid waterfront fixture. Freeze the
+    # actual independent dimensions, not values imported from world.py.
+    ferry=world["FerryBypass"]
+    runs=((-24,9,24,8),(-32,27,8,44),(-38,45,20,8),
+          (-43,80,8,78),(-24,116,46,8),(-5,108.5,8,15))
+    floors=named(ferry,"FerryWalkable")
+    boards=named(ferry,"FerryBoard")
+    ribbons=named(ferry,"FerryDirection")
+    assert len(list(parts(ferry)))==38 and len(solids(ferry))==6
+    assert len(floors)==len(boards)==len(ribbons)==len(runs)
+    for floor,board,ribbon,(x,z,w,d) in zip(floors,boards,ribbons,runs):
+        exact_box(floor,(x,5.5,z),(w,1,d),True,1)
+        exact_box(board,(x,6.12,z),(w,.07,d),False,0)
+        exact_box(ribbon,(x,6.18,z),(max(.5,w-7),.04,max(.5,d-7)),False,0)
+        assert board["$properties"]["Material"]=="WoodPlanks"
+    assert sols_only(ferry,floors)
+    coast=world["GrandRescueCoast"]
+    corners=named(coast,"CornerWalkable")
+    decks=named(coast,"CornerDeck")
+    bases=named(coast,"CornerFoundation")
+    assert len(corners)==len(decks)==len(bases)==2
+    for floor,deck,base,(x,w) in zip(corners,decks,bases,((41,18),(-46,8))):
+        exact_box(floor,(x,5.5,-139),(w,1,16),True,1)
+        exact_box(deck,(x,6.231,-139),(w,.07,16),False,0)
+        exact_box(base,(x,5.19,-139),(w,.60,16),False,0)
+        assert deck["$properties"]["Material"]=="WoodPlanks"
+    vista=named(coast,"VistaWalkable")
+    assert len(vista)==1
+    exact_box(vista[0],(0,5.5,-164),(500,1,36),True,1)
+    assert len(solids(coast))==3 and sols_only(coast,vista+corners)
+    print("PASS exact six ferry and two dry corner supports; all added art cosmetic")
+
+
+def sols_only(group, expected):
+    for obj in parts(group):
+        p=obj["$properties"]
+        assert p["Anchored"] and not p["CanTouch"] and p["CanQuery"]==p["CanCollide"]
+    return sorted((physics(p) for p in expected),key=repr)==solids(group)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--baseline", type=Path)
     args = ap.parse_args()
     world = generate()
     objs = list(parts(world))
-    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows","GrandRescueCoast")}
+    old_geo={k:v for k,v in world.items() if k not in ADDITIVE_GROUPS}
     assert len(list(parts(old_geo)))==713   # old spawn moved, all rescue art retained
     assert len(solids(old_geo))==14
-    assert len(objs)<1450 and len(solids(world))==39
+    assert len(objs)<1450 and len(solids(world))==39+6+2
+    check_additive_support(world)
     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
     for lane in LANES:
         group = world[lane]
@@ -74,7 +129,7 @@ def main():
     assert len(named(world["Shallows"],"Seabed"))==1
     if args.baseline:
         old=runpy.run_path(str(args.baseline))["generate"]()
-        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows","GrandRescueCoast")}
+        old_geo2={k:v for k,v in old.items() if k not in ADDITIVE_GROUPS}
         assert solids(old_geo)==solids(old_geo2),"legacy rescue collision geometry differs"
         for label in ("DeepShoal","ShallowShoal","Reef","Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light"):
             for before,after in paired(named(old["OpenSea"],label),named(sea,label)):

@@ -38,10 +38,11 @@ local function stand(i)
     local text=Instance.new("TextLabel")
     text.Name,text.Size,text.BackgroundTransparency="Who",UDim2.fromScale(1,1),.16
     text.BackgroundColor3=hex("153442");text.BorderSizePixel=0
-    text.Font,text.TextSize,text.TextWrapped=Enum.Font.GothamBold,14,true
-    text.TextColor3,text.TextStrokeColor3,text.TextStrokeTransparency=hex("FFF4D7"),hex("22304A"),.7
+    text.Font,text.TextSize,text.TextWrapped=Enum.Font.FredokaOne,14,true
+    text.TextColor3,text.TextStrokeColor3,text.TextStrokeTransparency=hex("FFF4D7"),hex("291B24"),.12
     text.Parent=board
     local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,8);corner.Parent=text
+    local rim=Instance.new("UIStroke");rim.Name="HarborLabelRim";rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;rim.Color=hex("86DFF1");rim.Thickness=2;rim.Parent=text
     s={model=model,text=text,trim=trim,home=CFrame.lookAt(V(at.x,G.Floor+G.Height,at.z),V(0,G.Floor+G.Height,-192)),animated=false}
     stands[i]=s
     return s

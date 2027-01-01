@@ -37,7 +37,7 @@ local A,B=client("A",844,332,2,"skilled"),client("B",390,750,3.6,"casual")
 raw[A.p].p.DisplayName,raw[B.p].p.DisplayName="Captain A","Captain B"
 local I,ir=addPlayer("I",844,332,2) raw[I].p.DisplayName="Idle" Players.PlayerAdded:Fire(I) for _=1,3 do step(1/30) end
 local idle={p=I,ctx={player=I}} lanterns(A) lanterns(B) lanterns(idle)
-local function names(b) local o={} for _,x in ipairs(b.sky:GetDescendants()) do if x:IsA("TextLabel") then o[x.Text]=(o[x.Text] or 0)+1 end end return o end
+local function names(b) local o={} for _,x in ipairs(b.sky:GetDescendants()) do if x:IsA("TextLabel") then check(x.Font==Enum.Font.FredokaOne and math.abs(x.TextStrokeTransparency-(.25+.75*(x.TextTransparency or 0)))<.001 and x.TextTruncate==Enum.TextTruncate.AtEnd and x.BackgroundTransparency==1,"actual name style keeps truncation");o[x.Text]=(o[x.Text] or 0)+1 end end return o end
 local function count(b) local n=0 for _,x in ipairs(b.sky:GetChildren()) do if x.ClassName=="Model" then n+=1 end end return n end
 local function tick() for _,b in ipairs(bots) do move(b,1/30) end ir.CFrame=CFrame.new(4,9,-4) step(1/30) end
 local function saved(b) return b.p:GetAttribute("Saved") or 0 end

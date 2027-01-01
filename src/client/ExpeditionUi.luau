@@ -3,6 +3,7 @@ local M={}
 local scriptRef=getfenv().script
 local Shop=if scriptRef then require(scriptRef.Parent:WaitForChild("ExpeditionShopUi")) else require("./ExpeditionShopUi")
 local Route=if scriptRef then require(scriptRef.Parent:WaitForChild("ExpeditionRouteUi")) else require("./ExpeditionRouteUi")
+local Rail=if scriptRef then require(scriptRef.Parent:WaitForChild("HarborRail")) else require("./HarborRail")
 local names={first_light="First light",fresh_paint="Fresh paint",warm_windows="Warm windows",new_roof="New roof",great_light="Great light",long_voyage="Long voyage",deep_water="Deep water",storm_veteran="Storm veteran",harbor_legacy="Harbor legacy",full_flock="Full flock",first_golden="First golden",gold_album="Golden album"}
 local function whole(n) return type(n)=="number" and n>=0 and n<1e13 and n%1==0 end
 function M.available(s)
@@ -56,8 +57,69 @@ function M.layout(width)
  local claimW=if narrow then width-24 else 120
  return {narrow=narrow,nav=nav,claimW=claimW,claimLeft=if narrow then width-24 else width-claimW-35,confirm=math.floor((width-30)/2),oddsText=width-74}
 end
+-- Presentation only. Reuse HarborRail primitives; the actual parent button,
+-- its focus/press listeners, text, enabled state and dispatch remain intact.
+local P=Rail.Palette
+local function hex(value) return Color3.fromHex(value) end
+local function tintGradient(o,top,bottom)
+ local g=o:FindFirstChildOfClass("UIGradient")
+ o.BackgroundColor3=Color3.new(1,1,1)
+ if g then g.Color=ColorSequence.new(hex(top),hex(bottom));g.Rotation=90
+ else Rail.gradient(o,top,bottom,90) end
+end
+local function darkRim(o,width)
+ local r=o:FindFirstChildOfClass("UIStroke") or Rail.rim(o,P.ink,width)
+ r.Color=hex(P.ink);r.Thickness=width;r.Transparency=0
+ r.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+end
+local function styledCard(r)
+ tintGradient(r,"365E77","182D43")
+ darkRim(r,2.5)
+ -- Tiny native foam and lower depth edge. Stay behind the real row content.
+ local foam=Rail.shape(r,0,0,0,0,P.foam,.5)
+ foam.Name="ExpeditionFoam";foam.Position=UDim2.fromOffset(9,3);foam.Size=UDim2.new(1,-18,0,2);foam.BackgroundTransparency=.42
+ local lip=Rail.shape(r,0,0,0,0,P.ink,.5)
+ lip.Name="ExpeditionLip";lip.Position=UDim2.new(0,8,1,-4);lip.Size=UDim2.new(1,-16,0,2)
+end
+local function actionColors(id,selected)
+ if id=="ExpeditionClaims" or id:match("^Claim_") then return P.gems,"1779BB"
+ elseif id=="ExpeditionWheel" or id:match("^Spin_") or id=="WearWheel" then return "B984FF","6841BA"
+ elseif id=="ExpeditionVoyage" or id:match("^Rechart") then return P.lime,"379944"
+ elseif id=="ExpeditionShop" then return P.coral,P.ruby
+ elseif id:match("^Route") or id:match("^FastTravel") then return "59DCE4","2273A5"
+ elseif id:match("Unequip") or id:match("Cancel") then return "718CA3","3A506A"
+ end
+ return P.gold,"D48A25"
+end
+local function styledAction(b,id,enabled,selected)
+ local light,dark=actionColors(id,selected)
+ if id:match("Cancel$") then light,dark="718CA3","3A506A" end
+ if not enabled then light,dark="718697","3C5265" end
+ -- Keep direct action text independent of a UIGradient. The shared button
+ -- already owns one noninteractive gloss; tint that highlight, not its parent.
+ b.BackgroundColor3=hex(dark)
+ local gloss=b:FindFirstChild("HarborGloss")
+ if gloss then gloss.BackgroundColor3=hex(light) end
+ -- Reuse the bevel; leave the original second stroke and its hover/gamepad
+ -- focus callbacks untouched. Selected navigation has a distinct light rim.
+ darkRim(b,2)
+ local edge=b:FindFirstChildOfClass("UIStroke")
+ if selected then edge.Color=hex(P.foam);edge.Thickness=3 end
+ b.TextColor3=hex(if enabled then P.foam else "E3ECF1")
+ b.TextStrokeColor3=hex(P.ink);b.TextStrokeTransparency=.12
+end
+local function styledProgress(track,fill,top,bottom)
+ Rail.rim(track,P.ink,1.5)
+ tintGradient(fill,top,bottom)
+end
+local function decorateIcon(parent,kind,x,y,side)
+ local icon=Rail.icon(parent,kind)
+ icon.Position=UDim2.fromOffset(x,y);icon.Size=UDim2.fromOffset(side,side)
+ return icon
+end
 function M.render(c)
  local s=c.state; if not M.available(s) then return end
+ c.harborTheme=Rail
  local e=s.expedition; local width=c.width
  local row,text,button,frame,stripe=c.row,c.text,c.button,c.frame,c.stripe
  local cream,gold,mint,muted,ink,mid=c.cream,c.gold,c.mint,c.muted,c.ink,c.mid
@@ -66,14 +128,18 @@ function M.render(c)
  local narrow=layout.narrow
  local order=0
  local focus=nil
- local function card(h,color) order+=1; return row(h,order,color) end
+ local function card(h,color)
+  order+=1; local r=row(h,order,color);styledCard(r);return r
+ end
  local function label(p,x,y,w,h,str,size,col,bold)
-  return text(p,x,y,w,h,str,size,col,true,if bold then Enum.Font.FredokaOne else Enum.Font.GothamMedium)
+  local a=text(p,x,y,w,h,str,size,col,true,if bold then Enum.Font.FredokaOne else Enum.Font.GothamMedium)
+  if bold then a.TextStrokeColor3=hex(P.ink);a.TextStrokeTransparency=.20 end
+  return a
  end
  local function action(p,x,y,w,h,caption,id,enabled,callback)
   local b=button(p,x,y,w,h,caption,if enabled then gold else mid)
   b.Name=id; b.Active=enabled; b.Selectable=enabled
-  if not enabled then b.TextColor3=cream end
+  styledAction(b,id,enabled,false)
   b.Activated:Connect(function() if enabled then callback() end end)
   return b
  end
@@ -84,7 +150,7 @@ function M.render(c)
  for i,v in ipairs(modes) do
   local b=action(nav,8+(i-1)*(bw+6),5,bw,44,v[2],"Expedition"..v[1],true,function() c.select(v[1]) end)
   if bw<80 then b.TextSize=11 end
-  if c.mode==v[1] or c.mode=="Routes" and v[1]=="Shop" then b.BackgroundColor3=mint; focus=b end
+  if c.mode==v[1] or c.mode=="Routes" and v[1]=="Shop" then styledAction(b,"Expedition"..v[1],true,true);focus=b end
  end
  local title,detail,pet=M.receipt(e.lastReceipt,c.catalog,shop)
  local receipt=type(e.lastReceipt)=="table" and type(e.lastReceipt.receipt)=="table" and e.lastReceipt.receipt or nil
@@ -96,6 +162,8 @@ function M.render(c)
   if pet then
    local view=c.make(r,"ViewportFrame",{Position=c.U(7,5),Size=c.U(72,70),BackgroundTransparency=1})
    c.mount(view,pet,false); tx=84
+  elseif width>=350 then
+   decorateIcon(r,if receipt.kind=="prestige" then "rebirth" elseif receipt.kind=="buy" and receipt.currency=="credits" then "credits" elseif receipt.currency=="accessory" then "shop" else "gems",11,12,52);tx=74
   end
   label(r,tx,5,width-tx-12,26,title,17,mint,true)
   label(r,tx,32,width-tx-12,42,detail,12,cream,false)
@@ -104,8 +172,10 @@ function M.render(c)
   local goals=M.goals(s)
   if not goals[1] or not goals[1].claimable then
    local header=card(72,gold)
-   label(header,12,7,width-24,25,"Earned gems / achievements",19,gold,true)
-   label(header,12,34,width-24,31,"Rescue ducks, complete a full flock and find golden ducks. Claim once per milestone.",12,cream,false)
+   local tx=12
+   if width>=420 then decorateIcon(header,"gems",10,9,54);tx=72 end
+   label(header,tx,7,width-tx-12,25,"Earned gems / achievements",19,hex(P.gems),true)
+   label(header,tx,34,width-tx-12,31,"Rescue ducks, complete a full flock and find golden ducks. Claim once per milestone.",12,cream,false)
   end
   for _,a in ipairs(goals) do
    local card=card(if narrow then 105 else 76,if a.claimable then gold else muted)
@@ -114,7 +184,8 @@ function M.render(c)
    label(card,12,5,left,24,names[a.id] or a.id,16,cream,true)
    label(card,12,29,left,21,tostring(a.progress).." / "..a.need.."  |  +"..a.gems.." gems",12,muted,false)
    local line=frame(card,12,51,left,4,ink,2)
-   frame(line,0,0,math.floor(left*math.clamp(a.progress/math.max(1,a.need),0,1)),4,mint,2)
+   local fill=frame(line,0,0,math.floor(left*math.clamp(a.progress/math.max(1,a.need),0,1)),4,mint,2)
+   styledProgress(line,fill,P.gems,"187ABC")
    action(card,if narrow then 12 else width-right-12,if narrow then 58 else 16,right,44,if a.claimed then "CLAIMED" elseif a.claimable then "CLAIM +"..a.gems else "IN PROGRESS","Claim_"..a.id,a.claimable and not a.claimed,function() c.send("ClaimAchievement",a.id) end)
   end
  elseif c.mode=="Wheel" then
@@ -130,11 +201,13 @@ function M.render(c)
   -- Proportional nautical enamel bands, exact server weights and text alternatives.
   local odds=card(166,mint); odds.Name="WheelOdds"
   label(odds,12,4,width-24,23,"All possible rewards / disclosed odds",14,cream,true)
-  local colors={mint,gold,c.hex("B5A8FF"),c.hex("91C7FF"),c.hex("FFB78E")}
+  local colors={hex(P.gems),hex(P.gold),hex("CA9AFF"),hex("7CCBFF"),hex(P.coral)}
   local x=12
   for i,r in ipairs(e.wheelRewards) do
    local w=math.floor((width-24)*r.weight/10000)
-   if w>0 then stripe(odds,x,30,w,8,colors[i] or mint) end; x+=w
+   if w>0 then
+    local band=stripe(odds,x,30,w,8,colors[i] or mint);Rail.rim(band,P.ink,1)
+   end; x+=w
    label(odds,12,40+(i-1)*24,layout.oddsText,24,M.reward(r),if narrow then 11 else 12,cream,false)
    text(odds,width-68,40+(i-1)*24,56,24,string.format("%.0f%%",r.weight/100),13,colors[i] or mint,false)
   end
@@ -159,10 +232,13 @@ function M.render(c)
  else
   local v=e.voyage
   local p=card(94,gold)
-  label(p,12,5,width-24,28,"Voyage "..(e.prestige+1).." / Prestige "..e.prestige,21,gold,true)
-  label(p,12,34,width-24,25,if v.capped then "Maximum prestige" else v.banked.." / "..v.required.." physical rescues this voyage",13,cream,false)
+  local tx=12
+  if width>=420 then decorateIcon(p,"rebirth",10,6,54);tx=72 end
+  label(p,tx,5,width-tx-12,28,"Voyage "..(e.prestige+1).." / Prestige "..e.prestige,21,hex(P.lime),true)
+  label(p,tx,34,width-tx-12,25,if v.capped then "Maximum prestige" else v.banked.." / "..v.required.." physical rescues this voyage",13,cream,false)
   local track=frame(p,12,65,width-24,9,ink,4)
-  frame(track,0,0,math.floor((width-24)*math.clamp(if v.capped then 1 else v.banked/math.max(1,v.required),0,1)),9,mint,4)
+  local fill=frame(track,0,0,math.floor((width-24)*math.clamp(if v.capped then 1 else v.banked/math.max(1,v.required),0,1)),9,mint,4)
+  styledProgress(track,fill,P.lime,"379944")
   local info=card(110,mint)
   label(info,12,5,width-24,26,"Ordinary credits: "..string.format("%.1fx",v.multiplierBps/10000),17,mint,true)
   label(info,12,34,width-24,70,if v.capped then "Maximum reached. Your progress, wallets, XP and pets are retained." else "Next prestige: +"..v.nextGems.." gems and "..string.format("%.1fx",math.min(20000,v.multiplierBps+1000)/10000).." ordinary credits. Event 250x remains exact, not stacked. Only voyage rescue counter resets; keep lifetime rescues, XP, lighthouse, wallets and pets.",12,cream,false)

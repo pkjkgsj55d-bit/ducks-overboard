@@ -1,5 +1,6 @@
 -- Original vector motifs: no image IDs, uploads, or external UI assets.
 local Art={}
+local Rail=require(script.Parent:WaitForChild("HarborRail"))
 local U=UDim2.fromOffset
 local function make(parent,kind,props)
     local item=Instance.new(kind)
@@ -19,8 +20,10 @@ local function line(parent,x,y,w,h,c,alpha,angle)
     return make(parent,"Frame",{Position=U(x,y),Size=U(w,h),BackgroundColor3=c,BackgroundTransparency=alpha,BorderSizePixel=0,Rotation=angle or 0})
 end
 function Art.medal(parent,x,y,d,c,rarity)
-    local f=make(parent,"Frame",{Position=U(x,y),Size=U(d,d),BackgroundTransparency=1})
-    circle(f,1,1,d-2,c,.36)
+    local f=make(parent,"Frame",{Position=U(x,y),Size=U(d,d),BackgroundColor3=Color3.fromHex("294963"),BackgroundTransparency=0,Active=false,Selectable=false,BorderSizePixel=0})
+    make(f,"UICorner",{CornerRadius=UDim.new(.5,0)})
+    Rail.rim(f,Rail.Palette.ink,1.25)
+    circle(f,1,1,d-2,c,.12)
     local s=d*.42
     if rarity=="Common" then
         circle(f,d*.26,d*.26,d*.48,c,.15)
@@ -61,14 +64,15 @@ function Art.tintPortrait(parent,petColor,rarity,unknown)
     if not gradient then gradient=make(parent,"UIGradient",{Name="PetWellGradient",Rotation=112}) end
     local lum=.2126*petColor.R+.7152*petColor.G+.0722*petColor.B
     local dark=lum<.46
-    local high=if dark or unknown then Color3.fromHex("677D8D") else Color3.fromHex("486071")
-    local low=if dark or unknown then Color3.fromHex("344B60") else Color3.fromHex("203647")
+    local high=if dark or unknown then Color3.fromHex("81CDE2") else Color3.fromHex("4A7D9D")
+    local low=if dark or unknown then Color3.fromHex("3E789D") else Color3.fromHex("1C4B67")
     if rarity=="Mythic" then high=high:Lerp(Color3.fromHex("8C8293"),.12) end
     gradient.Color=ColorSequence.new(high,low)
 end
 function Art.petPortrait(parent,w,h,c,petColor,rarity,unknown)
     parent.ClipsDescendants=true
     Art.tintPortrait(parent,petColor,rarity,unknown)
+    local outline=Rail.rim(parent,Rail.Palette.ink,2);outline.Name="HarborPortraitRim"
     -- No tiny spark clutter. Decorative halo is behind the native viewport,
     -- not an extra 3D effect or a light. Small cells keep only one rim.
     local d=math.min(w,h)
@@ -87,7 +91,12 @@ function Art.forge(parent,c)
     local low=Color3.fromHex("09151E")
     local rim=make(parent,"Frame",{Name="ForgedRim",Size=UDim2.new(1,-10,1,-10),Position=U(5,5),BackgroundTransparency=1,BorderSizePixel=0,Active=false})
     make(rim,"UICorner",{CornerRadius=UDim.new(0,10)})
-    stroke(rim,c,.82)
+    stroke(rim,c,.40,1.3)
+    local header=Rail.shape(parent,.025,.018,.95,.105,"FFFFFF",.22);header.Name="HarborHeaderBand"
+    Rail.gradient(header,"FF947B","CD3B50",90);Rail.rim(header,Rail.Palette.ink,1.5)
+    local coral=Rail.shape(parent,.025,.006,.95,.024,Rail.Palette.coral,.45);coral.Name="HarborCoralRim"
+    local foam=Rail.shape(parent,.035,.007,.93,.012,Rail.Palette.foam,.5);foam.Name="HarborFoamCap"
+    Rail.rim(foam,Rail.Palette.spray,1)
     for _,p in ipairs({{0,0,7,7},{1,0,-7,7},{0,1,7,-7},{1,1,-7,-7}}) do
         local dot=make(parent,"Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(p[1],p[3],p[2],p[4]),Size=U(5,5),BackgroundColor3=c,BorderSizePixel=0,Active=false})
         make(dot,"UICorner",{CornerRadius=UDim.new(1,0)})

@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
 local E=require(Rep:WaitForChild("Shared"):WaitForChild("LanternEcho"))
 local Config=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local board=Rep:WaitForChild("LanternEcho")
@@ -73,11 +74,13 @@ frame.Parent=sign
 local corner=Instance.new("UICorner")
 corner.CornerRadius=UDim.new(0,12)
 corner.Parent=frame
+UI.card(frame,"FFD847")
 local function label(y,height,size,font,color)
     local l=Instance.new("TextLabel")
     l.BackgroundTransparency=1
     l.Position,l.Size=UDim2.new(0,8,0,y),UDim2.new(1,-16,0,height)
     l.TextSize,l.Font,l.TextColor3,l.TextWrapped=size,font,color,true
+    UI.label(l,size>=18)
     l.Text=""
     l.Parent=frame
     return l
@@ -99,16 +102,17 @@ local function words()
         title.Text,detail.Text="Lantern Echo",if best>0 then "Your best: "..best..". Stand in the middle" else "Stand in the middle to play"
     end
 end
-for _,name in ipairs({"Phase","Round","Player"}) do board:GetAttributeChangedSignal(name):Connect(words) end
-player:GetAttributeChangedSignal("EchoBest"):Connect(words)
+local connections={}
+for _,name in ipairs({"Phase","Round","Player"}) do table.insert(connections,board:GetAttributeChangedSignal(name):Connect(words)) end
+table.insert(connections,player:GetAttributeChangedSignal("EchoBest"):Connect(words))
 words()
-board:GetAttributeChangedSignal("Flash"):Connect(function()
+local flashing=board:GetAttributeChangedSignal("Flash"):Connect(function()
     local lamp=lamps[board:GetAttribute("Lit")]
     if not lamp then return end
     lamp.heat=1
     if player:GetAttribute("SoundOff")~=true then lamp.chime:Play() end
 end)
-Run.RenderStepped:Connect(function(dt)
+local drawing=Run.RenderStepped:Connect(function(dt)
     local t=os.clock()
     local lit=board:GetAttribute("Lit")
     local low=player:GetAttribute("LowFX")==true
@@ -129,4 +133,9 @@ Run.RenderStepped:Connect(function(dt)
         end
         if not low then l.paper.CFrame=l.rest*A(.05*math.sin(t*1.3+i),0,.07*math.sin(t*1.1+i*2)) end
     end
+end)
+
+script.Destroying:Connect(function()
+    for _,conn in ipairs(connections) do conn:Disconnect() end
+    flashing:Disconnect();drawing:Disconnect();folder:Destroy()
 end)

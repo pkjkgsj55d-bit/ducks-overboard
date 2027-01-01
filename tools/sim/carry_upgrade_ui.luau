@@ -8,7 +8,8 @@ Rep.Dock.PetAction.OnServerEvent:Connect(function(pl,...)
     assert(pl==P);table.insert(requests,table.pack(...))
 end)
 local f=assert(loadstring(SRC.UpgradeClient,"UpgradeClient"))
-local env=envFor(ctx,"UpgradeClient",{Parent={},Destroying=signal()})
+local moduleParent={};function moduleParent:WaitForChild(n) assert(SRC[n]);return {__mod=n,Parent=self} end
+local env=envFor(ctx,"UpgradeClient",{Parent=moduleParent,Destroying=signal()})
 env.os=table.clone(os);env.os.clock=function() return clock end
 setfenv(f,env);resume(coroutine.create(f),ctx)
 local gui=P.PlayerGui.UpgradeGui

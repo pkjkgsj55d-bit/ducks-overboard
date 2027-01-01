@@ -37,11 +37,11 @@ local function label(parent,heading,detail,color,offset)
     })
     local f=make(sign,"Frame",{Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=ink,BackgroundTransparency=.13})
     make(f,"UICorner",{CornerRadius=UDim.new(0,9)})
-    make(f,"UIStroke",{Color=color,Thickness=1,Transparency=.2})
+    make(f,"UIStroke",{Color=color,Thickness=2,Transparency=.2})
     make(f,"TextLabel",{Size=UDim2.new(1,-8,0,28),Position=UDim2.fromOffset(4,1),BackgroundTransparency=1,
-        Font=Enum.Font.GothamBold,TextColor3=color,TextSize=16,Text=heading})
+        Font=Enum.Font.FredokaOne,TextStrokeColor3=Color3.fromHex("291B24"),TextStrokeTransparency=.12,TextColor3=color,TextSize=16,Text=heading})
     make(f,"TextLabel",{Size=UDim2.new(1,-8,0,22),Position=UDim2.fromOffset(4,29),BackgroundTransparency=1,
-        Font=Enum.Font.Gotham,TextColor3=pale,TextSize=13,Text=detail})
+        Font=Enum.Font.FredokaOne,TextStrokeColor3=Color3.fromHex("291B24"),TextStrokeTransparency=.12,TextColor3=pale,TextSize=13,Text=detail})
 end
 local function ring(parent,center,radius,color,diagonal)
     -- Hand-authored neon inlay, no effects on global lighting or physics.

@@ -570,8 +570,9 @@ local function flockSummary(trail,root,total,visible)
         gui.AlwaysOnTop=true;gui.Parent=root
         local text=Instance.new("TextLabel");text.Name="Actual flock count"
         text.Size=UDim2.fromScale(1,1);text.BackgroundColor3=navy;text.BackgroundTransparency=.16
-        text.TextColor3=white;text.TextSize=14;text.Font=Enum.Font.GothamBold;text.Parent=gui
+        text.TextColor3=white;text.TextSize=14;text.Font=Enum.Font.FredokaOne;text.TextStrokeColor3=Color3.fromHex("291B24");text.TextStrokeTransparency=.12;text.Parent=gui
         local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,8);corner.Parent=text
+        local rim=Instance.new("UIStroke");rim.Name="HarborLabelRim";rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;rim.Color=Color3.fromHex("86DFF1");rim.Thickness=2;rim.Parent=text
         trail.summary=gui;trail.summaryText=text
     end
     local text=tostring(total).." ducks  /  +"..tostring(total-visible).." more"

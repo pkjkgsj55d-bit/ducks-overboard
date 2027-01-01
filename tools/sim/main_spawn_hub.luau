@@ -12,6 +12,16 @@ local E=server.cache.AcceptedMovementEvidence
 local P=server.cache.PetCatalog
 local geom=workspace.MapExpansionPreview
 check(Transit.ready() and E.read(A.p) and E.read(A.p).supportKind=="deck","real new spawn accepted support")
+local function crewLabel(bot)
+    local tag=assert(bot.p.Character.Head:FindFirstChild("CrewRank"))
+    local rank=C.Ranks[C.rank(bot.p:GetAttribute("Score"))]
+    local word=tag.Word
+    local tint=Color3.fromHex(rank.color)
+    check(tag.PlayerToHideFrom==bot.p and tag.MaxDistance==60 and word.Text==rank.name and word.TextColor3.R==tint.R and word.TextColor3.G==tint.G and word.TextColor3.B==tint.B,"actual own-hidden crew rank and semantic color")
+    check(word.Font==Enum.Font.FredokaOne and word.TextScaled and word.TextStrokeTransparency==.12 and word.BackgroundTransparency==1,"actual rank label style")
+    return tag
+end
+local oldCrew=crewLabel(A);crewLabel(B)
 print("spawn actual",A.r.Position.X,A.r.Position.Z,spawnPos.Z,A.p:GetAttribute("Saved"),A.p:GetAttribute("Flock"));check(A.r.Position.Z==spawnPos.Z and A.p:GetAttribute("Saved")==0 and (A.p:GetAttribute("Flock") or "")=="","new spawn empty")
 local function walk(b,x,z)
     for _=1,2000 do
@@ -149,6 +159,7 @@ check(firstCell and firstCell.near and found<12,"fresh default guide reaches new
 wait(.12) objective("2/3   Bring it home")
 local home=follow(40,function() return a:GetAttribute("Saved")>0 end)
 local n=a:GetAttribute("Saved")
+check(crewLabel(A)==oldCrew,"actual bank preserves current rank label identity")
 check(M.starterCell(r.Position.X,r.Position.Z)==firstCell and home<4,"actual first near coast local bank")
 print("first bank",n,petState[a.Name].tokens,ev(A,"Found"));check(n>=1 and n<=C.Limit and ev(A,"Found")==n and petState[a.Name].tokens==init+8*n,"first bank exact physical and actual earned tokens")
 check(ev(A,"Wave")==0 and ev(A,"Splash")==0,"guide first rescue safe from new spawn")

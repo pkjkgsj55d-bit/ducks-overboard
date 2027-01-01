@@ -66,8 +66,9 @@ local function build(slot,id,anchor,folder,ours,low,record)
    local gui=make(folder,"BillboardGui",{Name="PersonalHarborCompass",Adornee=anchor,
     Size=UDim2.fromOffset(116,24),StudsOffsetWorldSpace=V(0,3.5,0),MaxDistance=65,AlwaysOnTop=false,Enabled=false})
    local word=make(gui,"TextLabel",{Size=UDim2.fromScale(1,1),Text="",TextColor3=cream,
-    TextSize=12,Font=Enum.Font.GothamBold,BackgroundColor3=navy,BackgroundTransparency=.24,BorderSizePixel=0})
+    TextSize=12,Font=Enum.Font.FredokaOne,TextStrokeColor3=Color3.fromHex("291B24"),TextStrokeTransparency=.12,BackgroundColor3=navy,BackgroundTransparency=.24,BorderSizePixel=0})
    make(word,"UICorner",{CornerRadius=UDim.new(0,6)})
+     make(word,"UIStroke",{Name="HarborLabelRim",ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=Color3.fromHex("86DFF1"),Thickness=2})
    compass={gui=gui,word=word,anchor=anchor}
   end
  end

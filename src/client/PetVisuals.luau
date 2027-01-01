@@ -663,9 +663,9 @@ local function addEdition(x,isLocal)
         local tier=if shades then x.desc.tier:upper() else ""
         local variant=if color then x.desc.variant:upper() else ""
         label.Text=tier..(if #tier>0 and #variant>0 then "  /  " else "")..variant
-        label.TextSize=12; label.Font=Enum.Font.GothamBold
+        label.TextSize=12; label.Font=Enum.Font.FredokaOne
         label.TextColor3=color or shades[1]
-        label.TextStrokeTransparency=.18; label.TextStrokeColor3=ink
+        label.TextStrokeTransparency=.12; label.TextStrokeColor3=Color3.fromHex("291B24")
         label.Parent=badge
         x.badge=badge; x.badgeAnchor=anchor
     end

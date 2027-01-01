@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
 local Shared=Rep:WaitForChild("Shared")
 if not Shared:FindFirstChild("MapExpansionPolicy") then return end -- this version has no Harbor Exchange
 local F=require(Shared:WaitForChild("FireflyGlade"))
@@ -76,6 +77,7 @@ local function text(parent,y,height,size,font,color)
     l.BackgroundTransparency=1
     l.Position,l.Size=UDim2.new(0,8,0,y),UDim2.new(1,-16,0,height)
     l.TextSize,l.Font,l.TextColor3,l.TextWrapped=size,font,color,true
+    UI.label(l,size>=18)
     l.Text=""
     l.Parent=parent
     return l
@@ -88,6 +90,7 @@ local function card(parent)
     local corner=Instance.new("UICorner")
     corner.CornerRadius=UDim.new(0,12)
     corner.Parent=f
+    UI.card(f,"92E94A")
     return f
 end
 local sign=Instance.new("BillboardGui")
@@ -100,12 +103,17 @@ local detail=text(signCard,29,24,14,Enum.Font.GothamMedium,hex("CFE6F5"))
 local gui=Instance.new("ScreenGui")
 gui.Name,gui.ResetOnSpawn,gui.DisplayOrder="FireflyGlade",false,2
 gui.Enabled=false
+gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 gui.Parent=player:WaitForChild("PlayerGui")
 local holder=Instance.new("Frame")
 holder.AnchorPoint=Vector2.new(0,.5)
 holder.Position,holder.Size=UDim2.new(0,12,.5,0),UDim2.fromOffset(182,68)
 holder.BackgroundTransparency=1
 holder.Parent=gui
+local fits=true
+local function resize() fits=UI.place(gui,holder,238,68).visible end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+resize()
 local teamCard=card(holder)
 local top=text(teamCard,5,24,18,Enum.Font.GothamBold,cream)
 local under=text(teamCard,30,18,14,Enum.Font.GothamMedium,mint)
@@ -198,7 +206,7 @@ local drawing=Run.RenderStepped:Connect(function()
             write(title,"Firefly Glade")
             write(detail,if best>0 then "Best: level "..best.." by "..board:GetAttribute("BestName") else "Stand here to catch fireflies")
         end
-        local busy=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
+        local busy=UI.blocked(player,gui,false) or not fits
         local over=not wasIn and t<overUntil
         gui.Enabled=shown and (wasIn or over) and not busy
         rail.Visible=wasIn
