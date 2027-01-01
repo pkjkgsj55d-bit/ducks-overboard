@@ -1,21 +1,15 @@
 {
-  "status": "test-only",
-  "provenance": "Independently verified responsive HUD and hatch presentation on previous shoreline recovery source; no live release.",
-  "source_branch": "draft/harbor-responsive-hatch",
-  "source_sha": "c196c9ab1f5fd6de5939d7a62ef4aaff5292ef22",
-  "source_tree": "b1c4cebf3ecb857aa61ba0d58d2aeb35bc496af8",
-  "source_parent": "2a0e52f4dd44ec6f657da0fbac11a76ce2d885e3",
-  "main_sha": "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-  "previous_candidate": "60b4a446252a7a51c531f1dcccc4527bc558f528",
-  "filename": "DucksOverboard-Harbor-Responsive-Hatch-test-candidate.rbxl",
-  "sha256": "2467b86e7427fc3be65dd77fb83b957965bfc1d9f58beae5609056b970238c00",
-  "bytes": 2951938,
-  "practice_features": "Peripheral launcher/wallet/context on wide short windows; readable narrow labels; actual note vs touch controls clearance; successful hatch presentation correlation and duplicate/late/missing FX handling, existing shoreline fix retained.",
-  "validation": {
-    "author": "Full checker and 17 actual targeted scenarios PASS.",
-    "independent": "Full checker, matching artifact hash, 11 actual strict scenarios PASS including actual 40-token earned hatch, four repeated hatches and peer, 10 real touch viewport note controls, delayed/reordered/skip/errors.",
-    "native": "Actual native font/render/FPS/interaction and shoreline correction replication pending. Separate dry held-jump modeled reset remains native-evidence blocker; no broad movement change."
-  },
-  "exclusions": "No production release, main merge, paid/live saves, reward authority or geometry changes; prior LATEST-PREVIEW and alternate artifacts preserved.",
-  "date_utc": "2027-01-01T17:23:39Z"
+    "status":  "test-only",
+    "source_sha":  "18b48df75abcb4f1b0ff4c55283839529e551585",
+    "source_tree":  "edb17a95b3aef23fabe2499763e6686c1300b6a8",
+    "source_branch":  "draft/dry-jump-local-recovery",
+    "parent":  "4a1f6908cd564e49f5073b991882b8de36c4581e",
+    "filename":  "DucksOverboard-Dry-Jump-Recovery-test-candidate.rbxl",
+    "sha256":  "C35B0C9AC8FBDCFB48B440831F0D95629FEE8D84B850623CECED3D9818A62A3A",
+    "bytes":  2957618,
+    "changes":  "Owner-reported dry repeated baseline58 jump reset; local conservative down correction with real deck and accepted path, no synthetic landing/capture/reward, existing visual polish included.",
+    "checks":  "Full checker; author 24 actual phase cases plus 8 adversarial; independent exact rebuild and 23 selected actual tests, including six repeated phases, eight adversarial, four shore, actual full carry120, wave tiers, peer and ferry.",
+    "native":  "Owner observed original defect; candidate actual Roblox replication/feel still unverified. Legitimately earned82 repeat diagnostic still resets in 3/4 tested phases; follow-up isolated, not fixed here. No wave/height/economy changes.",
+    "previous_gameplay":  "c196c9ab1f5fd6de5939d7a62ef4aaff5292ef22",
+    "date_utc":  "2027-01-01T21:39:40.3523953Z"
 }
