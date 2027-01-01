@@ -1,22 +1,22 @@
 {
     "status":  "test-only",
-    "provenance":  "Independently reviewed, selected native-reported playtest repairs and scoped stream lifecycle hardening on verified Best-of-All Consolidated main. Source remains isolated draft PR104; no main or live release.",
-    "source_branch":  "draft/best-of-all-playtest-repairs",
-    "source_sha":  "590e30a216357736a3e8844f8204ca2b2832255b",
-    "source_tree":  "92ba8dee8defebf37d51c4231aa7caaf9a3cc7e3",
+    "provenance":  "Selected seven independently reviewed playtest corrections on the prior verified Best-of-All Playtest Repairs candidate. Source remains isolated draft PR113, no main or live release.",
+    "source_branch":  "draft/best-of-all-native-retest",
+    "source_sha":  "5cda52f1aff7910cf1f40b82888f385542104f9f",
+    "source_tree":  "6ac14277e911dedafefc470a82760869bad1775b",
     "canonical_base":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
     "main_sha":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-    "source_parent":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-    "previous_candidate":  "4d5392cd776228277d6536796887c1a7eb5a77c8",
-    "filename":  "DucksOverboard-Best-of-All-Playtest-Repairs-test-candidate.rbxl",
-    "sha256":  "178ce94b9dce465611853b96e945dc04513c4a6076baaceea750f0e39d67a7ac",
-    "bytes":  2919805,
-    "practice_features":  "Retained 702 Main1 sites, four sequential worlds, earned gate progression, carry upgrades to 120, events and variants, all consolidated gameplay. Fixed high-epoch Secret Obby timing (three repeat 350-duck laps); actual dry inner corners and long-edge shallow seabed return; local hazard readiness and ambience, Cozy, Ocean, portal visibility, egg prompt/hatch/follower instance lifecycles. No new gameplay economy or paid pass.",
+    "source_parent":  "590e30a216357736a3e8844f8204ca2b2832255b",
+    "previous_candidate":  "5f1ae937e44864618a9a379fbdd8608b164dc199",
+    "filename":  "DucksOverboard-Best-of-All-Native-Retest-test-candidate.rbxl",
+    "sha256":  "e86d6f863ad5f59fff226fcf406caae10e61e699c822970872346526e3e7246f",
+    "bytes":  2925007,
+    "practice_features":  "Retained 702 Main1 sites, four earned worlds, carry/upgrade economy, weather and consolidated gameplay. Corrected visible first-trail arrow, menu cursor ownership, Beaches LowFX lifecycle, seam-edge authority, optional bounded portal prefetch, initial loading support witness, and final ferry site18 clearance. Stable Lilac site18 now (11.5,104.5), both old lateral approaches remain empty and deliberate captures return naturally; original sixteen-piece easel art retained at (10,85.5), clear of all sites and walking corridor. Exact Lilac route exposure becomes 12 of 48 successful unassisted phases, other lanes remain 18; wave rules unchanged.",
     "validation":  {
-                       "author":  "Exact full checker and 30 strict actual source scene executions pass, including obby epoch seeds 1/2/7, physical corners and edge return, six lifecycle/visual scopes, 120 distinct physical pickups/all50 upgrades, four-map earned gates, lag/giant/breakers, accepted movement, real peer/water/weather, earned rewards and passive, original repeat obby/ferry. Deterministic repeat matched hash.",
-                       "independent":  "Independent exact full checker and matching deterministic build; all reviewed scoped runtime blobs match, exact generated old groups preserved except six additive corner rows and two seabed transforms. Independent actual high epoch1/2/7, corner/seabed/hazard, portal culler, pet lifecycle seeds1-4, genuine120 and all50, ferry/passive, actual Stormglass certificates/sites and four-map route passed.",
-                       "visual":  "Generated authored geometry and strict engine simulation, not native Roblox pixels, real-world FPS, actual instance streaming or live service. Native Studio Play acceptance is still pending. Engine StreamingEnabled unchanged."
+                       "author":  "Full checker and 30 strict actual source scene executions passed; corrected both lateral/ferry and intentional peer capture/bank, 240-frame easel clearance, loading/cursor/arrow/seam/LowFX, optional prefetch and four-map enabled/disabled, genuine120/all50, giant/lag/evidence, high-epoch obby, first hatch, passive/UI/culler/hazard/supply and peer. Repeat build hash matched.",
+                       "independent":  "Independent exact checker and 17 focused actual scenes passed with matching deterministic hash. Actual refined site natural/ferry route and original strict easel clearance, all seven scopes, preserved original geometry, four-map gate and true120 regression checked.",
+                       "visual":  "Generated authored geometry and strict engine simulation, not native Roblox pixels, measured device FPS, real streaming, or live services. Exact candidate native Studio acceptance pending; StreamingEnabled remains false."
                    },
-    "exclusions":  "Test-only local place candidate; no Roblox release, real paid gamepass or live saves, no LATEST-PREVIEW replacement. Earlier builds and latest teammate All-In-One remain unchanged.",
-    "date_utc":  "2027-01-01T04:03:46Z"
+    "exclusions":  "Test-only local place, no production Roblox release, real paid gamepass or live saves. Profile V3 and broad experimental teammate content excluded. Previous artifacts and current teammate All-In-One preserved; LATEST-PREVIEW unchanged.",
+    "date_utc":  "2027-01-01T08:05:27Z"
 }
