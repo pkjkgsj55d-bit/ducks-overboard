@@ -1,0 +1,518 @@
+diff --git a/src/client/ContextualHud.luau b/src/client/ContextualHud.luau
+index c10d889..80a9132 100644
+--- a/src/client/ContextualHud.luau
++++ b/src/client/ContextualHud.luau
+@@ -35,7 +35,7 @@ function C.layout(w,h,touch,width,height,note)
+     local top=H.top(w,h,6)
+     local left=math.floor((w-top.width*top.scale)/2)
+     local x,y
+-    if w>=940 and h>=550 then
++    if w>=940 and h>=410 then
+         x=w-width-12;y=8
+         if rail.wallet.x+rail.wallet.w>x-4 and rail.wallet.x<x+width+4 and rail.wallet.y<y+height+4 then y=rail.wallet.y+rail.wallet.h+8 end
+         if note then y=math.max(y+79,math.ceil(top.toastY+40)) end
+diff --git a/src/client/FlockParade.luau b/src/client/FlockParade.luau
+new file mode 100644
+index 0000000..2913bec
+--- /dev/null
++++ b/src/client/FlockParade.luau
+@@ -0,0 +1,97 @@
++-- The line of ducks following a player turns into a parade: a waving flag from 5 ducks, balloons from 10, and a golden
++-- flag with circling stars from 20. Looks only. It reads the same public duck count as the number over the line.
++local Parade={}
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local gold,cream,red,wood=hex("FFD044"),hex("FFFDF2"),hex("F4504E"),hex("8A5A3C")
++local bright={hex("FF6B8B"),hex("3EC5F1"),hex("FFC93C"),hex("7ED957"),hex("A275F3"),hex("FF9A3D")}
++Parade.Steps=table.freeze({5,10,20})
++Parade.Words=table.freeze({"5 ducks! Your parade has a flag","10 ducks! Balloons for everyone","20 ducks! The golden parade"})
++local Balloons,Stars=6,5
++function Parade.step(total)
++    local n=0
++    for i,need in ipairs(Parade.Steps) do if total>=need then n=i end end
++    return n
++end
++-- The step just reached when a line grows from one size to another, or nil.
++function Parade.reached(before,after)
++    local a,b=Parade.step(before),Parade.step(after)
++    return if b>a then b else nil
++end
++local function part(parent,color,size,kind,neon)
++    local p=Instance.new("Part")
++    p.Name,p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow="Parade",true,false,false,false,false
++    p.Material=if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
++    p.Size,p.Color=size,color
++    if kind=="ball" then
++        local m=Instance.new("SpecialMesh") m.MeshType=Enum.MeshType.Sphere m.Parent=p
++    elseif kind=="rod" then p.Shape=Enum.PartType.Cylinder end
++    p.Parent=parent
++    return p
++end
++local function build(step,low)
++    local show={step=step,low=low,model=Instance.new("Model"),cloth={},balloons={},stars={}}
++    show.model.Name="Flock parade"
++    local color=if step>=3 then gold else red
++    show.pole=part(show.model,wood,V(3.9,.13,.13),"rod")
++    show.knob=part(show.model,gold,V(.34,.34,.34),"ball")
++    for i=1,if low then 1 else 4 do
++        -- Gets narrower towards its tip, with a pale stripe in the middle.
++        show.cloth[i]=part(show.model,if i==2 then cream else color,V(if low then 1.8 else .52,1.3-.22*(i-1),.08))
++    end
++    if step>=2 then
++        for i=1,if low then 2 else Balloons do
++            show.balloons[i]={body=part(show.model,bright[i],V(1.05,1.25,1.05),"ball"),string=part(show.model,cream,V(1.9,.05,.05),"rod")}
++        end
++    end
++    if step>=3 and not low then
++        for i=1,Stars do show.stars[i]=part(show.model,gold,V(.3,.3,.3),"ball",true) end
++    end
++    return show
++end
++function Parade.clear(trail)
++    if trail.parade then trail.parade.model:Destroy() trail.parade=nil end
++end
++-- frames[i] is where duck i stands this frame.
++function Parade.draw(trail,total,frames,count,t,low)
++    local step=if count>=2 then Parade.step(total) else 0
++    local show=trail.parade
++    if show and (show.step~=step or show.low~=low) then Parade.clear(trail) show=nil end
++    if step==0 then return end
++    if not show then show=build(step,low) trail.parade=show end
++    if show.model.Parent~=workspace then show.model.Parent=workspace end
++    -- The second duck carries the flag: the first one already has the number over it.
++    local at=frames[2]*C(0,1.35,.55)*A(-.08,0,.04*sin(t*2.3))
++    show.pole.CFrame=at*C(0,1.95,0)*A(0,0,pi/2)
++    show.knob.CFrame=at*C(0,4,0)
++    local wind=C((at*C(0,3.15,0)).Position)*A(0,.5+.12*sin(t*.7),0)
++    if low then show.cloth[1].CFrame=wind*C(.95,0,0)
++    else
++        for i,cloth in ipairs(show.cloth) do
++            local bend=.34*sin(t*5-i*.95)
++            wind=wind*A(0,bend,0)*C(.26,0,0)
++            cloth.CFrame=wind
++            wind=wind*C(.26,0,0)
++        end
++    end
++    for i,b in ipairs(show.balloons) do
++        -- Every other duck holds one, starting behind the flag.
++        local from=frames[i*2+1]
++        local seen=i*2+1<=count
++        b.body.Transparency,b.string.Transparency=if seen then 0 else 1,if seen then .2 else 1
++        if seen then
++            local knot=(from*C(0,1.3,.5)).Position
++            local top=knot+V(.35*sin(t*1.1+i*1.7),2.35+.12*sin(t*1.9+i),.35*cos(t*.9+i*2.3))
++            b.body.CFrame=C(top)*A(.1*sin(t+i),0,.1*cos(t*1.2+i))
++            local foot=top-V(0,.6,0)
++            b.string.Size=V((foot-knot).Magnitude,.05,.05)
++            b.string.CFrame=CFrame.lookAt((foot+knot)/2,foot,V(1,0,0))*A(0,pi/2,0)
++        end
++    end
++    for i,star in ipairs(show.stars) do
++        local a=t*1.6+i*2*pi/Stars
++        star.CFrame=C((at*C(0,4,0)).Position+V(1.15*cos(a),.25*sin(t*3+i),1.15*sin(a)))
++    end
++end
++return Parade
+diff --git a/src/client/HarborRail.luau b/src/client/HarborRail.luau
+index 8093218..022a6d2 100644
+--- a/src/client/HarborRail.luau
++++ b/src/client/HarborRail.luau
+@@ -15,6 +15,10 @@ function R.layout(w,h,touch)
+         local y=math.max(56,math.floor(h*.09));local bh=math.min(math.floor(84*s),math.max(66,math.floor((h-230-y)/4)))
+         local gap,bw,ww,wh=math.floor(7*s),math.floor(96*s),math.floor(180*s),math.floor(138*s)
+         grid(12,y,bw,bh,1,gap);out.wallet=if touch then rect(w-ww-12,8,ww,wh) else rect(12,math.max(y+4*(bh+gap)+12,h-wh-20),ww,wh)
++    elseif w>=940 and h>=410 then
++        -- A short, wide window: the desktop column, only flatter. The middle of the screen stays free.
++        local wh=96;local bh=math.clamp(math.floor((h-56-wh-20)/4)-5,44,66)
++        grid(12,56,96,bh,1,5);out.wallet=if touch then rect(w-162,8,150,wh) else rect(12,56+4*(bh+5)+7,150,wh)
+     elseif w<h and h>=740 and w>=372 then
+         local y=202;grid(8,y,82,58,1,5);out.wallet=rect(8,y+4*63+13,146,108)
+     elseif h<410 and w>=h and side>=99 then
+@@ -148,7 +152,7 @@ function R.place(v,w,h,kind)
+     local tall=q.h>=58
+     local large=q.h>=95
+     local side=if tall then math.min(if large then 61 else 42,math.floor(q.h*.87-(if large then 35 else 24))) else 18
+-    if tall or q.w<68 then
++    if tall or q.w<86 then
+         local captionH=if large then 31 elseif q.h>=70 then 24 elseif tall then 18 else 14
+         v.icon.Size=UDim2.fromOffset(side,side);v.icon.Position=UDim2.new(.5,-side/2,0,if q.h>=70 then 7 elseif tall then 4 else 3)
+         v.caption.Position=UDim2.new(0,2,1,-captionH);v.caption.Size=UDim2.new(1,-4,0,captionH)
+diff --git a/src/client/HatchCinema.luau b/src/client/HatchCinema.luau
+index facef06..d227b22 100644
+--- a/src/client/HatchCinema.luau
++++ b/src/client/HatchCinema.luau
+@@ -68,7 +68,7 @@ local function make(parent,class,props)
+ end
+ local function sound(file,speed,volume)
+     if player:GetAttribute("PetMuted")==true or player:GetAttribute("SoundOff")==true then return nil end
+-    local s=make(workspace,"Sound",{SoundId="rbxasset://sounds/"..file,PlaybackSpeed=speed,Volume=volume})
++    local s=make(workspace,"Sound",{SoundId=if file:find("://",1,true) then file else "rbxasset://sounds/"..file,PlaybackSpeed=speed,Volume=volume})
+     s:Play()
+     Debris:AddItem(s,4)
+     return s
+@@ -176,6 +176,9 @@ local function compose(spec,scope)
+         {.05,"action_falling.mp3",.42,.20},{1.2,"impact_water.mp3",.55,.22},{2.0,"action_jump.mp3",.62,.5},
+         {3.0,"impact_water.mp3",.30,.6},{3.22,"action_falling.mp3",1.3,.28},{3.55,"impact_water.mp3",.42,.55},{3.6,"volume_slider.ogg",.55,.4},
+     } else {{.42,"volume_slider.ogg",1.7,.3}}
++    local own=game:GetService("ReplicatedStorage"):FindFirstChild("SoundIds",true)
++    local egg=if own and not spec.epic then require(own).get("EggHatch") else nil
++    if egg then beats={{0,egg,1,.5,.2}} end -- its shell opens with ours, at .42 s
+     local function mount(viewport)
+         local ok,clean=pcall(spec.mount,viewport)
+         if ok and type(clean)=="function" then table.insert(cleanups,clean) end
+@@ -196,6 +199,7 @@ local function compose(spec,scope)
+         while beats[beat+1] and t>=beats[beat+1][1] do
+             beat+=1
+             local made=sound(beats[beat][2],beats[beat][3],beats[beat][4])
++            if made and beats[beat][5] then made.TimePosition=beats[beat][5] end
+             if made then table.insert(scope.sounds,made) end
+         end
+         local view=gui.AbsoluteSize
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index 03560cc..c319745 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -30,7 +30,7 @@ function H.goTo(w,h,rail)
+     local taken={{x=(w-t.width*t.scale)/2,y=5,w=t.width*t.scale,h=t.toastY+34},rail.wallet}
+     for _,q in pairs(rail.nav) do table.insert(taken,q) end
+     local e=H.eventCard(w,h)
+-    if w>=940 and h>=550 then table.insert(taken,{x=w-258,y=8,w=250,h=58}) -- weather and activity cards
++    if w>=940 and h>=410 then table.insert(taken,{x=w-258,y=8,w=250,h=58}) -- weather and activity cards
+     elseif e.visible then table.insert(taken,{x=e.left,y=e.y,w=e.width,h=54}) end
+     local function free(x,y)
+         for _,q in ipairs(taken) do
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index a264e87..cf5034d 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -645,6 +645,8 @@ local function confetti()
+     end
+ end
+ local banks=0
++local Parade=require(script.Parent:WaitForChild("FlockParade"))
++local line0=0 -- how long your line was at the last pickup
+ feedback.OnClientEvent:Connect(function(event,n,score)
+     if event=="Found" then
+         local bird=C.Birds[n]
+@@ -655,6 +657,14 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+             pop(bird.name.." is with you!",hex(bird.color):Lerp(cream,.35),"quiet")
+             -- Each duck in the line sings a little higher than the last.
+             local _,line=(player:GetAttribute("Flock") or ""):gsub("%d+","")
++            local grand=Parade.reached(math.min(line0,line-1),line)
++            line0=line
++            if grand then
++                pop(Parade.Words[grand],gold)
++                chime(({{0,4,7,12},{0,4,7,12,16},{0,4,7,12,16,19,24}})[grand],.09,.36)
++                if not player:GetAttribute("LowFX") then confetti() end
++                return
++            end
+             play(bell,1.1*2^(line5[math.min(line,#line5-1)+1]/12),.3,true)
+         end
+     elseif event=="Home" then
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 5287ca3..515f9ea 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -2,6 +2,7 @@
+ local Players = game:GetService("Players")
+ local RunService = game:GetService("RunService")
+ local DuckLove = require(script.Parent:WaitForChild("DuckLove"))
++local Parade = require(script.Parent:WaitForChild("FlockParade"))
+ 
+ local Ocean = {}
+ local activeStop
+@@ -637,6 +638,7 @@ local function clearTrail(trail)
+     table.clear(trail.path)
+     if trail.summary then trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil end
+     if trail.badge then trail.badge:Destroy();trail.badge=nil;trail.badgeText=nil end
++    Parade.clear(trail)
+ end
+ 
+ -- A big number over the first duck of every line, so friends can show off how many they are bringing home.
+@@ -769,7 +771,8 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+     end
+     trail.at,trail.was,trail.high = t,flat,pos.Y
+     if love then love.n = #birds end
+-    if #birds == 0 then return end
++    if #birds == 0 then Parade.clear(trail) return end
++    trail.frames = trail.frames or {}
+     local rest = trail.rest or 0
+     local look = root.CFrame.LookVector
+     local forward = V(look.X,0,look.Z)
+@@ -820,6 +823,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+                 dest = C(away.X,away.Y+26*k*(1-k),away.Z)*dest*A(2*pi*k,0,0)
+             end
+         end
++        trail.frames[i] = dest
+         local pace = (point-(trail.points[i] or point)).Magnitude
+         trail.points[i] = point
+         if love then
+@@ -833,6 +837,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+             if trail.badge.Parent~=workspace then trail.badge.Parent=workspace end
+         end
+     end
++    Parade.draw(trail,trail.total or 0,trail.frames,#birds,t,low)
+ end
+ 
+ -- The central lighthouse stays visible. Its authored geometry/materials and the default camera remain untouched.
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index fa16cff..bbd9a63 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -1233,10 +1233,12 @@ local function updateState(new)
+             scroller.CanvasPosition=scroll
+         end
+     end
++    -- Who hatched is the surprise of the pet card, so no message gives it away while the egg is still closed.
+     -- What a bank earned goes through the one small message line, not a second card on top of it.
+     local earned=new.message and new.message~=old.message and new.message:match("^%+%d+ pet tokens")
+     if earned then player:SetAttribute("Tip",(new.message:gsub("pet tokens","tokens"):gsub("duck credits","credits"))) end
+-    if new.message and new.message~=old.message and not earned and new.message~="Fusion complete" then announce(new.message) end
++    if new.message and new.message~=old.message and not earned and new.message~="Fusion complete"
++        and not new.message:find("^Hatched ") then announce(new.message) end
+     if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
+     if new.equipped~="" and new.equipped~=nil then
+         learnedEquip=true
+diff --git a/src/client/WaveHop.client.luau b/src/client/WaveHop.client.luau
+index c9ba619..c327613 100644
+--- a/src/client/WaveHop.client.luau
++++ b/src/client/WaveHop.client.luau
+@@ -120,7 +120,7 @@ local function fly(w,side,s,low,clock)
+     local face=CFrame.lookAt(middle,middle+V(dx,0,dz))
+     for k=1,Row do
+         local beat=if low then .2 else .15+.55*sin(clock*13+k)
+-        local at=face*C((k-3)*4.1,High+(if low then 0 else .25*sin(clock*3+k*1.4)),-s)
++        local at=face*C((k-3)*4.1,High+(if low then 0 else .25*sin(clock*3+k*1.4)),-s+2.6*math.abs(k-3))
+         w[k][1].CFrame=at
+         w[k][2].CFrame=at*C(0,.02,-1.1)
+         for j,q in ipairs({-1,1}) do w[k][j+2].CFrame=at*C(q*.25,.15,.05)*A(0,0,q*beat)*C(q*.95,0,0) end
+@@ -250,6 +250,7 @@ local drawing=Run.RenderStepped:Connect(function()
+             elseif math.abs(s)<H.R+H.Lead and used<Most then used+=1 draw(waves[used],n,side,s,low,clock) end
+             if root then
+                 local wait=H.at(n,from,i,side,root.Position.X,root.Position.Z)-t
++                if gull and wait<0 and wait>-H.After then nextIn,gulls=0,true end -- the last of them are still overhead
+                 if wait<0 then count=i else
+                     if wait<.32 and not gull then soon=true end
+                     if wait<nextIn then nextIn,gulls=wait,gull end
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index a601b84..3705e33 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -286,11 +286,23 @@ function S.step(pl)
+         s.last.t,s.poseAt=m.t-.2,m.t-.2
+     end
+     if s.last and m.t<=s.last.t then return reject(pl,s,"BAD_ORDER") end
++    -- A landing was guessed from a late pose, and the body is still coming down: it had not landed yet. Take it back.
++    local f=s.flight
++    if f and f.guess and s.last then
++        local dy=m.feetY-s.last.feetY
++        if dy<-.01 and not m.supported then
++            s.flight=f.guess
++            if s.flight.tracker then s.flight.tracker=W.new(m.zone,s.flight.id) end
++        elseif dy>.05 or m.supported then f.guess=nil end
++    end
+     local ground=if m.zone~="obby" then bounce(s,m) else nil
+     if not ground then return advance(pl,s,e,m,hum) end
++    local falling=table.clone(s.flight)
++    falling.guess=nil
+     local ok,reason,landed=advance(pl,s,e,ground,hum)
+     if not ok then return ok,reason,landed end
+     local again,reason2,rising=advance(pl,s,e,m,hum)
++    if again and s.flight then s.flight.guess=falling end
+     for _,c in ipairs(rising.contacts) do table.insert(landed.contacts,c) end
+     for _,c in ipairs(rising.receipts) do table.insert(landed.receipts,c) end
+     landed.ground=ground
+diff --git a/src/shared/SoundIds.luau b/src/shared/SoundIds.luau
+index 3a761c5..c0ef576 100644
+--- a/src/shared/SoundIds.luau
++++ b/src/shared/SoundIds.luau
+@@ -5,6 +5,7 @@ S.Ids={
+     WaveBreak=0,    -- 4 s, the water comes down at 1.75 s
+     Peep1=0,Peep2=0,Peep3=0,Peep4=0,
+     DucksHome=0,    -- 1.3 s chime
++    EggHatch=0,     -- 2.2 s, the shell opens at .62 s
+     HarborLoop=0,   -- 40 s, loops without a seam
+ }
+ function S.get(name)
+diff --git a/src/shared/WaveHop.luau b/src/shared/WaveHop.luau
+index 8a0884b..dd566ad 100644
+--- a/src/shared/WaveHop.luau
++++ b/src/shared/WaveHop.luau
+@@ -23,7 +23,7 @@ function H.side(level,pick)
+     if level<=1 then return 1 elseif level==2 then return 1+4*(pick(2)-1) elseif level==3 then return 1+2*(pick(4)-1) end
+     return pick(8)
+ end
+-function H.gulls(level) return if level<3 then 0 elseif level<5 then 1 elseif level<9 then 2 else 3 end
++function H.gulls(level) return if level<3 then 0 elseif level==3 then 1 elseif level<9 then 2 else 3 end
+ -- One letter for each thing that crosses: 1 to 8 a wave from that side, a to h gulls from that side. Never gulls first.
+ -- Gulls keep to the side of whatever is just before and after them, so there is always a full gap to land or take off in.
+ function H.sides(level,pick)
+@@ -54,7 +54,8 @@ function H.at(level,from,n,side,x,z)
+ end
+ function H.over(level,from) return H.middle(level,from,H.Waves)+(H.R+H.Lead)/H.speed(level)+.4 end
+ -- One player's run. Every wave is judged by itself: near the edge, two from opposite sides can arrive out of order.
+-H.Low=1 -- feet lower than this are down for gulls
++H.Low=2.2          -- feet above this are up among the gulls
++H.Before,H.After=.25,.35 -- a flock takes this long to pass. Stay down for all of it: hopping on without a pause gets caught.
+ function H.level(r) r.judged,r.seen,r.up,r.unseen={},{},{},0 end
+ function H.run() local r={hearts=H.Hearts} H.level(r) return r end
+ -- at is a new accepted place {x,z,height,time}, or nil when nothing new arrived. lag is how late places arrive.
+@@ -67,11 +68,17 @@ function H.look(r,level,from,sides,t,lag,at)
+         if r.judged[n] then continue end
+         local side,gull=H.read(sides,n)
+         local due=H.at(level,from,n,side,r.x,r.z)+lag
+-        if at and math.abs(at.time-due)<=(if at.time<due then H.Early else H.Late) then
++        if at and gull then
++            if at.time>=due-H.Before and at.time<=due+H.After then
++                if r.up[n]==nil then r.up[n]=true end
++                if math.abs(at.time-due)<=.15 then r.seen[n]=true end
++                if at.height>H.Low then r.up[n],r.seen[n]=false,true end
++            end
++        elseif at and math.abs(at.time-due)<=(if at.time<due then H.Early else H.Late) then
+             r.seen[n]=true
+-            if (if gull then at.height<H.Low else at.height>=H.height(level)) then r.up[n]=true end
++            if at.height>=H.height(level) then r.up[n]=true end
+         end
+-        if t>due+H.Late then
++        if t>due+(if gull then H.After else H.Late) then
+             r.judged[n]=true
+             if not r.seen[n] then r.unseen+=1
+             elseif not r.up[n] then
+diff --git a/tests/go_to.luau b/tests/go_to.luau
+index c22e1c3..0df594d 100644
+--- a/tests/go_to.luau
++++ b/tests/go_to.luau
+@@ -4,7 +4,7 @@ local H=require("../src/client/HudLayout")
+ local function hit(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
+ local n=0
+ assert(H.goTo(200,200,R.layout(200,200,true))==nil,"a screen with no room still gets the button")
+-for _,s in ipairs({{320,568},{360,640},{390,740},{390,844},{412,915},{430,521},{620,304},{750,330},{844,390},{932,430},{844,500},{1024,768},{1180,820},{1366,768},{1920,1080},{3840,2160}}) do
++for _,s in ipairs({{320,568},{360,640},{390,740},{390,844},{412,915},{430,521},{620,304},{750,330},{844,390},{932,430},{844,500},{940,410},{1265,545},{1561,545},{1024,768},{1180,820},{1366,768},{1920,1080},{3840,2160}}) do
+  for _,touch in ipairs({false,true}) do
+   local w,h=s[1],s[2] local rail=R.layout(w,h,touch) local t=H.top(w,h,6) local name=w.."x"..h..(if touch then " touch" else "")
+   local x,y,wide=H.goTo(w,h,rail) local b={x=x,y=y,w=wide,h=44}
+diff --git a/tests/harbor_rail.luau b/tests/harbor_rail.luau
+index 732e3cd..cfa66b0 100644
+--- a/tests/harbor_rail.luau
++++ b/tests/harbor_rail.luau
+@@ -2,7 +2,7 @@ local R=require("../src/client/HarborRail")
+ local H=require("../src/client/HudLayout")
+ local function hit(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
+ local n=0
+-for _,s in ipairs({{280,500},{320,568},{390,500},{390,844},{400,480},{430,521},{620,304},{644,304},{750,330},{844,390},{844,500},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
++for _,s in ipairs({{280,500},{320,568},{390,500},{390,844},{400,480},{430,521},{620,304},{644,304},{750,330},{844,390},{844,500},{940,410},{1265,545},{1561,545},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
+  for _,touch in ipairs({false,true}) do
+   local w,h=s[1],s[2];local q=R.layout(w,h,touch);local a=H.top(w,h,6)
+   local top={x=(w-a.width*a.scale)/2,y=5,w=a.width*a.scale,h=a.height*a.scale}
+diff --git a/tools/sim/contextual_hud.luau b/tools/sim/contextual_hud.luau
+index 5742139..4d0b3af 100644
+--- a/tools/sim/contextual_hud.luau
++++ b/tools/sim/contextual_hud.luau
+@@ -22,7 +22,7 @@ local H=ctx.cache.HudLayout
+ local function hits(a,b) return a.x<a.x+a.w and a.x<b.x+b.w and b.x<a.x+a.w and a.y<b.y+b.h and b.y<a.y+a.h end
+ local function rect(o) return {x=o.Position.X.Offset,y=o.Position.Y.Offset,w=o.Size.X.Offset,h=o.Size.Y.Offset} end
+ local Input=svcget("UserInputService")
+-for _,d in ipairs({{750,330},{844,390},{844,410},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
++for _,d in ipairs({{750,330},{844,390},{844,410},{1561,545},{960,420},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
+  local w,h=d[1],d[2]
+  for _,touch in ipairs({false,true}) do
+   raw[Input].p.TouchEnabled=touch
+diff --git a/tools/sim/flock_parade.luau b/tools/sim/flock_parade.luau
+new file mode 100644
+index 0000000..46c94f5
+--- /dev/null
++++ b/tools/sim/flock_parade.luau
+@@ -0,0 +1,33 @@
++-- A growing line of ducks: a flag at 5, balloons at 10, a golden flag with stars at 20. Friends see it. Nothing is left behind.
++VERBOSE=false math.randomseed(SEED)
++local function need(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++runScript("Lookout",{player=p})
++local f,fr=addPlayer("F",1280,720,3) Players.PlayerAdded:Fire(f)
++local function line(n) local o={} for i=1,n do o[i]=(i-1)%8+1 end return table.concat(o,",") end
++local mine,theirs=0,0
++local z=30
++local function go(n,each) for i=1,n do z-=.25 if z<-20 then z=30 end p:SetAttribute("Flock",line(mine)) f:SetAttribute("Flock",line(theirs))
++    r.CFrame=CFrame.new(0,9,z) fr.CFrame=CFrame.new(9,9,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if each then each(i) end end end
++local function parades() local o={} for _,m in ipairs(workspace:GetChildren()) do if m.Name=="Flock parade" then table.insert(o,m) end end return o end
++local function parts(m) return #m:GetChildren() end
++go(5) need(#parades()==0,"a parade without ducks")
++mine=4 go(20) need(#parades()==0,"a parade with four ducks")
++mine=5 go(40) local m=parades() need(#m==1 and parts(m[1])==6,"no flag at five")
++-- The flag stays with the line, and its cloth waves without tearing.
++go(60,function() local one=parades()[1] local pole=one:GetChildren()[1].Position need((pole-r.Position).Magnitude<14,"the flag was left behind")
++    for _,q in ipairs(one:GetChildren()) do need((q.Position-pole).Magnitude<5,"the flag tore") need(q.Anchored and not q.CanCollide and not q.CanQuery and not q.CanTouch,"solid") end end)
++mine=9 go(5) need(parts(parades()[1])==6,"balloons too early")
++mine=10 go(40) m=parades() need(#m==1 and parts(m[1])==6+12,"no balloons at ten: "..parts(m[1]))
++mine=20 go(40) m=parades() need(#m==1 and parts(m[1])==6+12+5,"no stars at twenty")
++-- A friend's parade shows on your screen too, and both fit the budget.
++theirs=12 go(20) need(#parades()==2,"a friend's parade is missing") local n=0 for _,one in ipairs(parades()) do n+=parts(one) end need(n<=46,"too many parts: "..n)
++-- Light effects keeps a small still flag. Ducks safely home end the parade.
++p:SetAttribute("LowFX",true) go(10) local small=99 for _,one in ipairs(parades()) do small=math.min(small,parts(one)) end need(small<=7,"light effects parade is heavy: "..small)
++p:SetAttribute("LowFX",false) go(5) mine,theirs=0,0 go(5) need(#parades()==0,"the parade stayed after the ducks went home")
++-- The cheer comes once per step, and again on the next trip.
++local P=assert(loadstring(SRC.FlockParade))()
++need(P.reached(4,5)==1 and P.reached(5,6)==nil and P.reached(9,10)==2 and P.reached(8,21)==3 and P.reached(10,3)==nil,"steps")
++theirs=6 go(20) need(#parades()==1,"again") Players.PlayerRemoving:Fire(f) f.Parent=nil step(1/30) need(#parades()==0,"a friend left, the parade did not")
++print("PASS flock parade")
+diff --git a/tools/sim/harbor_rail.luau b/tools/sim/harbor_rail.luau
+index fe2dade..667fa24 100644
+--- a/tools/sim/harbor_rail.luau
++++ b/tools/sim/harbor_rail.luau
+@@ -31,7 +31,7 @@ size(844,390);wait(.4)
+ assert(shop.Active,"actual earned shop projection not ready")
+ assert(amount("Rebirths")=="0" and amount("Credits")=="0" and amount("Gems")=="0","initial actual currency projection")
+ local before=petState.Rail.tokens
+-for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{1024,768},{1920,1080},{3840,2160}}) do
++for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{1024,768},{1561,545},{960,420},{1920,1080},{3840,2160}}) do
+  local w,h=s[1],s[2];size(w,h)
+  local boxes={rect(wallet,w,h)};for _,b in ipairs(buttons) do assert(b.Visible and b.Selectable and b.Size.X.Offset>=44 and b.Size.Y.Offset>=44);local q=rect(b,w,h);assert(q.x>=0 and q.y>=0 and q.x+q.w<=w and q.y+q.h<=h);table.insert(boxes,q)
+   local a=find(b,"HarborLabel");assert(a.TextStrokeTransparency==0 and a.TextColor3~=nil and a.BackgroundTransparency==1)
+diff --git a/tools/sim/held_jump.luau b/tools/sim/held_jump.luau
+index 13f4e6e..607d576 100644
+--- a/tools/sim/held_jump.luau
++++ b/tools/sim/held_jump.luau
+@@ -151,6 +151,14 @@ for _,st in ipairs({
+  {n="studio stall",hz=60,rate=20,lag=.06,jitter=.03,hold=.03,dip=.5,smooth=true,power=63,stall=.12},
+  {n="15hz raw",hz=60,rate=15,lag=.1,jitter=.05,hold=.03,dip=.7,smooth=false},
+  {n="deep dip",hz=60,rate=60,lag=0,jitter=0,hold=.08,dip=1.4,smooth=false}}) do
+- for _,at in ipairs({{0,-192,0},{0,-192,18},{0,0,0}}) do local a,b,w=trial(st,40,at[1],at[2],at[3]) print(st.n,at[2],"speed",at[3],"put back",a,"sent away",b,w) check(b==0 and a<=(if st.rate<20 then 4 else 0),"holding jump: "..st.n) end
++ for _,at in ipairs({{0,-192,0},{0,-192,18},{0,0,0}}) do local a,b,w=trial(st,40,at[1],at[2],at[3]) print(st.n,at[2],"speed",at[3],"put back",a,"sent away",b,w) check(b==0 and a==0,"holding jump: "..st.n) end
+ end
++-- Late and lumpy packets. A landing may be guessed one pose too early, and must then be taken back.
++local put=0
++for k=1,3 do seed=k*977 for _,st in ipairs({
++ {n="15hz raw",hz=60,rate=15,lag=.1,jitter=.05,hold=.03,dip=.7,smooth=false},
++ {n="presses, stalls",hz=60,rate=20,lag=.06,jitter=.05,hold=.07,dip=.5,smooth=true,power=63,stall=.15},
++ {n="raw, stalls",hz=60,rate=20,lag=.06,jitter=.03,hold=.03,dip=.5,smooth=false,power=63,stall=.15}}) do
++ local a,b,w=trial(st,40,0,-192,0) put+=a print("lumpy",st.n,a,b,w) check(b==0 and a<=1,"lumpy packets: "..st.n) end end
++check(put<=1,"lumpy packets, put back in all: "..put)
+ print("OK")
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index db6f265..35f5e4c 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -102,7 +102,7 @@ function methods.IsA(s,c) return API[data[s].cls].is[c]==true end
+ function methods.FindFirstChild(s,n) for _,c in ipairs(data[s].ch) do if c.Name==n then return c end end return nil end
+ function methods.WaitForChild(s,n) local found=methods.FindFirstChild(s,n) if found then return found end
+  -- The client's own shared helper sits beside every client script.
+- if (n=="Tap" or n=="DuckLove") and SRC[n] then return {__mod=n,Parent=s} end
++ if (n=="Tap" or n=="DuckLove" or n=="FlockParade") and SRC[n] then return {__mod=n,Parent=s} end
+  error("infinite yield "..n) end
+ function methods.FindFirstChildOfClass(s,n) for _,c in ipairs(data[s].ch) do if c.ClassName==n then return c end end return nil end
+ function methods.GetChildren(s) return table.clone(data[s].ch) end
+diff --git a/tools/sim/wave_hop.luau b/tools/sim/wave_hop.luau
+index d5f4be6..6d00f24 100644
+--- a/tools/sim/wave_hop.luau
++++ b/tools/sim/wave_hop.luau
+@@ -89,7 +89,7 @@ local at=A.r.Position check(play({},function() return not A.p:GetAttribute("HopI
+ tick(3) check(get("Level")==0 and A.p:GetAttribute("HopLevel")>=6 and A.p:GetAttribute("HopBest")>=6,"result") check(A.p:GetAttribute("PetTokens")==tokens and A.p:GetAttribute("Saved")==saved,"the game paid or cost something")
+ tick(30*12) check(get("Level")==0 and get("Go")==0,"began again by itself") check(not ui.Enabled,"card stays")
+ -- Hopping without looking gets through the slow levels at best.
+-jump(A) play({},function() return get("Level")==1 end,10) local reached=0 play({},function() jump(A) reached=math.max(reached,get("Level")) return get("Level")==0 end,200) print("blind hopping reached level",reached) check(get("Level")==0 and reached<=7,"holding jump beats the game: "..reached)
++jump(A) play({},function() return get("Level")==1 end,10) local reached=0 play({},function() jump(A) reached=math.max(reached,get("Level")) return get("Level")==0 end,200) print("blind hopping reached level",reached) check(get("Level")==0 and reached<=4,"holding jump beats the game: "..reached)
+ -- Two friends: one is out, the other plays on. Then leaving, a new body and a warp.
+ local B=join("B") toStage(B,4) walk(A,H.Center.x-4,H.Center.z) tick(70) jump(A) jump(B) check(play({},function() return get("Level")==1 end,10) and A.p:GetAttribute("HopIn") and B.p:GetAttribute("HopIn"),"friends not in together")
+ check(play({A},function() return not B.p:GetAttribute("HopIn") end,40),"B never out") check(A.p:GetAttribute("HopIn") and get("Level")>0,"B's splashes ended it for A")
