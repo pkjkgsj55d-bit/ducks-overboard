@@ -67,7 +67,19 @@ end
 size(390,844);project(projection);p:SetAttribute("LowFX",true);wait(.15)
 Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"sproutling",Vector3.new(0,9,0),{award={species="sproutling",key=a,variant="Normal",tier="Normal"}});wait(.15)
 local skip=button(pgui,"SKIP REVEAL");action(skip);click(skip);wait(1.5)
-local later=button(pgui,"Later");local reveal=later.Parent;chrome(reveal);action(later);label(reveal,"Sproutling");local add=button(reveal,"ADD TO TEAM");action(add);click(later);assert(not reveal.Visible)
+local later=button(pgui,"Later");local reveal=later.Parent;chrome(reveal);action(later);label(reveal,"Sproutling");local add=button(reveal,"ADD TO TEAM");action(add)
+-- The actual header is a scaled sibling. Its bottom must sit above the
+-- rarity/name labels in both responsive orientations and leave actions 44px.
+for _,dims in ipairs({{390,844},{320,568},{844,390},{1366,768}}) do
+ size(dims[1],dims[2]);local header=reveal.HarborHeaderBand
+ local rarity=label(reveal,"DISCOVERED");local name=label(reveal,"Sproutling")
+ local bottom=(header.Position.Y.Scale+header.Size.Y.Scale)*reveal.Size.Y.Offset+header.Position.Y.Offset+header.Size.Y.Offset
+ assert(rarity.Position.Y.Offset>=bottom+2,"rarity overlaps actual header band")
+ assert(name.Position.Y.Offset>=rarity.Position.Y.Offset+rarity.Size.Y.Offset,"name overlaps rarity")
+ local sc=reveal:FindFirstChildOfClass("UIScale").Scale
+ assert(later.Size.Y.Offset*sc>=44 and add.Size.Y.Offset*sc>=44,"effective reveal action below 44px")
+end
+click(later);assert(not reveal.Visible)
 p:SetAttribute("LowFX",false);wait(.2)
 -- Nonempty team is an independent local projection; no equip action submitted.
 local equipped=table.clone(projection);equipped.equippedSlots={a};equipped.equipped="sproutling";project(equipped)

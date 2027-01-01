@@ -55,6 +55,18 @@ set("Taken",string.rep("1",#C.Spots));objective(nil);set("Taken",string.rep("0",
 at(100,9,-100);set("Flock","1");objective(nil);assert(not find("2/3   Bring it home"))
 at(118,9,-100);objective("bank");hud("2/3   Bring it home")
 p:SetAttribute("Flock","");p:SetAttribute("Saved",1);wait(.3);objective("egg");hud("3/3   Hatch your first pet")
+-- A first-time player may already afford the egg while carrying more ducks.
+-- The server hatch action does not require an empty flock. Do not imply that
+-- banking is mandatory, or advertise arrows while the guide is intentionally hidden.
+set("Flock","1");objective(nil);hud("3/3   Hatch your first pet");hud("Head to the Egg Market")
+set("PetTokens",39);objective(nil);assert(not find("3/3   Hatch your first pet"))
+set("PetTokens",40);hud("3/3   Hatch your first pet")
+set("LocalPetPanelOpen",true);assert(not find("3/3   Hatch your first pet"));set("LocalPetPanelOpen",false);hud("3/3   Hatch your first pet")
+at(124.25,9,-182);objective(nil);hud("Head to the Egg Market")
+at(124,9,-182);objective(nil);hud("Companions \u{2192} Eggs \u{2192} Harbor Egg")
+set("MapZone","outer");assert(not find("3/3   Hatch your first pet"));set("MapZone","starter");hud("3/3   Hatch your first pet")
+at(106,4,-182);objective(nil);assert(not find("3/3   Hatch your first pet"));at(106,9,-182);hud("3/3   Hatch your first pet")
+set("Flock","");objective("egg")
 at(124.25,9,-182);objective("egg");hud("Follow arrows to the Egg Market")
 at(124,9,-182);objective("egg");hud("Companions \u{2192} Eggs \u{2192} Harbor Egg")
 at(106,9,-182);objective("egg");hud("Companions \u{2192} Eggs \u{2192} Harbor Egg")
