@@ -1,0 +1,1068 @@
+diff --git a/src/client/CameraReadability.client.luau b/src/client/CameraReadability.client.luau
+index cd3cf2f..6fbecea 100644
+--- a/src/client/CameraReadability.client.luau
++++ b/src/client/CameraReadability.client.luau
+@@ -2,30 +2,32 @@
+ local Players=game:GetService("Players")
+ local Run=game:GetService("RunService")
+ local user=Players.LocalPlayer
+-local tower=workspace:WaitForChild("Harbor"):WaitForChild("Lighthouse")
+ local NAME="DucksRescuePlaqueReadability"
+ local DIM=.80 -- never completely invisible; two overlapping plates transmit 64%.
+ local MAX_DISTANCE=50
+ local plaques={}
+--- Fixed authored world model: only an Enamel/Frame pair with an exact DROP OFF label.
+--- Cache bounding boxes and original values once, no instance creation or per-frame scans.
+-for _,enamel in ipairs(tower:GetChildren()) do
+-    local index=tonumber(enamel.Name:match("^Enamel_(%d+)$"))
+-    if index and enamel:IsA("BasePart") and not enamel.CanCollide then
+-        local frame=tower:FindFirstChild(string.format("Frame_%03d",index-1))
+-        local paint=enamel:FindFirstChild("Paint")
+-        local word=paint and paint:FindFirstChild("Word")
+-        if frame and frame:IsA("BasePart") and not frame.CanCollide
+-            and word and word:IsA("TextLabel") and word.Text=="DROP OFF" then
+-            table.insert(plaques,{
+-                frame=frame,enamel=enamel,word=word,
+-                frameAlpha=frame.LocalTransparencyModifier,enamelAlpha=enamel.LocalTransparencyModifier,
+-                wordAlpha=word.TextTransparency,
+-                frameInverse=frame.CFrame:Inverse(),frameHalf=frame.Size*.5,
+-                enamelInverse=enamel.CFrame:Inverse(),enamelHalf=enamel.Size*.5,dim=false,
+-            })
++local tower=nil
++local added,removing=nil,nil
++local dirty=true
++local lastScan=-math.huge
++local SCAN_INTERVAL=.25
++-- Discover only exact authored frame/enamel and DROP OFF label pairs. The
++-- lighthouse may be absent or only partly replicated at any time.
++local function candidates(model)
++    local found={}
++    for _,enamel in ipairs(model:GetChildren()) do
++        local index=tonumber(enamel.Name:match("^Enamel_(%d+)$"))
++        if index and enamel:IsA("BasePart") and not enamel.CanCollide then
++            local frame=model:FindFirstChild(string.format("Frame_%03d",index-1))
++            local paint=enamel:FindFirstChild("Paint")
++            local word=paint and paint:FindFirstChild("Word")
++            if frame and frame:IsA("BasePart") and not frame.CanCollide
++                and word and word:IsA("TextLabel") and word.Text=="DROP OFF" then
++                found[enamel]={frame=frame,word=word,paint=paint}
++            end
+         end
+     end
++    return found
+ end
+ 
+ local function slab(a,b,h,lo,hi)
+@@ -56,44 +58,104 @@ local function blocks(p,eye,target)
+         or intersects(p.enamelInverse,p.enamelHalf,eye,target)
+ end
+ 
++local function setAlpha(object,key,value)
++    -- A streamed-away or destroyed reference must never interrupt restoration
++    -- of its still-present paired objects.
++    pcall(function() object[key]=value end)
++end
+ local function apply(p,dim)
+     if p.dim==dim then return end
+     p.dim=dim
+-    if p.frame.Parent then
+-        p.frame.LocalTransparencyModifier=if dim then math.max(p.frameAlpha,DIM) else p.frameAlpha
++    setAlpha(p.frame,"LocalTransparencyModifier",if dim then math.max(p.frameAlpha,DIM) else p.frameAlpha)
++    setAlpha(p.enamel,"LocalTransparencyModifier",if dim then math.max(p.enamelAlpha,DIM) else p.enamelAlpha)
++    setAlpha(p.word,"TextTransparency",if dim then math.max(p.wordAlpha,DIM) else p.wordAlpha)
++end
++local function clear()
++    if added then added:Disconnect(); added=nil end
++    if removing then removing:Disconnect(); removing=nil end
++    for _,p in pairs(plaques) do apply(p,false) end
++    table.clear(plaques)
++end
++local function valid(p)
++    return p.frame.Parent==tower and p.enamel.Parent==tower and p.paint.Parent==p.enamel
++        and p.word.Parent==p.paint and not p.frame.CanCollide and not p.enamel.CanCollide
++        and p.word.Text=="DROP OFF"
++end
++local function reconcile()
++    local found=candidates(tower)
++    -- Restore every changed/incomplete pair before caching any replacement.
++    for enamel,p in pairs(plaques) do
++        local nextPair=found[enamel]
++        if not nextPair or nextPair.frame~=p.frame or nextPair.word~=p.word or nextPair.paint~=p.paint then
++            apply(p,false)
++            plaques[enamel]=nil
++        end
++    end
++    for enamel,pair in pairs(found) do
++        if not plaques[enamel] then
++            local frame,word=pair.frame,pair.word
++            plaques[enamel]={
++                frame=frame,enamel=enamel,word=word,paint=pair.paint,
++                frameAlpha=frame.LocalTransparencyModifier,enamelAlpha=enamel.LocalTransparencyModifier,
++                wordAlpha=word.TextTransparency,
++                frameInverse=frame.CFrame:Inverse(),frameHalf=frame.Size*.5,
++                enamelInverse=enamel.CFrame:Inverse(),enamelHalf=enamel.Size*.5,dim=false,
++            }
++        end
+     end
+-    if p.enamel.Parent then
+-        p.enamel.LocalTransparencyModifier=if dim then math.max(p.enamelAlpha,DIM) else p.enamelAlpha
++end
++local function refresh()
++    local harbor=workspace:FindFirstChild("Harbor")
++    local found=harbor and harbor:FindFirstChild("Lighthouse")
++    if found~=tower then
++        clear()
++        tower=found
++        dirty=true
++        if tower then
++            added=tower.DescendantAdded:Connect(function() dirty=true end)
++            removing=tower.DescendantRemoving:Connect(function() dirty=true end)
++        end
++    end
++    if not tower then return end
++    for _,p in pairs(plaques) do
++        if not valid(p) then dirty=true; break end
+     end
+-    if p.word.Parent then
+-        p.word.TextTransparency=if dim then math.max(p.wordAlpha,DIM) else p.wordAlpha
++    local now=workspace:GetServerTimeNow()
++    -- Bounded fallback covers ancestry/property changes even if the event
++    -- arrived during an incomplete subtree replication. Never scan per frame.
++    if dirty or now-lastScan>=SCAN_INTERVAL then
++        dirty=false; lastScan=now
++        reconcile()
+     end
+ end
+-
+ local stopped=false
+ local function stop()
+     if stopped then return end
+     stopped=true
+     Run:UnbindFromRenderStep(NAME)
+-    for _,p in ipairs(plaques) do apply(p,false) end
++    clear()
++    tower=nil
+ end
+ 
++-- One render callback survives stream-out/in; only script destruction unbinds.
+ Run:BindToRenderStep(NAME,Enum.RenderPriority.Camera.Value+1,function()
+-    if not tower.Parent then stop() return end
++    if stopped then return end
++    refresh()
++    if not tower then return end
+     local camera=workspace.CurrentCamera
+     local avatar=user.Character
+     local root=avatar and avatar:FindFirstChild("HumanoidRootPart")
+     local head=avatar and avatar:FindFirstChild("Head")
+     if not camera or not root or not root:IsA("BasePart") then
+-        for _,p in ipairs(plaques) do apply(p,false) end
++        for _,p in pairs(plaques) do apply(p,false) end
+         return
+     end
+     local eye=camera.CFrame.Position
+     local focus=root.Position
+     local delta=focus-eye
+     local visible=delta.Magnitude<=MAX_DISTANCE and camera.CFrame.LookVector:Dot(delta)>0
+-    for _,p in ipairs(plaques) do
+-        local exists=p.frame.Parent==tower and p.enamel.Parent==tower and p.word.Parent~=nil
++    for _,p in pairs(plaques) do
++        local exists=valid(p)
+         local blocked=visible and exists and (blocks(p,eye,focus)
+             or (head and head:IsA("BasePart") and blocks(p,eye,head.Position)))
+         apply(p,blocked==true)
+diff --git a/src/client/ExpeditionRouteUi.luau b/src/client/ExpeditionRouteUi.luau
+index 003da39..32d2486 100644
+--- a/src/client/ExpeditionRouteUi.luau
++++ b/src/client/ExpeditionRouteUi.luau
+@@ -63,41 +63,41 @@ function M.render(c,card,label,action)
+  for i=1,3 do c.stripe(top,12+(i-1)*(segment+5),if g.narrow then 105 else 73,segment,5,if i<=e.permitChainCount then c.mint else c.mid) end
+  if not e.routeCertificatesAvailable then
+   local offline=card(68,c.muted)
+-  label(offline,12,5,w-24,56,"Certificates currently unavailable. No purchase possible. Reopen to refresh server state.",13,c.cream,false)
++  label(offline,12,5,w-24,56,"Map passes can't be bought right now. Close this menu and open it again to check.",13,c.cream,false)
+  end
+  for i,r in ipairs(e.permits) do
+   local buy=M.buy(s,r.id);local row=card(if g.narrow then 168 else 124,if r.owned then c.mint elseif buy then c.gold else c.muted)
+   row.Name="RouteCertificate_"..r.id
+   label(row,12,5,g.info,26,string.format("%02d / %s",i,names[r.id]),16,c.cream,true)
+-  label(row,12,32,g.info,26,if r.owned then "CERTIFICATE RECORDED" else r.cost.." Duck Credits",13,if r.owned then c.mint elseif buy then c.gold else c.cream,false)
++  label(row,12,32,g.info,26,if r.owned then "YOU HAVE THIS PASS" else r.cost.." Duck Credits",13,if r.owned then c.mint elseif buy then c.gold else c.cream,false)
+   local progress=math.min(e.physical,r.physical).."/"..r.physical.." rescues"
+   if r.prestige>0 then progress..=" / P"..math.min(e.prestige,r.prestige).."/"..r.prestige end
+   if r.requires and e.ownedItems[r.requires]~=true then progress..=" / Needs #"..(i-1) end
+   label(row,12,58,g.info,38,progress,12,c.muted,false)
+-  label(row,12,97,if g.narrow then w-24 else g.info,if g.narrow then 22 else 22,if r.owned then "Permanent; no equip slot" elseif not e.routeCertificatesAvailable then "Purchase unavailable" elseif not r.affordable then "Wallet: "..s.creditedDucks.." / "..r.cost else "Earned progression certificate",11,c.cream,false)
++  label(row,12,97,if g.narrow then w-24 else g.info,if g.narrow then 22 else 22,if r.owned then "Yours forever" elseif not e.routeCertificatesAvailable then "Can't buy right now" elseif not r.affordable then "Wallet: "..s.creditedDucks.." / "..r.cost else "Earned progression certificate",11,c.cream,false)
+   action(row,if g.narrow then 12 else w-g.action-12,if g.narrow then 120 else 41,g.action,44,
+    if r.owned then "OWNED" elseif not e.routeCertificatesAvailable then "UNAVAILABLE" elseif not r.unlocked then "LOCKED" elseif not r.affordable then "NEED CREDITS" elseif not buy then "LOCKED" else "REVIEW BUY",
+    "RouteBuy_"..r.id,buy~=nil,function() c.shopReview(r.id) end)
+   if c.shopQuote and c.shopQuote.id==r.id and c.shopQuote.route==true then
+    local q=c.shopQuote;local confirm=card(139,c.gold);confirm.Name="RouteConfirm"
+    label(confirm,12,5,w-24,27,"Buy "..names[r.id].."?",17,c.gold,true)
+-   label(confirm,12,33,w-24,57,"Spend exactly "..q.cost.." Duck Credits. Keep lifetime earnings. This records one certificate, not an immediate map unlock.",12,c.cream,false)
++   label(confirm,12,33,w-24,57,"Spend exactly "..q.cost.." Duck Credits. This is one of the 3 map passes you need to open Stormglass.",12,c.cream,false)
+    focus=action(confirm,12,91,g.confirm,44,"CANCEL","RouteCancel",true,c.shopCancel)
+    action(confirm,18+g.confirm,91,g.confirm,44,"CONFIRM BUY","RouteYes",M.confirm(s,q)~=nil,function() c.send("BuyExpeditionItem",r.id) end)
+   end
+  end
+  local req=card(if g.narrow then 284 else 204,c.mint);req.Name="RouteGateRequirements"
+- label(req,12,5,w-24,25,"Stormglass gate requirements",17,c.mint,true)
++ label(req,12,5,w-24,25,"What you need for Stormglass",17,c.mint,true)
+  local lines={
+-  "Physical rescues: "..math.min(e.physical,400).."/400  |  Repairs: "..Mission.stage(e.physical).."/5",
++  "Ducks rescued: "..math.min(e.physical,400).."/400  |  Repairs: "..Mission.stage(e.physical).."/5",
+   "Level: "..math.min(Mission.level(e.xp),10).."/10  |  XP: "..math.min(e.xp,495).."/495",
+-  "Lifetime Credits: "..math.min(s.lifetimeCreditedDucks,500).."/500",
+-  "Prestige: "..math.min(e.prestige,1).."/1  |  Certificates: "..e.permitChainCount.."/3",
++  "Duck Credits ever earned: "..math.min(s.lifetimeCreditedDucks,500).."/500",
++  "Rebirths: "..math.min(e.prestige,1).."/1  |  Map passes: "..e.permitChainCount.."/3",
+   "Jump stage: "..(if whole(c.jumpUnlocked) and c.jumpUnlocked>=1 and c.jumpUnlocked<=5 then tostring(c.jumpUnlocked) else "-").." unlocked / "..(if whole(c.jumpApplied) and c.jumpApplied>=1 and c.jumpApplied<=5 then tostring(c.jumpApplied) else "-").." applied (need 4+)",
+  }
+  local lineHeight=if g.narrow then 34 else 22
+  for i,v in ipairs(lines) do label(req,12,30+(i-1)*lineHeight,w-24,lineHeight,v,12,c.cream,false) end
+- label(req,12,32+#lines*lineHeight,w-24,if g.narrow then 78 else 56,"Free travel at the world gate. Server checks current activity, location and fresh solid-ground support. Jump stages shown are last server updates, not clearance.",12,c.muted,false)
++ label(req,12,32+#lines*lineHeight,w-24,if g.narrow then 78 else 56,"When you have all of these, walk to the Stormglass gate. Going through is free.",12,c.muted,false)
+  return focus
+ end
+ return M
+diff --git a/src/client/ExpeditionUi.luau b/src/client/ExpeditionUi.luau
+index 5e6b02c..5a436de 100644
+--- a/src/client/ExpeditionUi.luau
++++ b/src/client/ExpeditionUi.luau
+@@ -104,8 +104,8 @@ function M.render(c)
+   local goals=M.goals(s)
+   if not goals[1] or not goals[1].claimable then
+    local header=card(72,gold)
+-   label(header,12,7,width-24,25,"Earned gems / achievements",19,gold,true)
+-   label(header,12,34,width-24,31,"Rescue ducks, complete a full flock and find golden ducks. Claim once per milestone.",12,cream,false)
++   label(header,12,7,width-24,25,"Gems you can earn",19,gold,true)
++   label(header,12,34,width-24,31,"Rescue ducks, fill your flock and find golden ducks. You can claim each goal once.",12,cream,false)
+   end
+   for _,a in ipairs(goals) do
+    local card=card(if narrow then 105 else 76,if a.claimable then gold else muted)
+@@ -119,8 +119,8 @@ function M.render(c)
+   end
+  elseif c.mode=="Wheel" then
+   local header=card(92,gold); local owned=e.accessories.beacon_charm==true
+-  label(header,12,5,width-24,27,"Earned milestone wheel",19,gold,true)
+-  label(header,12,32,width-24,54,"Free, once per physical milestone. No purchase, expiry or rerolls. Beacon Charm: "..(if owned then "OWNED; duplicate grants 3 gems." elseif shop then "not owned; wearable when earned." else "not owned; wearable effect unavailable."),12,cream,false)
++  label(header,12,5,width-24,27,"Free prize wheel",19,gold,true)
++  label(header,12,32,width-24,54,"Every goal below gives one free spin. It never costs Robux and never runs out. "..(if owned then "You own the Beacon Charm, so another one gives 3 gems." else "You can win the Beacon Charm."),12,cream,false)
+   if owned and shop then
+    local charm=card(64,mint)
+    action(charm,12,10,width-24,44,if Shop.equipped(s,"beacon_charm") then "CHARM EQUIPPED / WARDROBE" else "EQUIP BEACON CHARM","WheelCharm",true,function()
+@@ -129,7 +129,7 @@ function M.render(c)
+   end
+   -- Proportional nautical enamel bands, exact server weights and text alternatives.
+   local odds=card(166,mint); odds.Name="WheelOdds"
+-  label(odds,12,4,width-24,23,"All possible rewards / disclosed odds",14,cream,true)
++  label(odds,12,4,width-24,23,"What you can win, and the chances",14,cream,true)
+   local colors={mint,gold,c.hex("B5A8FF"),c.hex("91C7FF"),c.hex("FFB78E")}
+   local x=12
+   for i,r in ipairs(e.wheelRewards) do
+@@ -143,8 +143,8 @@ function M.render(c)
+   table.sort(list,function(a,b) if a.eligible~=b.eligible then return a.eligible end; return a.physical<b.physical end)
+   for _,a in ipairs(list) do
+    local p=card(76,if a.eligible then gold else muted)
+-   label(p,12,5,width-142,26,a.physical.." physical rescues",16,cream,true)
+-   label(p,12,31,width-142,29,if a.spun then "Reward received" else if a.eligible then "Available / no cost" else tostring(math.min(e.physical,a.physical)).." / "..a.physical,12,muted,false)
++   label(p,12,5,width-142,26,"Rescue "..a.physical.." ducks",16,cream,true)
++   label(p,12,31,width-142,29,if a.spun then "You got this one" else if a.eligible then "Ready to spin!" else tostring(math.min(e.physical,a.physical)).." / "..a.physical,12,muted,false)
+    action(p,width-124,16,112,44,if a.spun then "USED" elseif a.eligible then "FREE SPIN" else "LOCKED","Spin_"..a.id,a.eligible and not a.spun,function() c.send("SpinMilestone",a.id) end)
+   end
+  elseif c.mode=="Routes" and Route.present(s) then
+@@ -152,24 +152,24 @@ function M.render(c)
+  elseif c.mode=="Shop" and shop then
+   if Route.present(s) then
+    local route=card(76,mint); route.Name="RouteEntry"
+-   label(route,12,4,width-24,22,"Stormglass / "..e.permitChainCount.." of 3 certificates",15,mint,true)
+-   action(route,12,28,width-24,44,"MAP PASS / EARNED CERTIFICATES","RouteOpen",true,function() c.select("Routes") end)
++   label(route,12,4,width-24,22,"Stormglass / "..e.permitChainCount.." of 3 map passes",15,mint,true)
++   action(route,12,28,width-24,44,"SEE MAP PASSES","RouteOpen",true,function() c.select("Routes") end)
+   end
+   focus=Shop.render(c,card,label,action) or focus
+  else
+   local v=e.voyage
+   local p=card(94,gold)
+   label(p,12,5,width-24,28,"Voyage "..(e.prestige+1).." / Prestige "..e.prestige,21,gold,true)
+-  label(p,12,34,width-24,25,if v.capped then "Maximum prestige" else v.banked.." / "..v.required.." physical rescues this voyage",13,cream,false)
++  label(p,12,34,width-24,25,if v.capped then "Maximum prestige" else v.banked.." / "..v.required.." ducks rescued this voyage",13,cream,false)
+   local track=frame(p,12,65,width-24,9,ink,4)
+   frame(track,0,0,math.floor((width-24)*math.clamp(if v.capped then 1 else v.banked/math.max(1,v.required),0,1)),9,mint,4)
+   local info=card(110,mint)
+-  label(info,12,5,width-24,26,"Ordinary credits: "..string.format("%.1fx",v.multiplierBps/10000),17,mint,true)
+-  label(info,12,34,width-24,70,if v.capped then "Maximum reached. Your progress, wallets, XP and pets are retained." else "Next prestige: +"..v.nextGems.." gems and "..string.format("%.1fx",math.min(20000,v.multiplierBps+1000)/10000).." ordinary credits. Event 250x remains exact, not stacked. Only voyage rescue counter resets; keep lifetime rescues, XP, lighthouse, wallets and pets.",12,cream,false)
++  label(info,12,5,width-24,26,"Duck Credits bonus: "..string.format("%.1fx",v.multiplierBps/10000),17,mint,true)
++  label(info,12,34,width-24,70,if v.capped then "You reached the top! You keep everything you have." else "Rebirth gives you +"..v.nextGems.." gems and "..string.format("%.1fx",math.min(20000,v.multiplierBps+1000)/10000).." Duck Credits from then on (not added to 250x event ducks). Only this voyage's count starts over. You keep your pets, tokens, level and lighthouse.",12,cream,false)
+   if c.expected~=nil then
+    local confirm=card(130,gold); confirm.Name="RechartConfirm"
+    label(confirm,12,5,width-24,28,"Confirm rebirth?",20,gold,true)
+-   label(confirm,12,31,width-24,48,"Reset this voyage counter only. Keep all balances, pets and lifetime progress. Receive +"..v.nextGems.." gems.",12,cream,false)
++   label(confirm,12,31,width-24,48,"Only this voyage's count starts over. You keep your pets, tokens and level. You get +"..v.nextGems.." gems.",12,cream,false)
+    local half=layout.confirm
+    focus=action(confirm,12,82,half,44,"CANCEL","RechartCancel",true,c.cancel)
+    action(confirm,18+half,82,half,44,"CONFIRM","RechartYes",M.rechart(s,c.expected)~=nil,function() c.send("RechartVoyage",c.expected,true) end)
+diff --git a/src/client/GiantDucks.client.luau b/src/client/GiantDucks.client.luau
+new file mode 100644
+index 0000000..d6eea3e
+--- /dev/null
++++ b/src/client/GiantDucks.client.luau
+@@ -0,0 +1,111 @@
++-- The giant duck on each world's horizon. Local looks only: about twenty big smooth shapes, no collision.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local Shared=Rep:WaitForChild("Shared")
++local G=require(Shared:WaitForChild("Giants"))
++local M=require(Shared:WaitForChild("MapExpansionPolicy"))
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local smooth,neon,glass=Enum.Material.SmoothPlastic,Enum.Material.Neon,Enum.Material.Glass
++local function build(g)
++    local model=Instance.new("Model")
++    model.Name="Giant duck"
++    local rig={model=model,parts={},rest={},eyes={},halo={}}
++    local u=g.size/10 -- everything below is drawn on a duck ten units wide
++    local function piece(color,size,at,round,material,clear)
++        local p=Instance.new("Part")
++        p.Name="Giant"
++        p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++        p.Material,p.Color,p.Size=material or smooth,color,size*u
++        p.Transparency=clear or 0
++        if round then
++            local mesh=Instance.new("SpecialMesh")
++            mesh.MeshType=Enum.MeshType.Sphere
++            mesh.Parent=p
++        end
++        p.Parent=model
++        table.insert(rig.parts,p)
++        table.insert(rig.rest,C(at.Position*u)*at.Rotation)
++        return #rig.parts
++    end
++    local body,wing,beak,trim=hex(g.body),hex(g.wing),hex(g.beak),hex(g.trim)
++    local dark=hex("22243A")
++    -- It faces +Z.
++    piece(body,V(10,7,13),C(0,2.4,-1),true)
++    piece(body:Lerp(Color3.new(1,1,1),.25),V(7.6,5.4,8),C(0,2.5,2.4),true)
++    piece(body,V(3.6,2.6,4.4),C(0,5,-7)*A(.7,0,0),true)
++    piece(body,V(4.6,5,4.6),C(0,6.2,3),true)
++    piece(body,V(6.6,6.2,6.4),C(0,9.4,3.6),true)
++    for _,s in ipairs({-1,1}) do
++        piece(wing,V(2,4.6,8.4),C(s*4.9,3,-1.4)*A(.1,-s*.1,s*.16),true)
++        table.insert(rig.eyes,piece(dark,V(.9,1.25,.7),C(s*1.75,10.1,6.25),true))
++        piece(Color3.new(1,1,1),V(.34,.4,.3),C(s*1.6,10.42,6.56),true)
++        piece(hex("FF9EB5"),V(1.2,.7,.5),C(s*2.5,8.8,5.75),true,nil,.25)
++    end
++    piece(beak,V(3.1,.85,2.8),C(0,8.95,7.2),true)
++    piece(beak:Lerp(dark,.16),V(2.5,.6,2.1),C(0,8.5,6.9),true)
++    if g.hat=="crystals" then
++        for i=-1,1 do piece(trim,V(.9,3.4-math.abs(i)*.9,.9),C(i*1.3,13.1-math.abs(i)*.5,3.4)*A(0,pi/4,-i*.3),false,if g.glass then glass else neon,.08) end
++    elseif g.hat=="crown" then
++        for i=0,5 do local a=i*pi/3 piece(trim,V(.8,1.9,.8),C(1.9*cos(a),12.8,3.6+1.9*sin(a))*A(0,-a,0),false,neon) end
++    elseif g.hat=="float" then
++        -- A striped swim ring.
++        for i=0,11 do local a=i*pi/6 piece(if i%2==0 then trim else Color3.new(1,1,1),V(3.6,2.1,2.1),C(6*cos(a),.6,-1+7.2*sin(a))*A(0,-a+pi/2,0),true) end
++    end
++    if g.hat=="ribbons" or g.hat=="crystals" then
++        -- A slow halo of lights.
++        for i=0,7 do table.insert(rig.halo,piece(if i%2==0 then trim else wing,V(.55,.55,.55),C(0,0,0),true,neon)) end
++    end
++    return rig
++end
++local rigs={}
++local shown=nil
++local frames={}
++local function place(rig,g,home,t,low)
++    local u=g.size/10
++    local bob=if low then C(0,0,0) else C(0,.16*u*sin(t*.45),0)*A(.012*sin(t*.37),.02*sin(t*.21),.014*sin(t*.5))
++    local at=home*bob
++    for i,rest in ipairs(rig.rest) do frames[i]=at*rest end
++    for i,index in ipairs(rig.halo) do
++        local a=i*pi/4+(if low then 0 else t*.18)
++        frames[index]=at*C(6.2*u*cos(a),(12.4+.5*sin(a*2+t*.4))*u,3.4*u+6.2*u*sin(a))
++    end
++    for i=#rig.rest+1,#frames do frames[i]=nil end
++    workspace:BulkMoveTo(rig.parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
++    -- A long slow blink.
++    local shut=not low and t%7<.22
++    if rig.shut~=shut then
++        rig.shut=shut
++        for _,i in ipairs(rig.eyes) do rig.parts[i].Size=if shut then V(.95,.16,.7)*u else V(.9,1.25,.7)*u end
++    end
++end
++local nextMove=0
++local home=nil
++local function look()
++    local zone=player:GetAttribute("MapZone")
++    local id=if zone and G[zone] then zone else nil
++    if id==shown then return end
++    if shown then rigs[shown].model.Parent=nil end
++    shown,home=id,nil
++    if not id then return end
++    local g=G[id]
++    rigs[id]=rigs[id] or build(g)
++    local from=M.arrival(id)
++    local spot=V(g.x,2.6,g.z)
++    home=CFrame.lookAt(spot,V(2*g.x-from.x,2.6,2*g.z-from.z)) -- its front is +Z, so look away to face the arrival
++    place(rigs[id],g,home,workspace:GetServerTimeNow(),player:GetAttribute("LowFX")==true)
++    rigs[id].model.Parent=workspace
++end
++player:GetAttributeChangedSignal("MapZone"):Connect(look)
++look()
++Run.Heartbeat:Connect(function()
++    if not shown or player:GetAttribute("LowFX")==true then return end
++    local t=workspace:GetServerTimeNow()
++    if t<nextMove and nextMove-t<1 then return end
++    nextMove=t+1/20
++    place(rigs[shown],G[shown],home,t,false)
++end)
++print("[Ducks] Giants ready")
+diff --git a/src/client/LanternEcho.client.luau b/src/client/LanternEcho.client.luau
+index a51f841..5cd00c4 100644
+--- a/src/client/LanternEcho.client.luau
++++ b/src/client/LanternEcho.client.luau
+@@ -32,8 +32,8 @@ local function disc(color,x,z,y,width,material)
+     return piece(color,V(.08,width,width),C(x,y,z)*A(0,0,math.pi/2),rod,material)
+ end
+ local middle=V(E.Center.x,floorY,E.Center.z)
+-disc(navy,middle.X,middle.Z,floorY,2.5)
+-local heart=disc(cream,middle.X,middle.Z,floorY+.04,1.9)
++disc(navy,middle.X,middle.Z,floorY,3.5)
++local heart=disc(cream,middle.X,middle.Z,floorY+.03,3.1)
+ -- Four colors, four shapes and four notes, so nobody needs to tell colors apart.
+ local looks={
+     {color=hex("FF5A5F"),note=1},{color=hex("FFC02E"),note=1.125},{color=hex("2FCB8A"),note=1.3333},{color=hex("3D9BFF"),note=1.5},
+@@ -96,7 +96,7 @@ local function words()
+         title.Text=if round==0 then "Good try" else "Remembered "..round
+         detail.Text=if mine and round>0 and round>=best then "Your best so far" else "Step off, then back on to play"
+     else
+-        title.Text,detail.Text="Lantern Echo",if best>0 then "Your best: "..best..". Stand in the middle" else "Stand in the middle to play"
++        title.Text,detail.Text="Lantern Echo",if best>0 then "Your best: "..best..". Stand on the white circle" else "Stand on the white circle to play"
+     end
+ end
+ for _,name in ipairs({"Phase","Round","Player"}) do board:GetAttributeChangedSignal(name):Connect(words) end
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 0899d7a..e652db4 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -515,6 +515,17 @@ local function play(name,pitch,volume,spatial)
+     s:Play()
+     Debris:AddItem(s,3)
+ end
++-- A run of soft bells, in tune with the music. steps: semitones above the first note.
++local bell="electronicpingshort.wav"
++local function chime(steps,gap,volume,base)
++    task.spawn(function()
++        for i,up in ipairs(steps) do
++            play(bell,(base or .8)*2^(up/12),volume,false)
++            if i<#steps then task.wait(gap) end
++        end
++    end)
++end
++local line5={0,2,4,7,9,12,14,16,19,21,24}
+ -- Short messages take turns. A wave loss always cuts in, a pickup never hides something bigger.
+ local expiry,shownAt,busy=0,0,false
+ local waiting={}
+@@ -574,23 +585,20 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         local bird=C.Birds[n]
+         if score then
+             pop("Golden "..bird.name.."! Get it home",gold)
+-            play("volume_slider.ogg",2.1,.45,true)
++            chime({12,16,19,24},.07,.34)
+         else
+             pop(bird.name.." is with you!",hex(bird.color):Lerp(cream,.35),"quiet")
+             -- Each duck in the line sings a little higher than the last.
+             local _,line=(player:GetAttribute("Flock") or ""):gsub("%d+","")
+-            play("volume_slider.ogg",1.15+math.min(line,20)*.045,.34,true)
++            play(bell,1.1*2^(line5[math.min(line,#line5-1)+1]/12),.3,true)
+         end
+     elseif event=="Home" then
+         banks+=1
+         pop(string.format("%d duckling%s safe!  +%d XP",n,if n==1 then "" else "s",score),mint)
+         -- Home safe: a rising run of notes, longer for a bigger flock.
+-        task.spawn(function()
+-            for i=1,math.clamp(math.ceil(n/4),2,8) do
+-                play("volume_slider.ogg",1.3+i*.16,.36,false)
+-                task.wait(.07)
+-            end
+-        end)
++        local run={}
++        for i=1,math.clamp(math.ceil(n/4)+2,3,9) do run[i]=line5[i] end
++        chime(run,.075,.36)
+         confetti()
+         if not player:GetAttribute("LowFX") then
+             wallet.TextColor3=cream
+@@ -604,22 +612,23 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         play("action_jump.mp3",1.5,.34,true)
+     elseif event=="CitadelKeeper" then
+         pop("Citadel Keeper!  +"..n.." XP",gold)
++        chime({0,4,7,12,16,19,24},.12,.4,.6)
+         if not player:GetAttribute("LowFX") then confetti() end
+     elseif event=="Order" then
+         pop("Mission complete!  +"..n.." XP",gold)
+-        play("volume_slider.ogg",2.2,.4,false)
++        chime({7,12,16},.09,.36)
+     elseif event=="Buddy" then
+         pop("Home together!     +"..n.." XP",hex("FF8194"))
+     elseif event=="Rank" then
+         pop("Level "..Mission.level(C.Ranks[n].need)..": "..C.Ranks[n].name.."!",hex(C.Ranks[n].color))
+-        play("volume_slider.ogg",1.6,.45,false)
++        chime({0,4,7,12,16},.1,.38)
+         confetti()
+     elseif event=="Level" then
+         pop("Level "..n.."!",mint)
+-        play("volume_slider.ogg",1.6,.4,false)
++        chime({4,7,12},.09,.36)
+     elseif event=="Repair" then
+         if Mission.Stages[n] then pop(Mission.Stages[n].done,gold) end
+-        play("volume_slider.ogg",1.3,.5,false)
++        chime({0,7,12,16,19,24},.13,.4,.6)
+         confetti()
+     elseif event=="Soak" then
+         pop("Cold water!     "..n.."% health left",red)
+diff --git a/src/client/OuterRescue.client.luau b/src/client/OuterRescue.client.luau
+index d1e7093..bf2ccb3 100644
+--- a/src/client/OuterRescue.client.luau
++++ b/src/client/OuterRescue.client.luau
+@@ -14,13 +14,14 @@ local ducks={}
+ local spare={}
+ local function park(m,key)
+     m.Parent=nil
++    m:SetAttribute("RescueVisualSite",nil)
+     spare[key]=spare[key] or {}
+     if #spare[key]<6 then table.insert(spare[key],m) else m:Destroy() end
+ end
+ local beacons={}
+ local beaconColors={Color3.fromHex("88EFFF"),Color3.fromHex("5EF1BF"),Color3.fromHex("FFD58A")}
+ local beaconDark=Color3.fromHex("637294")
+-local lastMarks,lastLow=nil,nil
++local lastMarks,lastLow,lastDuckLow=nil,nil,nil
+ local function cleanup()
+     for _,m in pairs(ducks) do m:Destroy() end
+     for _,list in pairs(spare) do for _,m in ipairs(list) do m:Destroy() end end
+@@ -28,7 +29,7 @@ local function cleanup()
+     if folder then folder:Destroy(); folder=nil end
+     table.clear(ducks)
+     table.clear(beacons)
+-    lastMarks,lastLow=nil,nil
++    lastMarks,lastLow,lastDuckLow=nil,nil,nil
+     shown=nil
+ end
+ local function shape(group,name,color,size,at,kind)
+@@ -112,6 +113,10 @@ local connection=Run.Heartbeat:Connect(function()
+     last=t
+     local bits=player:GetAttribute(if current=="stormglass" then "StormTaken" else "OuterTaken") or ""
+     local low=player:GetAttribute("LowFX")==true
++    -- The first LowFX tick must settle already-visible ducks to the exact
++    -- static floor. Subsequent LowFX ticks do no pivot writes.
++    local settle=low and lastDuckLow~=true
++    lastDuckLow=low
+     if current=="stormglass" then
+         local mark=player:GetAttribute("StormBeacons") or ""
+         if mark~=lastMarks or low~=lastLow then
+@@ -147,10 +152,14 @@ local connection=Run.Heartbeat:Connect(function()
+                 built+=1
+                 m=model(s,current=="stormglass")
+             end
+-            ducks[i]=m;m.Parent=folder
++            ducks[i]=m
+             m:SetAttribute("RescueVisualSite",i)
+         end
+-        if fresh or not low then m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0)) end
++        if fresh or not low or settle then
++            m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0))
++        end
++        -- Never show a repurposed model at its old site's transform.
++        if fresh then m.Parent=folder end
+     end
+ end)
+ script.Destroying:Connect(function() connection:Disconnect();cleanup() end)
+diff --git a/src/server/Rewards.luau b/src/server/Rewards.luau
+index be5cd53..fe8bd41 100644
+--- a/src/server/Rewards.luau
++++ b/src/server/Rewards.luau
+@@ -12,10 +12,25 @@ function R.give(player,amount,why,source,cap)
+ end
+ function R.earned(player,source) return if hasPets then Pets.earned(player,source) else nil end
+ local function book(player)
+-    books[player]=books[player] or G.new()
++    if not books[player] then
++        -- Start from what this profile was already paid, so a new visit never pays the same steps again.
++        local b=G.new()
++        for _,name in ipairs({"dash","echo","glade"}) do G.resume(b,name,R.earned(player,"game:"..name) or 0) end
++        books[player]=b
++    end
+     return books[player]
+ end
+-function R.level(player,game1,level,why) return R.give(player,G.level(book(player),game1,level),why,"game:"..game1,G.Most) end
+-function R.race(player,game1,seconds,why) return R.give(player,G.race(book(player),game1,seconds),why,"game:"..game1,G.Most) end
++-- The achievement only counts as paid once the tokens arrive. If they do not, the next try can still earn them.
++local function award(player,name,why,work)
++    local b=book(player)
++    local paid,best=b.paid[name],b.best[name]
++    local amount=work(b)
++    if amount<1 then return false end
++    if R.give(player,amount,why,"game:"..name,G.Most) then return true end
++    b.paid[name],b.best[name]=paid,best
++    return false
++end
++function R.level(player,name,level,why) return award(player,name,why,function(b) return G.level(b,name,level) end) end
++function R.race(player,name,seconds,why) return award(player,name,why,function(b) return G.race(b,name,seconds) end) end
+ Players.PlayerRemoving:Connect(function(player) books[player]=nil end)
+ return table.freeze(R)
+diff --git a/src/shared/GameRewards.luau b/src/shared/GameRewards.luau
+index 6929319..586c1fb 100644
+--- a/src/shared/GameRewards.luau
++++ b/src/shared/GameRewards.luau
+@@ -2,6 +2,13 @@
+ -- so replaying is for fun and never a grind. Pure rules.
+ local G={PerLevel=3,FirstRace=10,FasterRace=3,Faster=1,Most=36}
+ function G.new() return {paid={},best={}} end
++-- earned: tokens this profile already got from this game on earlier visits.
++function G.resume(s,game,earned)
++    if earned<=0 then return end
++    s.paid[game]=earned
++    -- Three tokens per level tells which levels were paid. For the race it marks the first finish as paid.
++    if game=="dash" then s.raced=true else s.best[game]=math.floor(earned/G.PerLevel) end
++end
+ local function pay(s,game,amount)
+     amount=math.min(amount,G.Most-(s.paid[game] or 0))
+     if amount<=0 then return 0 end
+@@ -20,6 +27,8 @@ function G.race(s,game,seconds)
+     local old=s.best[game]
+     if old and seconds>old-G.Faster then return 0 end
+     s.best[game]=seconds
++    -- First finish of a new visit: it was paid before, so it only sets the time to beat.
++    if not old and s.raced then return 0 end
+     return pay(s,game,if old then G.FasterRace else G.FirstRace)
+ end
+ return table.freeze(G)
+diff --git a/src/shared/Giants.luau b/src/shared/Giants.luau
+new file mode 100644
+index 0000000..8ec74e7
+--- /dev/null
++++ b/src/shared/Giants.luau
+@@ -0,0 +1,10 @@
++-- One enormous friendly duck watches over each later world. You see it the moment you arrive, so every world has
++-- a face and a direction to walk. Pure placement: always far outside the decks, looking at the arrival point.
++local function giant(o) return table.freeze(o) end
++return table.freeze({
++    -- x, z: where it floats. size: studs across the body. The head peeks over the cliffs.
++    outer=giant({x=262,z=682,size=46,body="FFD34D",wing="FFBE2E",beak="FF8A3C",trim="FF6F7D",hat="float"}),
++    stormglass=giant({x=1680,z=838,size=96,body="8FB2FF",wing="6C7BEA",beak="FFD36B",trim="BFF6FF",hat="crystals",glass=true}),
++    embervault=giant({x=4800,z=842,size=84,body="E9784A",wing="B84A38",beak="FFD36B",trim="FFB347",hat="crown"}),
++    aurora=giant({x=7900,z=812,size=88,body="F1FAFF",wing="BFE6F5",beak="FFB36B",trim="8CFFE0",hat="ribbons"}),
++})
+diff --git a/src/shared/LanternEcho.luau b/src/shared/LanternEcho.luau
+index 5fa47b9..cd6fd2b 100644
+--- a/src/shared/LanternEcho.luau
++++ b/src/shared/LanternEcho.luau
+@@ -5,7 +5,7 @@ local E={}
+ E.Center=table.freeze({x=12.5,z=-12.5})
+ E.Reach=2.9          -- middle to each tile
+ E.Tile=1.1           -- how close counts as standing on a tile
+-E.Middle=.95
++E.Middle=1.7           -- a generous middle: it ends just before the tiles begin
+ E.Leave=8            -- walking this far away ends the game
+ E.Patience=8         -- seconds allowed for each step
+ E.Pads={}
+diff --git a/src/shared/Secrets.luau b/src/shared/Secrets.luau
+index e641865..639e6f9 100644
+--- a/src/shared/Secrets.luau
++++ b/src/shared/Secrets.luau
+@@ -8,7 +8,7 @@ S.AllBonus=40        -- for finding them all
+ local function b(zone,x,z,hint,note) return table.freeze({zone=zone,x=x,z=z,hint=hint,note=note}) end
+ S.List=table.freeze({
+     b("starter",38,-222,"Behind the plaza where you arrive, where nobody looks back.","The lamp went out the night the ducks drifted off. I hid my notes so a friend would find them."),
+-    b("starter",126,-207,"Past the eggs, right at the railing.","Every egg here was found floating. We kept them warm until someone kind came along."),
++    b("starter",126,-207,"Past the eggs, where the deck ends.","Every egg here was found floating. We kept them warm until someone kind came along."),
+     b("starter",-127,-177,"Behind the world portals, by the water.","The portals hum louder after a big rescue. I think they are listening."),
+     b("starter",-243,-177,"The far left end of the Grand Rescue Coast.","Bluebell ducks sing at low tide. Stand still and you may hear them."),
+     b("starter",243,-151,"The far right end of the Grand Rescue Coast.","Honey ducks always race the last wave home. They mostly win."),
+diff --git a/tests/game_rewards.luau b/tests/game_rewards.luau
+new file mode 100644
+index 0000000..3089244
+--- /dev/null
++++ b/tests/game_rewards.luau
+@@ -0,0 +1,16 @@
++-- A new visit never pays again for steps this profile was already paid for.
++local G=require("../src/shared/GameRewards")
++local s=G.new()
++local first=G.level(s,"echo",3)
++assert(first==9,"three levels pay "..first)
++local again=G.new() G.resume(again,"echo",first)
++assert(G.level(again,"echo",3)==0,"same levels paid twice")
++assert(G.level(again,"echo",4)==3,"the next level still pays")
++local race=G.new()
++local finish=G.race(race,"dash",60)
++assert(finish>0)
++local back=G.new() G.resume(back,"dash",finish)
++assert(G.race(back,"dash",60)==0,"first finish of a new visit paid again")
++assert(G.race(back,"dash",50)>0,"a better time still pays")
++local cold=G.new() G.resume(cold,"dash",0) assert(G.race(cold,"dash",60)==finish)
++print("PASS game rewards")
+diff --git a/tests/giants.luau b/tests/giants.luau
+new file mode 100644
+index 0000000..24bd2be
+--- /dev/null
++++ b/tests/giants.luau
+@@ -0,0 +1,14 @@
++local G=require("../src/shared/Giants")
++local M=require("../src/shared/MapExpansionPolicy")
++for _,id in {"outer","stormglass","embervault","aurora"} do
++    local g=assert(G[id],id)
++    local near=math.huge
++    for x=-g.size,g.size,4 do for z=-g.size,g.size,4 do
++        if x*x+z*z<=(g.size*.78)^2 then assert(not M.onWalkable(id,g.x+x,g.z+z),id.." giant stands on a deck") end
++    end end
++    local a=M.arrival(id)
++    local far=math.sqrt((g.x-a.x)^2+(g.z-a.z)^2)
++    assert(far>200 and far<430,id.." giant is at "..far)
++    for _,gate in M.Gates do if gate.from==id then assert((gate.x-g.x)^2+(gate.z-g.z)^2>(g.size+25)^2,id.." giant blocks a gate") end end
++    print("PASS",id,math.floor(far),"studs away")
++end
+diff --git a/tools/check.py b/tools/check.py
+index 38d4bce..2d26e63 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -10,9 +10,11 @@ def check(*cmd):
+     run(list(map(str,cmd)),check=True)
+ 
+ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
+-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau')
++check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/game_rewards.luau')
+ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
++check('luau','tests/giants.luau')
++check('luau','tests/game_rewards.luau')
+ check('luau','tests/pets.luau')
+ check('luau','tests/carry_capacity.luau')
+ check('luau','tests/landscape.luau')
+diff --git a/tools/sim/camera_sign.luau b/tools/sim/camera_sign.luau
+index f7f11a8..1ae8119 100644
+--- a/tools/sim/camera_sign.luau
++++ b/tools/sim/camera_sign.luau
+@@ -1,4 +1,4 @@
+--- Strict actual CameraReadability client. Uses exact authored plaque dimensions and positions.
++-- Strict actual CameraReadability client, with actual generated current tower and labels.
+ VERBOSE=false
+ local harbor=Instance.new("Model") harbor.Name="Harbor" harbor.Parent=workspace
+ local tower=Instance.new("Model") tower.Name="Lighthouse" tower.Parent=harbor
+@@ -7,17 +7,27 @@ local function part(name,cf,size,alpha)
+  q.Transparency=0 q.CanCollide=false q.Parent=tower return q
+ end
+ local plaques={}
+-for i=0,3 do
+- local a=i*math.pi/2
+- local x,z=math.sin(a)*6.6,-math.cos(a)*6.6
+- local f=part(string.format("Frame_%03d",4+i*5),CFrame.new(x,18.55,z)*CFrame.Angles(0,-a,0),Vector3.new(11.02,3.3,.56))
+- local e=part(string.format("Enamel_%03d",5+i*5),CFrame.new(math.sin(a)*6.92,18.55,-math.cos(a)*6.92)*CFrame.Angles(0,-a,0),Vector3.new(10.6,2.88,.25))
+- local paint=Instance.new("SurfaceGui") paint.Name="Paint" paint.Enabled=true paint.Parent=e
+- local word=Instance.new("TextLabel") word.Name="Word" word.Text="DROP OFF" word.TextTransparency=0 word.Parent=paint
+- plaques[i+1]={f,e,word,paint}
++local lamp,stilt
++local ordinary={}
++for _,h in ipairs(LIGHTHOUSE) do
++ local c=h[4]
++ local cf=CFrame.fromMatrix(Vector3.new(c[1],c[2],c[3]),Vector3.new(c[4],c[7],c[10]),Vector3.new(c[5],c[8],c[11]),Vector3.new(c[6],c[9],c[12]))
++ local q=Instance.new(h[2]);q.Name=h[1];q.CFrame=cf;q.Size=Vector3.new(unpack(h[3]))
++ q.LocalTransparencyModifier=0;q.Transparency=h[6];q.CanCollide=h[5];q.Parent=tower
++ if q.Name:match("^Lantern_") then lamp=q end
++ if q.Name:match("^Stilt_") then stilt=q end
++ if h[7]=="" and not q.Name:match("^Frame_") then ordinary[q]=q.LocalTransparencyModifier end
++ if h[7]~="" then
++  local paint=Instance.new("SurfaceGui");paint.Name="Paint";paint.Enabled=true;paint.Parent=q
++  local word=Instance.new("TextLabel");word.Name="Word";word.Text=h[7];word.TextTransparency=0;word.Parent=paint
++  local index=assert(tonumber(q.Name:match("^Enamel_(%d+)$")))
++  local frame=assert(tower:FindFirstChild(string.format("Frame_%03d",index-1)))
++  table.insert(plaques,{frame,q,word,paint})
++ end
+ end
+-local lamp=part("Lantern_001",CFrame.new(0,43,0),Vector3.new(8,4,8))
+-local stilt=part("Stilt_001",CFrame.new(0,12,0),Vector3.new(1,15,1))
++assert(#plaques==4 and lamp and stilt,"current actual authored lighthouse missing plaques or lamp")
++-- Preserve the actual authored order (north, east, south, west).
++table.sort(plaques,function(a,b) return a[2].Name<b[2].Name end)
+ local decoy=part("Enamel_099",CFrame.new(0,18.55,-6.6),Vector3.new(11,3,.5))
+ local p,r=addPlayer("P",844,332,2)
+ local avatar=p.Character
+@@ -37,6 +47,7 @@ local function assertState(idx)
+   check(q[4].Enabled and q[1].Transparency==0 and q[2].Transparency==0 and not q[1].CanCollide and not q[2].CanCollide,"authored geometry or label changed")
+  end
+  check(lamp.LocalTransparencyModifier==0 and stilt.LocalTransparencyModifier==0 and decoy.LocalTransparencyModifier==0,"non-plaque faded")
++ for object,alpha in pairs(ordinary) do check(object.LocalTransparencyModifier==alpha,"actual non-plaque faded "..object.Name) end
+ end
+ cam.CFrame=CFrame.lookAt(Vector3.new(0,10,-9),r.Position)
+ local client=runScript("CameraReadability",{player=p})
+@@ -65,7 +76,62 @@ p.Character=nil step(1/30) assertState(nil)
+ p.Character=avatar step(1/30) assertState(1)
+ client.Destroying:Fire() step(1/30) assertState(nil)
+ check(binds.DucksRescuePlaqueReadability==nil,"render callback not removed")
+-runScript("CameraReadability",{player=p}) step(1/30) assertState(1)
+-tower.Parent=nil step(1/30) assertState(nil)
+-check(binds.DucksRescuePlaqueReadability==nil,"tower removal did not unbind")
+-print("Camera plaque readability regression OK; all four sides; no near fade, center lamp retained, cleanup")
++-- Same running script must survive complete or partial stream-out. Fixture
++-- removes actual instances, not a fake readiness attribute.
++local rebound=runScript("CameraReadability",{player=p})
++step(1/30) assertState(1)
++local binding=binds.DucksRescuePlaqueReadability
++local function bound() check(binds.DucksRescuePlaqueReadability==binding,"render callback replaced or removed") end
++local oldFrame=plaques[1][1]
++oldFrame.Parent=nil; step(1/30); assertState(nil); bound()
++oldFrame.Parent=tower; step(1/30); assertState(1); bound()
++-- Replace the member, not merely reparent it; retain the replacement baseline.
++oldFrame.Parent=nil; step(1/30); assertState(nil)
++local newFrame=part(oldFrame.Name,oldFrame.CFrame,oldFrame.Size,.35)
++step(1/30);check(newFrame.LocalTransparencyModifier==.8,"replacement frame not dimmed");bound()
++look(0,10,-9,0,9,0);check(newFrame.LocalTransparencyModifier==.35,"replacement frame baseline lost")
++newFrame.Parent=nil;oldFrame.Parent=tower;look(0,23,-10,0,9,0);assertState(1);bound()
++-- Property-only invalidation, with no ancestry signal, restores promptly and
++-- the bounded periodic reconcile regains a newly valid plaque.
++oldFrame.CanCollide=true;step(1/30);check(oldFrame.LocalTransparencyModifier==0 and plaques[1][2].LocalTransparencyModifier==0,"invalid plaque not restored");bound()
++oldFrame.CanCollide=false
++for _=1,9 do step(1/30) end
++assertState(1);bound()
++local oldPaint=plaques[1][4]
++oldPaint.Parent=nil; step(1/30); assertState(nil); bound()
++oldPaint.Parent=plaques[1][2]; step(1/30); assertState(1); bound()
++-- Replaced member restores authored nonzero baseline rather than dimmed alpha.
++local oldWord=plaques[1][3]
++oldWord.Parent=nil; step(1/30); assertState(nil); bound()
++local replacement=Instance.new("TextLabel")
++replacement.Name="Word"; replacement.Text="DROP OFF"; replacement.TextTransparency=.2
++replacement.Parent=oldPaint; step(1/30)
++check(replacement.TextTransparency==.8,"new label not dimmed")
++look(0,10,-9,0,9,0)
++check(replacement.TextTransparency==.2,"new label baseline lost")
++replacement.Parent=nil; oldWord.Parent=oldPaint
++look(0,23,-10,0,9,0); assertState(1); bound()
++-- Whole Harbor disappears (tower still parented to detached Harbor).
++harbor.Parent=nil; step(1/30); assertState(nil); bound()
++harbor.Parent=workspace; step(1/30); assertState(1); bound()
++tower.Parent=nil; step(1/30); assertState(nil); bound()
++-- New tower instance with no plaques yet: then exact authored members arrive.
++local oldTower=tower
++check(#oldTower.DescendantAdded.list==0 and #oldTower.DescendantRemoving.list==0,"detached tower signals retained")
++tower=Instance.new("Model");tower.Name="Lighthouse";tower.Parent=harbor
++step(1/30);assertState(nil);bound()
++for _,q in ipairs(plaques) do q[1].Parent=tower;q[2].Parent=tower end
++step(1/30);assertState(1);bound()
++check(#tower.DescendantAdded.list==1 and #tower.DescendantRemoving.list==1,"replacement duplicated lifecycle subscriptions")
++-- Old tree cannot trigger changes; teardown restores new tree and one callback.
++lamp.Parent=tower;stilt.Parent=tower;decoy.Parent=tower
++rebound.Destroying:Fire();step(1/30);assertState(nil)
++check(binds.DucksRescuePlaqueReadability==nil,"teardown did not unbind")
++check(#tower.DescendantAdded.list==0 and #tower.DescendantRemoving.list==0,"teardown retained lifecycle subscriptions")
++-- Script may start before any Harbor model exists.
++harbor.Parent=nil
++local late=runScript("CameraReadability",{player=p})
++step(1/30);assertState(nil)
++harbor.Parent=workspace;step(1/30);assertState(1)
++late.Destroying:Fire();step(1/30);assertState(nil)
++print("Camera plaque readability regression OK; four sides, center lamp retained, complete/partial stream-out and late replacement, one callback and cleanup")
+diff --git a/tools/sim/giant_ducks.luau b/tools/sim/giant_ducks.luau
+new file mode 100644
+index 0000000..5e764a2
+--- /dev/null
++++ b/tools/sim/giant_ducks.luau
+@@ -0,0 +1,33 @@
++-- The giant duck on each later world's horizon: one at a time, facing the arrival point, still when effects are low.
++VERBOSE=false
++for _,n in ipairs({"MapExpansionPolicy","Giants"}) do if not shared:FindFirstChild(n) then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++local p=addPlayer("P",844,390,2)
++p:SetAttribute("MapZone","starter")
++runScript("GiantDucks",{player=p})
++local function wait(s) for _=1,s*30 do step(1/30) end end
++local function out() local list={} for _,m in ipairs(workspace:GetChildren()) do if m.Name=="Giant duck" then table.insert(list,m) end end return list end
++wait(.5) assert(#out()==0,"no giant at the first harbor")
++local G,M=loadstring(SRC.Giants)(),loadstring(SRC.MapExpansionPolicy)()
++local parts={}
++for _,id in ipairs({"outer","stormglass","embervault","aurora","stormglass"}) do
++ p:SetAttribute("MapZone",id) wait(.5)
++ local list=out() assert(#list==1,id..": "..#list.." giants")
++ local all=list[1]:GetChildren()
++ if parts[id] then assert(parts[id]==list[1],"coming back built a second giant") end
++ parts[id]=list[1]
++ assert(#all<=40,id.." uses "..#all.." parts")
++ local body,beak=all[1].Position,nil
++ local g,a=G[id],M.arrival(id)
++ -- The beak is the front-most big piece: it must be nearer the arrival point than the body is.
++ local function far(v) return math.sqrt((v.X-a.x)^2+(v.Z-a.z)^2) end
++ for _,q in ipairs(all) do
++  assert(not q.CanCollide and not q.CanQuery and not q.CanTouch and q.Anchored,"giant must never get in the way")
++  if math.abs(q.Color.R-Color3.fromHex(g.beak).R)+math.abs(q.Color.G-Color3.fromHex(g.beak).G)+math.abs(q.Color.B-Color3.fromHex(g.beak).B)<.001 and q.Size.X>g.size*.25 then beak=q end
++ end
++ assert(beak and far(beak.Position)<far(body)-g.size*.4,id.." giant looks away from you")
++ print("OK",id,#all,"parts")
++end
++local one=out()[1]:GetChildren()[1]
++local before=one.CFrame wait(2) assert(one.CFrame~=before,"giant should bob")
++p:SetAttribute("LowFX",true) wait(.2) before=one.CFrame wait(2) assert(one.CFrame==before,"Light effects keeps it still")
++p:SetAttribute("MapZone","starter") wait(.5) assert(#out()==0,"giant stays behind")
+diff --git a/tools/sim/outer_rescue_pool.luau b/tools/sim/outer_rescue_pool.luau
+new file mode 100644
+index 0000000..8de7238
+--- /dev/null
++++ b/tools/sim/outer_rescue_pool.luau
+@@ -0,0 +1,134 @@
++-- Actual OuterRescue renderer lifecycle fixture. Pure presentation only;
++-- no server pickups, grants, client-side authority or native FPS assertions.
++VERBOSE=false
++for _,n in ipairs({"MapExpansionPolicy","OuterRescueRoute","StormglassRescueRoute"}) do
++    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
++end
++local C=require("./Config")
++local M=require("./MapExpansionPolicy")
++local O=require("./OuterRescueRoute")
++local S=require("./StormglassRescueRoute")
++local p,r=addPlayer("Nearest",844,390,2)
++local a,b=M.RescueCells.OuterCells[1],M.RescueCells.OuterCells[8]
++local function position(x,z) r.CFrame=CFrame.new(x,9,z) end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function check(ok,why) assert(ok,"OUTER RESCUE POOL: "..why.." @"..clock) end
++local function parts(m)
++    for _,d in ipairs(m:GetDescendants()) do if d:IsA("BasePart") then
++        check(d.Anchored and not d.CanCollide and not d.CanQuery and not d.CanTouch,"cosmetic part authority")
++    end end
++end
++local function modelObjects()
++    local all={}
++    for m,d in pairs(raw) do
++        if d.cls=="Model" and not d.dead and (m.Name:find(" - outer rescue",1,true) or m.Name:find(" - Stormglass rescue",1,true)) then all[m]=true end
++    end
++    return all
++end
++local function active(zone)
++    local f=workspace:FindFirstChild(if zone=="outer" then "LocalOuterRescue" else "LocalStormglassRescue")
++    local ids={}
++    if f then for _,m in ipairs(f:GetChildren()) do
++        if m:IsA("Model") then
++            local id=m:GetAttribute("RescueVisualSite")
++            check(type(id)=="number" and not ids[id],"exact unique visible site attribute")
++            ids[id]=m
++        end
++    end end
++    return ids,f
++end
++local function expected(zone,low)
++    local route=if zone=="outer" then O else S
++    local bits=p:GetAttribute(if zone=="outer" then "OuterTaken" else "StormTaken")
++    return C.nearest(route.Spots,r.Position.X,r.Position.Z,if low then 65 else 110,if low then 14 else 36,
++        function(i)return bits:sub(i,i)=="0" end)
++end
++local function validate(zone,low,complete,prefix)
++    local route=if zone=="outer" then O else S
++    local ids,f=active(zone)
++    check(f~=nil,"actual visible zone root")
++    local wanted=expected(zone,low)
++    local set={}
++    for i,id in ipairs(wanted) do set[id]=i end
++    local n=0
++    for id,m in pairs(ids) do
++        n+=1
++        local s=route.Spots[id]
++        check(set[id]~=nil and s~=nil,"visible model outside exact nearest selection")
++        check(m.Name==C.Birds[s.kind].name..(if zone=="outer" then " - outer rescue" else " - Stormglass rescue"),"reused species identity")
++        local body=m:FindFirstChild("Body")
++        check(body and (Vector3.new(body.Position.X,0,body.Position.Z)-Vector3.new(s.x,0,s.z)).Magnitude<.18,"reused model correct site pivot "..id)
++        if low then check(math.abs(body.Position.Y-6.95)<1e-5,"LowFX settled exact floor, not frozen normal bob "..id.." at "..body.Position.Y)
++        else check(body.Position.Y>=6.95 and body.Position.Y<=7.15,"normal bounded bob") end
++        check((m:FindFirstChild("Stormglass crest")~=nil)==(zone=="stormglass"),"zone-specific crest not leaked")
++        parts(m)
++    end
++    check(n<= (if low then 14 else 36),"active budget")
++    if complete then check(n==#wanted,"eventual exact nearest models") end
++    if prefix then
++        for i=1,n do check(ids[wanted[i]]~=nil,"cold nearest-first prefix") end
++    end
++    local parked=0
++    for m in pairs(modelObjects()) do
++        if m.Parent==nil then parked+=1;check(m:GetAttribute("RescueVisualSite")==nil,"hidden pooled model retained stale site attribute") end
++    end
++    check(parked<=48,"bounded spare species pool")
++    return ids,n
++end
++p:SetAttribute("MapZone","outer");p:SetAttribute("OuterTaken",string.rep("0",#O.Spots));p:SetAttribute("LowFX",false)
++position(a.x,a.z)
++local obj=runScript("OuterRescue",{player=p})
++wait(1/30)
++local _,cold=validate("outer",false,false,true)
++check(cold>0 and cold<=14,"first tick builds at most14 nearest")
++wait(.9)
++local original=validate("outer",false,true,false)
++local before=created
++-- LowFX must settle existing models exactly once, not freeze mid-bob.
++p:SetAttribute("LowFX",true);wait(.15);validate("outer",true,true,false)
++local settled=pivots or 0;wait(.4)
++check((pivots or 0)==settled,"stationary LowFX keeps zero pivot writes")
++p:SetAttribute("LowFX",false);wait(.9)
++validate("outer",false,true,false)
++check(created==before,"warm mode transition reuses parked models")
++-- Move nearest set within the same island, then switch distant islands;
++-- the visible IDs, species and positions must always track actual catalog.
++position(a.x+65,a.z+28);wait(.15);validate("outer",false,false,false);wait(.9)
++validate("outer",false,true,false)
++local old=modelObjects()
++position(b.x,b.z);wait(.15);validate("outer",false,false,false);wait(.9)
++local newly=validate("outer",false,true,false)
++local reused=0
++for _,m in pairs(newly) do if old[m] then reused+=1 end end
++check(reused>0,"model identities reused across same species sites")
++for i=1,8 do
++    local low=i%2==1
++    p:SetAttribute("LowFX",low);wait(.15)
++    validate("outer",low,low,false)
++end
++p:SetAttribute("LowFX",false);wait(.9)
++local ids=validate("outer",false,true,false)
++local picked=next(ids)
++local bits=p:GetAttribute("OuterTaken")
++p:SetAttribute("OuterTaken",bits:sub(1,picked-1).."2"..bits:sub(picked+1))
++wait(.9)
++local after=validate("outer",false,true,false)
++check(not after[picked],"taken site never visible")
++local oldOuter=modelObjects()
++-- Zone-specific cleanup must destroy both active and spare models.
++p:SetAttribute("MapZone","stormglass")
++p:SetAttribute("StormTaken",string.rep("0",#S.Spots))
++position(M.Zones.stormglass.x,M.Zones.stormglass.z-145);wait(.9)
++validate("stormglass",false,true,false)
++check(not workspace:FindFirstChild("LocalOuterRescue"),"outer zone folder gone")
++for m in pairs(oldOuter) do check(raw[m].dead,"old zone's active/spare model survived") end
++p:SetAttribute("LowFX",true);wait(.15);validate("stormglass",true,true,false)
++p:SetAttribute("MapZone","starter");wait(.15)
++check(not workspace:FindFirstChild("LocalStormglassRescue") and not next(modelObjects()),"all zone models destroyed leaving remote")
++-- Reentry starts with clean new models; script Destroying disconnects updates.
++p:SetAttribute("MapZone","outer");p:SetAttribute("LowFX",false);position(a.x,a.z);wait(.9)
++validate("outer",false,true,false)
++obj.Destroying:Fire();wait(.1)
++check(not workspace:FindFirstChild("LocalOuterRescue") and not next(modelObjects()),"script destruction cleans whole pool")
++local count=created;wait(.6);check(created==count,"no allocation after destruction")
++print("PASS exact nearest cold prefix, mode settlement, zero LowFX writes, moving/reused species, private taken, full pool cleanup; reused",reused)
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index 65fe9a1..a0b7892 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -65,6 +65,19 @@ if a.scene in ('scenery','living','long_visit','beaches','graphics_review','grap
+                 yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency']),*(str(g.get(k,True)).lower() for k in ('CanCollide','CanQuery','CanTouch','Anchored'))])+'}'
+             elif child.get('$className')=='Model': yield from walk(child,name)
+     out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
++# The camera lifecycle fixture consumes the exact generated current lighthouse,
++# including nested authored labels, rather than recreating plaque dimensions.
++if a.scene == 'camera_sign':
++    tower=json.load(open(root/'Harbor.project.json'))['tree']['Lighthouse']
++    nodes=[]
++    for name,child in tower.items():
++        if not isinstance(child,dict) or child.get('$className') not in ('Part','WedgePart'): continue
++        g=child['$properties']
++        paint=child.get('Paint',{}).get('Word',{}).get('$properties',{})
++        nodes.append('{'+','.join((q(name),q(child['$className']),
++            *('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame')),
++            str(g['CanCollide']).lower(),str(g['Transparency']),q(paint.get('Text',''))))+'}')
++    out.append('LIGHTHOUSE={'+','.join(nodes)+'}')
+ # These historical isolated fixtures deliberately do not construct the real
+ # map or run map-zone/support authority. Keep their original local egg
+ # coordinate assumption only here, never in shipped source. Actual moved
