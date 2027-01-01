@@ -48,10 +48,49 @@ local function legacyPath(C,x,z,tx,tz)
     table.insert(points,{tx,tz})
     return points
 end
+-- Project onto the authored narrow ferry centerline, then follow it back
+-- to the real bank. A radial legacy turn from this side deck crosses water.
+local function ferryHome(cells:any,x:number,z:number): {{number}}
+    local way=cells.FerryWaypoints
+    local best,bx,bz,dist=1,way[1].x,way[1].z,math.huge
+    for i=1,#way-1 do
+        local a,b=way[i],way[i+1]
+        local dx,dz=b.x-a.x,b.z-a.z
+        local t=math.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1)
+        local px,pz=a.x+dx*t,a.z+dz*t
+        local d=(px-x)^2+(pz-z)^2
+        if d<dist then best,bx,bz,dist=i,px,pz,d end
+    end
+    local points={{x,z}}
+    local function add(a:number,b:number)
+        local last=points[#points]
+        if (last[1]-a)^2+(last[2]-b)^2>.0001 then table.insert(points,{a,b}) end
+    end
+    add(bx,bz)
+    for i=best,1,-1 do add(way[i].x,way[i].z) end
+    add(0,0)
+    return points
+end
+
 -- Route through the actual district bridge graph. The long safe rescue
 -- bridge has a bank-side bend, not a crossing through live duckling sites.
 function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{number}}
     if not M then return legacyPath(C,x,z,tx,tz) end
+    local cells=M.RescueCells
+    if cells and cells.onFerryWalk then
+        local fromFerry=x*x+z*z>24^2 and cells.onFerryWalk(x,z)
+        local toFerry=tx*tx+tz*tz>24^2 and cells.onFerryWalk(tx,tz)
+        if fromFerry then
+            local points=ferryHome(cells,x,z)
+            for _,q in ipairs(T.path(C,0,0,tx,tz,M)) do table.insert(points,q) end
+            return points
+        elseif toFerry then
+            local points=T.path(C,x,z,0,0,M)
+            local reverse=ferryHome(cells,tx,tz)
+            for i=#reverse-1,1,-1 do table.insert(points,reverse[i]) end
+            return points
+        end
+    end
     local cell,goal=M.starterCell(x,z),M.starterCell(tx,tz)
     local fromVista,toVista=M.onVista(x,z),M.onVista(tx,tz)
     local v=M.Vista.z

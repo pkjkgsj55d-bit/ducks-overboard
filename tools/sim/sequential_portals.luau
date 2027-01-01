@@ -121,6 +121,35 @@ local O=server.cache.OuterRescueRoute
 check(Transit.ready() and Jump.ready(),"actual Dock bindings")
 local geometry=workspace.MapExpansionPreview
 check(geometry:GetAttribute("HazardsWired")==true,"actual live wave flag")
+-- Single local renderer represents A's client (mock workspace is shared, not
+-- separate native replicas). The peer's server authority stays fully exercised.
+local culler=nil
+local drawParts={}
+local function assertDraw(zone)
+    if not culler then return end
+    local main=zone=="starter" or zone=="outer"
+    for part,item in pairs(drawParts) do
+        local active=item.zone==zone or (main and (item.zone=="starter" or item.zone=="outer"))
+        check(part.LocalTransparencyModifier==(if active then item.alpha else 1),"actual portal destination invisible "..item.zone.." "..part.Name)
+        check(part.CFrame==item.cf and part.CanCollide==item.collide and part.CanQuery==item.query,"draw culling changed actual support")
+    end
+end
+if networkIntegration then
+    for _=1,120 do if geometry:GetAttribute("GeometryParts") then break end;step(1/30) end
+    check(geometry:GetAttribute("GeometryParts")~=nil,"actual map generated before local culler")
+    for _,group in ipairs(geometry:GetChildren()) do
+        local zone=if M.Zones[group.Name] then group.Name else group:GetAttribute("ZoneId")
+        for _,part in ipairs(group:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if part.LocalTransparencyModifier==nil then part.LocalTransparencyModifier=0 end
+                if zone then drawParts[part]={zone=zone,alpha=part.LocalTransparencyModifier,cf=part.CFrame,collide=part.CanCollide,query=part.CanQuery} end
+            end
+        end
+    end
+    culler=runScript("PortalZoneRender",{player=A.p})
+    assertDraw("starter")
+end
+
 local function prompt(id)
     local m=geometry:FindFirstChild(id)
     for _,d in ipairs(m:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end
@@ -224,6 +253,7 @@ local function cross(b,g,side,lateral,expect)
     end
     wait(.5)
     eq(Transit.zone(b.p),expect,"accepted aperture "..g.id)
+    if b==A then assertDraw(expect) end
     if expect~=startZone then
         check(seenLoading,"actual loading lead before zone commit")
         if networkIntegration then
@@ -375,6 +405,12 @@ local firstHome=gate("storm_return");approach(first,firstHome,-1);cross(first,fi
 -- Second player's independently lawful 882 numeric baseline is insufficient
 -- for Aurora. Their real 9 Citadel + 9 Ember banks must reach exactly 900.
 A=B;B=first
+if culler then
+    culler.Destroying:Fire()
+    for part,item in pairs(drawParts) do check(part.LocalTransparencyModifier==item.alpha,"first client teardown left hidden geometry") end
+    culler=runScript("PortalZoneRender",{player=A.p})
+    assertDraw("starter")
+end
 proof[A.p]=X.read(exp)
 approach(A,mainGate,1,0);cross(A,mainGate,1,0,"stormglass")
 eq(saved(A),882,"second player original numeric evidence")
@@ -432,10 +468,13 @@ if networkIntegration then
     networkOwners[A.p.UserId]=true
     networkRequest(A,"aurora")
     eq(Transit.zone(A.p),"aurora","actual entitled network travel to visited area")
+    assertDraw("aurora")
     check(networkState[A.p].notice:find("Arrived"),"actual network arrival notice")
     check(not A.p.PlayerGui:FindFirstChild("PortalTravel"),"fast travel loading dismissed on real deck")
     eq(Transit.zone(B.p),"starter","unentitled peer remained in starter")
     for _,loader in pairs(clientLoaders) do loader.Destroying:Fire() end
+    culler.Destroying:Fire()
+    for part,item in pairs(drawParts) do check(part.LocalTransparencyModifier==item.alpha,"actual culler teardown left hidden geometry") end
     print("PASS actual FastTravelServer RemoteEvents + canonical real Dock/session movement + platform entitlement fixture + actual PortalLoading client overlay across four physically entered maps")
 else
     pass=true

@@ -1,9 +1,10 @@
--- Runs Pier Dash from movement the harbor has accepted. Anyone on the pad when the countdown ends races together. No remotes, no rewards.
+-- Runs Pier Dash from accepted movement. Races together, no remotes; earned first finish and full-second improvements pay bounded pet tokens.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local P=require(Rep.Shared.PierDash)
 local Watch=require(script.Parent.DeckWatch)
+local hasRewards,Rewards=pcall(function() return require(script.Parent.Rewards) end)
 local board=Instance.new("Folder")
 board.Name="PierDash"
 board:SetAttribute("Go",0)       -- when the next race starts, or 0
@@ -42,6 +43,7 @@ local function race(player,run,t,seen,at)
     if result=="gate" then player:SetAttribute("DashLeg",run.leg) end
     if result~="done" then return end
     local seconds=t-run.start
+    if hasRewards then Rewards.race(player,"dash",seconds,"Pier Dash") end
     run.heat.places+=1
     player:SetAttribute("DashTime",seconds)
     player:SetAttribute("DashPlace",run.heat.places)

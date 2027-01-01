@@ -62,9 +62,9 @@ local palettes={
     market={land="F4CD87",inner="DDAB64",water="6FE6CE",trim="FFC743",rock="B89C78"},
     mangrove={land="EBD3A0",inner="6DCD7D",water="4DD8BB",trim="24CA9D",rock="A0BC84"},
     moon={land="F0D2C2",inner="C4ACDF",water="75DBE0",trim="AC7CF0",rock="A9A6C9"},
-    storm={land="8B9CE4",inner="626BC0",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
+    storm={land="BDB1EC",inner="9C8DDD",edge="FFF3D6",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
     ember={land="E39578",inner="9D4945",water="F5A866",trim="FFE088",rock="76403E"},
-    aurora={land="B5DFF3",inner="7EDBD0",water="75BBF3",trim="AAF9FA",rock="6B8DB7"},
+    aurora={land="E4ECF7",inner="CFDDF0",edge="8C7BE0",water="9FD8F5",trim="AAF9FA",rock="6B8DB7"},
 }
 local function shelter(parent,x,z,tint,storm)
     disc(parent,"Rest pavilion inlay",x,6.06,z,9,.08,tint,false)
@@ -152,7 +152,7 @@ local function buildZone(zone)
     local cx,cz=(sea.maxX+sea.minX)/2,(sea.maxZ+sea.minZ)/2
     local isStorm=zone.id~="outer"
     -- Main1 shares the original water sheet; no coplanar Z-fighting.
-    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,if zone.id=="embervault" then "B85D60" elseif zone.id=="aurora" then "4596B8" else "349EE4",false) end
+    if isStorm then board(model,"Sea surface",cx,0,cz,w,6,d,if zone.id=="embervault" then "B85D60" elseif zone.id=="aurora" then "2B6E9E" else "349EE4",false) end
     local bottom=board(model,"Wade floor",cx,1.1,cz,w,1,d,"CBB99D",true)
     bottom.Transparency=1
     for _,p in ipairs(zone.islands) do
@@ -161,8 +161,10 @@ local function buildZone(zone)
         disc(island,"Coastal shallows",p.x,3.09,p.z,p.r+5,.15,pal.water,false)
         disc(island,"Island skirt",p.x,3.65,p.z,p.r+1.2,1.2,pal.rock,false)
         -- This top surface is the exact walkable circle from policy.
-        disc(island,"Walkable island",p.x,4.55,p.z,p.r,2.9,pal.land,true,if isStorm then Enum.Material.Slate else Enum.Material.Sand)
-        disc(island,"Inland surface",p.x,6.04,p.z,p.r*.73,.08,pal.inner,false,if isStorm then Enum.Material.Slate else Enum.Material.Grass)
+        local ground=if zone.id=="aurora" then Enum.Material.Snow elseif zone.id=="stormglass" then Enum.Material.Marble elseif isStorm then Enum.Material.Slate else Enum.Material.Sand
+        disc(island,"Walkable island",p.x,4.55,p.z,p.r,2.9,pal.edge or pal.land,true,if pal.edge then Enum.Material.SmoothPlastic else ground)
+        if pal.edge then disc(island,"Shore ground",p.x,6.015,p.z,p.r-2.4,.03,pal.land,false,ground) end
+        disc(island,"Inland surface",p.x,6.04,p.z,p.r*.73,.08,pal.inner,false,if isStorm then ground else Enum.Material.Grass)
         if p.route~=0 then
             local d0=zone.routes[p.route]
             local size=if d0.dx==0 then V(18,.055,p.r*1.7) else V(p.r*1.7,.055,18)

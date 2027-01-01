@@ -3,6 +3,7 @@ if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SK
 local board
 do local real=methods.WaitForChild methods.WaitForChild=function(s,n) if n=="LanternEcho" and s==Rep then return board end return real(s,n) end end
 VERBOSE=false
+math.randomseed(SEED)
 for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","LanternEcho"}) do
     if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
 end
@@ -39,7 +40,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","DeckWatch"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","DeckWatch","Rewards"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -77,7 +78,21 @@ local function lap(b) check(untilPhase("Watch",2) ,"no pattern shown") check(unt
 middle(A) for round=1,8 do check(lap(A)==round,"round "..round.." showed the wrong length") if round==3 then walk(B,E.Pads[1].x,E.Pads[1].z) end if round==4 then middle(B) end end
 check(board:GetAttribute("Player")=="A","B's steps took over the game") walk(B,0,0)
 -- Wrong step ends it and keeps the score.
-check(untilPhase("Walk",40),"no ninth pattern") local wrong=seen[1]%4+1 local q=A.r.Position if E.padAt(q.X,q.Z)==wrong then middle(A) end walk(A,E.Pads[wrong].x,E.Pads[wrong].z) tick(2) check(phase()=="Over","wrong step kept going") check(A.p:GetAttribute("EchoBest")==8,"best is "..tostring(A.p:GetAttribute("EchoBest"))) seen={}
+-- The real game deliberately auto-counts the first pad when already
+-- standing on it as Watch changes to Walk. Move to the center while the
+-- ninth sequence is still flashing, so the deliberate wrong test is the
+-- actual first step, not potentially a correct second step.
+check(phase()=="Watch","ninth pattern should be flashing")
+middle(A);tick(4)
+check(E.inMiddle(A.r.Position.X,A.r.Position.Z),"wrong-step probe starts centered")
+check(untilPhase("Walk",40),"no ninth pattern")
+local wrong=seen[1]%4+1
+walk(A,E.Pads[wrong].x,E.Pads[wrong].z)
+check(untilPhase("Over",1),"wrong first step kept going")
+check(A.p:GetAttribute("EchoBest")==8,"best is "..tostring(A.p:GetAttribute("EchoBest")))
+seen={}
+check(Pet.earned(A.p,"game:echo")==24 and Pet.earned(B.p,"game:echo")==0,"actual eight rounds pay 24 only to A")
+local afterEight=A.p:GetAttribute("PetTokens")
 check(untilPhase("Idle",5),"never ready again") check(board:GetAttribute("Player")=="","old player still shown")
 -- Waiting too long, then standing still in the middle must not restart by itself.
 middle(A) check(untilPhase("Walk",6),"second game did not start") seen={} middle(A) tick(30*9) check(phase()~="Walk","no time limit") tick(30*6) check(phase()=="Idle","restarted while standing still") check(A.p:GetAttribute("EchoBest")==8,"a bad game lowered the best")
@@ -85,6 +100,7 @@ middle(A) check(untilPhase("Walk",6),"second game did not start") seen={} middle
 walk(A,0,0) middle(A) check(untilPhase("Watch",3),"third game did not start") walk(A,0,0) check(phase()=="Over","walking off kept the game") seen={} check(untilPhase("Idle",5),"stuck after walking off")
 middle(B) check(untilPhase("Watch",3) and board:GetAttribute("Player")=="B","B got no turn") B.p.Parent=nil Players.PlayerRemoving:Fire(B.p) tick(2) check(phase()=="Over","stuck after leaving") check(untilPhase("Idle",5),"stuck after leaving")
 for _,e in ipairs(events) do check(e[1]~="Splash" and e[1]~="Wave","a wave reached the game") end
+check(A.p:GetAttribute("PetTokens")==afterEight and Pet.earned(A.p,"game:echo")==24,"failed/replayed rounds paid")
 check((A.p:GetAttribute("Saved") or 0)==0 and (A.p:GetAttribute("Score") or 0)==0,"the game changed harbor progress")
 -- Thrown off the middle just before it begins: no game.
 walk(A,0,0) check(untilPhase("Idle",20),"not ready") do local q=E.Center while true do local at=A.r.Position if E.inMiddle(at.X,at.Z) then break end local dx,dz=q.x-at.X,q.z-at.Z local d=math.sqrt(dx*dx+dz*dz) local go=math.min(d,.6) A.r.CFrame=CFrame.new(at.X+dx/d*go,9,at.Z+dz/d*go) step(1/30) end tick(12) check(phase()=="Idle","began too soon to test") A.r.CFrame=CFrame.new(100,60,100) for _=1,30 do step(1/30) check(phase()=="Idle","began for a player who was not there") end end

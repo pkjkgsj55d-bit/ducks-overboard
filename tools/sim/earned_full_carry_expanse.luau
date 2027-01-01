@@ -30,7 +30,12 @@ local cachedHarborSupport={}
 for _,p in ipairs(haul:GetDescendants()) do
     if p:IsA("BasePart") and p.CanCollide and p.CanQuery then table.insert(cachedHarborSupport,p) end
 end
-assert(#cachedHarborSupport==39)
+assert(#cachedHarborSupport==45) -- original39 plus six real ferry deck rectangles
+local ferrySolids=0
+for _,part in ipairs(haul.FerryBypass:GetDescendants()) do
+ if part:IsA("BasePart") and part.CanCollide and part.CanQuery then ferrySolids+=1 end
+end
+assert(ferrySolids==6)
 function methods.Raycast(_,from,ray,params)
     local best=nil
     for _,model in ipairs(params.FilterDescendantsInstances) do

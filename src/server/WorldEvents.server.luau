@@ -2,12 +2,16 @@
 -- travels one way via attributes; no RemoteEvent and no client event requests.
 local Rep=game:GetService("ReplicatedStorage")
 local E=require(Rep:WaitForChild("Shared"):WaitForChild("WorldEvents"))
+local C=require(Rep.Shared.Config)
+local Run=game:GetService("RunService")
+-- Mirror the actual PetService practice/live-block guard; not an ambient payout.
+local earnedWired=not (C.SaveEnabled and game.GameId~=0 and not Run:IsStudio())
 local state=Instance.new("Folder")
 state.Name="WorldEventState"
 state:SetAttribute("SchemaVersion",1)
 state:SetAttribute("RewardsWired",false)
-state:SetAttribute("VariantsWired",false)
-state:SetAttribute("VariantStatsWired",false)
+state:SetAttribute("VariantsWired",earnedWired)
+state:SetAttribute("VariantStatsWired",earnedWired)
 
 local published,publishedCycle=nil,nil
 local function update()

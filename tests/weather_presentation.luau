@@ -15,7 +15,7 @@ for i=0,47 do
  local unconfirmed=P.card(E,t+1800,s.cycle,true,true)
  eq(unconfirmed.active,false); eq(unconfirmed.caption,"Starts now / syncing")
  local confirmed=P.card(E,t+1800,s.cycle+1,false,true)
- eq(confirmed.active,true); eq(confirmed.remaining,480); eq(confirmed.caption,"Free hatch variant 20.00%")
+ eq(confirmed.active,true); eq(confirmed.remaining,480); eq(confirmed.caption,"Earned hatch variant 20%")
 end
 for _,d in ipairs({{750,330},{844,390},{390,844},{1024,768},{1366,768},{1920,1080},{320,480},{280,300}}) do
  local fit=H.eventCard(d[1],d[2]).visible

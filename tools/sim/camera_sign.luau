@@ -1,4 +1,4 @@
--- Strict actual CameraReadability client. Uses exact authored plaque dimensions and positions.
+-- Strict actual CameraReadability client, with actual generated current tower and labels.
 VERBOSE=false
 local harbor=Instance.new("Model") harbor.Name="Harbor" harbor.Parent=workspace
 local tower=Instance.new("Model") tower.Name="Lighthouse" tower.Parent=harbor
@@ -7,17 +7,27 @@ local function part(name,cf,size,alpha)
  q.Transparency=0 q.CanCollide=false q.Parent=tower return q
 end
 local plaques={}
-for i=0,3 do
- local a=i*math.pi/2
- local x,z=math.sin(a)*6.6,-math.cos(a)*6.6
- local f=part(string.format("Frame_%03d",4+i*5),CFrame.new(x,18.55,z)*CFrame.Angles(0,-a,0),Vector3.new(11.02,3.3,.56))
- local e=part(string.format("Enamel_%03d",5+i*5),CFrame.new(math.sin(a)*6.92,18.55,-math.cos(a)*6.92)*CFrame.Angles(0,-a,0),Vector3.new(10.6,2.88,.25))
- local paint=Instance.new("SurfaceGui") paint.Name="Paint" paint.Enabled=true paint.Parent=e
- local word=Instance.new("TextLabel") word.Name="Word" word.Text="DROP OFF" word.TextTransparency=0 word.Parent=paint
- plaques[i+1]={f,e,word,paint}
+local lamp,stilt
+local ordinary={}
+for _,h in ipairs(LIGHTHOUSE) do
+ local c=h[4]
+ local cf=CFrame.fromMatrix(Vector3.new(c[1],c[2],c[3]),Vector3.new(c[4],c[7],c[10]),Vector3.new(c[5],c[8],c[11]),Vector3.new(c[6],c[9],c[12]))
+ local q=Instance.new(h[2]);q.Name=h[1];q.CFrame=cf;q.Size=Vector3.new(unpack(h[3]))
+ q.LocalTransparencyModifier=0;q.Transparency=h[6];q.CanCollide=h[5];q.Parent=tower
+ if q.Name:match("^Lantern_") then lamp=q end
+ if q.Name:match("^Stilt_") then stilt=q end
+ if h[7]=="" and not q.Name:match("^Frame_") then ordinary[q]=q.LocalTransparencyModifier end
+ if h[7]~="" then
+  local paint=Instance.new("SurfaceGui");paint.Name="Paint";paint.Enabled=true;paint.Parent=q
+  local word=Instance.new("TextLabel");word.Name="Word";word.Text=h[7];word.TextTransparency=0;word.Parent=paint
+  local index=assert(tonumber(q.Name:match("^Enamel_(%d+)$")))
+  local frame=assert(tower:FindFirstChild(string.format("Frame_%03d",index-1)))
+  table.insert(plaques,{frame,q,word,paint})
+ end
 end
-local lamp=part("Lantern_001",CFrame.new(0,43,0),Vector3.new(8,4,8))
-local stilt=part("Stilt_001",CFrame.new(0,12,0),Vector3.new(1,15,1))
+assert(#plaques==4 and lamp and stilt,"current actual authored lighthouse missing plaques or lamp")
+-- Preserve the actual authored order (north, east, south, west).
+table.sort(plaques,function(a,b) return a[2].Name<b[2].Name end)
 local decoy=part("Enamel_099",CFrame.new(0,18.55,-6.6),Vector3.new(11,3,.5))
 local p,r=addPlayer("P",844,332,2)
 local avatar=p.Character
@@ -37,6 +47,7 @@ local function assertState(idx)
   check(q[4].Enabled and q[1].Transparency==0 and q[2].Transparency==0 and not q[1].CanCollide and not q[2].CanCollide,"authored geometry or label changed")
  end
  check(lamp.LocalTransparencyModifier==0 and stilt.LocalTransparencyModifier==0 and decoy.LocalTransparencyModifier==0,"non-plaque faded")
+ for object,alpha in pairs(ordinary) do check(object.LocalTransparencyModifier==alpha,"actual non-plaque faded "..object.Name) end
 end
 cam.CFrame=CFrame.lookAt(Vector3.new(0,10,-9),r.Position)
 local client=runScript("CameraReadability",{player=p})
@@ -65,7 +76,62 @@ p.Character=nil step(1/30) assertState(nil)
 p.Character=avatar step(1/30) assertState(1)
 client.Destroying:Fire() step(1/30) assertState(nil)
 check(binds.DucksRescuePlaqueReadability==nil,"render callback not removed")
-runScript("CameraReadability",{player=p}) step(1/30) assertState(1)
-tower.Parent=nil step(1/30) assertState(nil)
-check(binds.DucksRescuePlaqueReadability==nil,"tower removal did not unbind")
-print("Camera plaque readability regression OK; all four sides; no near fade, center lamp retained, cleanup")
+-- Same running script must survive complete or partial stream-out. Fixture
+-- removes actual instances, not a fake readiness attribute.
+local rebound=runScript("CameraReadability",{player=p})
+step(1/30) assertState(1)
+local binding=binds.DucksRescuePlaqueReadability
+local function bound() check(binds.DucksRescuePlaqueReadability==binding,"render callback replaced or removed") end
+local oldFrame=plaques[1][1]
+oldFrame.Parent=nil; step(1/30); assertState(nil); bound()
+oldFrame.Parent=tower; step(1/30); assertState(1); bound()
+-- Replace the member, not merely reparent it; retain the replacement baseline.
+oldFrame.Parent=nil; step(1/30); assertState(nil)
+local newFrame=part(oldFrame.Name,oldFrame.CFrame,oldFrame.Size,.35)
+step(1/30);check(newFrame.LocalTransparencyModifier==.8,"replacement frame not dimmed");bound()
+look(0,10,-9,0,9,0);check(newFrame.LocalTransparencyModifier==.35,"replacement frame baseline lost")
+newFrame.Parent=nil;oldFrame.Parent=tower;look(0,23,-10,0,9,0);assertState(1);bound()
+-- Property-only invalidation, with no ancestry signal, restores promptly and
+-- the bounded periodic reconcile regains a newly valid plaque.
+oldFrame.CanCollide=true;step(1/30);check(oldFrame.LocalTransparencyModifier==0 and plaques[1][2].LocalTransparencyModifier==0,"invalid plaque not restored");bound()
+oldFrame.CanCollide=false
+for _=1,9 do step(1/30) end
+assertState(1);bound()
+local oldPaint=plaques[1][4]
+oldPaint.Parent=nil; step(1/30); assertState(nil); bound()
+oldPaint.Parent=plaques[1][2]; step(1/30); assertState(1); bound()
+-- Replaced member restores authored nonzero baseline rather than dimmed alpha.
+local oldWord=plaques[1][3]
+oldWord.Parent=nil; step(1/30); assertState(nil); bound()
+local replacement=Instance.new("TextLabel")
+replacement.Name="Word"; replacement.Text="DROP OFF"; replacement.TextTransparency=.2
+replacement.Parent=oldPaint; step(1/30)
+check(replacement.TextTransparency==.8,"new label not dimmed")
+look(0,10,-9,0,9,0)
+check(replacement.TextTransparency==.2,"new label baseline lost")
+replacement.Parent=nil; oldWord.Parent=oldPaint
+look(0,23,-10,0,9,0); assertState(1); bound()
+-- Whole Harbor disappears (tower still parented to detached Harbor).
+harbor.Parent=nil; step(1/30); assertState(nil); bound()
+harbor.Parent=workspace; step(1/30); assertState(1); bound()
+tower.Parent=nil; step(1/30); assertState(nil); bound()
+-- New tower instance with no plaques yet: then exact authored members arrive.
+local oldTower=tower
+check(#oldTower.DescendantAdded.list==0 and #oldTower.DescendantRemoving.list==0,"detached tower signals retained")
+tower=Instance.new("Model");tower.Name="Lighthouse";tower.Parent=harbor
+step(1/30);assertState(nil);bound()
+for _,q in ipairs(plaques) do q[1].Parent=tower;q[2].Parent=tower end
+step(1/30);assertState(1);bound()
+check(#tower.DescendantAdded.list==1 and #tower.DescendantRemoving.list==1,"replacement duplicated lifecycle subscriptions")
+-- Old tree cannot trigger changes; teardown restores new tree and one callback.
+lamp.Parent=tower;stilt.Parent=tower;decoy.Parent=tower
+rebound.Destroying:Fire();step(1/30);assertState(nil)
+check(binds.DucksRescuePlaqueReadability==nil,"teardown did not unbind")
+check(#tower.DescendantAdded.list==0 and #tower.DescendantRemoving.list==0,"teardown retained lifecycle subscriptions")
+-- Script may start before any Harbor model exists.
+harbor.Parent=nil
+local late=runScript("CameraReadability",{player=p})
+step(1/30);assertState(nil)
+harbor.Parent=workspace;step(1/30);assertState(1)
+late.Destroying:Fire();step(1/30);assertState(nil)
+print("Camera plaque readability regression OK; four sides, center lamp retained, complete/partial stream-out and late replacement, one callback and cleanup")

@@ -10,6 +10,11 @@ local policy=Shared:FindFirstChild("MapExpansionPolicy")
 if not policy then return end -- this version has no outer islands
 local M=require(policy)
 local Config=require(Shared:WaitForChild("Config"))
+local gladeModule=Shared:FindFirstChild("FireflyGlade") or Shared:WaitForChild("FireflyGlade",5)
+local glade=if gladeModule then require(gladeModule) else nil
+local function isGlade(island,zone)
+    return glade~=nil and zone.id=="outer" and island.x==glade.Center.x and island.z==glade.Center.z
+end
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local pi,sin,cos,abs=math.pi,math.sin,math.cos,math.abs
 local ball,rod=Enum.PartType.Ball,Enum.PartType.Cylinder
@@ -67,11 +72,12 @@ local function clear(island,zone,x,z,gap)
 end
 local function scatter(island,zone,spots,used,count,seed,gap,apart)
     local list={}
-    for i=1,count*14 do
+    local gladeIsland=isGlade(island,zone)
+    for i=1,count*(if gladeIsland then 80 else 14) do
         if #list>=count then break end
         local a,r=(i+hash(seed)*9)*2.39996,island.r*(.3+.47*math.sqrt(hash(seed+i*1.7)))
         local x,z=island.x+r*cos(a),island.z+r*sin(a)
-        local ok=clear(island,zone,x,z,gap)
+        local ok=clear(island,zone,x,z,gap) and (not gladeIsland or glade.artClear(x,z,gap))
         for _,q in ipairs(used) do if ok and (q.x-x)^2+(q.z-z)^2<(apart+q.gap)^2 then ok=false end end
         if ok then
             for _,id in ipairs(Config.nearby(spots,x,z,6+gap)) do
@@ -205,7 +211,7 @@ local function fill(it)
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,3,seed+7,4.2,3)) do table.insert(it.animals,animal(model,at,look,seed+i*3)) end
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,if p.route==0 then 10 else 20,seed,1,1.5)) do
         table.insert(it.plants,clump(model,at,look,seed+i))
-        if i%4==0 then table.insert(it.flyers,flyer(model,at,look,seed+i)) end
+        if i%4==0 and (not isGlade(p,it.zone) or glade.flyerClear(at.X,at.Z)) then table.insert(it.flyers,flyer(model,at,look,seed+i)) end
     end
 end
 local parts,frames={},{}

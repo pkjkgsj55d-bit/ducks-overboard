@@ -773,7 +773,10 @@ local function render()
             local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)
             title=if count>0 then "South challenge: bank your flock" else "South challenge: six ducklings"
             tip="North / east / west are calm"
-            if f and f.active and f.seconds<=1.8 then
+            if f and f.active and f.seconds>1.8 and f.seconds<=5 then
+                title="Incoming "..f.wave.." wave"
+                tip="About "..math.ceil(f.seconds).."s away - prepare to "..(if f.canClear then "jump" else "dodge")
+            elseif f and f.active and f.seconds<=1.8 then
                 danger=true
                 title=if f.canClear then (if f.jumpNow then "JUMP NOW!" else "Get ready: "..f.wave.." wave") else "DODGE: "..f.wave.." wave"
                 tip=if f.canClear then "Full crest clearance needed" else "Too high for your jump - retreat or dodge"

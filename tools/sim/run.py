@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else 
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke UIPadding UISizeConstraint ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
 out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
 for n in need:
     props,ev,fn={}, [], []
@@ -46,13 +46,17 @@ script_aliases = {
     "LanternEcho.server.luau": "LanternEchoServer",
     "LanternEcho.client.luau": "LanternEchoClient",
     "SkyLanterns.client.luau": "SkyLanternsClient",
+    "Secrets.server.luau": "SecretsServer",
+    "Secrets.client.luau": "SecretsClient",
+    "FireflyGlade.client.luau": "FireflyGladeClient",
+    "FireflyGlade.server.luau": "FireflyGladeServer",
 }
 for p in pathlib.Path(root,'src').rglob('*.luau'):
     name=script_aliases.get(p.name,p.name.split(".")[0])
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse'):
+if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -61,6 +65,20 @@ if a.scene in ('scenery','living','long_visit','beaches','graphics_review','grap
                 yield '{'+','.join([q(owner),q(name),q(child['$className']),*('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame','Color')),q(g['Material']),q(g.get('Shape','Block')),str(g['Transparency']),*(str(g.get(k,True)).lower() for k in ('CanCollide','CanQuery','CanTouch','Anchored'))])+'}'
             elif child.get('$className')=='Model': yield from walk(child,name)
     out.append('HARBOR={'+','.join(walk(json.load(open(root/'Harbor.project.json'))['tree'],'Harbor'))+'}')
+# The camera lifecycle fixture consumes the exact generated current lighthouse,
+# including nested authored labels, rather than recreating plaque dimensions.
+if a.scene in ('camera_sign','beacon_lifecycle'):
+    tower=json.load(open(root/'Harbor.project.json'))['tree']['Lighthouse']
+    nodes=[]
+    for name,child in tower.items():
+        if not isinstance(child,dict) or child.get('$className') not in ('Part','WedgePart'): continue
+        g=child['$properties']
+        paint=child.get('Paint',{}).get('Word',{}).get('$properties',{})
+        nodes.append('{'+','.join((q(name),q(child['$className']),
+            *('{'+','.join(map(str,g[k]))+'}' for k in ('Size','CFrame')),
+            str(g['CanCollide']).lower(),str(g['Transparency']),q(paint.get('Text','')),
+            '{'+','.join(map(str,g['Color']))+'}',q(g['Material'])))+'}')
+    out.append('LIGHTHOUSE={'+','.join(nodes)+'}')
 # These historical isolated fixtures deliberately do not construct the real
 # map or run map-zone/support authority. Keep their original local egg
 # coordinate assumption only here, never in shipped source. Actual moved
@@ -74,7 +92,7 @@ SRC.PetCatalog=b""")
 out.append(open(here/'mock.luau').read())
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
-if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills'):
+if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 out.append(open(driver).read())

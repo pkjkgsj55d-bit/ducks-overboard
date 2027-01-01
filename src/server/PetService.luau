@@ -6,6 +6,7 @@ local Players=game:GetService("Players")
 local C=require(Rep.Shared.Config)
 local P=require(Rep.Shared.PetCatalog)
 local Rules=require(Rep.Shared.PetRules)
+local GameRewards=require(Rep.Shared.GameRewards)
 local X=require(Rep.Shared.ExpeditionEconomy)
 local R=require(Rep.Shared.Rescue)
 local K=require(Rep.Shared.CarryCapacity)
@@ -96,11 +97,24 @@ local function expeditionState(s)
   permits=Q.rows(d,proof.physical,s.data.creditedDucks,permitsAvailable),permitChainCount=Q.chainCount(d),routeCertificatesAvailable=permitsAvailable,
   walletLifetime=s.data.lifetimeCreditedDucks}
 end
+local passiveIntervals=table.freeze({Normal=10,Gold=5,Diamond=4,Prismatic=3})
+local function refreshPulses(s,t)
+ local inv=s.data.inventory
+ s.pulses=s.pulses or {}
+ for i,key in ipairs(inv.slots) do
+  local stack=inv.stacks[key]
+  if not s.pulses[i] or s.pulses[i].key~=key then
+   s.pulses[i]={key=key,readyAt=t+passiveIntervals[stack.tier]}
+  end
+ end
+ for i=#s.pulses,#inv.slots+1,-1 do s.pulses[i]=nil end
+end
 local function send(pl,s,msg)
  if not pl.Parent then return end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
  pl:SetAttribute("PetTokens",s.data.tokens)
  local stats=Rules.stats(s.data)
+ refreshPulses(s,clock())
  local slots={}
  for _,key in ipairs(s.data.inventory.slots) do
    local stack=s.data.inventory.stacks[key]
@@ -116,7 +130,7 @@ local function send(pl,s,msg)
  local eggOdds={}
  for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.actualOdds(Rules.earnedPool(egg.pool,P.Pets,s.data),P.Pets,s.data,P.Guarantee) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
- inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,
+ inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,passiveIntervals=passiveIntervals,
  lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
  carryLevel=s.data.carryLevel,carryCapacity=K.capacity(s.data.carryLevel),carryUpgradeCost=K.cost(s.data.carryLevel),carryUpgradeMax=K.MaxLevel,
  carryNextCapacity=if s.data.carryLevel<K.MaxLevel then K.capacity(s.data.carryLevel+1) else 0,carryUpgradeAvailable=not s.failed and s.data.carryLevel<K.MaxLevel,
@@ -177,6 +191,23 @@ function Pet.bank(pl,n)
  if op(pl,s,"earn",award) then
   send(pl,s,"+"..award.amount.." pet tokens / +"..award.credited.." duck credits")
  end
+end
+-- Only server game/discovery scripts can call this; never exposed through PetAction.
+-- The atomic profile rule derives tokens, cap and minimum improvement itself.
+function Pet.earned(pl,source)
+ local s=states[pl]
+ if not s or not s.ready or s.failed or s.leaving or s.busy then return nil end
+ return s.data.earnedOnce[source] or 0
+end
+function Pet.reward(pl,source,value,why)
+ local s=states[pl]
+ if not pl.Parent or not s or not s.ready or s.failed or s.leaving or s.busy or type(why)~="string" or not GameRewards.valid(source,value) then return false end
+ local before=s.data.tokens
+ if not op(pl,s,"reward",{source=source,value=value}) then return false end
+ local amount=s.data.tokens-before
+ if amount<=0 then return false end
+ send(pl,s,"+"..amount.." pet tokens: "..why)
+ return true
 end
 -- Server-only API. The obby owns run validation and server-generated IDs.
 function Pet.grantObbyCredits(pl,runId,amount)
@@ -359,6 +390,104 @@ local function finish(pl,p,s,id,v,aim,expired,sync)
  sync(pl,p)
  effect(if expired then "SkillExpire" else "SkillRelease",pl,id,anchor,aim,points)
  send(pl,s,if #points>0 then "Skill collected "..#points.." pickups" else "Skill resolved")
+end
+-- Passive bonuses are server-generated physical pickups, never wallet grants.
+-- Route scope is derived from actual accepted motion and authored cells/islands.
+local function passiveRegion(zone,x,z)
+ if zone=="starter" then
+  if SkillMap.onHubSafe(x,z) or C.onBank(x,z)
+      or (SkillMap.RescueCells.onFerryWalk and SkillMap.RescueCells.onFerryWalk(x,z)) then return nil end
+  local cell=SkillMap.starterCell(x,z)
+  if cell then
+   -- Authored center axes are safe pickup-free travel/bank approaches.
+   if math.abs(x-cell.x)<6 or math.abs(z-cell.z)<6 then return nil end
+   return cell.id
+  end
+  if SkillMap.onLegacyStarter(x,z) then
+   local lane,along,side=C.locate(x,z)
+   -- The original +/-5.7-stud bypass and its side-dock crossover must
+   -- stay empty for players walking the linked route to a portal.
+   if (along>=18 and along<=112 and side>=4.8 and side<=7.5)
+     or (along>=47 and along<=64 and side<=7.5) then return nil end
+   return "legacy:"..lane
+  end
+  return nil
+ end
+ if zone=="outer" then
+  local cell=SkillMap.outerCell(x,z)
+  if cell then
+   if math.abs(x-cell.x)<6 or math.abs(z-cell.z)<6 then return nil end
+   return cell.id
+  end
+ end
+ local m=SkillMap.Zones[zone]
+ if not m then return nil end
+ for i,island in ipairs(m.islands) do
+  if (x-island.x)^2+(z-island.z)^2<=island.r^2 then return "island:"..i end
+ end
+ return nil
+end
+function Pet.passiveTick(pl,p,sync,route,current,supportAt)
+ local s=states[pl]
+ if not s then return end
+ local function idle() s.pulsePose=nil end
+ if not (hasSkillMap and zoneOf and zoneOf(pl)==current and type(supportAt)=="function")
+    or not s.ready or s.failed or s.busy or s.leaving or s.phase or s.preview or s.replayChar or s.targets
+    or (hasTransit and Transit.isPending(pl)) or pl:GetAttribute("SecretObbyActive")==true then idle();return end
+ local m=p.motion;local t=clock()
+ local v=pos(p,pl)
+ local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+ if not (v and root and m and m.accepted and m.character==pl.Character and m.zone==current
+    and m.supported and m.supportKind=="deck" and t>=m.t and t-m.t<=.16
+    and math.abs(v.X-m.x)<=.25 and math.abs(v.Z-m.z)<=.25
+    and math.abs(root.Position.X-m.x)<=1.5 and math.abs(root.Position.Z-m.z)<=1.5
+    and math.abs(root.Position.Y-v.Y)<=1.5 and SkillMap.onWalkable(current,v.X,v.Z)) then idle();return end
+ if (current=="starter")~=(route==nil) then idle();return end
+ if route and route.home(v.X,v.Z) then idle();return end
+ local region=passiveRegion(current,v.X,v.Z)
+ if not region then idle();return end
+ local changed=s.pulseCharacter~=pl.Character or s.pulseZone~=current
+ if changed then
+  s.pulseCharacter=pl.Character;s.pulseZone=current;s.pulsePose=nil
+  s.pulses={};refreshPulses(s,t)
+ end
+ if not s.pulses or #s.pulses==0 or R.full(p,route and route.All or C) then idle();return end
+ if t<(s.nextPulseScan or 0) then return end
+ s.nextPulseScan=t+.12
+ local previous=s.pulsePose
+ s.pulsePose={x=v.X,z=v.Z,t=t,region=region}
+ if not previous or previous.region~=region or t-previous.t>.4 or (v.X-previous.x)^2+(v.Z-previous.z)^2<.25 then return end
+ local inv=s.data.inventory
+ local spots=if route then route.Spots else C.Spots
+ local all=if route then route.All else C
+ local start=if route then route.StartId else 0
+ for i,slot in ipairs(s.pulses) do
+  if t<slot.readyAt or slot.key~=inv.slots[i] then continue end
+  local stack=inv.stacks[slot.key]
+  local info=stack and P.Pets[stack.species]
+  if not info then continue end
+  local radius=info.scoopRadius or 10
+  local best,target=radius^2,nil
+  for _,index in ipairs(C.nearby(spots,v.X,v.Z,radius)) do
+   local spot=spots[index];local id=start+index
+   local dist=(v.X-spot.x)^2+(v.Z-spot.z)^2
+   if dist<=best and (target==nil or dist<best or id<target.id)
+       and passiveRegion(current,spot.x,spot.z)==region and R.canCapture(p,crew,id) then
+    local point=Vector3.new(spot.x,9,spot.z)
+    local supported,kind=supportAt(point,C.Floor,current)
+    if supported and kind=="deck" then best=dist;target={id=id,pos=point} end
+   end
+  end
+  if not target or R.full(p,all) then continue end
+  if not R.capture(p,all,crew,target.id) then return end
+  local interval=passiveIntervals[stack.tier]
+  slot.readyAt=t+interval
+  sync(pl,p)
+  Net.PetEffect:FireAllClients("PassivePulse",pl,stack.species,v,{
+    aim=target.pos,points={target.pos},slot=i,variant=stack.variant,tier=stack.tier,interval=interval,
+  })
+  return -- one physical pulse per accepted scan; no catch-up or burst
+ end
 end
 function Pet.tick(pl,p,sync)
  local s=states[pl]

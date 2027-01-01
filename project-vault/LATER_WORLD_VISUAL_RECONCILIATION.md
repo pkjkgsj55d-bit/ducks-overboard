@@ -1,0 +1,9 @@
+# Later-world visual reconciliation (Claude PR38)
+Base: 6108468. Source attachments exact 74c75f67f1c490eda44d826300e97267f008fb15, patches 8/9/11/12.
+- Stormglass: pale lilac marble, warm distinct edge, deep blue sea. Aurora: frosted snow, violet edge, deeper sea. Original walkable cylinders and all bridge/floor transforms remain exactly equal.
+- Three distinctive giant duck guardians offshore. The current Main1 guardian remains; Claude's Outer addition was not selected because the expanded real rescue geography differs. The three later placement pockets, 56/60/64-stud base sizes, have minimum actual timed AABB distance 25.125 studs from any island in strict checks.
+- Aurora's local 144 lightweight luminous panels use shared edge samples, smoothly sloped bands and a slow color/height curtain. No global Sky/Lighting/timing override: existing daytime and weather scripts are retained. No sounds/music, ferry, gate signs, progression, terrain or wave rules were imported.
+- Normal animates only active world; LowFX immediately settles into deterministic static pose, no stationary writes, and return to Normal resumes. Exit/destroy actually destroys art; no inactive cached models or signals left.
+- Same-camera arrival proxy is based on actual static/local module part transforms sampled by strict simulator, with actual sea color horizon backdrop. Native render, terrain, texture, bloom, Weather and mobile FPS cannot be established by proxy.
+
+Reproduce: run tools/sim/later_world_visual.luau through tools/sim/run.py in isolated baseline and candidate, save output as build/later-world-before.txt and build/later-world-after.txt, then py -3 tools/render_later_world_proxy.py. Baseline fixture is test only; compare exact 24 support rows. Current source PNG records matched actual arrival 70-degree views, looking toward offshore landmark.

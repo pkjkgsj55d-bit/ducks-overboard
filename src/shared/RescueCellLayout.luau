@@ -11,6 +11,23 @@ local outerTitles={"Coral Anchorage","Coral Gardens","Coral Keys","Coral Shoals"
 local starterAt={{-200,-100},{-300,58},{-100,-100},{-180,58},
     {100,-100},{180,58},{200,-100},{300,58}}
 L.Vista=table.freeze({x=0,z=-164,w=500,d=36})
+-- Pickup-free dry ferry approach outside the old Lilac rescue line.
+-- Gate remains at (-5,101); no new bank, reward, or transit permission.
+L.FerryWalks=table.freeze({
+    table.freeze({x=-24,z=9,w=24,d=8}),
+    table.freeze({x=-32,z=27,w=8,d=44}),
+    table.freeze({x=-38,z=45,w=20,d=8}),
+    table.freeze({x=-43,z=80,w=8,d=78}),
+    table.freeze({x=-24,z=116,w=46,d=8}),
+    table.freeze({x=-5,z=108.5,w=8,d=15}),
+})
+L.FerryWaypoints=table.freeze({
+    table.freeze({x=-12,z=9}),table.freeze({x=-32,z=9}),
+    table.freeze({x=-32,z=45}),table.freeze({x=-43,z=45}),
+    table.freeze({x=-43,z=116}),table.freeze({x=-4,z=116}),
+    table.freeze({x=-4,z=101}),
+})
+
 for i,at in ipairs(starterAt) do
     local x,z=at[1],at[2]
     table.insert(L.StarterCells,table.freeze({id="starter_rescue_"..i,title=starterTitles[i],
@@ -41,8 +58,12 @@ local function disk(cell,x,z,r)
     return (x-cell.x)^2+(z-cell.z)^2<=r*r
 end
 function L.onVista(x,z) return rect(L.Vista,x,z) end
+function L.onFerryWalk(x,z)
+    for _,d in ipairs(L.FerryWalks) do if rect(d,x,z) then return true end end
+    return false
+end
 function L.starterDeck(x,z)
-    if L.onVista(x,z) then return true end
+    if L.onVista(x,z) or L.onFerryWalk(x,z) then return true end
     for _,cell in ipairs(L.StarterCells) do if rect(cell,x,z) then return true end end
     for _,bridge in ipairs(L.StarterBridges) do if rect(bridge,x,z) then return true end end
     return false

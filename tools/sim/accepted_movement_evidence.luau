@@ -116,8 +116,14 @@ local a,b=deck(A,"starter"),deck(B,"starter")
 check(a.characterIdentity~=b.characterIdentity and not E.continues(a,b),"players independent")
 check(table.isfrozen(a) and not pcall(function() a.x=999 end),"snapshot immutable")
 check(read(A)==a and not E.continues(a,a),"same sample not new motion")
--- 15Hz consumer deliberately skips at least one real 30Hz sample.
-wait(.1)
+-- A slower consumer deliberately skips at least one real accepted sample.
+-- The 1/30 Heartbeat throttle can skip a floating-point step; wait on actual
+-- sequence, bounded to eight ticks, rather than assuming every tick publishes.
+for _=1,8 do
+    local sample=read(A)
+    if sample and sample.sequence>a.sequence+1 then break end
+    step(1/30)
+end
 local a2=deck(A,"starter")
 check(a2.sequence>a.sequence+1 and E.continues(a,a2),"legitimate skipped sequence continuous")
 -- No client mirror edits can change the accepted snapshot.
