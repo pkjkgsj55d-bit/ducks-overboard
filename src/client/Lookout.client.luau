@@ -682,6 +682,9 @@ local function render()
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not root then
         if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
+        if status.Text:match("^[123]/3   ") then
+            status.Text,hint.Text="Waiting for your character","Your rescue route will return"
+        end
         return
     end
     local v=root.Position
@@ -808,6 +811,24 @@ local function render()
         title=name..(if count>0 then ": bank your flock" else ": rescue route")
         tip=if completed==9 then (if ember then "9 sites banked - earn Aurora requirements" else "All 9 sanctuary sites banked")
             else tostring(completed).."/9 distinct sites banked"
+    end
+    -- Use the existing HUD, after district copy but below water and wave alerts.
+    if not danger and not inWater and not inRemote and top.Visible and gui.Enabled
+        and not gui.Parent:FindFirstChild("HatchCinema") and not player:GetAttribute("SecretObbyActive")
+        and (player:GetAttribute("DashLeg") or 0)==0
+        and (hub or localCell or localTrunk) and (total==0 or player:GetAttribute("HasPet")==false) then
+        local trail=workspace:FindFirstChild("FirstTrail")
+        local step=trail and trail:GetAttribute("Objective")
+        if step=="duck" and count==0 and total==0 then
+            title,tip="1/3   Find a duckling","Follow arrows to a duckling"
+        elseif step=="bank" and count>0 and total==0 then
+            title,tip="2/3   Bring it home","Lead your flock into the bank ring"
+        elseif step=="egg" and count==0 and player:GetAttribute("HasPet")==false then
+            local egg=FirstEgg.position
+            local near=(v-egg).Magnitude<=(Catalog.EggDistance or 18)
+            title="3/3   Hatch your first pet"
+            tip=if near then "Companions → Eggs → "..FirstEgg.name else "Follow arrows to the Egg Market"
+        end
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)

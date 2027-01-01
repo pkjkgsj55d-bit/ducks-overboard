@@ -11,10 +11,10 @@ local hasHub,Map=pcall(function() return require(Shared:WaitForChild("MapExpansi
 local Egg=require(Shared:WaitForChild("PetCatalog")).Eggs[1]
 local Net=Rep:WaitForChild("Dock")
 local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
-local gold,mint=Color3.fromHex("FFC94A"),Color3.fromHex("8CE8DA")
+local violet,teal=Color3.fromHex("5823BA"),Color3.fromHex("006760")
 -- The visible promenade paint rises above the invisible collision floor.
--- Keep the original thin, nonphysical neon bars clear of that art.
-local floorY=C.Floor+.42
+-- Keep the original nonphysical bars clear of that art.
+local floorY=C.Floor+.49
 local Count,Gap=9,4
 local folder=Instance.new("Folder")
 folder.Name="FirstTrail"
@@ -24,22 +24,24 @@ local function bar(size)
     local p=Instance.new("Part")
     p.Name="Arrow"
     p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
-    p.Material,p.Color,p.Size,p.CFrame=Enum.Material.Neon,gold,size,far
+    p.Material,p.Color,p.Size,p.CFrame=Enum.Material.SmoothPlastic,violet,size,far
     p.Transparency=1
     p.Parent=folder
     return p
 end
 local arrows={}
-for i=1,Count do arrows[i]={bar(V(.44,.07,1.75)),bar(V(.44,.07,1.75))} end
+for i=1,Count do arrows[i]={bar(V(.59,.07,1.95)),bar(V(.59,.07,1.95))} end
 local pointer={bar(V(.34,1.5,.34)),bar(V(.34,1.5,.34))}
 local shown=false
+local target
 local function hide()
+    folder:SetAttribute("Objective",nil)
+    target=nil
     if not shown then return end
     shown=false
     for _,a in ipairs(arrows) do a[1].Transparency,a[2].Transparency=1,1 end
     pointer[1].Transparency,pointer[2].Transparency=1,1
 end
-local target
 local nextLook=0
 local function goal(x,z,t)
     local saved=player:GetAttribute("Saved")
@@ -49,7 +51,7 @@ local function goal(x,z,t)
         target=nil
         if saved>0 then return nil end
         local hx,hz=T.home(C,x,z,if hasHub then Map else nil)
-        return hx,hz,mint,false
+        return hx,hz,teal,false
     end
     if saved==0 then
         local cell=hasHub and Map.starterCell(x,z)
@@ -61,7 +63,7 @@ local function goal(x,z,t)
             local chosen=choices[if x<0 then 1 else 2]
             local picked=target and C.Spots[target]
             if picked and (picked.cell==choices[1].id or picked.cell==choices[2].id) and string.sub(taken,target,target)=="0" then
-                return picked.x,picked.z,gold,true
+                return picked.x,picked.z,violet,true
             end
             local best,nearest=nil,math.huge
             for i,s in ipairs(C.Spots) do
@@ -70,16 +72,16 @@ local function goal(x,z,t)
                     best,nearest=i,d
                 end
             end
-            if best then target=best;local s=C.Spots[best];return s.x,s.z,gold,true end
+            if best then target=best;local s=C.Spots[best];return s.x,s.z,violet,true end
         end
         if hasHub and district=="rescue" and not Map.onVista(x,z) and x*x+z*z>22^2 then
             target=nil
-            return 0,0,gold,false
+            return 0,0,violet,false
         end
         if cell then
             local picked=target and C.Spots[target]
             if picked and picked.cell==cell.id and string.sub(taken,target,target)=="0" then
-                return picked.x,picked.z,gold,true
+                return picked.x,picked.z,violet,true
             end
             local best,nearest=nil,math.huge
             for i,s in ipairs(C.Spots) do
@@ -88,7 +90,7 @@ local function goal(x,z,t)
                     best,nearest=i,d
                 end
             end
-            if best then target=best;local s=C.Spots[best];return s.x,s.z,gold,true end
+            if best then target=best;local s=C.Spots[best];return s.x,s.z,violet,true end
         end
         local lane,along=C.locate(x,z)
         if target then
@@ -105,50 +107,67 @@ local function goal(x,z,t)
         if not spot then return nil end
         -- No calm pier right now: show nothing for a moment rather than point at a wave.
         if along<=T.Mouth and T.spare(C,target,t,x,z)<=1 then target=nil return nil end
-        return spot.x,spot.z,gold,true
+        return spot.x,spot.z,violet,true
     end
     target=nil
     if player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=Egg.cost then
-        return Egg.position.X,Egg.position.Z,gold,true
+        return Egg.position.X,Egg.position.Z,violet,true
     end
     return nil
 end
 local function finished()
     return (player:GetAttribute("Saved") or 0)>0 and player:GetAttribute("HasPet")==true
 end
-local connection
+local connection,destruction
+local stopped=false
+local function stop()
+    if stopped then return end
+    stopped=true
+    hide()
+    if connection then connection:Disconnect() end
+    if destruction then destruction:Disconnect() end
+    folder:Destroy()
+end
 local nextDraw=0
 connection=Run.RenderStepped:Connect(function()
     if finished() then
-        connection:Disconnect()
-        folder:Destroy()
+        stop()
         return
     end
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     local epoch=Net:GetAttribute("Epoch")
     local away=(player:GetAttribute("MapZone") or "starter")~="starter" or player:GetAttribute("SecretObbyActive")==true
-    if not root or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 then hide() return end
+    local human=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if not root or not human or not epoch or away or (player:GetAttribute("DashLeg") or 0)>0 or C.feet(root,human)<C.WaterLine then hide() return end
     local x,z=root.Position.X,root.Position.Z
     local clock=workspace:GetServerTimeNow()
     -- Light effects: still arrows, moved only a few times a second.
     local low=player:GetAttribute("LowFX")==true
-    if low and shown and clock<nextDraw then return end
+    local objective=if #(player:GetAttribute("Flock") or "")>0 then "bank" elseif (player:GetAttribute("Saved") or 0)>0 then "egg" else "duck"
+    local saved,taken=player:GetAttribute("Saved"),player:GetAttribute("Taken")
+    if not saved or not taken or #taken<#C.Spots or (objective=="egg" and (player:GetAttribute("HasPet")~=false or (player:GetAttribute("PetTokens") or 0)<Egg.cost))
+        or (objective=="bank" and saved>0) then hide() return end
+    if low and shown and clock<nextDraw and folder:GetAttribute("Objective")==objective and (not target or taken:sub(target,target)=="0") then return end
     nextDraw=clock+.2
     local tx,tz,color,point=goal(x,z,clock-epoch)
     if not tx then hide() return end
     local slide=if low then 0 else clock*3.2
     local marks=T.marks(T.path(C,x,z,tx,tz,if hasHub then Map else nil),3,Gap,slide,Count)
+    -- Advertise only a visible route or a nearby target pointer. A short bank
+    -- path can have no marks; keep the ordinary HUD rather than a false cue.
+    if #marks==0 and (not point or (tx-x)^2+(tz-z)^2>7^2) then hide() return end
+    if folder:GetAttribute("Objective")~=objective then folder:SetAttribute("Objective",objective) end
     shown=true
     for i,a in ipairs(arrows) do
         local m=marks[i]
         -- Fade in near the feet and out at the far end, so the arrows seem to flow.
-        local clear=if m then math.clamp(.05+.06*i+math.max(0,1-(slide%Gap)/1.2)*(if i==1 then .7 else 0),.05,1) else 1
+        local clear=if m then math.clamp(.02+.04*i+math.max(0,1-(slide%Gap)/1.2)*(if i==1 and not low then .7 else 0),.05,1) else 1
         for side,part in ipairs(a) do
             part.Transparency=clear
             if m then
                 local turn=if side==1 then 1 else -1
                 part.Color=color
-                part.CFrame=CFrame.lookAt(V(m[1],floorY,m[2]),V(m[1]+m[3],floorY,m[2]+m[4]))*CF(turn*.5,0,0)*A(0,turn*.72,0)
+                part.CFrame=CFrame.lookAt(V(m[1],floorY,m[2]),V(m[1]+m[3],floorY,m[2]+m[4]))*CF(turn*.56,0,0)*A(0,turn*.72,0)
             end
         end
     end
@@ -163,3 +182,4 @@ connection=Run.RenderStepped:Connect(function()
         end
     end
 end)
+destruction=script.Destroying:Connect(stop)
