@@ -1,0 +1,479 @@
+diff --git a/src/client/Meadow.client.luau b/src/client/Meadow.client.luau
+index f50e022..31a2b3b 100644
+--- a/src/client/Meadow.client.luau
++++ b/src/client/Meadow.client.luau
+@@ -1,5 +1,7 @@
+ -- Life for the eight duck fields of the first world: duck houses on posts, giant toadstools, pinwheels and flowers that
+--- chime when you walk by. Local looks only, off every duck's spot, the paths and the bank. Nothing here can be bumped into.
++-- chime when you walk by. The eight big islands of the Outer Harbor get a reef instead: clams that open for you, coral,
++-- bubble springs, drifting jellyfish and fish-shaped kites. Local looks only, off every duck's spot, the paths and the
++-- bank. Nothing here can be bumped into.
+ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Run=game:GetService("RunService")
+@@ -13,7 +15,11 @@ local white,ink,orange=Color3.new(1,1,1),hex("22243A"),hex("FF8A3C")
+ local leaf,stem,bark,cream=hex("4FB45C"),hex("3E9A52"),hex("8A5A3C"),hex("FFF3DA")
+ local up=A(0,0,pi/2)
+ local ground=6.14
+-local SHOW,HIDE,MOST=185,205,3 -- studs to a field's middle, and how many fields are out at once
++-- For each world: studs to a field's middle before it shows, how many are out at once, and how near it moves at full rate.
++local worlds={
++    starter={cells=Map.RescueCells.StarterCells,show=185,most=3,lively=95},
++    outer={cells=Map.RescueCells.OuterCells,show=265,most=2,lively=185},
++}
+ local root=Instance.new("Folder") root.Name="Meadow" root.Parent=workspace
+ local function piece(parent,color,size,at,kind,material)
+     local p=Instance.new("Part")
+@@ -37,17 +43,24 @@ local plan={
+ local notes={1,1.125,1.25,1.5,1.6667,2,2.25,2.5} -- a five note scale: any order sounds sweet
+ local looks={
+     blue={roofs={"5B8DEF","8E6BE8","3FB6C9"},caps={"7C6BF0","4C9CF0","E06BB8"},bells={"6E9BFF","B98CFF","FF9CC8","8FE3F0"}},
++    coral={sand={"FFD9C7","FFE9B8","FFCFD6"},caps={"FF8F7A","FFB3C7","FF9F5C"},bells={"FF7F8F","FFB45C","FF9CD0","FFE08A"}},
++    sunken={sand={"CFEDE6","D9DDF7","FFF0CF"},caps={"8E7BF0","4FC3D9","5F9BF5"},bells={"7FD8E8","B79BFF","6FE0B0","FFE08A"}},
+     honey={roofs={"FF7A59","FFB52E","F0608A"},caps={"F0523F","FF9A2E","E8568F"},bells={"FFC93C","FF8F5C","FF7FA8","FFF08A"}},
+ }
+ local fields={}
+-local function build(cell,index)
+-    local look=if cell.x<0 then looks.blue else looks.honey
++local function build(cell,index,onReef)
++    local look=if onReef then (if cell.x<0 then looks.coral else looks.sunken) elseif cell.x<0 then looks.blue else looks.honey
+     local flip=if index%2==0 then -1 else 1
+     local f={cell=cell,model=Instance.new("Model"),extra=Instance.new("Model"),parts={},frames={},posts={}}
+     f.model.Name,f.extra.Name="Field"..index,"Extras"
+     local seed=index*37
+     local function roll() seed=(seed*1103515245+12345)%2147483648 return seed/2147483648 end
+-    local function still(color,size,at,kind,material,parent) return piece(parent or f.model,color,size,at,kind,material) end
++    local stills={}
++    local function still(color,size,at,kind,material,parent)
++        local made=piece(parent or f.model,color,size,at,kind,material)
++        table.insert(stills,{part=made,at=at})
++        return made
++    end
+     -- Moving pieces live in the field itself, never in the extras, so a bulk move only ever names parts that are out.
+     local function rig(list)
+         local r={first=#f.parts,rest={}}
+@@ -58,26 +71,37 @@ local function build(cell,index)
+         return r
+     end
+     -- Four fresh lawns, a hair above the old ground and below the bank's ring and the guide arrows.
+-    for sx=-1,1,2 do for sz=-1,1,2 do
++    if not onReef then for sx=-1,1,2 do for sz=-1,1,2 do
+         still(hex(if sx==sz then "86D56E" else "7BCB66"),V(43.4,.03,38.4),C(cell.x+sx*27.4,6.145,cell.z+sz*24.8),nil,grassy)
+-    end end
++    end end end
+     local count={}
+-    for _,item in ipairs(plan) do
++    for _,item in ipairs(if onReef then Map.RescueCells.Reef else plan) do
+         local kind,x,z=item[1],cell.x+item[2]*flip,cell.z+item[3]
+         count[kind]=(count[kind] or 0)+1
+         local n=count[kind]
+         local foot=C(x,ground,z)
+-        local turn=if kind=="house" or kind=="wheel" then math.atan2(x-cell.x,z-cell.z) else roll()*6 -- faces the field's middle
++        -- The reef islands are seven times bigger, so everything there grows to match, most of all along the shore.
++        local k=if not onReef then 1 elseif abs(item[2])<40 then 1.9 else 3
++        local firstStill,firstMoving=#stills,#f.parts
++        local turn=if kind=="house" or kind=="wheel" or kind=="clam" then math.atan2(x-cell.x,z-cell.z) else roll()*6 -- faces the field's middle
+         local spot=foot*A(0,turn,0)
+-        local post={kind=kind,at=spot,x=x,z=z,phase=roll()*6.28,hit=-10}
++        local post={kind=kind,at=spot,x=x,z=z,k=k,phase=roll()*6.28,hit=-10}
+         -- Every foot stands in a tuft of leaves and little flowers.
+-        for i=0,2 do
++        if onReef then
++            -- On the reef: a patch of pale sand with pebbles and little shells.
++            -- The sand is thinner than the bank's ring and the guide arrows, however wide it gets.
++            piece(f.model,hex(look.sand[(n+index)%3+1]),V(.03,13*k,13*k),foot*C(0,(#f.posts%3)*.006,0)*up,"rod") -- neighbors overlap, so each lies at its own height
++            for i=0,2 do
++                local a=i*2.1+post.phase
++                still(hex(({"8FA9B8","FFC7B0","A9C2CE"})[i+1]),V(1.5,.8,1.2),foot*C(2.5*cos(a),.25,2.5*sin(a))*A(0,a,0),"ball")
++            end
++        else for i=0,2 do
+             local a=i*2.1+post.phase
+             still(leaf,V(2.3,1.1,1.8),foot*C(1.25*cos(a),.35,1.25*sin(a)),"ball",grassy)
+-        end
++        end end
+         for i=0,3 do
+             local a=i*pi/2+post.phase
+-            still(hex(look.bells[(i+n)%#look.bells+1]),V(.7,.5,.7),foot*C(2*cos(a),1+.3*(i%2),2*sin(a)),"ball",nil,f.extra)
++            still(hex(look.bells[(i+n)%#look.bells+1]),V(.7,.5,.7),foot*C(2*cos(a),if onReef then .2 else 1+.3*(i%2),2*sin(a)),"ball",nil,f.extra)
+         end
+         if kind=="house" then
+             local roof=hex(look.roofs[(n+index)%3+1])
+@@ -113,6 +137,55 @@ local function build(cell,index)
+                 table.insert(list,{hex(look.bells[i%#look.bells+1]),V(1.25,2.5,.16),A(0,0,a)*C(.35,1.55,0)*A(0,.5,0)})
+             end
+             post.rig=rig(list)
++        elseif kind=="clam" then
++            local shell=hex(look.caps[(n+index)%3+1])
++            local pale=shell:Lerp(white,.45)
++            still(pale,V(5.2,1.7,4.4),spot*C(0,.75,0),"ball")
++            for i=-2,2 do still(shell,V(.9,.9,4),spot*C(0,.6,1.9)*A(0,-i*.3,0)*C(0,0,-2.1),"ball") end
++            still(hex("FFB9C9"),V(4.2,.8,3.2),spot*C(0,1.35,0),"ball")
++            still(hex("FFFDF6"),V(1.2,1.2,1.2),spot*C(0,1.95,-.3),"ball")
++            post.note=notes[(n*3)%#notes+1]
++            local list={{pale,V(5.2,1.5,4.4),C(0,.45,-1.9),"ball"}}
++            for i=-2,2 do table.insert(list,{shell,V(.9,.8,4),A(0,-i*.3,0)*C(0,.95-.06*abs(i),-2),"ball"}) end
++            post.rig=rig(list)
++        elseif kind=="coral" then
++            local tint=hex(look.bells[(n+index)%#look.bells+1])
++            post.note=notes[n%#notes+1]
++            local list={}
++            for i=0,5 do
++                local a=i*pi/3+.3
++                local tall=3.4+2.6*((i*5)%4)/3
++                table.insert(list,{if i%2==0 then tint else tint:Lerp(white,.28),V(tall,1,1),C(.9*cos(a),tall/2,.9*sin(a))*A(.32*sin(a),0,-.32*cos(a))*up,"rod"})
++                table.insert(list,{tint:Lerp(white,.45),V(1.5,1.5,1.5),C((.9+.3*tall)*cos(a),tall*.97,(.9+.3*tall)*sin(a)),"ball"})
++            end
++            post.rig=rig(list)
++        elseif kind=="bubbles" then
++            still(hex("7C95A6"),V(4,2.2,3.6),spot*C(0,.7,0),"ball")
++            still(hex("2E5A70"),V(.3,1.5,1.5),spot*C(0,1.75,0)*up,"rod")
++            local list={}
++            for i=1,8 do local w=.7+.25*(i%4) table.insert(list,{hex("D6F6FF"),V(w,w,w),C(),"ball"}) end
++            post.rig=rig(list)
++            for i=1,8 do f.parts[post.rig.first+i].Transparency=.35 end
++        elseif kind=="jelly" then
++            local tint=hex(look.bells[(n+index+1)%#look.bells+1])
++            post.note=notes[(n+2)%#notes+1]
++            local list={{tint,V(4.2,3,4.2),C(0,0,0),"ball"},{tint:Lerp(white,.5),V(3.4,1,3.4),C(0,-.75,0),"ball"},
++                {ink,V(.35,.5,.2),C(-.65,-.15,-2),"ball"},{ink,V(.35,.5,.2),C(.65,-.15,-2),"ball"}}
++            for i=0,4 do
++                local a=i*pi*.4
++                table.insert(list,{tint:Lerp(white,.3),V(.42,3.2+.5*(i%2),.42),C(1.05*cos(a),-2.3,1.05*sin(a)),"ball"})
++            end
++            post.rig=rig(list)
++            f.parts[post.rig.first+1].Transparency=.15
++        elseif kind=="kite" then
++            still(white,V(12,.45,.45),spot*C(0,6,0)*up,"rod")
++            still(hex("FFD23F"),V(1,1,1),spot*C(0,12.2,0),"ball")
++            local tint=hex(look.bells[(n+index)%#look.bells+1])
++            post.rig=rig({
++                {tint,V(2.6,2.6,3.2),C(0,0,0),"ball"},{white,V(.3,.9,.9),C(-1.1,.35,-.7),"ball"},{white,V(.3,.9,.9),C(1.1,.35,-.7),"ball"},
++                {ink,V(.3,.45,.45),C(-1.25,.35,-.8),"ball"},{ink,V(.3,.45,.45),C(1.25,.35,-.8),"ball"},
++                {tint:Lerp(white,.35),V(2.1,2.2,3),C(0,0,0),"ball"},{tint,V(1.5,1.7,2.8),C(0,0,0),"ball"},{tint:Lerp(white,.35),V(.4,3.2,2),C(0,0,0),"ball"},
++            })
+         else
+             local tall=6+1.1*((n*3)%4)
+             post.tall,post.note=tall,notes[n]
+@@ -128,6 +201,17 @@ local function build(cell,index)
+             end
+             post.rig=rig(list)
+         end
++        if k~=1 then
++            for i=firstStill+1,#stills do
++                local q=stills[i]
++                q.part.Size*=k
++                q.part.CFrame=C((q.at.Position-foot.Position)*(k-1))*q.at
++            end
++            for i,rest in ipairs(post.rig.rest) do
++                f.parts[firstMoving+i].Size*=k
++                post.rig.rest[i]=C(rest.Position*(k-1))*rest
++            end
++        end
+         table.insert(f.posts,post)
+     end
+     return f
+@@ -141,12 +225,38 @@ local function chime(post,pitch)
+     s.Parent=post
+     s:Destroy()
+ end
++-- Reef things that bend along their length, or come apart, are placed piece by piece.
++local function swim(f,p,t,low)
++    local first,rest,size=p.rig.first,p.rig.rest,p.k
++    if p.kind=="bubbles" then
++        for i=1,#rest do
++            local k=if low then i/9 else (t*.22+i/#rest+p.phase)%1
++            f.frames[first+i]=p.at*C(.5*size*sin(k*9+i),(1.8+8*k)*size,.5*size*cos(k*7+i*2))
++        end
++    else
++        -- A kite: every piece follows the one before it, a little later.
++        for i,r in ipairs(rest) do
++            local back=if i<=5 then 0 elseif i==6 then 2 elseif i==7 then 3.7 else 5.2
++            local wave=if low then 0 else sin(t*3-back*.8+p.phase)
++            f.frames[first+i]=p.at*C(.2*back*wave*size,(11-.12*back+(if low then 0 else .3*sin(t*1.3+p.phase)))*size,(2+back)*size)*A(0,(if low then 0 else .28*cos(t*3-back*.8+p.phase)),0)*r
++        end
++    end
++end
+ local function pose(f,p,t,low)
+     local since=t-p.hit
+     local spring=if since>=0 and since<1.2 then sin(since*15)*(1-since/1.2)^2 else 0
+     if low then t,spring=0,0 end
+     local at
+-    if p.kind=="house" then
++    if p.kind=="bubbles" or p.kind=="kite" then return swim(f,p,t,low) end
++    if p.kind=="clam" then
++        -- Shut while nobody is near. It opens wide to say hello.
++        p.open=if low then .6 else (p.open or 0)+((if p.inside then 1 else .12+.06*sin(t*.8+p.phase))-(p.open or 0))*.14
++        at=p.at*C(0,1.35*p.k,1.9*p.k)*A(1.0*p.open,0,0)
++    elseif p.kind=="coral" then at=p.at*A(.045*sin(t*1.2+p.phase)+.14*spring,0,.045*sin(t*.9+p.phase))
++    elseif p.kind=="jelly" then
++        local pulse=if low then 0 else sin(t*1.6+p.phase)
++        at=p.at*C((if low then 0 else 1.2*p.k*sin(t*.3+p.phase)),(6.6+.7*pulse+1.6*abs(spring))*p.k,(if low then 0 else 1.2*p.k*cos(t*.23+p.phase)))*A(.06*pulse,(if low then 0 else t*.12),.05*pulse)
++    elseif p.kind=="house" then
+         -- The lodger looks out for a while, then ducks back in.
+         local k=sin(t*.55+p.phase)
+         local out=if low then 1 else math.clamp(k*3+.8,0,1)
+@@ -156,15 +266,16 @@ local function pose(f,p,t,low)
+     else at=p.at*A(.04*sin(t*1.1+p.phase)+.16*spring,0,.04*sin(t*.83+p.phase)) end
+     for i,rest in ipairs(p.rig.rest) do f.frames[p.rig.first+i]=at*rest end
+ end
+-local due,pick,was,out=0,0,nil,{}
++local due,pick,was,out,home=0,0,nil,{},nil
+ local lowLink=player:GetAttributeChangedSignal("LowFX"):Connect(function() due,pick,was=0,0,nil end)
+ local beat=Run.Heartbeat:Connect(function()
+     local t=workspace:GetServerTimeNow()
+     if t<due and due-t<1 then return end
+     due=t+1/30
+     local low=player:GetAttribute("LowFX")==true
+-    local zone=player:GetAttribute("MapZone")
+-    local here=(zone==nil or zone=="starter") and player:GetAttribute("SecretObbyActive")~=true
++    local zone=player:GetAttribute("MapZone") or "starter"
++    local world=worlds[zone]
++    local here=world~=nil and player:GetAttribute("SecretObbyActive")~=true
+     local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+     local at=me and me.Position
+     if not here or not at then
+@@ -172,23 +283,28 @@ local beat=Run.Heartbeat:Connect(function()
+         table.clear(out) was,pick=nil,0
+         return
+     end
++    if home~=world then
++        for _,f in ipairs(out) do f.model.Parent=nil end
++        table.clear(out) home,pick=world,0
++    end
+     if t>=pick or pick-t>1 then
+         pick=t+.5
+         local list={}
+-        for i,cell in ipairs(Map.RescueCells.StarterCells) do
++        for i,cell in ipairs(world.cells) do
+             local d=math.sqrt((at.X-cell.x)^2+(at.Z-cell.z)^2)
+-            if d<(if fields[i] and fields[i].model.Parent then HIDE else SHOW) then table.insert(list,{i=i,cell=cell,d=d}) end
++            local id=zone..i
++            if d<world.show+(if fields[id] and fields[id].model.Parent then 20 else 0) then table.insert(list,{i=i,id=id,cell=cell,d=d}) end
+         end
+         table.sort(list,function(a,b) return if a.d==b.d then a.i<b.i else a.d<b.d end)
+         local keep,built={},false
+-        for k=1,math.min(MOST,#list) do
++        for k=1,math.min(world.most,#list) do
+             local q=list[k]
+-            if not fields[q.i] and not built then fields[q.i]=build(q.cell,q.i) built=true end -- one field per look, so walking stays smooth
+-            if fields[q.i] then keep[fields[q.i]]=true end
++            if not fields[q.id] and not built then fields[q.id]=build(q.cell,q.i,zone=="outer") built=true end -- one field per look, so walking stays smooth
++            if fields[q.id] then keep[fields[q.id]]=true end
+         end
+         table.clear(out)
+-        for i=1,#Map.RescueCells.StarterCells do
+-            local f=fields[i]
++        for i=1,#world.cells do
++            local f=fields[zone..i]
+             if f then
+                 local new=keep[f] and f.model.Parent==nil
+                 f.model.Parent=if keep[f] then root else nil
+@@ -199,15 +315,15 @@ local beat=Run.Heartbeat:Connect(function()
+         end
+     end
+     for _,f in ipairs(out) do
+-        local close=(at.X-f.cell.x)^2+(at.Z-f.cell.z)^2<95^2
++        local close=(at.X-f.cell.x)^2+(at.Z-f.cell.z)^2<world.lively^2
+         local still=low and was==low and not f.fresh
+         if not still and (close or f.fresh or was~=low or t>=(f.due or 0) or f.due-t>1) then
+             f.due,f.fresh=t+.1,false
+             for _,p in ipairs(f.posts) do
+-                if close and p.kind~="wheel" and (at.X-p.x)^2+(at.Z-p.z)^2<16 then
++                if close and p.kind~="wheel" and (at.X-p.x)^2+(at.Z-p.z)^2<(4*p.k)^2 then
+                     if not p.inside and t-p.hit>.5 then
+                         p.hit=t
+-                        if p.kind~="house" then chime(f.parts[p.rig.first+1],p.note or .5) end
++                        if p.note or p.kind=="shroom" then chime(f.parts[p.rig.first+1],p.note or .5) end
+                     end
+                     p.inside=true
+                 else p.inside=false end
+diff --git a/src/client/OuterLife.client.luau b/src/client/OuterLife.client.luau
+index 6d02225..ef94d05 100644
+--- a/src/client/OuterLife.client.luau
++++ b/src/client/OuterLife.client.luau
+@@ -195,6 +195,9 @@ local function plantTrees(it)
+     model.Name="Trees"
+     it.used,it.trees,it.treeRigs={},model,{}
+     local p=it.island
++    if p.id:match("^outer_rescue_") then
++        for _,o in ipairs(M.RescueCells.Reef or {}) do table.insert(it.used,{x=p.x+o[2],z=p.z+o[3],gap=9}) end
++    end
+     local seed=p.x*.013+p.z*.017
+     for i,at in ipairs(scatter(p,it.zone,it.spots,it.used,if p.route==0 then 4 else 7,seed,3,8)) do
+         table.insert(it.treeRigs,tree(model,at,themeOf(p),p.palette,seed+i))
+diff --git a/src/client/Tap.luau b/src/client/Tap.luau
+index 6545dd8..ec1c50b 100644
+--- a/src/client/Tap.luau
++++ b/src/client/Tap.luau
+@@ -6,26 +6,50 @@ local Run=game:GetService("RunService")
+ local player=Players.LocalPlayer
+ local M={}
+ local mouse=Enum.UserInputType.MouseButton1
++local targets={}
++local function reachable(p,q)
++    local middle,radius=q.where()
++    local camera=workspace.CurrentCamera
++    local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    if not middle or not camera or not me or (me.Position-middle).Magnitude>q.reach then return nil end
++    local ray=camera:ScreenPointToRay(p.X,p.Y)
++    local way=ray.Direction.Unit
++    local along=(middle-ray.Origin):Dot(way)
++    if along<=0 or (ray.Origin+way*along-middle).Magnitude>radius then return nil end
++    -- Something solid in between hides it. Your own character does not.
++    local seen=RaycastParams.new()
++    seen.FilterType,seen.FilterDescendantsInstances=Enum.RaycastFilterType.Exclude,{player.Character}
++    seen.RespectCanCollide=true
++    if workspace:Raycast(ray.Origin,way*math.max(.1,along-radius),seen) then return nil end
++    return along
++end
++-- One press reaches one thing: the nearest under the pointer.
++local function press(p,taken)
++    local best,near=nil,math.huge
++    for _,q in ipairs(targets) do
++        local along=reachable(p,q)
++        if along and along<near then best,near=q,along end
++    end
++    if not best then return end
++    if taken then
++        if Run:IsStudio() then print("[Ducks] a tap in the world was taken by a menu or Roblox") end
++        return
++    end
++    best.fn()
++end
++local links=nil
+ -- where() gives its middle and how big it is, or nil when it can't be tapped now. Returns a disconnect.
+ function M.world(reach,where,fn)
+-    local function try(p,taken)
+-        local middle,radius=where()
+-        local camera=workspace.CurrentCamera
+-        local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+-        if not middle or not camera or not me or (me.Position-middle).Magnitude>reach then return end
+-        local ray=camera:ScreenPointToRay(p.X,p.Y)
+-        local along=(middle-ray.Origin):Dot(ray.Direction.Unit)
+-        if along<=0 or (ray.Origin+ray.Direction.Unit*along-middle).Magnitude>radius then return end
+-        if taken then
+-            if Run:IsStudio() then print("[Ducks] a tap in the world was taken by a menu or Roblox") end
+-            return
+-        end
+-        fn()
+-    end
+-    local links={
+-        Input.InputBegan:Connect(function(i,taken) if i.UserInputType==mouse then try(i.Position,taken) end end),
+-        Input.TouchTapInWorld:Connect(try),
++    local q={reach=reach,where=where,fn=fn}
++    table.insert(targets,q)
++    links=links or {
++        Input.InputBegan:Connect(function(i,taken) if i.UserInputType==mouse then press(i.Position,taken) end end),
++        Input.TouchTapInWorld:Connect(press),
+     }
+-    return function() for _,l in ipairs(links) do l:Disconnect() end end
++    return function()
++        local i=table.find(targets,q)
++        if i then table.remove(targets,i) end
++        if #targets==0 and links then for _,l in ipairs(links) do l:Disconnect() end links=nil end
++    end
+ end
+ return table.freeze(M)
+diff --git a/src/shared/RescueCellLayout.luau b/src/shared/RescueCellLayout.luau
+index 434c08e..0db7c50 100644
+--- a/src/shared/RescueCellLayout.luau
++++ b/src/shared/RescueCellLayout.luau
+@@ -127,6 +127,15 @@ function L.outerSpots(cell)
+     end
+     return out
+ end
++-- Where the reef decorations stand on each outer cell, as {kind, x, z} from its middle. They sit between the duck rings
++-- and off both paths, and the scattered trees keep clear of them. Looks only.
++L.Reef={{"clam",34,34},{"jelly",-34,34},{"clam",-34,-34},{"jelly",34,-34}}
++for q,sign in ipairs({{1,1},{-1,1},{-1,-1},{1,-1}}) do
++    for i,o in ipairs({{"coral",55,141},{"bubbles",78,126},{"kite",105,105},{"clam",126,78},{"jelly",141,55}}) do
++        table.insert(L.Reef,{if (q+i)%5==0 then "coral" else o[1],o[2]*sign[1],o[3]*sign[2]})
++    end
++end
++table.freeze(L.Reef)
+ table.freeze(L.StarterCells);table.freeze(L.OuterCells)
+ table.freeze(L.StarterBridges);table.freeze(L.OuterBridges)
+ return table.freeze(L)
+diff --git a/tools/sim/meadow.luau b/tools/sim/meadow.luau
+index e5fe38d..8002e3d 100644
+--- a/tools/sim/meadow.luau
++++ b/tools/sim/meadow.luau
+@@ -54,5 +54,39 @@ at(-100,-100) look() check(g:FindFirstChild("Field3"),"no new field with Light e
+ p:SetAttribute("LowFX",false) at(100,-100) check(#all()==full,"meadow does not come back whole")
+ p:SetAttribute("SecretObbyActive",true) go(.2) check(#all()==0,"shown during the secret course") p:SetAttribute("SecretObbyActive",false)
+ go(2) check(#all()>0,"not back after the course") p:SetAttribute("MapZone","outer") go(.2) check(#all()==0,"follows to other worlds")
++-- The Outer Harbor's reef: same rules, its own places, and out of the way of the trees.
++local life=assert(loadstring(SRC.OuterLife)) setfenv(life,envFor({player=p},"OuterLife",{Parent=make("Folder"),Destroying=signal()})) context={player=p} life() context=nil
++local reefMost,names=0,{}
++for n,cell in ipairs(L.OuterCells) do
++    at(cell.x,cell.z) go(6)
++    local field=nil for _,q in ipairs(g:GetChildren()) do if q.Name=="Field"..n then field=q end end
++    check(field,"reef "..n.." never appears") check(#g:GetChildren()<=2,"too many reefs out") reefMost=math.max(reefMost,#all()) check(#all()<=900,"reef too heavy: "..#all())
++    local trees={}
++    for _,q in ipairs(workspace.OuterLife:GetDescendants()) do if q:IsA("BasePart") and q.Parent.Name=="Trees" then table.insert(trees,q) end end
++    check(#trees>0,"no trees to compare with")
++    for _,q in ipairs(field:GetDescendants()) do if q:IsA("BasePart") then
++        check(q.Anchored and not q.CanCollide and not q.CanTouch and not q.CanQuery,"reef can be bumped into")
++        local v,s=q.CFrame.Position,q.Size local wide=math.max(s.X,s.Z)/2
++        check(v.Y>0,"a reef part was shown before it was posed")
++        local off=math.sqrt((v.X-cell.x)^2+(v.Z-cell.z)^2)
++        check(off+wide<cell.r,"reef hangs over the edge")
++        local flat=s.X<.1
++        if flat then check(v.Y+s.X/2<6.175,"reef sand covers the bank ring or the arrows") check(off>L.bankR+wide,"reef sand in the bank") end
++        if not flat and v.Y-s.Y/2<9 then
++            check(off>L.bankR+wide,"reef in the bank")
++            check(math.abs(v.X-cell.x)>6.5+wide and math.abs(v.Z-cell.z)>6.5+wide,"reef on a path")
++            for _,d in ipairs(L.outerSpots(cell)) do check((v.X-d.x)^2+(v.Z-d.z)^2>(2+wide)^2,("reef covers a duck at %.0f,%.0f"):format(v.X-cell.x,v.Z-cell.z)) end
++            for _,b in ipairs(Secrets.List) do check((v.X-b.x)^2+(v.Z-b.z)^2>(1+wide)^2,"reef covers bottle "..b.id) end
++            for _,t in ipairs(trees) do local w=t.CFrame.Position if w.Y<12 then check((v.X-w.X)^2+(v.Z-w.Z)^2>(wide+.6)^2,"reef grows through a tree") end end
++        end
++    end end
++end
++-- A clam opens wide when you come up to it, and moves nothing with Light effects.
++local first=L.OuterCells[1]
++at(first.x,first.z) local function lid() local y=-99 for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then local v=q.CFrame.Position if (v.X-first.x-34)^2+(v.Z-first.z-34)^2<49 then y=math.max(y,v.Y) end end end return y end
++local shut=lid() at(first.x+38,first.z+30) go(2) check(lid()>shut+1.2,("the clam does not open %.2f %.2f"):format(shut,lid()))
++p:SetAttribute("LowFX",true) go(2) local b=places() go(2) for i,c in ipairs(places()) do check((c.Position-b[i].Position).Magnitude<1e-6,"reef moves with Light effects") end
++p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","starter") at(100,-100) check(g:FindFirstChild("Field5") and #g:GetChildren()<=3,"starter meadow not back")
++most=math.max(most,reefMost)
+ gone:Fire() go(.2) check(not workspace:FindFirstChild("Meadow"),"left behind")
+ print("PASS meadow",most)
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 8350ef3..9253f66 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -153,6 +153,8 @@ function methods.PivotTo(s,to) local d=data[s] assert(tyof(to)=="CFrame") assert
+ function methods.ScaleTo(s,k) for _,p in ipairs(s:GetDescendants()) do if API[p.ClassName].is.BasePart then local c=p.CFrame p.CFrame=cf(c.X*k,c.Y*k,c.Z*k,c.r) p.Size=p.Size*k end end end
+ function methods.BulkMoveTo(_,p,c,m) assert(#p==#c and m) for i,x in ipairs(p) do if not x:IsDescendantOf(workspace) then error("SIM FAILED: bulk move names a part outside the world: "..x.Name,0) end x.CFrame=c[i] end bulk=(bulk or 0)+1 end function methods.Play() end function methods.Emit(_,n) assert(n%1==0) end function methods.Stop() end
+ function methods.Create(_,obj,info,goal) for k,v in pairs(goal) do check(data[obj].cls,k,v) end return {Play=function() for k,v in pairs(goal) do obj[k]=v end end} end
++RaycastParams=RaycastParams or {new=function() return {} end}
++if not rawget(methods,"Raycast") then function methods.Raycast() return nil end end -- scenes with real ground bring their own
+ function methods.AddItem(_,o,t) local ctx=context resume(coroutine.create(function() task.wait(t) if not data[o].dead then o:Destroy() end end),ctx) end
+ function methods.GetServerTimeNow() return 1000+clock end
+ function methods.IsStudio() return true end
+diff --git a/tools/sim/tap.luau b/tools/sim/tap.luau
+new file mode 100644
+index 0000000..1c71683
+--- /dev/null
++++ b/tools/sim/tap.luau
+@@ -0,0 +1,20 @@
++-- Taps in the world: in reach, in sight, nearest first, never through a menu, and nothing left listening afterwards.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++local p=addPlayer("P",1100,620,2)
++p.Character.HumanoidRootPart.CFrame=CFrame.new(0,9,0)
++if not workspace.CurrentCamera then workspace.CurrentCamera=Instance.new("Camera") end
++function methods.ScreenPointToRay() return {Origin=Vector3.new(0,10,10),Direction=Vector3.new(0,0,-1)} end
++local wall=false function methods.Raycast(_,from,way,q) check(q.FilterDescendantsInstances[1]==p.Character,"your own body hides things") return if wall and math.abs(way.Z)>12 then {} else nil end
++local f=assert(loadstring(SRC.Tap)) setfenv(f,envFor({player=p},"Tap",{Parent=make("Folder")})) context={player=p} local Tap=f()
++local UIS=svcget("UserInputService") local a,b=0,0
++local function click(taken) context={player=p} UIS.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},taken==true) end
++local before=#UIS.InputBegan.list
++local offA=Tap.world(60,function() return Vector3.new(0,10,-30),3 end,function() a+=1 end)
++local there=true
++local offB=Tap.world(60,function() if there then return Vector3.new(0,10,-10),3 end return nil end,function() b+=1 end)
++click() check(a==0 and b==1,"one press reached "..(a+b)) click(true) check(b==1,"tapped through a menu")
++there=false click() check(a==1,"the far one is hidden by one that is gone") wall=true click() check(a==1,"tapped through a wall") wall=false
++p.Character.HumanoidRootPart.CFrame=CFrame.new(0,9,50) click() check(a==1,"tapped from too far away") p.Character.HumanoidRootPart.CFrame=CFrame.new(0,9,0)
++offB() click() check(a==2,"lost after another one left") offA() offA() click() check(a==2 and #UIS.InputBegan.list==before,"still listening")
++print("PASS tap")
