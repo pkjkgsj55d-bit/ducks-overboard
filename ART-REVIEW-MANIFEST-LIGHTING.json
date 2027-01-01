@@ -1,0 +1,22 @@
+{
+    "status":  "visual-review-only",
+    "provenance":  "Exact matched pair for native lighting import A/B; current gameplay CANDIDATE-PREVIEW and LATEST-PREVIEW unchanged.",
+    "comparison_A":  {
+                         "filename":  "DucksOverboard-Harbor-Lighting-A-Review.rbxl",
+                         "source_sha":  "36f8b1a2115dca87871587de8f4b787913004e5c",
+                         "sha256":  "FD36B691FDC2C00327A6F995788AE22CE3F7FAD466D4F6E387951B1C95A1B11E",
+                         "bytes":  2951939,
+                         "lighting":  "Realistic/quality true, legacy Technology absent"
+                     },
+    "comparison_B":  {
+                         "filename":  "DucksOverboard-Harbor-Lighting-B-Future-Review.rbxl",
+                         "source_sha":  "2cd6d27342ca8df301e881320557dde0b7041ed0",
+                         "sha256":  "782E61CB61AC14C9BFC6278DE41DE9382D8C789794C01C73C7CE15D8EA53F479",
+                         "bytes":  2951980,
+                         "lighting":  "Realistic/quality true plus legacy Technology Future"
+                     },
+    "validation":  "Exact all 141 original decoded chunks identical; only one new Lighting Technology enum value 4; identical generated geometry. Full checker plus scenery, center_light, loading_screen, hazard_stream_mirror pass. Alternate teammate Studio before/after confirms compatibility; exact native pair unverified.",
+    "native_review":  "Open separate copies, compare Lighting properties before Play, identical time/camera and desktop/mobile/LowFX, measure FPS/memory; no live release.",
+    "prior_gameplay_source":  "c196c9ab1f5fd6de5939d7a62ef4aaff5292ef22",
+    "date_utc":  "2027-01-01T18:37:26.3550702Z"
+}
