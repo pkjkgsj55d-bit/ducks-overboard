@@ -54,7 +54,7 @@ assert(not alert.Visible and not spray.Visible)
 root.CFrame=CFrame.new(0,9,0)
 -- Exact current same-zone giant forecast (not a fabricated danger boolean).
 local map=Instance.new("Model");map.Name="MapExpansionPreview";map.Parent=workspace
-map:SetAttribute("HazardsWired",true)
+Rep.Dock:SetAttribute("HazardsWired",true)
 local hit
 for t=8010,8470,.1 do
     local f=H.forecast(t+1000,0,600,58,0)
@@ -66,9 +66,9 @@ root.CFrame=CFrame.new(0,9,600)
 player:SetAttribute("MapZone","outer")
 step(0)
 local actual=H.forecast(workspace:GetServerTimeNow(),root.Position.X,root.Position.Z,58,root.AssemblyLinearVelocity.Z); assert(actual and actual.active and actual.seconds<=1.8 and client.cache.Main1HazardRules); assert(not alert.Visible and not spray.Visible,"actual Outer imminent danger did not suppress")
-map:SetAttribute("HazardsWired",false);step(0)
+Rep.Dock:SetAttribute("HazardsWired",false);step(0)
 assert(alert.Visible and spray.Visible,"inactive hazard suppressed")
-map:SetAttribute("HazardsWired",true)
+Rep.Dock:SetAttribute("HazardsWired",true)
 player:SetAttribute("MapZone","stormglass");step(0)
 assert(alert.Visible and spray.Visible,"foreign zone applied Outer hazard")
 player:SetAttribute("MapZone","outer")

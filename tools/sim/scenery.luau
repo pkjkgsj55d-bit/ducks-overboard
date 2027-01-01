@@ -6,7 +6,7 @@ for _,n in {{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandG
 local harbor=Instance.new("Model") harbor.Name="Harbor" harbor.Parent=workspace local groups={}
 for _,h in HARBOR do local g=groups[h[1]] if not g then g=Instance.new("Model") g.Name=h[1] g.Parent=harbor groups[h[1]]=g end
  local p=Instance.new(h[3]) p.Name=h[2] p.Size=Vector3.new(unpack(h[4])) p.CFrame=CFrame.fromMatrix(Vector3.new(h[5][1],h[5][2],h[5][3]),Vector3.new(h[5][4],h[5][7],h[5][10]),Vector3.new(h[5][5],h[5][8],h[5][11]),Vector3.new(h[5][6],h[5][9],h[5][12]))
- p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.Parent=g end
+ p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.CanCollide=h[10] p.CanQuery=h[11] p.CanTouch=h[12] p.Anchored=h[13] p.Parent=g end
 -- A stand-in course module with the same calls as the real one. Trees with the real course test it in obby_gate instead.
 local standIn=SRC.SecretObbySession==nil
 COURSE={away={}} if standIn then SRC.SecretObbySession="return {bindHarbor=function(f) COURSE.ready=f end,shouldSuspendHarbor=function(p) return COURSE.away[p]==true end}"

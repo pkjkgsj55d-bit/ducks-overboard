@@ -85,6 +85,82 @@ direct.Parent=nil;storm.DescendantRemoving:Fire(direct)
 check(direct.LocalTransparencyModifier==.42,"deferred detached record not restored")
 direct.LocalTransparencyModifier=.47;direct.Parent=storm
 check(direct.LocalTransparencyModifier==1,"rearrived direct object not hidden")
+-- A deferred old removal can arrive AFTER the wrapper has reentered.
+-- It must not leave that actual off-map subtree visible indefinitely.
+local stale=addPart(storm,.39)
+local staleSign=Instance.new("BillboardGui");staleSign.Enabled=true;staleSign.Parent=stale
+stale.Parent=nil;stale.Parent=storm
+storm.DescendantRemoving:Fire(stale)
+stepFor(.3)
+check(stale.LocalTransparencyModifier==1 and not staleSign.Enabled,"deferred stale removal exposed reentered hidden subtree")
+-- Real authored hidden-group transfer: new group sees alpha already hidden,
+-- then the old group's delayed removal restores it. Reassociate globally.
+local ember=groups.embervault
+local cross
+for o,v in pairs(tracked) do
+ if v.id=="stormglass" and v.cf and not o.CanCollide and #o:GetDescendants()==0 then cross=o;break end
+end
+check(cross~=nil,"missing actual non-support authored transfer part")
+local crossParent=cross.Parent
+cross.Parent=ember
+storm.DescendantRemoving:Fire(cross)
+stepFor(.1)
+check(cross.LocalTransparencyModifier==1,"deferred cross-group removal exposed authored part")
+tracked[cross].id="embervault"
+p:SetAttribute("MapZone","embervault");stepFor(.3)
+expect("embervault")
+check(cross.LocalTransparencyModifier==.12,"cross-group actual arrival lost original alpha")
+p:SetAttribute("MapZone","starter");stepFor(.3);expect("starter")
+cross.Parent=crossParent
+ember.DescendantRemoving:Fire(cross)
+stepFor(.1)
+tracked[cross].id="stormglass"
+expect("starter")
+-- The stale source group may be torn down before reconciliation. A nested
+-- part + sign must be reassociated to the currently hidden destination.
+local transfer=Instance.new("Model");transfer.Parent=storm
+local tx=addPart(transfer,.27)
+local txSign=Instance.new("BillboardGui");txSign.Enabled=true;txSign.Parent=tx
+transfer.Parent=ember
+storm.DescendantRemoving:Fire(transfer)
+storm.Parent=nil
+stepFor(.3)
+check(tx.LocalTransparencyModifier==1 and not txSign.Enabled,"source teardown lost pending cross-group transfer")
+storm.Parent=root;stepFor(.3)
+p:SetAttribute("MapZone","embervault");stepFor(.3)
+check(tx.LocalTransparencyModifier==.27 and txSign.Enabled,"nested cross-group baseline lost at arrival")
+p:SetAttribute("MapZone","starter");stepFor(.3);expect("starter")
+-- Source forget before its delayed removal signal can be delivered.
+local forgetTransfer=Instance.new("Model");forgetTransfer.Parent=storm
+local ft=addPart(forgetTransfer,.43)
+forgetTransfer.Parent=ember
+p:SetAttribute("MapZone","stormglass");stepFor(.1)
+check(ft.LocalTransparencyModifier==1,"source became visible before callback; destination exposed")
+p:SetAttribute("MapZone","embervault");stepFor(.3)
+check(ft.LocalTransparencyModifier==.43,"source forget transfer baseline lost on arrival")
+p:SetAttribute("MapZone","starter");stepFor(.3);expect("starter")
+-- Independent local effect while hidden, then destination add precedes
+-- old removal. Stale source must never overwrite the latest captured alpha.
+local overlapping=addPart(storm,.22)
+overlapping.LocalTransparencyModifier=.61
+overlapping.Parent=ember
+storm.DescendantRemoving:Fire(overlapping)
+stepFor(.1)
+check(overlapping.LocalTransparencyModifier==1,"overlapping transfer not concealed")
+p:SetAttribute("MapZone","embervault");stepFor(.3)
+check(overlapping.LocalTransparencyModifier==.61,"stale source clobbered newer independent alpha")
+p:SetAttribute("MapZone","starter");stepFor(.3);expect("starter")
+-- Two delayed old removals in reverse order across three hidden groups.
+overlapping.LocalTransparencyModifier=.73
+overlapping.Parent=groups.aurora
+overlapping.Parent=storm
+groups.aurora.DescendantRemoving:Fire(overlapping)
+ember.DescendantRemoving:Fire(overlapping)
+stepFor(.1)
+check(overlapping.LocalTransparencyModifier==1,"multi-hop deferred transfer not concealed")
+p:SetAttribute("MapZone","stormglass");stepFor(.3)
+check(overlapping.LocalTransparencyModifier==.73,"multi-hop transfer lost newest independent alpha")
+p:SetAttribute("MapZone","starter");stepFor(.3);expect("starter")
 -- A queued add must not conceal a now unrelated detached object.
 local gone=addPart(storm,.62)
 storm.DescendantRemoving:Fire(gone);gone.Parent=nil
@@ -100,6 +176,7 @@ storm.DescendantRemoving:Fire(dead);storm.DescendantRemoving:Fire(deadSign)
 local independent=addPart(storm,.16);independent.LocalTransparencyModifier=.55
 local preHidden=Instance.new("SurfaceGui");preHidden.Enabled=false;preHidden.Parent=independent
 p:SetAttribute("MapZone","stormglass");stepFor(.3);expect("stormglass")
+check(stale.LocalTransparencyModifier==.39 and staleSign.Enabled,"stale removal lost original alpha on real arrival")
 check(independent.LocalTransparencyModifier==.55 and not preHidden.Enabled,"concurrent effect or original disabled baseline overwritten")
 check(a.LocalTransparencyModifier==.31 and sign.Enabled and direct.LocalTransparencyModifier==.47,"rearrival baselines lost")
 check(#storm.DescendantAdded.list==0 and #storm.DescendantRemoving.list==0,"visible group leaked listeners")

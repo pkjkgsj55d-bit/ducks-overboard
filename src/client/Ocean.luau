@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Ocean = {}
+local activeStop
 local V, C, A = Vector3.new, CFrame.new, CFrame.Angles
 local sin, cos, pi = math.sin, math.cos, math.pi
 local white, navy = Color3.fromHex("FFFDF2"), Color3.fromHex("162C48")
@@ -657,7 +658,15 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
 end
 
 -- The central lighthouse stays visible. Its authored geometry/materials and the default camera remain untouched.
+local function liveRoot(user)
+    local character = user.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if root and root:IsA("BasePart") and root:IsDescendantOf(workspace) then return root end
+    return nil
+end
+
 function Ocean.start(config, player, epoch)
+    if activeStop then activeStop() end
     floorY = config.Floor
     local folder = Instance.new("Folder")
     folder.Name = "LocalSurf"
@@ -678,10 +687,6 @@ function Ocean.start(config, player, epoch)
     end
     for i, lane in config.Lanes do waves[i] = makeWave(lane) end
 
-    Players.PlayerRemoving:Connect(function(user)
-        if trails[user] then clearTrail(trails[user]) end
-        trails[user] = nil
-    end)
     local elapsed = 0
     local main1WasVisible=nil
     local function hideStarter()
@@ -702,12 +707,53 @@ function Ocean.start(config, player, epoch)
         show(gold.beam,nil)
         for _,bird in ipairs(lagoon) do show(bird,nil) end
     end
-    RunService.RenderStepped:Connect(function(dt)
+    local render,leaving,destroying
+    local stopped=false
+    local function stop()
+        if stopped then return end
+        stopped=true
+        if render then render:Disconnect() end
+        if leaving then leaving:Disconnect() end
+        if destroying then destroying:Disconnect() end
+        hideStarter()
+        for user,trail in pairs(trails) do clearTrail(trail);trails[user]=nil end
+        for i=1,config.CoreSpotCount or #config.Spots do
+            local spot=spots[i]
+            drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+        end
+        for _,w in ipairs(waves) do
+            w.body:Destroy();w.froth:Destroy();w.spray:Destroy();w.lights:Destroy()
+        end
+        if gold.body then drop(gold.body) end
+        gold.beam:Destroy()
+        for _,bird in ipairs(lagoon) do drop(bird) end
+        folder:Destroy()
+        if activeStop==stop then activeStop=nil end
+    end
+    activeStop=stop
+    leaving=Players.PlayerRemoving:Connect(function(user)
+        if user==player then stop();return end
+        if trails[user] then clearTrail(trails[user]) end
+        trails[user]=nil
+    end)
+    if script.Destroying then destroying=script.Destroying:Connect(stop) end
+    render=RunService.RenderStepped:Connect(function(dt)
+        if stopped then return end
         debug.profilebegin("Ocean")
         local t = workspace:GetServerTimeNow()-epoch
         local low = player:GetAttribute("LowFX") == true
-        local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        local near = if body then body.Position else Vector3.zero
+        local body=liveRoot(player)
+        -- A streamed/missing local character is not a visit to world origin.
+        -- Pause the presentation until a live root is actually available.
+        if not body then
+            if main1WasVisible~=false then hideStarter() end
+            main1WasVisible=false
+            for user,trail in pairs(trails) do clearTrail(trail);trails[user]=nil end
+            elapsed=0
+            debug.profileend()
+            return
+        end
+        local near=body.Position
         local current=player:GetAttribute("MapZone") or "starter"
         local main1=current=="starter" or current=="outer"
         if main1 then
@@ -724,8 +770,7 @@ function Ocean.start(config, player, epoch)
         local interval = if low then 1/15 else 1/30
         if elapsed >= interval then
             elapsed %= interval
-            local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-            local eye = if root then root.Position else Vector3.zero
+            local eye=near
             if main1 then
                 local taken = player:GetAttribute("Taken") or ""
                 local golden = moveGold(gold,config,spots,player,taken,folder,eye,t,low)
@@ -733,7 +778,7 @@ function Ocean.start(config, player, epoch)
                 moveLagoon(lagoon, net:GetAttribute("Tally") or 0, (net:GetAttribute("Bright") or 0) > t, t, folder, eye, low)
             end
             for _, user in Players:GetPlayers() do
-                local other = user.Character and user.Character:FindFirstChild("HumanoidRootPart")
+                local other=liveRoot(user)
                 if other and (user == player or (other.Position-eye).Magnitude <= (if low then 38 else 74)) then
                     if not trails[user] then trails[user] = {birds={},path={},points={}} end
                     -- A representative visible flock plus exact overflow count
@@ -750,6 +795,7 @@ function Ocean.start(config, player, epoch)
         end
         debug.profileend()
     end)
+    return stop
 end
 
 return Ocean
