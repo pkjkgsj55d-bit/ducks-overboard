@@ -7,6 +7,7 @@ local X=if scriptRef then require(scriptRef.Parent.ExpeditionEconomy) else requi
 local W=if scriptRef then require(scriptRef.Parent.ExpeditionWearables) else require("./ExpeditionWearables")
 local Q=if scriptRef then require(scriptRef.Parent.RoutePermitPolicy) else require("./RoutePermitPolicy")
 local K=if scriptRef then require(scriptRef.Parent.CarryCapacity) else require("./CarryCapacity")
+local G=if scriptRef then require(scriptRef.Parent.GameRewards) else require("./GameRewards")
 local M={}
 local function whole(n,min)
     return type(n)=="number" and n>=min and n<1e13 and n%1==0
@@ -162,6 +163,7 @@ function M.read(old,starter)
     local carrySpent=0
     for level=0,d.carryLevel-1 do carrySpent+=K.cost(level) end
     assert(d.lifetimeCreditedDucks>=d.creditedDucks+carrySpent,"Invalid carry upgrade spending proof")
+    d.earnedOnce,d.bestTimes=G.read(old.earnedOnce,old.bestTimes)
     d.expedition=X.read(old.expedition)
     d.wearables=W.read(old.wearables,d.expedition)
     return d
@@ -220,6 +222,7 @@ local function legacySlots(d,pet)
     return slots
 end
 local function sig(op)
+    if op.kind=="reward" then return "reward:"..op.source..":"..tostring(op.value) end
     if op.kind=="obbyCredit" then return "obbyCredit:350" end
     if op.kind=="carryUpgrade" then return "carryUpgrade:"..tostring(op.expectedLevel) end
     if op.kind=="earn" then
@@ -263,6 +266,8 @@ function M.apply(old,starter,op)
             assert(op.eventMultiplier==nil and op.speciesBps==nil and op.prestige==nil and op.carryBefore==nil and op.carryAfter==nil)
         end
     elseif op.kind=="carryUpgrade" then assert(K.validLevel(op.expectedLevel) and op.cost==nil and op.level==nil)
+    elseif op.kind=="reward" then
+        assert(G.valid(op.source,op.value) and op.amount==nil and op.cap==nil and op.best==nil)
     elseif op.kind=="obbyCredit" then assert(op.credited==350)
     elseif op.kind=="expedition" then
         assert(type(op.evidence)=="table")
@@ -323,6 +328,13 @@ function M.apply(old,starter,op)
         d.tokens+=op.amount
         d.creditedDucks+=delta
         d.lifetimeCreditedDucks+=delta
+    elseif op.kind=="reward" then
+        local amount,best=G.award(d.earnedOnce,d.bestTimes,op.source,op.value)
+        if amount==0 then return d,"NO_NEW_REWARD" end
+        assert(whole(d.tokens+amount,0))
+        d.earnedOnce[op.source]=(d.earnedOnce[op.source] or 0)+amount
+        if best then d.bestTimes[op.source]=best end
+        d.tokens+=amount
     elseif op.kind=="obbyCredit" then
         assert(whole(d.creditedDucks+350,0) and whole(d.lifetimeCreditedDucks+350,0))
         d.creditedDucks+=350; d.lifetimeCreditedDucks+=350

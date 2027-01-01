@@ -1,9 +1,10 @@
--- Runs Lantern Echo from movement the harbor has accepted. One player at a time, no remotes and no rewards beyond a best score.
+-- Runs Lantern Echo from accepted movement. One player at a time, no remotes; earned new best rounds pay bounded pet tokens.
 local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local E=require(Rep.Shared.LanternEcho)
 local Watch=require(script.Parent.DeckWatch)
+local hasRewards,Rewards=pcall(function() return require(script.Parent.Rewards) end)
 local random=Random.new()
 local board=Instance.new("Folder")
 board.Name="LanternEcho"
@@ -31,6 +32,7 @@ end
 local function finish(g,t)
     local score=E.score(g.run)
     if g.player.Parent then
+        if hasRewards then Rewards.level(g.player,"echo",score,"Lantern Echo round "..score) end
         g.player:SetAttribute("EchoScore",score)
         g.player:SetAttribute("EchoBest",math.max(g.player:GetAttribute("EchoBest") or 0,score))
         waiting[g.player]=math.huge

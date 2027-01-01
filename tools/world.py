@@ -523,6 +523,27 @@ def rescue_expanse(root):
         part(shore,'VistaSeabed',(side*150,1.1,-130),(240,1,100),SAND,solid=True,alpha=1)
 
 
+def ferry_bypass(root):
+    """Actual dry pickup-free side boardwalk. Preserve every old rescue dock."""
+    g=group(root,'FerryBypass')
+    # Exact same rectangles as RescueCellLayout.FerryWalks. Warm boards
+    # contrast against teal directional strips. Only the six floors collide.
+    runs=((-24,9,24,8),(-32,27,8,44),(-38,45,20,8),
+          (-43,80,8,78),(-24,116,46,8),(-5,108.5,8,15))
+    for i,(x,z,w,d) in enumerate(runs,1):
+        part(g,'FerryWalkable',(x,5.5,z),(w,1,d),BEAM,solid=True,alpha=1)
+        part(g,'FerryBoard',(x,6.12,z),(w,.07,d),'CFAF7C',material='WoodPlanks')
+        part(g,'FerryDirection',(x,6.18,z),(max(.5,w-7),.04,max(.5,d-7)),'1CC7C1',material='Neon')
+    # Overhead wayfinding, clear of head height and all old pickup footprints.
+    for x,z,angle,label in ((-18,9,-pi/2,'FERRY / BANK FIRST'),(-32,31,pi,'FERRY'),(-43,79,pi,'FERRY'),(-24,116,pi/2,'FERRY GATE')):
+        plaque(g,label,(x,16,z),angle,DEEP,15)
+    # Low border pips make the route read from feet without tall collisions.
+    for z in (20,36,58,76,94,112):
+        x=-32 if z<41 else -43
+        for side in (-1,1):
+            disc(g,'FerryEdgeLight',(x+side*3.5,6.27,z),.35,.09,'FFDF78',material='Neon')
+
+
 def generate():
     root = {'$className':'Model'}
     sea(root)
@@ -533,4 +554,5 @@ def generate():
     rescue_expanse(root)
     for i,(name,tint) in enumerate(ROUTES):
         route(root,i,name,tint)
+    ferry_bypass(root)
     return root

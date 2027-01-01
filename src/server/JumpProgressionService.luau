@@ -114,7 +114,7 @@ local function validBody(pl,m,e)
         if zone=="obby" then
             if m.supportKind~="obby" then return nil,"BAD_SUPPORT" end
         elseif m.supportKind=="deck" then
-            if math.abs(m.supportY-M.Floor)>.15 or not M.onWalkable(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
+            if math.abs(m.supportY-M.Floor)>.15 or not M.onFooting(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
         elseif m.supportKind=="water" then
             if math.abs(m.supportY-1.6)>.4 then return nil,"BAD_SUPPORT" end
         else return nil,"BAD_SUPPORT" end

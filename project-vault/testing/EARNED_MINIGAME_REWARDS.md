@@ -1,0 +1,7 @@
+# Earned minigame rewards and Captain's Secrets
+Base: 6108468. Adapted from Claude PR38 74c75f6 reward/secret concept; no movement, bank, ferry, wave, paid-item or skill changes.
+- Lantern Echo: three pet tokens per new completed round, 36 total per profile.
+- Pier Dash: 10 for first genuine finish, 3 for each later at least 1,000 ms faster, clipped at 36. Race proof, payout and receipt update atomically. No local best-cache; no arbitrary caller amount, cap or source.
+- Fifteen earned movement-evidence bottles: five tokens each; 15 per multi-bottle world, 40 all. Discovery displayed only after a paid receipt; world/all require actual source proofs. Client art is local, zone/range bounded, non-colliding; no paid rewards.
+- Persistence remains blocked/Practice as before. Pure profile reload tests serialize all data to a byte string and load it anew; they do not imply live DataStore operation.
+- Tests: game_rewards pure schema, exact 1,000/999ms, stale/replay/receipt change, reward ceilings, serialized profile reload; actual generated all fifteen deck centers/offsets and roof clearance, walked bottle false warp/failed payment retry/peer/no credits/note, trusted adapter readiness/retry; full original Lantern Echo/Pier Dash motion tests remain intact with payout assertions. Verify native visual/playability separately.

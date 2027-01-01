@@ -320,6 +320,10 @@ local function openConfirm(key)
     confirmKey=key
     local pet=Catalog.Pets[info.species]
     confirmText.Text="Consume 3 unequipped "..(pet and pet.name or info.species).." • "..Inventory.label(info.variant).." "..info.fromTier.." → 1 "..info.toTier..". Equipped copies are not consumed."
+    local times=state.passiveIntervals
+    if times and times[info.fromTier] and times[info.toTier] then
+        confirmText.Text..=" Auto rescue: "..times[info.fromTier].."s to "..times[info.toTier].."s."
+    end
     confirmFrame.Visible=true
     if Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=confirmNo end
 end
@@ -398,9 +402,9 @@ local function row(height,order,accentColor)
     if accentColor then stripe(r,0,13,3,height-26,accentColor) end
     return r
 end
-local function mount(viewport,id,animated,aspectHint)
+local function mount(viewport,id,animated,aspectHint,variant)
     if type(Visuals.mountPreview)=="function" then
-        local success,cleanup=pcall(Visuals.mountPreview,viewport,id,animated,aspectHint)
+        local success,cleanup=pcall(Visuals.mountPreview,viewport,id,animated,aspectHint,variant)
         if success and type(cleanup)=="function" then table.insert(previewCleanups,cleanup) end
     end
 end
@@ -592,14 +596,17 @@ local function refreshRows()
             card.ClipsDescendants=true
             local c=if pet then rarityColor(pet) else muted
             stripe(card,7,7,3,20,c)
-            text(card,16,3,l.cellW-24,19,if i==1 then "01 • PRIMARY SKILL" else "SLOT 0"..i,10,c,true,Enum.Font.GothamBold)
+            local header=if i==1 then "PRIMARY" else "SLOT "..i
+            local interval=stack and state.passiveIntervals and state.passiveIntervals[stack.tier]
+            if interval then header..=" • AUTO "..interval.."s" end
+            text(card,16,3,l.cellW-24,19,header,10,c,true,Enum.Font.GothamBold)
             if pet then
                 local imgH=if l.cellH<150 then math.max(25,l.cellH-96) else math.max(45,l.cellH-125)
                 local imgW=if l.cellH<150 then math.floor(l.cellW*.36) else l.cellW-16
                 local well=frame(card,8,24,imgW,imgH,ink,5)
                 Art.petPortrait(well,imgW,imgH,c,pet.color,pet.rarity,false)
                 local view=make(well,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
-                mount(view,stack.species,false,imgW/imgH)
+                mount(view,stack.species,false,imgW/imgH,stack.variant)
                 local tx=if l.cellH<150 then imgW+13 else 8
                 local ty=if l.cellH<150 then 21 else imgH+21
                 local tw=l.cellW-tx-7
@@ -720,7 +727,7 @@ refreshHero=function()
     Art.petPortrait(preview,pw,ph,c,pet.color,pet.rarity,count==0)
     local view=make(preview,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
     if count==0 then view.ImageColor3=hex("637D8B") end
-    local ok,cleanup=pcall(Visuals.mountPreview,view,id,not player:GetAttribute("LowFX") and count>0,pw/ph)
+    local ok,cleanup=pcall(Visuals.mountPreview,view,id,not player:GetAttribute("LowFX") and count>0,pw/ph,stack and stack.variant)
     if ok and type(cleanup)=="function" then heroCleanup=cleanup end
     local x=if horizontal then pw+17 else 11
     local y=if horizontal then 8 else ph+12
@@ -907,7 +914,7 @@ local function showReveal(id,preview,award)
     laterReveal.Visible=revealPersistent
     revealStatus.Text=if preview then "Practice • no collection change" elseif revealStackKey then Inventory.label(award.variant).." • "..tostring(award.tier).."\nSkill: "..pet.skill elseif equipReveal.Visible then "Rescue skill: "..pet.skill else "Added to your collection"
     if type(Visuals.mountPreview)=="function" then
-        local success,cleanup=pcall(Visuals.mountPreview,revealViewport,id,not player:GetAttribute("LowFX"),216/218)
+        local success,cleanup=pcall(Visuals.mountPreview,revealViewport,id,not player:GetAttribute("LowFX"),216/218,award and award.variant)
         if success and type(cleanup)=="function" then revealCleanup=cleanup end
     end
     notice.Visible=false
@@ -1172,6 +1179,7 @@ end
 Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
     if not Catalog.Pets[id] or typeof(position)~="Vector3" then return end
     if event=="SkillCancel" then Visuals.cancelSkill(owner); return end
+    if event=="PassivePulse" then Visuals.passive(id,position,extra,owner); return end
     local reduced=player:GetAttribute("LowFX")==true
     local mine=owner==player
     local r=root()
@@ -1274,7 +1282,7 @@ local function render()
             else
                 sectionTitle.Text=if learned and chosen then "ARCHIVE  /  "..ownedCount().." of "..#petIds.." discovered • "..chosen.skill elseif state.equipped=="" and ownedCount()>0 then "02  /  Equip a companion for your next rescue" else "ARCHIVE  /  "..ownedCount().." of "..#petIds.." discovered"
             end
-        elseif tab=="Team" then sectionTitle.Text="TEAM "..#Inventory.slots(state).."/4 • first slot is your only active skill"
+        elseif tab=="Team" then sectionTitle.Text="TEAM "..#Inventory.slots(state).."/4 • first slot manual / move near ducks for auto rescue"
         elseif tab=="Stacks" then sectionTitle.Text="STACKS / "..(selectedPet and Catalog.Pets[selectedPet].name or "Companion").." • fuse exactly 3 free copies"
         elseif tab=="Expedition" then sectionTitle.Text=if expeditionMode=="Routes" then "PRACTICE / Stormglass gate certificates" elseif expeditionMode=="Shop" then "PRACTICE / Earned shop / one item per slot" elseif expeditionMode=="Wheel" then "PRACTICE / Free physical milestones" elseif expeditionMode=="Voyage" then "PRACTICE / Rebirth keeps lifetime progress" else "PRACTICE / Earned expedition rewards"
         end

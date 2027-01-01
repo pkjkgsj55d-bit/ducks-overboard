@@ -9,6 +9,7 @@ local Presentation=require(script.Parent:WaitForChild("WeatherPresentation"))
 local Shared=Rep:WaitForChild("Shared")
 local E=require(Shared:WaitForChild("WorldEvents"))
 local C=require(Shared:WaitForChild("Config"))
+local hasHazard,Hazard=pcall(function() return require(Shared.Main1HazardRules) end)
 local Dock=Rep:WaitForChild("Dock")
 local state=Dock:WaitForChild("WorldEventState")
 local function make(parent,class,properties)
@@ -46,6 +47,49 @@ local caption=make(card,"TextLabel",{
     Font=Enum.Font.Gotham,TextSize=11,TextColor3=Color3.fromHex("B8C8D5"),Text="",
 })
 local fits=true
+-- A dedicated alert laid out inside the game's safe area. On desktop keep the
+-- left chat lane and the middle mission card free. Phones reuse the HUD slot.
+local lime=Color3.fromHex("CBFF54")
+local jade=Color3.fromHex("55F39B")
+local ink=Color3.fromHex("082F33")
+local U=UDim2.fromOffset
+local function blob(parent,name,color,x,y,w,h,radius,alpha)
+    local piece=make(parent,"Frame",{
+        Name=name,Position=U(x,y),Size=U(w,h),BackgroundColor3=color,
+        BackgroundTransparency=alpha or 0,BorderSizePixel=0,Active=false,
+    })
+    make(piece,"UICorner",{CornerRadius=UDim.new(0,radius)})
+    return piece
+end
+local spray=make(gui,"Frame",{
+    Name="SlimeSpray",BackgroundTransparency=1,Size=UDim2.fromScale(1,1),
+    ClipsDescendants=true,Active=false,Visible=false,
+})
+local drips={}
+local banner=blob(gui,"SlimeRain",ink,0,0,400,86,21)
+banner.Visible=false
+local bannerScale=make(banner,"UIScale",{Scale=1})
+make(banner,"UIStroke",{Color=lime,Thickness=2,Transparency=.08})
+make(banner,"UIGradient",{Color=ColorSequence.new(Color3.fromHex("FFFFFF"),Color3.fromHex("84CFFC")),Rotation=70})
+local function alertText(name,str,x,y,w,h,size,color)
+    return make(banner,"TextLabel",{
+        Name=name,Text=str,TextColor3=color,TextSize=size,Font=Enum.Font.GothamBlack,
+        Position=U(x,y),Size=U(w,h),BackgroundTransparency=1,Active=false,
+    })
+end
+local mascot=blob(banner,"Jelly",jade,14,21,55,45,22)
+blob(mascot,"Tuft",lime,15,-8,25,20,10)
+blob(mascot,"Dome",lime,3,0,49,38,19)
+blob(mascot,"Glaze",Color3.fromHex("F8FFE6"),10,5,12,6,3)
+for _,x in {15,33} do blob(mascot,"Eye",ink,x,15,7,11,4) end
+blob(mascot,"Bill",Color3.fromHex("FF982B"),19,26,17,8,4)
+local headline=alertText("Headline","SLIME RAIN",73,6,204,46,33,lime)
+local timerBack=blob(banner,"TimePanel",lime,284,12,104,43,13)
+local countdown=alertText("Remaining","",284,12,104,43,29,ink)
+local hint=alertText("HatchHint","",76,49,203,20,13,jade)
+local meter=blob(banner,"TimeRail",Color3.fromHex("255D59"),79,71,305,6,3)
+local fill=blob(meter,"RemainingFill",jade,0,0,305,6,3)
+local compact=false
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
@@ -54,9 +98,83 @@ local function resize()
     scale.Scale=placement.scale
     card.AnchorPoint=Vector2.new(placement.anchor,0)
     card.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
+    compact=v.X<940 or v.Y<330
+    if compact then
+        banner.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
+        banner.AnchorPoint=Vector2.new(placement.anchor,0)
+        banner.Size=U(400,60)
+        bannerScale.Scale=placement.width/400
+    else
+        banner.AnchorPoint=Vector2.new(1,0)
+        banner.Position=UDim2.new(1,-12,0,9)
+        banner.Size=U(400,86)
+        bannerScale.Scale=math.min(1.35,(v.X/2-236)/400)
+    end
+    mascot.Position=U(14,if compact then 10 else 21)
+    headline.Position=U(73,if compact then 1 else 6)
+    headline.Size=U(204,if compact then 34 else 46)
+    timerBack.Position=U(284,if compact then 8 else 12)
+    countdown.Position=timerBack.Position
+    hint.Position=U(76,if compact then 33 else 49)
+    hint.TextSize=if compact then 17 else 13
+    hint.Visible=true
+    meter.Visible=not compact
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
+
+-- Mounted only when full effects are allowed. Restrict motion to the outer
+-- edges of the screen so the player's route, waves and skill targets stay clear.
+local function slimeOverlay(mode,showCard,showFX,now)
+    local active=mode.active and mode.event.id=="slime_rain"
+    banner.Visible=active and showCard
+    card.Visible=not active and showCard
+    spray.Visible=active and showFX
+    if not active then
+        if #drips>0 then
+            for _,drop in ipairs(drips) do drop:Destroy() end
+            table.clear(drips)
+        end
+        return
+    end
+    local digits=Presentation.clock(mode.remaining)
+    if countdown.Text~=digits then
+        countdown.Text=digits
+        fill.Size=UDim2.fromScale(mode.remaining/mode.event.duration,1)
+    end
+    local message=if state:GetAttribute("VariantsWired")==true
+        then string.format(if compact then "%d%% SLIME HATCH ODDS" else "%d%% SLIME HATCH CHANCE",mode.event.variantBps/100)
+        else "HARBOR WEATHER"
+    if hint.Text~=message then hint.Text=message end
+    if not showFX then
+        mascot.Rotation=0
+        return
+    end
+    if #drips==0 then
+        for i=1,12 do
+            local width=12+i*7%15
+            local drop=blob(spray,"Slime",if i%2==0 then jade else lime,0,0,width,width,18,.32)
+            blob(drop,"Gleam",Color3.fromHex("F5FFF1"),4,5,4,7,3,.24)
+            drips[i]=drop
+        end
+    end
+    local t=now-mode.startTime
+    mascot.Rotation=6*math.sin(t*2.4)
+    for i,drop in ipairs(drips) do
+        local right=i>6
+        local x=if right then 1 else 0
+        local width=12+i*7%15
+        if i%3==0 then
+            local phase=(t/(4+i*.2)+i*.37)%1
+            drop.Position=UDim2.new(x,if right then -width-4 else 4,phase,-width)
+        else
+            local offset=(i-1)%6*19
+            local height=(if compact then 23 else 53)+12*math.sin(t*1.7+i*2)
+            drop.Size=U(width,height+14)
+            drop.Position=UDim2.new(x,if right then -offset-width else offset,0,-10)
+        end
+    end
+end
 
 local folder=nil
 local motes={}
@@ -133,9 +251,21 @@ local function danger(now,hrp)
     if not hrp then return false end
     local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if humanoid and C.feet(hrp,humanoid)<C.WaterLine then return true end
+    local at=hrp.Position
+    local zone=player:GetAttribute("MapZone")
+    if zone=="outer" then
+        -- Match Lookout's live giant-wave warning; never apply starter wave
+        -- coordinates or the starter epoch to the remote harbor.
+        local map=workspace:FindFirstChild("MapExpansionPreview")
+        if hasHazard and map and map:GetAttribute("HazardsWired")==true and Hazard.inRoute(at.X,at.Z) then
+            local f=Hazard.forecast(now,at.X,at.Z,player:GetAttribute("JumpAppliedPower") or 58,hrp.AssemblyLinearVelocity.Z)
+            return f~=nil and f.active and f.seconds<=1.8
+        end
+        return false
+    end
+    if zone=="stormglass" or zone=="embervault" or zone=="aurora" then return false end
     local epoch=Dock:GetAttribute("Epoch")
     if type(epoch)~="number" then return false end
-    local at=hrp.Position
     local lane,r=C.locate(at.X,at.Z)
     if r<=C.Bank then return false end
     local distance=C.wave(now-epoch,lane)
@@ -152,10 +282,10 @@ local connection=Run.RenderStepped:Connect(function(dt)
     local cam=workspace.CurrentCamera
     local hrp=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     local showCard,showFX=Presentation.visibility(cam~=nil,cam~=nil and cam.CameraType==Enum.CameraType.Scriptable,
-        player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
+        player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
         gui.Parent:FindFirstChild("HatchCinema")~=nil,player:GetAttribute("SecretObbyActive")==true,
         danger(now,hrp),fits,player:GetAttribute("LowFX")==true)
-    card.Visible=showCard
+    slimeOverlay(mode,showCard,showFX,now)
     if title.Text~=mode.title then title.Text=mode.title end
     if caption.Text~=mode.caption then caption.Text=mode.caption end
     local color=if mode.active then Color3.fromHex(mode.event.color) else neutral

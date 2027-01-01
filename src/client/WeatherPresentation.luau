@@ -10,7 +10,7 @@ function P.card(E,now,activeCycle,rewardsWired,variantsWired)
         local e=s.event
         local left=math.max(0,math.ceil(s.endTime-now))
         local caption=if rewardsWired then ("%.2fx earned rewards"):format(e.multiplierBps/10000)
-            elseif variantsWired then ("Free hatch variant %.2f%%"):format(e.variantBps/100)
+            elseif variantsWired then ("Earned hatch variant %d%%"):format(e.variantBps/100)
             else "Weather only - perks not live"
         return {active=true,event=e,cycle=s.cycle,startTime=s.startTime,remaining=left,
             title=e.name.."  "..P.clock(left),caption=caption}

@@ -162,7 +162,7 @@ local function sample(kit,name,fraction,bone)
 end
 -- Loops Idle and Move, blending between them. action is {clip, fraction} for a one-shot.
 -- gait is an optional stride phase from real distance covered, so feet do not slide.
-function Meshes.pose(pet,cf,t,moving,action,gait)
+function Meshes.pose(pet,cf,t,moving,action,gait,framesOnly)
     local kit=pet.kit
     if gait then -- only followers have a gait; cards and hatches stay centered
         cf*=ground[kit.id] or CFrame.identity
@@ -205,6 +205,8 @@ function Meshes.pose(pet,cf,t,moving,action,gait)
         end
         pet.frames[i]=pose[1]*(p.rest.Rotation+p.rest.Position*scale)
     end
+    -- Gallery fits local pose frames to a bounded plinth before applying them once.
+    if framesOnly then return pet.frames end
     -- One engine call for the whole pet. Card previews live outside workspace, so they move part by part.
     if pet.model:IsDescendantOf(workspace) then
         workspace:BulkMoveTo(pet.parts,pet.frames,Enum.BulkMoveMode.FireCFrameChanged)

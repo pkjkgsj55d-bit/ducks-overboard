@@ -1,0 +1,9 @@
+# Companion Gallery - scoped visual consolidation
+
+Source: Claude PR38 patch12 concept (74c75f67f1c490eda44d826300e97267f008fb15), adapted onto exact current 6108468. A six-stand local gallery sits behind Grand Plaza, away from the egg, portal and rescue routes. Your first equipped companion occupies stand 1; up to five eligible peers retain their slots as others join/leave. Actual species, tier and event edition are named; colored plinth rim identifies edition while the statue keeps the existing base companion silhouette.
+
+The original fixed 1.9 scale and first-pose lift were unsafe for wing/tendril motion. Clones now fit a 3.15-stud horizontal / 6-stud height envelope inside each 3.7-stud plinth, with exact per-pose floor alignment and one final world move. Existing follower, skill and preview callers use unchanged pose paths; gallery allocates only already-cached packed meshes, otherwise actual native fallback. At most three nearby statues idle at 12 Hz. LowFX settles a static pose once, no steady pivot/allocations. Away, zone change, avatar removal or script teardown destroys the gallery; no collision/query/touch or gameplay mutation.
+
+Actual generated Harbor checks: six 32-ray supported footprints, 1.167-stud minimum nonfloor art clearance, 1.380 minimum separation between plinth edges; all 854 current first/return/egg/gate paths remain at least 17.3 studs from plinth edges. Source-derived top-down placement: art/review/PetGalleryPlacement.svg (not native Roblox pixels).
+
+Strict actual renderer coverage: all 12 native fallback species, all 10 available real packed rigs (plus two fallback) sampled at 61 poses each. Observed max 2.917 horizontal radius / 4.931 height; exact floor, one world-space bulk move per pose, no transient origin or additional mesh requests, stable six-slot lifecycle/edition labels, nearest-motion budget, LowFX and cleanup. No native Studio/FPS or visual-quality guarantee.

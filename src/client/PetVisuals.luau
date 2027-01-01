@@ -10,6 +10,7 @@ local Cinema=require(script.Parent:WaitForChild("HatchCinema"))
 local FollowerPolicy=require(script.Parent:WaitForChild("PetFollowerPolicy"))
 local Framing=require(script.Parent:WaitForChild("PetPreviewFraming"))
 local releaseRibbons=require(script.Parent:WaitForChild("SkillRibbons"))
+local sculpt=require(script.Parent:WaitForChild("SkillSculpt"))
 local PetNames=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog")).Pets
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
@@ -371,8 +372,8 @@ local function makePet(id,nativeOnly)
     return {model=m,parts=pieces,joints=joints,k=k,premium=if id=="oracle" or id=="nautilus" then id else nil}
 end
 local HOLD,WINDUP,STRIKE=.44,.9,1.35
-local function pose(pet,cf,t,moving,action,gait)
-    if pet.mesh then Meshes.pose(pet.mesh,cf,t,moving,action,gait) return end
+local function pose(pet,cf,t,moving,action,gait,framesOnly)
+    if pet.mesh then return Meshes.pose(pet.mesh,cf,t,moving,action,gait,framesOnly~=nil) end
     local k=pet.k
     local amplitude=if k=="Leviathan" then .18 elseif k=="Moth" then .30 elseif k=="Jackal" then .035 else .12
     local base=cf*C(0,amplitude*math.sin(t*(k=="Jackal" and 8 or 2.6)),0)
@@ -452,10 +453,12 @@ local function pose(pet,cf,t,moving,action,gait)
         end
         transforms[name]=pivot*delta*pivot:Inverse()
     end
-    for _,entry in pet.parts do
+    for i,entry in ipairs(pet.parts) do
         local j=transforms[entry.tag] or CFrame.identity
-        entry.part.CFrame=base*j*entry.cf
+        local frame=base*j*entry.cf
+        if framesOnly then framesOnly[i]=frame else entry.part.CFrame=frame end
     end
+    return framesOnly
 end
 local function previewCamera(kindName)
     if kindName=="Moth" then return V(5.0,4.5,-7.1),V(0,1.5,0),36 end
@@ -497,7 +500,20 @@ local function previewPoints(pet,right,up,back,animated)
     collect()
     return out
 end
-function visuals.mountPreview(viewport,id,animated,aspectHint)
+-- Each native/mesh model is an owned clone; never tint a shared mesh cache.
+-- Slime preserves dark outlines, bright eyes/highlights, and species silhouette.
+local slimeTint=hex("92FF44")
+local function coatSlime(model,variant)
+    if variant~="slime" then return end
+    for _,piece in ipairs(model:GetDescendants()) do
+        if not piece:IsA("BasePart") then continue end
+        local c=piece.Color
+        local value=math.max(c.R,c.G,c.B)
+        if value<.19 or math.min(c.R,c.G,c.B)>.92 then continue end
+        piece.Color=c:Lerp(Color3.new(slimeTint.R*value,slimeTint.G*value,slimeTint.B*value),.68)
+    end
+end
+function visuals.mountPreview(viewport,id,animated,aspectHint,variant)
     local world=Instance.new("WorldModel")
     world.Name="PetPreviewWorld"
     world.Parent=viewport
@@ -536,6 +552,7 @@ function visuals.mountPreview(viewport,id,animated,aspectHint)
         cam.CFrame=CFrame.lookAt(center+back*fit.distance,center)
     end
     local function prepare()
+        coatSlime(pet.model,variant)
         points=previewPoints(pet,right,up,back,animated)
         reframe(true)
     end
@@ -593,10 +610,29 @@ local function destroySlot(x)
     if x.pet then x.pet.model:Destroy(); x.pet=nil end
     x.last=nil; x.hiddenAt=nil; x.marks=nil; x.badge=nil; x.badgeAnchor=nil
 end
-local function addEdition(x)
+local function addEdition(x,isLocal)
     local model=x.pet.model
     model.Name=string.format("Slot%d_%s_%s_%s",x.index,x.id,x.desc.tier,x.desc.variant)
     local marks={}
+    coatSlime(model,x.desc.variant)
+    -- Extra geometry for the local owned slime edition only; peers keep low-cost
+    -- tint/glints and the existing badge. Static reduced-effects pose.
+    if isLocal and x.desc.variant=="slime" then
+        local function gel(name,size,offset,color,alpha,drift)
+            local drop=part(model,hex(color),V(1,1,1),CFrame.identity,nil,Enum.Material.SmoothPlastic,alpha)
+            drop.Name=name
+            local mesh=Instance.new("SpecialMesh")
+            mesh.MeshType=Enum.MeshType.Sphere
+            mesh.Scale=size
+            mesh.Parent=drop
+            table.insert(marks,{part=drop,offset=offset,gel=true,drift=drift})
+        end
+        gel("JellyCrown",V(1.44,.55,1.19),V(0,2.34,-.03),"89F338",.24)
+        for _,side in {-1,1} do
+            gel("JellyDrip",V(.24,.55,.26),V(.48*side,2.15,-.37),"78E72C",.16,.09)
+            gel("JellyPearl",V(.14,.14,.14),V(.46*side,2.54,-.27),"F3FFC5",.04,.06)
+        end
+    end
     local shades=tierPaint[x.desc.tier]
     if shades then
         for i,color in ipairs(shades) do
@@ -633,14 +669,19 @@ local function addEdition(x)
         x.badge=badge; x.badgeAnchor=anchor
     end
 end
-local function buildSlot(x,allowMesh)
+local function buildSlot(x,allowMesh,isLocal)
     destroySlot(x)
     x.pet=makePet(x.id,not allowMesh)
-    addEdition(x)
+    addEdition(x,isLocal)
     x.sync=-math.huge
 end
 local function markPose(x,cf,t,reduced,isLocal,distance)
     for i,mark in ipairs(x.marks or {}) do
+        if mark.gel then
+            local dy=if reduced then 0 else (mark.drift or 0)*math.sin(t*3.2+i*1.7)
+            mark.part.CFrame=cf*C(mark.offset+V(0,dy,0))
+            continue
+        end
         local float=if reduced then 0 else .07*math.sin(t*1.8+x.index*.9+i)
         mark.part.CFrame=cf*C(mark.offset+V(0,float,0))*A(0,if reduced then PI/4 else t*.65+i*.7,if mark.facet then PI*.25 else 0)
     end
@@ -706,7 +747,96 @@ function visuals.follow(plr,id,reduced)
     refreshSlots(plr,state)
 end
 Players.PlayerRemoving:Connect(visuals.cleanup)
--- Only the primary companion uses the existing skill animation and server skill contract.
+-- Gallery reads the same validated replicated loadout as followers, without
+-- mutating their LOD, animation or skill state.
+function visuals.primary(plr)
+    local slots=FollowerPolicy.decode(plr:GetAttribute("EquippedPetSlots"),plr:GetAttribute("EquippedPet"),PetNames,
+        function(str) return Http:JSONDecode(str) end)
+    return slots[1]
+end
+function visuals.sculptReady(id) return Meshes.get(id)~=nil end
+-- Fit every posed part within one real plinth, with its lowest visible
+-- geometry touching the top. Gallery clones never request extra mesh content.
+-- Frames are collected in local space, then applied once at their world pose.
+function visuals.statue(id,targetScale,home,parent,radius,height)
+    assert(PetNames[id] and targetScale>0 and radius>0 and height>0)
+    local sculpted=visuals.sculptReady(id) and Meshes.create(id)
+    local pet=if sculpted then {model=sculpted.model,mesh=sculpted,k=kind(id)} else makePet(id,true)
+    pet.model.Name="Pet statue"
+    local list,frames,worldFrames={},{},{}
+    if pet.mesh then
+        for _,piece in ipairs(pet.mesh.pieces) do table.insert(list,piece.part) end
+    else
+        for _,entry in ipairs(pet.parts) do table.insert(list,entry.part) end
+    end
+    for _,part in ipairs(list) do part.Anchored,part.CanCollide,part.CanTouch,part.CanQuery,part.CastShadow=true,false,false,false,false end
+    local scale=1
+    local function resize(factor)
+        if math.abs(factor-scale)<1e-7 then return end
+        local ratio=factor/scale
+        if pet.mesh then
+            for _,piece in ipairs(pet.mesh.pieces) do
+                piece.size*=ratio; piece.part.Size*=ratio
+            end
+        else
+            for _,part in ipairs(list) do part.Size*=ratio end
+        end
+        scale=factor
+    end
+    local function bounds(localFrames)
+        local far,lo,hi=0,math.huge,-math.huge
+        for i,part in ipairs(list) do
+            if part.Transparency<.98 then
+                local cf=localFrames[i]
+                local half=part.Size*.5
+                local center=cf.Position*scale
+                local right,up,back=cf.RightVector,cf:VectorToWorldSpace(V(0,1,0)),cf.LookVector
+                local hx=math.abs(right.X)*half.X+math.abs(up.X)*half.Y+math.abs(back.X)*half.Z
+                local hy=math.abs(right.Y)*half.X+math.abs(up.Y)*half.Y+math.abs(back.Y)*half.Z
+                local hz=math.abs(right.Z)*half.X+math.abs(up.Z)*half.Y+math.abs(back.Z)*half.Z
+                -- Conservative enclosing AABB in the local horizontal plane.
+                far=math.max(far,(math.abs(center.X)+hx)^2+(math.abs(center.Z)+hz)^2)
+                lo,hi=math.min(lo,center.Y-hy),math.max(hi,center.Y+hy)
+            end
+        end
+        return math.sqrt(far),lo,hi
+    end
+    -- Sample a bounded idle envelope once while hidden, rather than changing
+    -- the apparent size every frame. A final per-pose guard catches extremes.
+    local far,tall=0,0
+    local duration=pet.mesh and pet.mesh.kit.clips.Idle[1] or 8
+    for i=0,15 do
+        local localFrames=pose(pet,CFrame.identity,duration*i/16,false,nil,nil,frames)
+        local r,lo,hi=bounds(localFrames)
+        far,tall=math.max(far,r),math.max(tall,hi-lo)
+    end
+    resize(math.min(targetScale,radius/(math.max(.001,far)*1.08),height/(math.max(.001,tall)*1.08)))
+    local dead=false
+    local function stand(t)
+        if dead then return end
+        local localFrames=pose(pet,CFrame.identity,t,false,nil,nil,frames)
+        local r,lo,hi=bounds(localFrames)
+        if r>radius or hi-lo>height then
+            resize(scale*math.min(radius/math.max(.001,r),height/math.max(.001,hi-lo))*.997)
+            r,lo,hi=bounds(localFrames)
+        end
+        for i,part in ipairs(list) do
+            local cf=localFrames[i]
+            worldFrames[i]=home*C(cf.Position*scale-V(0,lo,0))*cf.Rotation
+        end
+        if pet.model:IsDescendantOf(workspace) then
+            workspace:BulkMoveTo(list,worldFrames,Enum.BulkMoveMode.FireCFrameChanged)
+        else
+            for i,part in ipairs(list) do part.CFrame=worldFrames[i] end
+        end
+    end
+    stand(.4)
+    pet.model.Parent=parent
+    return {stand=stand,sculpted=pet.mesh~=nil,parts=#list,destroy=function()
+        if not dead then dead=true;pet.model:Destroy() end
+    end}
+end
+-- Manual casts remain primary; verified passive pulses can animate any equipped slot.
 local function skillAction(x,t)
     local a=x.action
     if not a then return nil end
@@ -813,7 +943,7 @@ Run.RenderStepped:Connect(function(dt)
             if hrp and i<=state.count then
                 local allowMesh=state.meshAllowed[i]==true
                 if not x.pet or (allowMesh and not x.pet.mesh and Meshes.get(x.id)) then
-                    buildSlot(x,allowMesh)
+                    buildSlot(x,allowMesh,me)
                 end
                 local sx,sy,sz=FollowerPolicy.offset(i)
                 local target=hrp.CFrame*C(sx,sy,sz)
@@ -842,7 +972,7 @@ Run.RenderStepped:Connect(function(dt)
                 if reset or viewTime-x.sync>=1/rate then
                     x.sync=viewTime
                     local ground=if x.pet.mesh and x.pet.k=="Jackal" then C(0,-1.45,0) else CFrame.identity
-                    pose(x.pet,x.last*ground,t+i*.13,x.velocity.Magnitude>2.5,if i==1 then skillAction(x,t) else nil,x.gait)
+                    pose(x.pet,x.last*ground,t+i*.13,x.velocity.Magnitude>2.5,skillAction(x,t),x.gait)
                     markPose(x,x.last,t,reduced,me,state.distance)
                 end
                 if x.pet.model.Parent~=followers then x.pet.model.Parent=followers end
@@ -1206,6 +1336,26 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     task.delay(duration+.1,cancel)
     return cancel,duration
 end
+function visuals.passive(id,origin,extra,owner)
+    if owner~=player or type(extra)~="table" or typeof(extra.aim)~="Vector3" or not PetNames[id]
+        or type(extra.slot)~="number" or extra.slot%1~=0 or extra.slot<1 or extra.slot>4 then return end
+    local slot=follow[owner] and follow[owner].slots[extra.slot]
+    if slot and slot.id==id and not slot.action then
+        local now=os.clock()
+        slot.action={start=now,released=now,from=HOLD*.5}
+        if slot.last then origin=slot.last.Position end
+    end
+    local target=V(extra.aim.X,6.25,extra.aim.Z)
+    local base=V(origin.X,6.25,origin.Z)
+    if (target-base).Magnitude>35 then return end
+    local f=group("Auto_"..id,if id=="hydra" then 2.3 else 1.15,owner)
+    if not f then return end
+    local color=eventPaint[extra.variant] or PetNames[id].color
+    burst(f,target+V(0,.65,0),color,if lowFx(false) then 3 else 12,1.5)
+    if lowFx(false) then return end
+    releaseRibbons(f,id,base,target,{target},owner)
+    sculpt(f,id,base,target,owner,extra.variant)
+end
 function visuals.skill(id,phase,origin,aim,points,owner)
     local k=kind(id)
     local p=palettes[k]
@@ -1291,6 +1441,10 @@ function visuals.skill(id,phase,origin,aim,points,owner)
     if mode=="skillrelease" then
         local route=if k=="Jackal" then priorPoints or {} else points or {}
         releaseRibbons(f,id,origin,target,route,owner)
+        local primary=follow[owner] and follow[owner].slots[1]
+        if not reduced and owner==player then
+            sculpt(f,id,origin,target,owner,primary and primary.id==id and primary.desc.variant or "Normal")
+        end
     end
     if k=="Leviathan" then
         ring(f,origin+V(0,.16,0),4.5,p[3],n,.25)

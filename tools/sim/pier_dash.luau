@@ -39,7 +39,7 @@ function methods.Raycast(_,from,ray,params)
     return best
 end
 local server,parent={},{}
-for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","DeckWatch"}) do parent[n]={__mod=n,Parent=parent} end
+for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","DeckWatch","Rewards"}) do parent[n]={__mod=n,Parent=parent} end
 parent.WaitForChild=function(_,n) return parent[n] end
 local function serve(n)
     local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
@@ -79,6 +79,7 @@ to(A,P.Pad.x,P.Pad.z) check(board:GetAttribute("Go")>0,"no countdown") wait(2) t
 to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(A,"DashLeg")==1,"solo race did not start")
 local gui=A.p.PlayerGui.PierDash wait(.3) check(gui.Enabled,"no race timer") race({A},149)
 check(get(A,"DashPlace")==1 and get(A,"DashTime")>15,"solo result "..get(A,"DashPlace").." "..get(A,"DashTime")) check(board:GetAttribute("Record")==get(A,"DashTime") and board:GetAttribute("RecordName")~="","no record")
+check(Pet.earned(A.p,"game:dash")==10 and Pet.earned(B.p,"game:dash")==0,"actual first race reward")
 print("solo time",P.clock(get(A,"DashTime"))) wait(P.Gather+2) check(get(A,"DashLeg")==0,"standing on the pad restarted by itself") check(not gui.Enabled,"timer never went away")
 -- Together. B stops for a rest, so A wins.
 to(A,0,0) to(A,P.Pad.x-1,P.Pad.z) to(B,P.Pad.x+1,P.Pad.z) check(board:GetAttribute("Waiting")==2,"two not counted") wait(P.Gather) check(get(A,"DashLeg")==1 and get(B,"DashLeg")==1 and get(A,"DashStart")==get(B,"DashStart"),"not started together")
