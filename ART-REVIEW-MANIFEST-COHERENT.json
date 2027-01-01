@@ -1,0 +1,14 @@
+{
+    "status":  "visual-review-only",
+    "source_sha":  "4a1f6908cd564e49f5073b991882b8de36c4581e",
+    "source_tree":  "981190eebc55ce28d3e66d757b683cb118fb8449",
+    "parent":  "36f8b1a2115dca87871587de8f4b787913004e5c",
+    "filename":  "DucksOverboard-Harbor-Visual-Polish-Review.rbxl",
+    "sha256":  "88C831234EDAD9E81290D13AE52193D9424C771A8BC960CF4FF619D9A67FDD81",
+    "bytes":  2954514,
+    "changes":  "Actual first-fold Shop wearable previews and compact travel controls; safe bridge wording; narrow spawn-deck camera guard; Realistic Lighting Future import fallback. No new economy, geometry, movement or reward authority.",
+    "validation":  "Seven exact approved blobs, unchanged geometry, verified serialized Future/Realistic/quality. Full checker and 16 actual scenes, independent fresh exact rebuild and 5 actual scenes pass. Previous parent full 176 tests; not repeated in full for visual delta. Existing mock hatch warning unchanged.",
+    "native_review":  "Unverified exact Studio appearance, text, camera feel, lower-graphics, mobile/frame time; visual comparison only.",
+    "gameplay_unchanged":  "c196c9ab1f5fd6de5939d7a62ef4aaff5292ef22",
+    "date_utc":  "2027-01-01T20:43:42.1241142Z"
+}
