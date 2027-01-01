@@ -48,7 +48,33 @@ local function key(code) context=ctx;UIS.InputBegan:Fire({KeyCode=code},false);c
 local function closePets() for _,b in ipairs(pgui:GetDescendants()) do if b:IsA("TextButton") and b.Text=="CLOSE" then click(b);return end end error("missing real close") end
 size(750,330);LASTINPUT=Enum.UserInputType.Touch
 click(shop);assert(p:GetAttribute("LocalPetPanelOpen")==true,"shop did not open actual PetClient");assert(text(pgui,"PRACTICE / Earned shop / one item per slot"),"did not select real shop tab");hideRail();assert(petState.Rail.tokens==before,"shop opening spent tokens");closePets();showRail()
-click(pets);assert(p:GetAttribute("LocalPetPanelOpen")==true);hideRail();closePets();showRail()
+-- Closed shop must never be the destination of the PETS launcher or its shortcuts.
+for _,open in ipairs({function() click(pets) end,function() key(Enum.KeyCode.P) end,function() key(Enum.KeyCode.ButtonL1) end}) do
+ click(shop);assert(text(pgui,"PRACTICE / Earned shop / one item per slot"));assert(find(pgui,"PanelTitle").Text=="Shop");closePets();showRail()
+ open();assert(p:GetAttribute("LocalPetPanelOpen")==true);assert(find(pgui,"EggCard_harbor"),"PETS reopened shop instead of eggs for a newcomer");assert(find(pgui,"PanelTitle").Text=="Companions");hideRail();closePets();showRail()
+end
+-- Actual Voyage tab title follows its page; returning to Pets never lands here.
+click(shop);assert(find(pgui,"PanelTitle").Text=="Shop")
+click(find(pgui,"ExpeditionVoyage"));assert(find(pgui,"PanelTitle").Text=="Voyage")
+closePets();showRail();click(pets);assert(find(pgui,"PanelTitle").Text=="Companions" and find(pgui,"EggCard_harbor"));closePets();showRail()
+-- Explicit local server-state projection fixture: actual PetClient handlers,
+-- not a gameplay grant. All three openers must choose the actual collection.
+local stateBefore=assert(petState.Rail)
+local owned=table.clone(stateBefore)
+local stack="sproutling|Normal|Normal"
+owned.owned={sproutling=1};owned.inventoryVersion=2
+owned.inventory={[stack]={species="sproutling",variant="Normal",tier="Normal",count=1}}
+for _,equipped in ipairs({false,true}) do
+ owned.equipped=if equipped then "sproutling" else ""
+ owned.equippedSlots=if equipped then {stack} else {}
+ for _,open in ipairs({function() click(pets) end,function() key(Enum.KeyCode.P) end,function() key(Enum.KeyCode.ButtonL1) end}) do
+  click(shop);assert(find(pgui,"PanelTitle").Text=="Shop");closePets();showRail()
+  Rep.Dock.PetState:FireClient(p,owned);wait(.1)
+  open();assert(p:GetAttribute("LocalPetPanelOpen") and find(pgui,"CompanionCollection").Visible,"owned PETS did not reopen collection")
+  assert(find(pgui,"PanelTitle").Text=="Companions");closePets();showRail()
+  Rep.Dock.PetState:FireClient(p,stateBefore);wait(.1)
+ end
+end
 click(upgrades);assert(ug.UpgradeModal.Visible and p:GetAttribute("LocalUpgradeOpen")==true);hideRail();click(find(ug,"UpgradeClose"));showRail()
 click(travel);assert(tg.FastTravelModal.Visible and p:GetAttribute("LocalFastTravelOpen")==true);hideRail();click(find(tg,"FastTravelClose"));showRail()
 assert(find(travel,"HarborStatus").Visible and find(travel,"HarborStatus").Text=="LOCK")

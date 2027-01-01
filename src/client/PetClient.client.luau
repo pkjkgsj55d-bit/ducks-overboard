@@ -159,6 +159,7 @@ Art.corner(panel,9,9,gold,false)
 -- The right rim is drawn by the responsive panel stroke; no fixed-width ornament.
 local eyebrow=text(panel,22,25,376,19,"CAPTAIN’S CABINET   /   COMPANIONS",11,mint,true,Enum.Font.GothamMedium)
 local headline=text(panel,22,42,385,36,"Companions",29,cream,true,Enum.Font.FredokaOne)
+headline.Name="PanelTitle"
 local close=button(panel,431,21,49,52,"CLOSE",cream);close.Modal=true
 local balancePlate=frame(panel,22,86,456,39,hex("081622"),9)
 Art.bearing(balancePlate,8,7,24,gold)
@@ -221,8 +222,8 @@ local revealStripe=stripe(reveal,10,16,3,218,gold)
 local revealWell=frame(reveal,20,16,216,218,ink,10)
 Art.petPortrait(revealWell,216,218,gold,hex("294A66"),"Mythic",false)
 local revealViewport=make(revealWell,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
-local revealRarity=text(reveal,250,20,251,24,"",14,gold,true,Enum.Font.GothamBlack)
-local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.FredokaOne)
+local revealRarity=text(reveal,250,35,251,20,"",14,gold,true,Enum.Font.GothamBlack)
+local revealName=text(reveal,250,57,251,54,"",27,cream,true,Enum.Font.FredokaOne)
 local revealStatus=text(reveal,250,114,251,39,"",14,muted,true,Enum.Font.GothamMedium)
 local equipReveal=button(reveal,250,153,250,44,"EQUIP COMPANION",gold)
 local equipProgress=make(equipReveal,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,2,1,-2),Size=UDim2.new(0,0,0,3),BackgroundColor3=gold,BorderSizePixel=0,Visible=false})
@@ -497,6 +498,7 @@ local function requestHatch(egg)
 end
 local refreshHero
 local function refreshRows()
+    headline.Text=if tab~="Expedition" then "Companions" elseif expeditionMode=="Shop" then "Shop" else "Voyage"
     local wasGamepad=Inputs:GetLastInputType().Name:find("Gamepad")~=nil
     local expSelection=if wasGamepad and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(scroller) then GuiService.SelectedObject.Name else nil
     clearRows()
@@ -868,7 +870,10 @@ listen(player:GetAttributeChangedSignal("LocalRescueJournalOpen"),function()
 end)
 openBtn.Activated:Connect(function()
     if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible then return end
-    if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
+    if not panel.Visible then
+        if ownedCount()>0 and ((state.equipped or "")=="" or tab=="Expedition") then setTab("Collection")
+        elseif tab=="Expedition" then setTab("Eggs") end
+    end
     toggle()
 end)
 shopBtn.Activated:Connect(function()
@@ -985,7 +990,8 @@ listen(Inputs.InputBegan,function(input,processed)
     if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
         if panel.Visible then toggle(false)
         elseif not Rail.blocked(player,gui.Parent) and not skip.Visible and not reveal.Visible then
-            if ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
+            if ownedCount()>0 and ((state.equipped or "")=="" or tab=="Expedition") then setTab("Collection")
+            elseif tab=="Expedition" then setTab("Eggs") end
             toggle(true)
         end
     end
@@ -1100,8 +1106,8 @@ local function resize()
         reveal.Size=U(520,250)
         revealStripe.Size=U(3,218)
         revealWell.Position=U(20,16)
-        revealRarity.Position=U(250,20); revealRarity.Size=U(251,24)
-        revealName.Position=U(250,47); revealName.Size=U(251,63)
+        revealRarity.Position=U(250,35); revealRarity.Size=U(251,20)
+        revealName.Position=U(250,57); revealName.Size=U(251,54)
         revealStatus.Position=U(250,114); revealStatus.Size=U(251,39)
         equipReveal.Position=U(250,153); equipReveal.Size=U(250,44)
         laterReveal.Position=U(250,202); laterReveal.Size=U(250,44)
