@@ -1,0 +1,339 @@
+diff --git a/src/client/AuroraGlow.client.luau b/src/client/AuroraGlow.client.luau
+new file mode 100644
+index 0000000..b989727
+--- /dev/null
++++ b/src/client/AuroraGlow.client.luau
+@@ -0,0 +1,90 @@
++-- The sky's colors fall on Aurora's snow: soft streaks of light on the ground and a few colored lamps that breathe slowly.
++-- Looks only. Nothing here can be touched, and Light effects keeps the streaks but turns the lamps and movement off.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local player=Players.LocalPlayer
++local M=require(Rep:WaitForChild("Shared"):WaitForChild("MapExpansionPolicy"))
++local V=Vector3.new
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local colors={hex("3BE8BE"),hex("A56BFF"),hex("5A8BFF"),hex("FF8AD8")}
++local acrossFade=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,0),NumberSequenceKeypoint.new(1,1)})
++local Top=6.17 -- just above the highest floor inlay
++local folder,stopped=nil,false
++local streaks,lamps={},{}
++local function plain(name,size,at)
++    local p=Instance.new("Part")
++    p.Name=name
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Transparency,p.Size,p.CFrame=1,size,at
++    p.Parent=folder
++    return p
++end
++local function streak(x,z,turn,long,wide,color,phase)
++    local p=plain("Streak",V(wide,.04,long),CFrame.new(x,Top,z)*CFrame.Angles(0,turn,0))
++    local face=Instance.new("SurfaceGui")
++    face.Face,face.SizingMode,face.CanvasSize=Enum.NormalId.Top,Enum.SurfaceGuiSizingMode.FixedSize,Vector2.new(64,128)
++    face.LightInfluence,face.Brightness,face.MaxDistance=0,1.2,220
++    -- One fade along the streak and one across it, so no edge shows.
++    local group=Instance.new("CanvasGroup")
++    group.Size,group.BackgroundTransparency,group.BorderSizePixel=UDim2.fromScale(1,1),1,0
++    local along=Instance.new("UIGradient")
++    along.Transparency,along.Rotation=acrossFade,90
++    along.Parent=group
++    local light=Instance.new("Frame")
++    light.Size,light.BorderSizePixel,light.BackgroundColor3=UDim2.fromScale(1,1),0,color
++    local across=Instance.new("UIGradient")
++    across.Transparency=acrossFade
++    across.Parent=light
++    light.Parent=group
++    group.Parent=face
++    face.Parent=p
++    table.insert(streaks,{group=group,phase=phase})
++end
++local function build()
++    folder=Instance.new("Folder")
++    folder.Name="Aurora glow"
++    for i,island in ipairs(M.Zones.aurora.islands) do
++        local count=if i==1 then 9 else 6
++        for k=1,count do
++            local a=k*2*pi/count+i*.8
++            local long=20+9*sin(k*2.3+i)
++            local far=(island.r-long/2-6)*(.45+.5*((k*.618+i*.31)%1))
++            streak(island.x+cos(a)*far,island.z+sin(a)*far,a*.5+k,long,8+3*cos(k*1.7),colors[(k+i)%4+1],k*1.3+i)
++        end
++        -- Two lamps on each island. No shadows, so they stay cheap.
++        for k=0,1 do
++            local a=i*1.1+k*pi
++            local holder=plain("Lamp",V(.2,.2,.2),CFrame.new(island.x+cos(a)*island.r*.5,10,island.z+sin(a)*island.r*.5))
++            local lamp=Instance.new("PointLight")
++            lamp.Color,lamp.Range,lamp.Brightness,lamp.Shadows=colors[(i+k*2)%4+1],44,1.1,false
++            lamp.Parent=holder
++            table.insert(lamps,{light=lamp,phase=i*1.7+k*2.4})
++        end
++    end
++end
++local function breathe(still)
++    local t=if still then 0 else workspace:GetServerTimeNow()
++    for _,s in ipairs(streaks) do s.group.GroupTransparency=.5+.18*sin(t*.4+s.phase) end
++    for _,l in ipairs(lamps) do l.light.Enabled=not still l.light.Brightness=1.1+.35*sin(t*.33+l.phase) end
++end
++local function clear()
++    if folder then folder:Destroy() folder=nil end
++    table.clear(streaks)
++    table.clear(lamps)
++end
++local function apply()
++    if stopped then return end
++    if player:GetAttribute("MapZone")~="aurora" then clear() return end
++    if not folder then build() end
++    breathe(player:GetAttribute("LowFX")==true)
++    folder.Parent=workspace
++end
++local a=player:GetAttributeChangedSignal("MapZone"):Connect(apply)
++local b=player:GetAttributeChangedSignal("LowFX"):Connect(apply)
++script.Destroying:Connect(function() stopped=true a:Disconnect() b:Disconnect() clear() end)
++apply()
++while not stopped do
++    task.wait(.2)
++    if folder and not stopped and player:GetAttribute("LowFX")~=true then breathe(false) end
++end
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index d9dbfb6..ac91c90 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -27,14 +27,15 @@ function H.coach(w,h,docked)
+     local short=h<430
+     return {width=math.min(if short then 400 else 620,if w>=940 and h>=550 then w-400 else w-16),height=if short then 46 else 58,bottom=if short then (if docked then 66 else 8) elseif w<600 then (if h>=740 and w>=372 then math.min(150,h-645) else 150) elseif docked then 84 else 22}
+ end
+--- Where the GO TO button fits: x, y, width. rail is HarborRail's layout for the same screen.
+-function H.goTo(w,h,rail)
++-- Where the GO TO button fits: x, y, width. rail is HarborRail's layout for the same screen, card is where the weather card really sits.
++function H.goTo(w,h,rail,card)
+     local wide=if h<410 then 82 else 106
+     local t=H.top(w,h,6)
+     local taken={{x=(w-t.width*t.scale)/2,y=5,w=t.width*t.scale,h=t.toastY+34},rail.wallet}
+     for _,q in pairs(rail.nav) do table.insert(taken,q) end
+     local e=H.eventCard(w,h)
+-    if w>=940 and h>=410 then table.insert(taken,{x=w-258,y=8,w=250,h=58}) -- weather and activity cards
++    if card then if card.visible then table.insert(taken,card) end
++    elseif w>=940 and h>=410 then table.insert(taken,{x=w-258,y=8,w=250,h=58}) -- weather and activity cards
+     elseif e.visible then table.insert(taken,{x=e.left,y=e.y,w=e.width,h=54}) end
+     local function free(x,y)
+         for _,q in ipairs(taken) do
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index 69be2be..a6e74e8 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -981,7 +981,8 @@ local function showReveal(id,preview,award)
+     revealStripe.BackgroundColor3=c
+     revealRarity.TextColor3=c
+     Art.tintPortrait(revealWell,pet.color,pet.rarity,false)
+-    revealRarity.Text=string.upper(pet.rarity).."   /   "..(if preview then "PREVIEW" else "DISCOVERED")
++    local owned=(state.owned or {})[id] or 0
++    revealRarity.Text=string.upper(pet.rarity).."   /   "..(if preview then "PREVIEW" elseif owned>1 then "YOU HAVE "..owned else "DISCOVERED")
+     revealName.Text=pet.name
+     revealId=if preview then nil else id
+     if not preview and type(award)=="table" and award.species==id and type(award.key)=="string" then
+diff --git a/src/client/QuickTravel.client.luau b/src/client/QuickTravel.client.luau
+index b1b6283..4166fea 100644
+--- a/src/client/QuickTravel.client.luau
++++ b/src/client/QuickTravel.client.luau
+@@ -6,6 +6,7 @@ local player=Players.LocalPlayer
+ local hop=Rep:WaitForChild("Dock"):WaitForChild("QuickHop")
+ local Rail=require(script.Parent:WaitForChild("HarborRail"))
+ local Hud=require(script.Parent:WaitForChild("HudLayout"))
++local Cards=require(script.Parent:WaitForChild("ContextualHud"))
+ local hex=Color3.fromHex
+ local mid,cream,mint,gold,violet=hex("2F7FB0"),hex("FFFDF1"),hex("3FBFA8"),hex("F0A524"),hex("9A6BE8")
+ local pg=player:WaitForChild("PlayerGui")
+@@ -39,7 +40,7 @@ local function allowed()
+     return (zone==nil or zone=="starter") and player:GetAttribute("Saved")~=nil and player:GetAttribute("LocalNewcomer")==false
+         and player:GetAttribute("MapTransitActive")~=true and player:GetAttribute("SecretObbyActive")~=true
+         and player:GetAttribute("LocalPetPanelOpen")~=true and player:GetAttribute("LocalUpgradeOpen")~=true
+-        and player:GetAttribute("LocalFastTravelOpen")~=true and player:GetAttribute("LocalRescueJournalOpen")~=true
++        and player:GetAttribute("LocalTouchPrompt")~=true and player:GetAttribute("LocalFastTravelOpen")~=true and player:GetAttribute("LocalRescueJournalOpen")~=true
+         and pg:FindFirstChild("HatchCinema")==nil
+         -- The top panel rises to layer 5 for water and waves. Nothing may cover that.
+         and look~=nil and look.Enabled and look.DisplayOrder<5
+@@ -71,7 +72,12 @@ end)
+ local function layout()
+     local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+     if w<100 or h<100 then return end
+-    local x,y,wide=Hud.goTo(w,h,Rail.layout(w,h,Input.TouchEnabled==true))
++    local touch=Input.TouchEnabled==true
++    local rail=Rail.layout(w,h,touch)
++    -- Clear of the tall Slime Rain card if possible, or else of the small weather card. The tiniest phones have room for neither.
++    local x,y,wide=Hud.goTo(w,h,rail,Cards.layout(w,h,touch,238,60))
++    if not x then x,y,wide=Hud.goTo(w,h,rail,Cards.layout(w,h,touch,238,36)) end
++    if not x then x,y,wide=Hud.goTo(w,h,rail) end
+     fits=x~=nil
+     if not x then return end
+     open.Size=UDim2.fromOffset(wide,44)
+diff --git a/src/client/Sprint.client.luau b/src/client/Sprint.client.luau
+index c823aab..c332ce6 100644
+--- a/src/client/Sprint.client.luau
++++ b/src/client/Sprint.client.luau
+@@ -58,6 +58,18 @@ end
+ layout()
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+ 
++-- An "Open egg" or "Talk" button sits low in the middle on touch screens, where RUN and LOCK are. Ours step aside for it.
++local prompts={}
++local function prompted()
++    for p in pairs(prompts) do
++        if p.Enabled and p:IsDescendantOf(workspace) then return true end
++        prompts[p]=nil
++    end
++    return false
++end
++local Prompts=game:GetService("ProximityPromptService")
++Prompts.PromptShown:Connect(function(p) prompts[p]=true end)
++Prompts.PromptHidden:Connect(function(p) prompts[p]=nil end)
+ local stamina=S.new()
+ local toggled,sent,locked,holding=false,false,false,false
+ local stillFor,view,zoomed,speed=0,70,false,11
+@@ -170,7 +182,9 @@ end)
+ Run.Heartbeat:Connect(function(dt)
+     local human,root=parts()
+     local touch=Input.TouchEnabled and not Input.KeyboardEnabled
+-    runButton.Visible,lockButton.Visible=touch and not busy(),touch and not busy()
++    local aside=touch and prompted()
++    if (player:GetAttribute("LocalTouchPrompt")==true)~=aside then player:SetAttribute("LocalTouchPrompt",aside) end
++    runButton.Visible,lockButton.Visible=touch and not aside and not busy(),touch and not aside and not busy()
+     if not human then
+         toggled=false
+         board.Enabled=false
+diff --git a/tests/go_to.luau b/tests/go_to.luau
+index 0df594d..3d20d6c 100644
+--- a/tests/go_to.luau
++++ b/tests/go_to.luau
+@@ -1,16 +1,23 @@
+ -- The GO TO button and the first-minute line against everything else on the same screen.
+ local R=require("../src/client/HarborRail")
+ local H=require("../src/client/HudLayout")
++-- Same place as ContextualHud gives the weather card on wide screens: top right, or under the wallet when that is there.
++local function weather(w,h,rail)
++    if w<940 or h<410 then return {visible=false} end
++    local q,x=rail.wallet,w-250
++    return {visible=true,x=x,y=if q.x+q.w>x-4 and q.y<72 then q.y+q.h+8 else 8,w=238,h=60}
++end
+ local function hit(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
+ local n=0
+ assert(H.goTo(200,200,R.layout(200,200,true))==nil,"a screen with no room still gets the button")
+-for _,s in ipairs({{320,568},{360,640},{390,740},{390,844},{412,915},{430,521},{620,304},{750,330},{844,390},{932,430},{844,500},{940,410},{1265,545},{1561,545},{1024,768},{1180,820},{1366,768},{1920,1080},{3840,2160}}) do
++for _,s in ipairs({{320,568},{360,640},{390,740},{390,844},{412,915},{430,521},{620,304},{750,330},{844,390},{932,430},{844,500},{940,410},{1265,545},{1561,545},{960,600},{1024,768},{1180,820},{1366,768},{1920,1080},{3840,2160}}) do
+  for _,touch in ipairs({false,true}) do
+   local w,h=s[1],s[2] local rail=R.layout(w,h,touch) local t=H.top(w,h,6) local name=w.."x"..h..(if touch then " touch" else "")
+-  local x,y,wide=H.goTo(w,h,rail) local b={x=x,y=y,w=wide,h=44}
++  local x,y,wide=H.goTo(w,h,rail,weather(w,h,rail)) local b={x=x,y=y,w=wide,h=44}
+   assert(x>=0 and y>=0 and x+wide<=w and y+44<=h,"off screen "..name)
+   local boxes={top={x=(w-t.width*t.scale)/2,y=5,w=t.width*t.scale,h=t.height*t.scale},wallet=rail.wallet}
+   for k,q in pairs(rail.nav) do boxes[k]=q end
++  local card=weather(w,h,rail) if card.visible then boxes.weather=card end
+   if touch then boxes.run={x=w-150,y=h-208,w=150,h=208} end
+   for k,q in pairs(boxes) do assert(not hit(b,q),("GO TO covers %s at %s (%d,%d)"):format(k,name,x,y)) end
+   local c=H.coach(w,h,false) local line={x=(w-c.width)/2,y=h-c.bottom-c.height,w=c.width,h=c.height}
+diff --git a/tools/sim/aurora_glow.luau b/tools/sim/aurora_glow.luau
+new file mode 100644
+index 0000000..336d46b
+--- /dev/null
++++ b/tools/sim/aurora_glow.luau
+@@ -0,0 +1,34 @@
++-- Colored light on Aurora's snow: only there, on the islands, never in the way, and calm with Light effects.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++if not shared:FindFirstChild("MapExpansionPolicy") then local h=make("Folder") h.Name="MapExpansionPolicy" h.Parent=shared data[h].mod="MapExpansionPolicy" end
++local M=assert(loadstring(SRC.MapExpansionPolicy))()
++local p=addPlayer("P",1100,620,2)
++p:SetAttribute("MapZone","starter")
++local gone=signal()
++local f=assert(loadstring(SRC.AuroraGlow,"AuroraGlow")) setfenv(f,envFor({player=p},"AuroraGlow",{Parent=make("Folder"),Destroying=gone})) resume(coroutine.create(f),{player=p})
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function glow() return workspace:FindFirstChild("Aurora glow") end
++wait(1) check(not glow(),"glow outside Aurora")
++p:SetAttribute("MapZone","aurora") wait(.5)
++local g=glow() check(g,"no glow in Aurora")
++local streaks,lights,group=0,0,nil
++for _,x in ipairs(g:GetDescendants()) do
++    if x:IsA("BasePart") then
++        check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch and x.Transparency==1,"in the way")
++        if x.Name=="Streak" then
++            streaks+=1
++            check(x.Position.Y-x.Size.Y/2>6.13 and x.Position.Y<6.3,"hidden in the floor or floating")
++            local reach=x.Size.Z/2
++            for i=0,7 do check(M.onWalkable("aurora",x.Position.X+reach*math.cos(i*math.pi/4),x.Position.Z+reach*math.sin(i*math.pi/4)),"hangs over the edge") end
++        end
++    elseif x:IsA("PointLight") then lights+=1 check(x.Enabled and not x.Shadows,"lamp")
++    elseif x:IsA("CanvasGroup") then group=x end
++end
++check(streaks==27 and lights==8,streaks.." streaks, "..lights.." lamps")
++local was=group.GroupTransparency wait(3) check(math.abs(group.GroupTransparency-was)>.01,"does not breathe")
++p:SetAttribute("LowFX",true) wait(.3) was=group.GroupTransparency wait(3) check(group.GroupTransparency==was,"moves with Light effects")
++for _,x in ipairs(g:GetDescendants()) do if x:IsA("PointLight") then check(not x.Enabled,"lamp with Light effects") end end
++p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","outer") wait(.3) check(not glow(),"left behind")
++p:SetAttribute("MapZone","aurora") wait(.3) gone:Fire() wait(.5) check(not glow(),"script end leaves it")
++print("PASS aurora glow",streaks,lights)
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 3f2a943..6473235 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -160,7 +160,7 @@ function methods.AddItem(_,o,t) local ctx=context resume(coroutine.create(functi
+ function methods.GetServerTimeNow() return 1000+clock end
+ function methods.IsStudio() return true end
+ function methods.IsCollisionGroupRegistered() return false end function methods.RegisterCollisionGroup() end function methods.CollisionGroupSetCollidable() end
+-local svc={} for _,n in {"Players","RunService","TweenService","UserInputService","GuiService","Debris","AnalyticsService","SoundService","PhysicsService","DataStoreService","HttpService","ReplicatedStorage","Workspace","AssetService","Lighting"} do svc[n]=make(n) end
++local svc={} for _,n in {"Players","RunService","TweenService","UserInputService","GuiService","Debris","AnalyticsService","SoundService","PhysicsService","DataStoreService","HttpService","ReplicatedStorage","Workspace","AssetService","Lighting","ProximityPromptService"} do svc[n]=make(n) end
+ workspace=svc.Workspace svcget=function(n) return svc[n] end
+ local tr=make("Terrain") tr.Name="Terrain" tr.Parent=workspace data[workspace].p.Terrain=tr
+ Region3={new=function(a,b) for _,v in {a.X,a.Y,a.Z,b.X,b.Y,b.Z} do assert(v%4==0,"region not aligned") end return {a=a,b=b} end}
+diff --git a/tools/sim/modal_theme.luau b/tools/sim/modal_theme.luau
+index cd629bc..e5c11fa 100644
+--- a/tools/sim/modal_theme.luau
++++ b/tools/sim/modal_theme.luau
+@@ -79,7 +79,7 @@ local later=button(pgui,"Later");local reveal=later.Parent;chrome(reveal);action
+ -- rarity/name labels in both responsive orientations and leave actions 44px.
+ for _,dims in ipairs({{390,844},{320,568},{844,390},{1366,768}}) do
+  size(dims[1],dims[2]);local header=reveal.HarborHeaderBand
+- local rarity=label(reveal,"DISCOVERED");local name=label(reveal,"Sproutling")
++ local rarity=label(reveal,"YOU HAVE ");local name=label(reveal,"Sproutling")
+  local bottom=(header.Position.Y.Scale+header.Size.Y.Scale)*reveal.Size.Y.Offset+header.Position.Y.Offset+header.Size.Y.Offset
+  assert(rarity.Position.Y.Offset>=bottom+2,"rarity overlaps actual header band")
+  assert(name.Position.Y.Offset>=rarity.Position.Y.Offset+rarity.Size.Y.Offset,"name overlaps rarity")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index b5541f7..d6fea5a 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene in ("multiworld_portal_network","p
+ d=json.load(open(api))
+ cls={c['Name']:c for c in d['Classes']}
+ def q(s): return json.dumps(s)
+-need="Part ContextActionService UIListLayout UIGridLayout UIAspectRatioConstraint Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
++need="Part CanvasGroup ProximityPromptService ContextActionService UIListLayout UIGridLayout UIAspectRatioConstraint Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+ out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
+ for n in need:
+     props,ev,fn={}, [], []
+diff --git a/tools/sim/touch_prompt.luau b/tools/sim/touch_prompt.luau
+new file mode 100644
+index 0000000..880357b
+--- /dev/null
++++ b/tools/sim/touch_prompt.luau
+@@ -0,0 +1,22 @@
++-- On touch screens RUN, LOCK and GO TO step aside while an "Open egg" or "Talk" button is up, and come back after it.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++runScript("Dock",{}) step(1/30)
++local p,r,h=addPlayer("P",960,600,2) raw[h].p.MoveDirection=Vector3.new(0,0,0) Players.PlayerAdded:Fire(p)
++local UIS=svcget("UserInputService") raw[UIS].p.TouchEnabled=true raw[UIS].p.KeyboardEnabled=false raw[UIS].p.MouseBehavior=Enum.MouseBehavior.Default raw[svcget("GuiService")].p.MenuIsOpen=false
++runScript("Sprint",{player=p}) setSize(p.PlayerGui.Sprint,960,600)
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(.3)
++local run,lock for _,b in ipairs(p.PlayerGui.Sprint:GetChildren()) do if b:IsA("TextButton") then if b.Text=="RUN" then run=b elseif b.Text=="LOCK" then lock=b end end end
++check(run.Visible and lock.Visible,"no run buttons on touch")
++local egg=Instance.new("Part") egg.Parent=workspace
++local prompt=Instance.new("ProximityPrompt") prompt.Enabled=true prompt.Parent=egg
++local S=svcget("ProximityPromptService")
++S.PromptShown:Fire(prompt) wait(.1)
++check(not run.Visible and not lock.Visible and p:GetAttribute("LocalTouchPrompt")==true,"buttons stay on top of the prompt")
++S.PromptHidden:Fire(prompt) wait(.1)
++check(run.Visible and lock.Visible and p:GetAttribute("LocalTouchPrompt")==false,"buttons did not come back")
++S.PromptShown:Fire(prompt) wait(.1) egg:Destroy() wait(.1)
++check(run.Visible,"a prompt that vanished keeps the buttons away")
++raw[UIS].p.KeyboardEnabled=true
++print("PASS touch prompt")
