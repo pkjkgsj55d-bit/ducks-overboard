@@ -237,8 +237,15 @@ local function signature(root)
     for _,thing in ipairs(root:GetDescendants()) do
         local strength=thing:GetAttribute("Sway")
         if type(strength)=="number" and strength==strength and math.abs(strength)<math.huge then
-            result[thing]=strength
-            if not thing:IsA("BasePart") then
+            if thing:IsA("BasePart") then
+                -- A tagged part can become authoritative between snapshots.
+                -- Its eligibility must be part of the signature, otherwise
+                -- the stale guard repeats forever and stalls every other prop.
+                if cosmetic(thing) then
+                    result[thing]=tostring(result[thing] or "").."|Sway:"..tostring(strength)
+                end
+            else
+                result[thing]=strength
                 for _,part in ipairs(thing:GetDescendants()) do
                     if cosmetic(part) and result[part]==nil then result[part]=thing end
                 end

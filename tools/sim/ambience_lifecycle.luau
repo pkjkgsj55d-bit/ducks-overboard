@@ -145,6 +145,22 @@ advance(.8);moving(bush);check(floor.CFrame==auth[floor].cf,"generic Sway moved 
 local replacement=makePlant(nested,false,4);advance(.8);moving(replacement)
 replacement:Destroy();advance(.8)
 check(replacement.Parent==nil,"destroyed leaf reappeared");auth[replacement]=nil
+-- A standalone tagged cosmetic can become a real physical/query support
+-- before it is removed. It must be dropped without stalling unrelated palms.
+local guarded=makePlant(nested,false,5);guarded:SetAttribute("Sway",2)
+advance(.7);moving(guarded)
+guarded.CanCollide,guarded.CanQuery,guarded.CanTouch=true,true,true
+local locked=guarded.CFrame
+auth[guarded]={cf=locked,collide=true,query=true,touch=true}
+advance(.7)
+check(guarded.CFrame==locked,"newly authoritative support moved")
+moving(frond)
+-- When the part becomes decorative again, the newly authored rest is used.
+guarded.CanCollide,guarded.CanQuery,guarded.CanTouch=false,false,false
+guarded.CFrame=CFrame.new(31,12,30)
+auth[guarded]={cf=guarded.CFrame,collide=false,query=false,touch=false}
+advance(.7);moving(guarded)
+
 -- Zone leave must immediately restore authored transforms and destroy
 -- the actual sound cohort, not merely mute loops still running.
 for _,id in ipairs({"stormglass","embervault","aurora"}) do
