@@ -1,0 +1,289 @@
+diff --git a/src/client/AreaTitles.client.luau b/src/client/AreaTitles.client.luau
+index c9c0aa6..dcd6a42 100644
+--- a/src/client/AreaTitles.client.luau
++++ b/src/client/AreaTitles.client.luau
+@@ -45,6 +45,9 @@ local function hide()
+     hush()
+     if gui.Enabled then gui.Enabled=false end
+ end
++local function busy()
++    return Rail.blocked(player,pg) or (player:GetAttribute("DashLeg") or 0)>0 or player:GetAttribute("Storage")=="Loading"
++end
+ local function chime()
+     hush()
+     if player:GetAttribute("SoundOff")==true then return end
+@@ -53,12 +56,9 @@ local function chime()
+         s.SoundId,s.Volume,s.PlaybackSpeed="rbxasset://sounds/electronicpingshort.wav",.14,pitch*.75
+         s.Parent=gui
+         table.insert(pings,s)
+-        task.delay((i-1)*.12,function() if s.Parent and gui.Enabled and player:GetAttribute("SoundOff")~=true then s:Play() end end)
++        task.delay((i-1)*.12,function() if s.Parent and gui.Enabled and not busy() and player:GetAttribute("SoundOff")~=true then s:Play() end end)
+     end
+ end
+-local function busy()
+-    return Rail.blocked(player,pg) or (player:GetAttribute("DashLeg") or 0)>0 or player:GetAttribute("Storage")=="Loading"
+-end
+ local function book(zone)
+     local n,ids,paid=0,{},false
+     for z,id in string.gmatch(player:GetAttribute("Places") or "","([^:;]+):([^;]+)") do
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 1e4ece2..6821d2b 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -567,6 +567,7 @@ refreshJournal=function(force)
+ end
+ resize()
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
++player:GetAttributeChangedSignal("HasPet"):Connect(resize) -- the guide line moves up for the skill card
+ 
+ local function play(name,pitch,volume,spatial)
+     if muted then return end
+diff --git a/src/client/Meadow.client.luau b/src/client/Meadow.client.luau
+index 3ed6971..b2fc56d 100644
+--- a/src/client/Meadow.client.luau
++++ b/src/client/Meadow.client.luau
+@@ -43,10 +43,11 @@ local plan={
+ local notes={1,1.125,1.25,1.5,1.6667,2,2.25,2.5} -- a five note scale: any order sounds sweet
+ local looks={
+     blue={roofs={"5B8DEF","8E6BE8","3FB6C9"},caps={"7C6BF0","4C9CF0","E06BB8"},bells={"6E9BFF","B98CFF","FF9CC8","8FE3F0"}},
+-    coral={sand={"F7A58C","F5C56E","F294A6"},caps={"FF8F7A","FFB3C7","FF9F5C"},bells={"FF7F8F","FFB45C","FF9CD0","FFE08A"}},
+-    sunken={sand={"7FD0BE","A3ACE6","EBC26C"},caps={"8E7BF0","4FC3D9","5F9BF5"},bells={"7FD8E8","B79BFF","6FE0B0","FFE08A"}},
++    coral={wash={"FBD08C","F5937F","F9B3B0"},sand={"F7A58C","F5C56E","F294A6"},caps={"FF8F7A","FFB3C7","FF9F5C"},bells={"FF7F8F","FFB45C","FF9CD0","FFE08A"}},
++    sunken={wash={"86D3C0","F3D98E","A9B6EE"},sand={"7FD0BE","A3ACE6","EBC26C"},caps={"8E7BF0","4FC3D9","5F9BF5"},bells={"7FD8E8","B79BFF","6FE0B0","FFE08A"}},
+     honey={roofs={"FF7A59","FFB52E","F0608A"},caps={"F0523F","FF9A2E","E8568F"},bells={"FFC93C","FF8F5C","FF7FA8","FFF08A"}},
+ }
++local washes={{50,60,40},{92,62,38,true},{60,102,40,true},{112,26,30},{26,112,30}} -- x, z, width, starfish
+ local fields={}
+ local function build(cell,index,onReef)
+     local look=if onReef then (if cell.x<0 then looks.coral else looks.sunken) elseif cell.x<0 then looks.blue else looks.honey
+@@ -74,6 +75,17 @@ local function build(cell,index,onReef)
+     if not onReef then for sx=-1,1,2 do for sz=-1,1,2 do
+         still(hex(if sx==sz then "86D56E" else "7BCB66"),V(43.4,.03,38.4),C(cell.x+sx*27.4,6.145,cell.z+sz*24.8),nil,grassy)
+     end end end
++    -- Big soft washes of color between the reef patches, flat under the paths, with a starfish on some of them.
++    if onReef then for sx=-1,1,2 do for sz=-1,1,2 do for i,w in ipairs(washes) do
++        local x,z=cell.x+sx*w[1],cell.z+sz*w[2]
++        still(hex(look.wash[(i+index+(if sx==sz then 0 else 1))%3+1]),V(.03,w[3],w[3]),C(x,6.085,z)*up,"rod",Enum.Material.Sand)
++        if w[4] then
++            local tint=hex(look.bells[(i+sx+sz+index)%#look.bells+1])
++            local turn=i*1.7+sx+sz*2
++            for arm=0,4 do still(tint,V(1.5,.6,3.6),C(x,6.25,z)*A(0,turn+arm*pi*.4,0)*C(0,0,-1.6),"ball",nil,f.extra) end
++            still(tint:Lerp(white,.35),V(1.9,.8,1.9),C(x,6.3,z),"ball",nil,f.extra)
++        end
++    end end end end
+     local count={}
+     for _,item in ipairs(if onReef then Map.RescueCells.Reef else plan) do
+         local kind,x,z=item[1],cell.x+item[2]*flip,cell.z+item[3]
+diff --git a/src/client/SignSize.client.luau b/src/client/SignSize.client.luau
+new file mode 100644
+index 0000000..7fb3ed6
+--- /dev/null
++++ b/src/client/SignSize.client.luau
+@@ -0,0 +1,46 @@
++-- Big signs are sized in studs, so walking under one used to cover the screen. From here in, each keeps the size
++-- it has on screen at that distance. Looks only: it changes nothing but the size, and gives it back when removed.
++local Run=game:GetService("RunService")
++local Near,Look,Smallest=46,90,.04
++local signs={} -- every sign by its gui, with its full size
++local root=workspace:WaitForChild("MapExpansionPreview",30)
++if not root then return end
++local links={}
++local function add(gui)
++    if gui:IsA("BillboardGui") and gui.Name=="Wayfinding" and not signs[gui] then
++        signs[gui]={x=gui.Size.X.Scale,y=gui.Size.Y.Scale,k=1}
++    end
++end
++table.insert(links,root.DescendantAdded:Connect(add))
++table.insert(links,root.DescendantRemoving:Connect(function(gui) signs[gui]=nil end))
++for _,gui in ipairs(root:GetDescendants()) do add(gui) end
++local close,due={},0
++table.insert(links,Run.RenderStepped:Connect(function(dt)
++    local camera=workspace.CurrentCamera
++    if not camera then return end
++    local from,ahead=camera.CFrame.Position,camera.CFrame.LookVector
++    due-=dt
++    if due<=0 then -- only a few are ever near, so the rest are looked at four times a second
++        due=.25
++        table.clear(close)
++        for gui,s in pairs(signs) do
++            local anchor=gui.Parent
++            if anchor and anchor:IsA("BasePart") and ((anchor.Position-from).Magnitude<Look or s.k~=1) then table.insert(close,gui) end
++        end
++    end
++    for _,gui in ipairs(close) do
++        local s,anchor=signs[gui],gui.Parent
++        if s and anchor then
++            -- How big it looks depends on how far ahead it is, not on how far to the side.
++            local k=math.clamp((anchor.Position-from):Dot(ahead)/Near,Smallest,1)
++            if math.abs(k-s.k)>.004 or (k==1 and s.k~=1) then
++                s.k=k
++                gui.Size=UDim2.fromScale(s.x*k,s.y*k)
++            end
++        end
++    end
++end))
++script.Destroying:Connect(function()
++    for _,l in ipairs(links) do l:Disconnect() end
++    for gui,s in pairs(signs) do if gui.Parent then gui.Size=UDim2.fromScale(s.x,s.y) end end
++end)
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 5b2d9bc..5e7359e 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -537,7 +537,7 @@ end
+ -- Too long in cold water: the ducks swim off, but you climb out where you fell in.
+ local function soaked(player,p,root,human,t,current)
+     if not settle(player,p,root,human,t,current,t) then return remoteFail(player,p,root,human,t,current,"Splash") end
+-    local lost=R.release(p,All,t,false)
++    local lost=R.release(p,All,t,false,R.SwimBack)
+     sync(player,p)
+     Net.Feedback:FireClient(player,"Splash",lost)
+ end
+@@ -1034,7 +1034,7 @@ local function update(player,p,t,frameDt)
+             else
+                 human.Health=human.MaxHealth
+                 if settle(player,p,root,human,t,"starter",t) then
+-                    value=R.release(p,All,t,false)
++                    value=R.release(p,All,t,false,R.SwimBack)
+                     signal(player,p,"Splash")
+                     sync(player,p)
+                     Net.Feedback:FireClient(player,"Splash",value)
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index 324d3c7..84b3e7c 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -40,14 +40,12 @@ end
+ local function board(parent,name,x,y,z,w,h,d,tint,solid,material)
+     return part(parent,name,V(x,y,z),V(w,h,d),tint,solid,material)
+ end
+-local function sign(parent,x,y,z,title,subtitle,tint,range)
++local function sign(parent,x,y,z,title,subtitle,tint,range,width)
+     local anchor=board(parent,"Sign anchor",x,y,z,.2,.2,.2,"17344A",false)
+     anchor.Transparency=1
+     local gui=make(anchor,"BillboardGui",{
+         -- Sized in studs like a real sign, so signs shrink with distance instead of piling up on each other.
+-        Name="Wayfinding",Size=UDim2.fromScale(21,5.4),MaxDistance=range or 90,
+-        -- Up close it stops growing, so walking under a sign never covers the screen.
+-        DistanceLowerLimit=42,
++        Name="Wayfinding",Size=UDim2.fromScale(width or 21,(width or 21)*5.4/21),MaxDistance=range or 90,
+         AlwaysOnTop=false,StudsOffsetWorldSpace=V(0,0,0),
+     })
+     local box=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromHex("142B42"),
+@@ -259,7 +257,7 @@ for _,s in ipairs({-1,1}) do
+     disc(starterLink,"Promenade column lantern",x,18.8,L.startZ+3,1.1,1.7,"FFE5A4",false,Enum.Material.Neon)
+ end
+ beam(starterLink,"Promenade arch beam",V(-9.7,18,L.startZ+3),V(9.7,18,L.startZ+3),1.2,"2CA9AC",Enum.Material.Wood,1.9)
+-sign(starterLink,0,23,L.startZ+3,"WALK TO OUTER HARBOR","Free boardwalk / bank flock first","FFE3A6",135)
++sign(starterLink,0,23,L.startZ+3,"WALK TO OUTER HARBOR","Free boardwalk / bank flock first","FFE3A6",135,14)
+ sign(outerLink,0,15,L.seamZ+15,"LINKED HARBOR / CORAL WATCH","Continue to exchange / bank before returning","FFE3A6",60)
+ sign(outerLink,0,14,L.endZ-2,"STARTER HARBOR BOARDWALK","Walk back north / bank flock first","FFE3A6",40)
+ -- The lit posts mark the way south. The sign itself is on the arch, so the two never cover each other.
+@@ -281,7 +279,7 @@ local function ferry(name,x,z)
+         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
+     end
+     disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFCC55",false,Enum.Material.Neon)
+-    sign(boat,x,11,z,"FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / bank first" else "Starter Harbor / free / bank first", "FFCC55",72)
++    -- No sign of its own: the one on the ferry's arch already says where it goes.
+ end
+ ferry("Starter Outer Harbor Ferry Boat",-29,101)
+ ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
+@@ -334,8 +332,8 @@ for _,gate in ipairs(M.Gates) do
+         else "Free travel / bank first"
+     -- The ferry stands beside the boardwalk arch, so its sign hangs lower and to the side.
+     local ferry=gate.title:find("FERRY")~=nil
+-    sign(g,gate.x-(if ferry then 12 else 0),if ferry then 15 else 6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
+-        requirement,tint,100)
++    sign(g,gate.x-(if ferry then 11 else 0),if ferry then 14 else 6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
++        requirement,tint,100,if ferry then 14 else nil)
+ end
+ root:SetAttribute("GeometryParts",pieces)
+ print("[Ducks] Linked harbor geometry ready",pieces,"parts; authority binds separately")
+diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
+index 9453249..598254e 100644
+--- a/src/shared/Rescue.luau
++++ b/src/shared/Rescue.luau
+@@ -47,12 +47,13 @@ function R.refillFor(c,active)
+     local reduction=if active==1 then 0 elseif active==2 then 2 elseif active<=4 then 3.5 else 4
+     return math.max(3,c.Refill-reduction)
+ end
+-function R.release(p,c,t,success)
++-- wait: seconds before lost ducks can be caught again, so the nearest one is not back at once.
++function R.release(p,c,t,success,wait)
+     local n=#p.flock
+     local refill=p.refillSeconds
+     if type(refill)~="number" or refill~=refill or refill<3 or refill>c.Refill then refill=c.Refill end
+     for _,id in ipairs(p.flock) do
+-        p.taken[id]=if success then t+refill else nil
++        p.taken[id]=if success then t+refill elseif wait then t+wait else nil
+         if success then
+             p.seen[c.Spots[id].kind]=true
+             if p.carriedGold[id] then p.gold[c.Spots[id].kind]=true end
+diff --git a/tools/sim/calm_hud.luau b/tools/sim/calm_hud.luau
+index e4b73fd..9588adc 100644
+--- a/tools/sim/calm_hud.luau
++++ b/tools/sim/calm_hud.luau
+@@ -20,7 +20,7 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     local function says(want) go(4,0,0) check(coach.Visible and string.find(coach.Line.Text,want,1,true),"guide says "..coach.Line.Text.." not "..want) end
+     p:SetAttribute("Flock","3") says("Bring it to the glowing ring")
+     p:SetAttribute("Flock","") p:SetAttribute("Saved",1) p:SetAttribute("HasPet",false) p:SetAttribute("PetTokens",500) says("hatch your first pet") check(p:GetAttribute("LocalNewcomer")==true,"extra buttons show before the first pet")
+-    p:SetAttribute("HasPet",true) says("You know the way") check(p:GetAttribute("LocalNewcomer")==false,"extra buttons stay hidden after the first pet") go(200,0,0) check(not coach.Visible,"the guide never leaves")
++    p:SetAttribute("HasPet",true) says("You know the way") check(-coach.Position.Y.Offset>=(if H<430 then 60 else 80),"the guide hides behind the skill card: "..coach.Position.Y.Offset) check(p:GetAttribute("LocalNewcomer")==false,"extra buttons stay hidden after the first pet") go(200,0,0) check(not coach.Visible,"the guide never leaves")
+     p:SetAttribute("Saved",was.Saved) p:SetAttribute("Flock",was.Flock) go(10,0,0) check(not coach.Visible,"the guide came back")
+     fold.Activated:Fire() go(4,0,0)
+     check(mini.Visible and not top.Visible,"panel did not shrink") check(mini.Size.X.Offset<=W and mini.Size.Y.Offset>=44,"small panel size")
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 570b15f..6bd5438 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -168,9 +168,11 @@ function place(zone,x,z) -- walk there in accepted steps from the current spot a
+ local function swim(zone,x,z,out,dx,speed)
+  if zone=="starter" then place(zone,x,z) else place(zone,x,z) end wait(.3)
+  for _=1,300 do if quiet(zone,x,z) then break end step(1/30) end
++ local st=dockRoster[p] if zone=="outer" then st.flock,st.taken[7]={7},math.huge end
+  local px=x for i=1,14 do px+=dx*speed/30 r.CFrame=CFrame.new(px,9-math.min(4.2,i*.5),z+(out-z)*i/14) step(1/30) end
+  for _=1,10*30 do local was=px px+=dx*speed/30 r.CFrame=CFrame.new(px,4.8,out) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,0) step(1/30) if r.Position.Y>8 then break end end
+  expect(r.Position.Y>8 and near(x,z,14),"swimming "..math.floor(math.abs(px-x)).." studs from "..x..","..z.." in "..zone.." put the player at "..at())
++ if zone=="outer" then local w=st.taken[7] expect(#st.flock==0 and w~=nil and w<math.huge,"a duck lost in the water can rejoin at once: "..tostring(w)) end
+ end
+ swim("starter",M.Hub.spawn.x-40,-170,-184,-1,16)
+ bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starter edges" or nil
+diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
+index 95e8d2d..fa0b001 100644
+--- a/tools/sim/map_expansion.luau
++++ b/tools/sim/map_expansion.luau
+@@ -119,7 +119,7 @@ for _,cell in ipairs(P.RescueCells.OuterCells) do
+     check(rim and rim.Position.X==cell.x and rim.Position.Z==cell.z and rim.Size.Y==36 and rim.Size.Z==36 and not rim.CanCollide,"local bank visual receipt perimeter")
+ end
+ check(textCount(root,"Coastal landmark")==26 and textCount(root,"Rescue route / bank your flock")==13,"all island route/shelter signs")
+-check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
++check(textCount(root,"OUTER HARBOR FERRY")==1 and textCount(root,"STARTER HARBOR FERRY")==1 and textCount(root,"FERRY")==0,"one sign per ferry")
+ check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"400 physical / level 10 / jump 4 / 3 certificates / prestige 1")==1,"earned signage, no false locked title")
+ for _,d in ipairs(root:GetDescendants()) do
+     if d:IsA("TextLabel") then check(not string.find(string.lower(d.Text),"preview",1,true) and not string.find(string.lower(d.Text),"future wave bypass",1,true),"no stale preview or fake shelter protection") end
+diff --git a/tools/sim/sign_size.luau b/tools/sim/sign_size.luau
+new file mode 100644
+index 0000000..3bf8e5b
+--- /dev/null
++++ b/tools/sim/sign_size.luau
+@@ -0,0 +1,21 @@
++-- Signs look the same size from 46 studs in, whichever way you walk past, and get their own size back.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++local root=make("Folder") root.Name="MapExpansionPreview" root.Parent=workspace
++local function sign(x,z) local a=make("Part") a.Size=Vector3.new(.2,.2,.2) a.CFrame=CFrame.new(x,14,z) a.Parent=root local g=make("BillboardGui") g.Name="Wayfinding" g.Size=UDim2.fromScale(21,5.4) g.Parent=a return g end
++local g,far=sign(0,0),sign(0,-900)
++local p=addPlayer("P",1366,768,2)
++local cam=workspace.CurrentCamera or make("Camera") workspace.CurrentCamera=cam
++local script=runScript("SignSize",{player=p})
++local late=sign(30,0)
++local function look(z,dir) cam.CFrame=CFrame.lookAt(Vector3.new(0,12,z),Vector3.new(0,12,z+dir)) for _=1,12 do step(1/30) end end
++for _,dir in ipairs({-1,1}) do
++    for z=80,1,-3 do look(-dir*z,dir)
++        for _,s in ipairs({g,late}) do check(s.Size.X.Scale/z<=21/46+.02,("covers the screen at %d studs: %.1f"):format(z,s.Size.X.Scale)) check(math.abs(s.Size.X.Scale/s.Size.Y.Scale-21/5.4)<.01,"squashed") end
++        if z>=47 then check(g.Size.X.Scale==21,"small from afar at "..z.." "..g.Size.X.Scale) end
++    end
++    look(dir*20,dir) check(g.Size.X.Scale<1,"big behind the camera")
++end
++check(far.Size.X.Scale==21,"a far sign changed") look(80,-1) check(g.Size.X.Scale==21,"size not given back")
++look(10,-1) script.Destroying:Fire() check(g.Size.X.Scale==21 and late.Size.X.Scale==21,"left small when removed")
++print("PASS sign size")
