@@ -60,7 +60,15 @@ function M.render(c,card,label,action)
  local focus=action(top,if g.narrow then 12 else w-156,if g.narrow then 59 else 15,if g.narrow then w-24 else 144,44,"WARDROBE BACK","RouteBack",true,function() c.select("Shop") end)
  -- Original nautical three-segment enamel band; count also stated in text.
  local segment=math.floor((w-34)/3)
- for i=1,3 do c.stripe(top,12+(i-1)*(segment+5),if g.narrow then 105 else 73,segment,5,if i<=e.permitChainCount then c.mint else c.mid) end
+ for i=1,3 do
+  local band=c.stripe(top,12+(i-1)*(segment+5),if g.narrow then 105 else 73,segment,5,if i<=e.permitChainCount then c.mint else c.mid)
+  if c.harborTheme then
+   local T=c.harborTheme
+   band.BackgroundColor3=Color3.fromHex("FFFFFF")
+   T.gradient(band,if i<=e.permitChainCount then T.Palette.gems else "718697",if i<=e.permitChainCount then "2273A5" else "3C5265",90)
+   T.rim(band,T.Palette.ink,1)
+  end
+ end
  if not e.routeCertificatesAvailable then
   local offline=card(68,c.muted)
   label(offline,12,5,w-24,56,"Certificates currently unavailable. No purchase possible. Reopen to refresh server state.",13,c.cream,false)
