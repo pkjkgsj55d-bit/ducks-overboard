@@ -47,7 +47,12 @@ local function release(e,object)
     if not v then return end
     e.original[object]=nil
     -- Do not overwrite a concurrent independent local effect.
-    if object.Parent and object[v.key]==v.hidden then object[v.key]=v.was end
+    -- Deferred ancestry signals can arrive after Parent becomes nil. A
+    -- streamed/detached live object still needs its original value on reentry.
+    -- A destroyed wrapper may reject property access; the record is already gone.
+    pcall(function()
+        if object[v.key]==v.hidden then object[v.key]=v.was end
+    end)
 end
 local function forget(group,e)
     if e.added then e.added:Disconnect() end
@@ -59,11 +64,13 @@ local function forget(group,e)
     entries[group]=nil
 end
 local function hide(group)
-    local e={original=setmetatable({},{__mode="k"})}
+    -- Keep wrappers until their removal or group teardown. Weak keys can lose
+    -- the original alpha while the native world retains its hidden modifier.
+    local e={original={}}
     entries[group]=e
     for _,object in ipairs(group:GetDescendants()) do conceal(e,object) end
     e.added=group.DescendantAdded:Connect(function(object)
-        if entries[group]==e then
+        if entries[group]==e and object:IsDescendantOf(group) then
             conceal(e,object)
             -- A fully built subtree may be parented all at once.
             for _,child in ipairs(object:GetDescendants()) do conceal(e,child) end
