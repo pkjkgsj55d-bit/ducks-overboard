@@ -17,6 +17,7 @@ function C.card(o,accent)
     if o:IsA("TextLabel") or o:IsA("TextButton") then o.BackgroundColor3=hex("203F56")
     else R.gradient(o,"30566C","152B43",90) end
     local edge=R.rim(o,R.Palette.ink,3)
+    edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
     local lip=R.shape(o,.035,.04,.93,.075,accent or R.Palette.spray,.5)
     lip.Name="ActivityHighlight"
     return edge

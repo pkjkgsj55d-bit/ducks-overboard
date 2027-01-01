@@ -15,6 +15,8 @@ if not TOUCH then
         if v:IsA("TextLabel") and v.Text=="Shift to sprint  /  Ctrl for shift lock" and v.Visible then shown=v end
     end
     assert(shown,"first physical bank keyboard reminder not visible with exact readable copy")
+    local edge=shown:FindFirstChildOfClass("UIStroke")
+    assert(edge and edge.ApplyStrokeMode==Enum.ApplyStrokeMode.Border and shown.TextStrokeTransparency<1,"keyboard reminder distinct card/text outline")
 end
 calm()
 for i=1,60 do step(1/30) end calm()
