@@ -1,0 +1,126 @@
+diff --git a/src/client/DuckLove.luau b/src/client/DuckLove.luau
+index e77dfc3..71d7aca 100644
+--- a/src/client/DuckLove.luau
++++ b/src/client/DuckLove.luau
+@@ -8,7 +8,7 @@ local Most,Hop,Say=24,.6,1.5
+ local lines={"%s loves that!","%s says quack!","%s is so happy!","%s wants more!"}
+ function M.start(player)
+     local love={at={},name={},n=0}
+-    local last,links={},{}
++    local last,who,links={},{},{}
+     local told,hinted,clock,count=-9,false,0,0
+     local seat=Instance.new("Part")
+     seat.Name="Duck words"
+@@ -33,13 +33,13 @@ function M.start(player)
+     end
+     local function pet(i)
+         if last[i] and clock-last[i]<Hop+.1 and clock>=last[i] then return end
+-        last[i]=clock
++        last[i],who[i]=clock,love.name[i]
+         hinted=true
+         count+=1
+         say(i,lines[(count-1)%#lines+1]:format(love.name[i] or "Your duck"))
+         local pitch=.72+(i%5)*.07
+         chirp(seat,pitch,.35)
+-        task.delay(.13,function() if seat.Parent then chirp(seat,pitch*1.18,.3) end end)
++        task.delay(.13,function() if seat.Parent and i<=love.n then chirp(seat,pitch*1.18,.3) end end)
+     end
+     for i=1,Most do
+         table.insert(links,Tap.world(45,function()
+@@ -54,12 +54,14 @@ function M.start(player)
+     end
+     function love.update(t,rested)
+         clock=t
+-        for i in pairs(last) do if i>love.n then last[i]=nil end end
++        -- A duck that left, or another one in its place, doesn't finish the hop.
++        for i in pairs(last) do if i>love.n or love.name[i]~=who[i] then last[i]=nil if speaker==i then speaker=0 end end end
+         -- Told once per visit, when you have stood still for a moment with a duck beside you.
+         if not hinted and love.n>0 and rested>3 and player:GetAttribute("LocalPetPanelOpen")~=true then hinted=true say(1,"Tap me!") end
+         local on=speaker>0 and speaker<=love.n and t-told<(if words.Text=="Tap me!" then 4 else Say) and t>=told and love.at[speaker]~=nil
+         if board.Enabled~=on then board.Enabled=on end
+-        if on then seat.CFrame=CFrame.new(love.at[speaker]+V(0,3,0)) end
++        -- The first duck also carries the count.
++        if on then seat.CFrame=CFrame.new(love.at[speaker]+V(0,if speaker==1 and love.n>1 then 4.3 else 3,0)) end
+         if not seat.Parent then seat.Parent=workspace end
+     end
+     function love.stop()
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 2d9d2a0..0e6ba70 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -793,7 +793,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         -- the old starter pier envelope. Client presentation only.
+         local onDeck=if map then map.onWalkable(userZone,point.X,point.Z)
+             elseif userZone=="starter" then config.onPath(along,side) else true
+-        local lift = if onDeck then 0 else config.Sea-floorY-0.1
++        local lift = if onDeck then 0 else config.Sea-floorY-0.45 -- sits in the water, not on top of it
+         if crest and side <= 19 then
+             lift += math.max(0, 1-((along-crest)/7)^2)*3.82
+         end
+diff --git a/src/client/Tap.luau b/src/client/Tap.luau
+index b671ea7..1f6aa59 100644
+--- a/src/client/Tap.luau
++++ b/src/client/Tap.luau
+@@ -27,14 +27,17 @@ end
+ -- One press reaches one thing: the nearest under the pointer. In a group that stands close together, it is the one
+ -- you pointed at best.
+ local function press(p,taken)
+-    local best,near,off=nil,math.huge,math.huge
++    local best,near=nil,math.huge
++    local groups={}
+     for _,q in ipairs(targets) do
+         local along,miss=reachable(p,q)
+-        if along then
+-            local together=best and q.group and best.group==q.group
+-            if if together then miss<off else along<near then best,near,off=q,along,miss end
+-        end
++        if along and q.group then
++            local g=groups[q.group]
++            if not g or miss<g.miss then groups[q.group]={q=q,along=along,miss=miss} end
++        elseif along and along<near then best,near=q,along end
+     end
++    -- Each group sends its best one, and only then does the nearest win, so the order they were made in never matters.
++    for _,g in pairs(groups) do if g.along<near then best,near=g.q,g.along end end
+     if not best then return end
+     if taken then
+         if Run:IsStudio() then print("[Ducks] a tap in the world was taken by a menu or Roblox") end
+diff --git a/tools/sim/duck_love.luau b/tools/sim/duck_love.luau
+index 22301a9..cf9212a 100644
+--- a/tools/sim/duck_love.luau
++++ b/tools/sim/duck_love.luau
+@@ -16,7 +16,7 @@ local mine=ducks() need(#mine==3,"three ducks, saw "..#mine)
+ local seat=workspace:FindFirstChild("Duck words") local board=seat.Words
+ -- The hint comes once, after standing still, and not before.
+ go(0,z,20) need(not board.Enabled,"words too early")
+-go(0,z,120) need(board.Enabled and board.Say.Text=="Tap me!","no hint")
++go(0,z,120) need(board.Enabled and board.Say.Text=="Tap me!","no hint") need(seat.Position.Y-workspace["Flock badge"].Position.Y>1.8,"the hint sits on the count")
+ go(0,z,180) need(not board.Enabled,"the hint stays up")
+ go(0,z,200) need(not board.Enabled,"the hint came back")
+ local sounds=0 local old=methods.Destroy function methods.Destroy(s) if s.ClassName=="Sound" and s.PlayOnRemove and s.Parent==seat then sounds+=1 end return old(s) end
+@@ -36,6 +36,8 @@ go(0,z,90) need(not board.Enabled,"words stay up")
+ sounds=0 tap(eye(1),true) tap(Vector3.new(40,9,40)) go(0,z,10) need(not board.Enabled and sounds==0,"a menu tap or an empty spot reached a duck")
+ p:SetAttribute("SoundOff",true) tap(eye(2)) go(0,z,10) need(board.Enabled and sounds==0,"sound while sound is off") p:SetAttribute("SoundOff",false)
+ need(p:GetAttribute("PetTokens")==tokens and p:GetAttribute("Flock")==flock,"petting changed the game")
++-- Another duck in its place doesn't finish the hop, or wear its words.
++go(0,z,80) tap(eye(1)) go(0,z,4) need(board.Enabled,"no words") held="6,2,3" go(0,z,2) need(not board.Enabled,"words of a duck that left") mine=ducks() need(rise(1)<.6,"hop of a duck that left") held="1,2,3" go(0,z,80) mine=ducks()
+ -- Banked or lost: nothing left to tap, and no words hanging in the air.
+ go(0,z,80) local at=eye(1) tap(at) held="" go(0,z,3) need(not board.Enabled,"words without a duck") tap(at) go(0,z,5) need(not board.Enabled,"tapped a duck that is gone")
+ held="1,2,3" go(0,z,60) p:SetAttribute("LowFX",true) go(0,z,60) mine=ducks() tap(eye(1)) need(rise(1)<.1,"hops in light effects") need(board.Enabled,"no words in light effects")
+diff --git a/tools/sim/tap.luau b/tools/sim/tap.luau
+index 1c71683..102f4c7 100644
+--- a/tools/sim/tap.luau
++++ b/tools/sim/tap.luau
+@@ -17,4 +17,13 @@ click() check(a==0 and b==1,"one press reached "..(a+b)) click(true) check(b==1,
+ there=false click() check(a==1,"the far one is hidden by one that is gone") wall=true click() check(a==1,"tapped through a wall") wall=false
+ p.Character.HumanoidRootPart.CFrame=CFrame.new(0,9,50) click() check(a==1,"tapped from too far away") p.Character.HumanoidRootPart.CFrame=CFrame.new(0,9,0)
+ offB() click() check(a==2,"lost after another one left") offA() offA() click() check(a==2 and #UIS.InputBegan.list==before,"still listening")
++-- A close group answers with the one pointed at best, then the nearest thing wins, whatever order they were made in.
++local kinds={front={Vector3.new(1.5,10,-5)},aimed={Vector3.new(0,10,-7)},other={Vector3.new(0,10,-6)}}
++for _,order in ipairs({{"front","aimed","other"},{"front","other","aimed"},{"aimed","front","other"},{"aimed","other","front"},{"other","front","aimed"},{"other","aimed","front"}}) do
++    for _,z in ipairs({-6,-20}) do
++        local hit,offs="",{} for _,k in ipairs(order) do local at=if k=="other" then Vector3.new(0,10,z) else kinds[k][1] table.insert(offs,Tap.world(60,function() return at,2 end,function() hit..=k end,if k~="other" then "flock" else nil)) end
++        click() for _,off in ipairs(offs) do off() end
++        check(hit==(if z==-6 then "other" else "aimed"),table.concat(order," ").." gave "..hit)
++    end
++end
+ print("PASS tap")
