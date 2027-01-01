@@ -27,6 +27,14 @@ local Weather=require(Shared:WaitForChild("WorldEvents"))
 local Expedition=require(script.Parent:WaitForChild("ExpeditionUi"))
 local Shop=require(script.Parent:WaitForChild("ExpeditionShopUi"))
 local Route=require(script.Parent:WaitForChild("ExpeditionRouteUi"))
+local EggPrompts=require(script.Parent:WaitForChild("PetEggPromptLifecycle"))
+local stopped=false
+local connections={}
+local function listen(signal,callback)
+    local c=signal:Connect(function(...) if not stopped then callback(...) end end)
+    table.insert(connections,c)
+    return c
+end
 -- Original marine expedition visual system. One style, rarity accents used sparingly.
 local hex=Color3.fromHex
 local ink,mid,cream,gold,mint,red=hex("091722"),hex("153442"),hex("FFF4D7"),hex("EBC27A"),hex("8CE8DA"),hex("FF8E81")
@@ -56,6 +64,7 @@ local function text(parent,x,y,w,h,str,size,color,left,font)
 end
 local activeTweens=setmetatable({},{__mode="k"})
 local function ease(target,time,props,style)
+    if stopped then return end
     local previous=activeTweens[target]
     if previous then activeTweens[target]=nil; previous.tween:Cancel() end
     if player:GetAttribute("LowFX") then for k,v in pairs(props) do target[k]=v end; return end
@@ -277,6 +286,7 @@ local function announce(str)
     end
 end
 local function send(action,...)
+    if stopped then return false end
     local t=os.clock()
     if t-lastSend<.16 then return false end
     lastSend=t
@@ -826,7 +836,7 @@ local function toggle(forceOpen)
     end
 end
 player:SetAttribute("LocalPetPanelOpen",false)
-player:GetAttributeChangedSignal("LocalRescueJournalOpen"):Connect(function()
+listen(player:GetAttributeChangedSignal("LocalRescueJournalOpen"),function()
     if player:GetAttribute("LocalRescueJournalOpen") then
         if panel.Visible then closePanel() end
         if reveal.Visible and clearReveal then clearReveal() end
@@ -843,34 +853,14 @@ collectionTab.Activated:Connect(function() setTab("Collection") end)
 teamTab.Activated:Connect(function() setTab("Team") end)
 expeditionTab.Activated:Connect(function() setTab("Expedition") end)
 previewTab.Activated:Connect(function() if Run:IsStudio() then setTab("Preview") end end)
-task.spawn(function()
-    local holder=workspace:WaitForChild("PetEggs",15)
-    if not holder then return end
-    for i,egg in ipairs(Catalog.Eggs) do
-        local shell=holder:WaitForChild(egg.name,10)
-        if shell and shell:IsA("BasePart") then
-            local prompt=make(shell,"ProximityPrompt",{Enabled=false,Name="InspectEggClient",ActionText="Inspect odds",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=15,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
-            -- Do not draw a duplicate floating plaque behind the focused prompt.
-            local plaque=shell:FindFirstChild("Egg plaque")
-            local function promptVisible(shown)
-                if plaque and plaque:IsA("BillboardGui") then
-                    plaque:SetAttribute("LocalPromptShown",shown)
-                    plaque.Enabled=not (shown or plaque:GetAttribute("LocalHatching")==true)
-                end
-            end
-            local function syncPrompt() prompt.Enabled=(player:GetAttribute("Saved") or 0)>0 or player:GetAttribute("HasPet")==true end
-            player:GetAttributeChangedSignal("Saved"):Connect(syncPrompt)
-            player:GetAttributeChangedSignal("HasPet"):Connect(syncPrompt)
-            syncPrompt()
-            prompt.PromptShown:Connect(function() promptVisible(true) end)
-            prompt.PromptHidden:Connect(function() promptVisible(false) end)
-            prompt.Triggered:Connect(function()
-                if skip.Visible then return end
-                setTab("Eggs")
-                toggle(true)
-                if i>1 and (portrait or panelWidth<620) then task.defer(function() if panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end end) end
-            end)
-        end
+local stopEggPrompts=EggPrompts.bind(player,Catalog.Eggs,function(i)
+    if stopped or skip.Visible then return end
+    setTab("Eggs")
+    toggle(true)
+    if i>1 and (portrait or panelWidth<620) then
+        task.defer(function()
+            if not stopped and panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end
+        end)
     end
 end)
 unequip.Activated:Connect(function()
@@ -959,7 +949,7 @@ Context:BindAction("PetUndoRoute",function(_,phase)
     undoRoute()
     return Enum.ContextActionResult.Sink
 end,false,Enum.KeyCode.T,Enum.KeyCode.ButtonL2)
-Inputs.InputBegan:Connect(function(input,processed)
+listen(Inputs.InputBegan,function(input,processed)
     if processed or Inputs:GetFocusedTextBox() then return end
     if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
         if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
@@ -1086,8 +1076,9 @@ local function resize()
     if panel.Visible and (wasLandscape~=landscape or wasPortrait~=portrait or oldWidth~=panelWidth or oldCard~=shortCardHeight or oldBodyH~=collectionRoot.Size.Y.Offset) then refreshRows() end
 end
 resize()
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+listen(gui:GetPropertyChangedSignal("AbsoluteSize"),resize)
 local function follow(plr)
+    if stopped then return end
     local id=plr:GetAttribute("EquippedPet")
     Visuals.follow(plr,if Catalog.Pets[id] then id else nil,player:GetAttribute("LowFX")==true)
 end
@@ -1098,12 +1089,12 @@ local function watch(plr)
     follow(plr)
 end
 for _,plr in Players:GetPlayers() do watch(plr) end
-Players.PlayerAdded:Connect(watch)
-Players.PlayerRemoving:Connect(function(plr)
+listen(Players.PlayerAdded,watch)
+listen(Players.PlayerRemoving,function(plr)
     if watchers[plr] then watchers[plr]:Disconnect(); watchers[plr]=nil end
     Visuals.cleanup(plr)
 end)
-player:GetAttributeChangedSignal("LowFX"):Connect(function()
+listen(player:GetAttributeChangedSignal("LowFX"),function()
     fx.Text=if player:GetAttribute("LowFX") then "FX Light" else "FX Full"
     for target,record in pairs(activeTweens) do
         if player:GetAttribute("LowFX") then activeTweens[target]=nil; record.tween:Cancel(); if target.Parent then for k,v in pairs(record.props) do target[k]=v end end end
@@ -1111,7 +1102,7 @@ player:GetAttributeChangedSignal("LowFX"):Connect(function()
     if panel.Visible and tab=="Collection" then refreshHero() end
     for _,plr in Players:GetPlayers() do follow(plr) end
 end)
-player.CharacterRemoving:Connect(function() pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
+listen(player.CharacterRemoving,function() pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
 local function updateState(new)
     if type(new)~="table" then return end
     local old=state
@@ -1168,15 +1159,15 @@ local function updateState(new)
     -- Always visible, also on phones where the section title is hidden.
     expeditionBalance()
 end
-State.OnClientEvent:Connect(updateState)
+listen(State.OnClientEvent,updateState)
 for _,attr in ipairs({"JumpUnlockedStage","JumpAppliedStage"}) do
-    player:GetAttributeChangedSignal(attr):Connect(function()
+    listen(player:GetAttributeChangedSignal(attr),function()
         if panel.Visible and tab=="Expedition" and expeditionMode=="Routes" then
             local scroll=scroller.CanvasPosition; refreshRows(); scroller.CanvasPosition=scroll
         end
     end)
 end
-Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
+listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
     if not Catalog.Pets[id] or typeof(position)~="Vector3" then return end
     if event=="SkillCancel" then Visuals.cancelSkill(owner); return end
     if event=="PassivePulse" then Visuals.passive(id,position,extra,owner); return end
@@ -1200,7 +1191,7 @@ Effects.OnClientEvent:Connect(function(event,owner,id,position,extra)
             skipUntil=os.clock()+seconds+.15
             local seq=hatchSequence
             task.delay(math.max(0,seconds*.72),function()
-                if seq==hatchSequence and not skip.Visible then showPendingReveal() end
+                if not stopped and seq==hatchSequence and not skip.Visible then showPendingReveal() end
             end)
         end
     elseif event=="SkillStart" or event=="SkillMark" or event=="SkillRelease" or event=="SkillExpire" then
@@ -1382,9 +1373,26 @@ local function render()
         cast.Text="SKILL\n"..key
     end
 end
+local function teardown()
+    if stopped then return end
+    stopped=true;hatchSequence+=1;pendingReveal=nil
+    stopEggPrompts()
+    for _,c in ipairs(connections) do c:Disconnect() end
+    table.clear(connections)
+    for plr,c in pairs(watchers) do c:Disconnect();Visuals.cleanup(plr);watchers[plr]=nil end
+    Visuals.skip()
+    for target,record in pairs(activeTweens) do activeTweens[target]=nil;record.tween:Cancel() end
+    if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(gui) then GuiService.SelectedObject=nil end
+    clearRows();clearReveal()
+    player:SetAttribute("LocalPetPanelOpen",false)
+    Context:UnbindAction("PetCast");Context:UnbindAction("PetRouteCommit");Context:UnbindAction("PetUndoRoute")
+    if gui.Parent then gui:Destroy() end
+end
+script.Destroying:Connect(teardown)
+listen(gui.Destroying,teardown)
 setTab("Eggs")
 task.spawn(function()
-    while gui.Parent do
+    while not stopped and gui.Parent do
         render()
         if not received then Action:FireServer("State") end
         task.wait(if received then .08 else 1)
