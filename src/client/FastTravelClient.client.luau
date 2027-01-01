@@ -27,21 +27,41 @@ local function frame(parent,x,y,w,h,col,n)
     return round(make(parent,"Frame",{Position=U(x,y),Size=U(w,h),BackgroundColor3=col,BorderSizePixel=0}),n)
 end
 local function txt(parent,x,y,w,h,str,size,col,left)
+    local headline=size>=17
     return make(parent,"TextLabel",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=size,
-        TextColor3=col or cream,BackgroundTransparency=1,TextWrapped=true,Font=Enum.Font.GothamMedium,
+        TextColor3=col or cream,BackgroundTransparency=1,TextWrapped=true,Font=if headline then Enum.Font.FredokaOne else Enum.Font.GothamMedium,
+        TextStrokeColor3=hex(Rail.Palette.ink),TextStrokeTransparency=if headline then .16 else 1,
         TextXAlignment=if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center})
 end
 local function button(parent,x,y,w,h,str,col)
-    return round(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=14,
-        TextColor3=if col==mid then cream else ink,BackgroundColor3=col,BorderSizePixel=0,
-        TextWrapped=true,Font=Enum.Font.GothamBold,Selectable=true,AutoButtonColor=true}),9)
+    local launcher=parent:IsA("ScreenGui")
+    local b=round(make(parent,"TextButton",{Position=U(x,y),Size=U(w,h),Text=str,TextSize=14,
+        TextColor3=if launcher and col~=mid then ink else cream,BackgroundColor3=col,BorderSizePixel=0,
+        TextWrapped=true,Font=if launcher then Enum.Font.GothamBold else Enum.Font.FredokaOne,TextStrokeColor3=hex(Rail.Palette.ink),TextStrokeTransparency=if launcher then 1 else 0,
+        Selectable=true,AutoButtonColor=true}),9)
+    if not launcher then
+        local rim=Rail.rim(b,Rail.Palette.ink,2.5);rim.Name="HarborButtonRim";rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        local gloss=Rail.shape(b,.08,.06,.84,.10,"FFFFFF",.5);gloss.Name="HarborGloss";gloss.BackgroundTransparency=.42
+        Rail.gradient(gloss,"FFFFFF","B8C8DF",90)
+    end
+    return b
+end
+local function surface(o,major)
+    o.BackgroundColor3=Color3.new(1,1,1);Rail.gradient(o,"377A97","143047",112)
+    local rim=Rail.rim(o,Rail.Palette.ink,if major then 3 else 2);rim.Name="HarborSurfaceRim"
+    if major then
+        local header=Rail.shape(o,.025,.018,.95,.105,"FFFFFF",.22);header.Name="HarborHeaderBand"
+        Rail.gradient(header,"FF947B","CD3B50",90);Rail.rim(header,Rail.Palette.ink,1.5)
+        local coral=Rail.shape(o,.025,.006,.95,.024,Rail.Palette.coral,.45);coral.Name="HarborCoralRim"
+        local foam=Rail.shape(o,.035,.007,.93,.012,Rail.Palette.foam,.5);foam.Name="HarborFoamCap";Rail.rim(foam,Rail.Palette.spray,1)
+    end
 end
 local function setEnabled(b,on)
     b.Active=on
     b.Selectable=on
     b.AutoButtonColor=on
     b.BackgroundColor3=if on then gold else mid
-    b.TextColor3=if on then ink else cream
+    b.TextColor3=if on then cream else muted
 end
 local pg=player:WaitForChild("PlayerGui")
 local gui=make(pg,"ScreenGui",{Name="FastTravelGui",ResetOnSpawn=false,
@@ -53,8 +73,8 @@ local dim=make(gui,"Frame",{Name="FastTravelDim",Size=UDim2.fromScale(1,1),Backg
     BackgroundTransparency=.28,BorderSizePixel=0,Active=true,Visible=false})
 local panel=frame(gui,0,0,420,480,mid,16);panel.Name="FastTravelModal"
 panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5);panel.Active=true;panel.Visible=false
-make(panel,"UIStroke",{Color=gold,Transparency=.35,Thickness=1.5})
-local title=txt(panel,16,10,276,38,"FAST TRAVEL",23,gold,true)
+surface(panel,true)
+local title=txt(panel,16,10,276,38,"FAST TRAVEL",23,cream,true)
 local close=button(panel,350,8,46,44,"X",gold);close.Name="FastTravelClose";close.Modal=true
 local description=txt(panel,16,56,388,52,"Only travel to areas already unlocked through their portals. Free portals always stay available.",13,cream,true)
 local list=make(panel,"ScrollingFrame",{Name="Destinations",Position=U(12,116),Size=U(396,295),
@@ -132,7 +152,7 @@ local function render()
     local w=panel.Size.X.Offset
     local y=0
     local inner=w-29
-    local product=frame(list,0,y,inner,154,ink,10);product.Name="FastTravelPassCard"
+    local product=frame(list,0,y,inner,154,ink,10);product.Name="FastTravelPassCard";surface(product,false)
     table.insert(rows,product)
     txt(product,10,4,inner-20,31,"FAST TRAVEL PASS",17,gold,true)
     local copy=if state.practice then "Practice entitlement only. No purchases or Robux are available here."
@@ -149,7 +169,7 @@ local function render()
     buy.Activated:Connect(function() if purchasable then request("purchase") end end)
     y+=162
     for _,r in ipairs(state.destinations) do
-        local card=frame(list,0,y,inner,142,ink,10);card.Name="FastTravelDestination_"..r.id
+        local card=frame(list,0,y,inner,142,ink,10);card.Name="FastTravelDestination_"..r.id;surface(card,false)
         table.insert(rows,card)
         txt(card,10,5,inner-20,25,r.name,17,if r.unlocked then mint else muted,true)
         txt(card,10,30,inner-20,56,if r.current then "Current location" elseif r.unlocked then "Earned portal access" elseif r.reason~="" then r.reason else "Unlock its preceding portal first",12,cream,true)
@@ -162,7 +182,7 @@ local function render()
         y+=150
     end
     if #state.destinations==0 then
-        local empty=frame(list,0,y,inner,64,ink,10);table.insert(rows,empty)
+        local empty=frame(list,0,y,inner,64,ink,10);surface(empty,false);table.insert(rows,empty)
         txt(empty,10,4,inner-20,54,"Destination access is still loading. Refresh to try again.",12,muted,true)
         y+=72
     end
@@ -172,6 +192,7 @@ local function render()
         GuiService.SelectedObject=if focus and focus:IsA("TextButton") and focus.Selectable then focus else close
     end
     refresh.Active=not state.busy;refresh.Selectable=not state.busy
+    refresh.TextColor3=if state.busy then muted else cream;refresh.BackgroundColor3=if state.busy then mid else gold
     status.Text=if state.notice~="" then state.notice elseif state.busy then "Checking..." else "Bank your flock before travelling."
     normalVisibility()
 end

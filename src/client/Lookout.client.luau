@@ -170,7 +170,36 @@ local toastStripe=line(toast,7,5,3,22,gold)
 local notice=txt(toast,18,0,276,32,"",13,cream,true)
 toast.Visible=false
 local shade=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=hex("05101A"),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,Active=false})
+-- Only the journal family is restyled here. The objective/urgent HUD and
+-- peripheral rail retain their exact existing sizing and presentation priority.
+local function journalSurface(o,major)
+    o.BackgroundColor3=Color3.new(1,1,1)
+    local g=o:FindFirstChildOfClass("UIGradient")
+    if g then g.Color=ColorSequence.new(hex("377A97"),hex("143047"))
+    else Rail.gradient(o,"377A97","143047",110) end
+    local border=Rail.rim(o,Rail.Palette.ink,if major then 3 else 2);border.Name="HarborSurfaceRim"
+    if major then
+        local header=Rail.shape(o,.025,.018,.95,.105,"FFFFFF",.22);header.Name="HarborHeaderBand"
+        Rail.gradient(header,"FF947B","CD3B50",90);Rail.rim(header,Rail.Palette.ink,1.5)
+        local rim=Rail.shape(o,.025,.006,.95,.024,Rail.Palette.coral,.45);rim.Name="HarborCoralRim"
+        local foam=Rail.shape(o,.035,.007,.93,.012,Rail.Palette.foam,.5);foam.Name="HarborFoamCap"
+        Rail.rim(foam,Rail.Palette.spray,1)
+    end
+end
+local function journalAction(b)
+    b.Font=Enum.Font.FredokaOne;b.TextColor3=cream;b.TextStrokeColor3=hex(Rail.Palette.ink);b.TextStrokeTransparency=0
+    -- Original journal helper placed a UIGradient on the direct text button.
+    -- Keep the real text solid; only the noninteractive sheen is shaded.
+    for _,child in ipairs(b:GetChildren()) do if child:IsA("UIGradient") then child:Destroy() end end
+    local border=Rail.rim(b,Rail.Palette.ink,2.5);border.Name="HarborButtonRim";border.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    local gloss=Rail.shape(b,.08,.06,.84,.10,"FFFFFF",.5);gloss.Name="HarborGloss";gloss.BackgroundTransparency=.42
+    Rail.gradient(gloss,"FFFFFF","B8C8DF",90)
+end
+local function journalHeading(o)
+    o.Font=Enum.Font.FredokaOne;o.TextStrokeColor3=hex(Rail.Palette.ink);o.TextStrokeTransparency=.16
+end
 local book=glass(gui,0,0,440,410,16)
+journalSurface(book,true)
 book.AnchorPoint=Vector2.new(.5,.5)
 book.Position=UDim2.fromScale(.5,.5)
 book.Visible=false
@@ -185,11 +214,12 @@ local chatBypass=false
 local bookMark=line(book,21,15,30,3,gold)
 local bookEyebrow=txt(book,21,21,298,16,"HARBOR  /  RESCUE",11,mint,true,Enum.Font.GothamMedium)
 local bookTitle=txt(book,21,40,308,30,"Rescue journal",24,cream,true,Enum.Font.GothamBlack)
-local close=button(book,354,20,65,48,"CLOSE",cream);close.Modal=true
+journalHeading(bookTitle)
+local close=button(book,354,20,65,48,"CLOSE",cream);close.Modal=true;journalAction(close)
 local chatHint=txt(book,16,30,100,26,"Chat open",13,cream,true,Enum.Font.GothamMedium)
 chatHint.Name="JournalChatHint"
 chatHint.Visible=false
-local showAnyway=button(book,16,54,180,44,"SHOW LOG ANYWAY",mint)
+local showAnyway=button(book,16,54,180,44,"SHOW LOG ANYWAY",mint);journalAction(showAnyway)
 showAnyway.Name="JournalChatOverride"
 showAnyway.Visible=false
 showAnyway.Activated:Connect(function()
@@ -203,22 +233,24 @@ local page=make(book,"ScrollingFrame",{
     BorderSizePixel=0,ScrollBarThickness=5,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,
 })
 local infoPlate=box(page,16,0,400,46,hex("081B2A"),7)
-stroke(infoPlate,hex("5D8599"),.72)
+stroke(infoPlate,hex("5D8599"),.72);journalSurface(infoPlate,false)
 local info=txt(infoPlate,8,0,384,23,"",13,cream,true,Enum.Font.GothamBold)
 local tokensInfo=txt(infoPlate,8,23,384,23,"",13,gold,true,Enum.Font.GothamBlack)
 local rankInfo=txt(page,16,47,400,30,"",13,gold,true,Enum.Font.GothamMedium)
-local orderCard=glass(page,20,62,400,86,10)
+local orderCard=glass(page,20,62,400,86,10);journalSurface(orderCard,false)
 local orderStripe=line(orderCard,9,11,3,65,gold)
 local orderLabel=txt(orderCard,20,6,265,17,"ACTIVE MISSION",12,mint,true,Enum.Font.GothamBold)
 local orderName=txt(orderCard,20,23,270,28,"",14,cream,true,Enum.Font.GothamBlack)
 local orderTip=txt(orderCard,20,53,270,28,"",11,mutedText,true,Enum.Font.GothamMedium)
-local swap=button(orderCard,303,20,85,48,"SWAP",cream)
+journalHeading(orderName)
+local swap=button(orderCard,303,20,85,48,"SWAP",cream);journalAction(swap)
 swap.Activated:Connect(function() swapEvent:FireServer() end)
 -- Real canonical lighthouse objective, inserted as a responsive card above the archive.
-local lightCard=glass(page,16,182,400,74,10)
+local lightCard=glass(page,16,182,400,74,10);journalSurface(lightCard,false)
 local lightStripe=line(lightCard,9,11,3,53,mint)
 local lightStep=txt(lightCard,20,6,360,17,"",12,mint,true,Enum.Font.GothamBold)
 local lightName=txt(lightCard,20,23,360,26,"",14,cream,true,Enum.Font.GothamBlack)
+journalHeading(lightName)
 local lightTrack=line(lightCard,20,55,360,6,hex("294557"))
 local lightBar=line(lightCard,20,55,0,6,gold)
 local collectionLabel=txt(page,16,154,400,22,"DUCKLINGS  /  EIGHT SPECIES",12,mint,true,Enum.Font.GothamBold)
@@ -226,7 +258,7 @@ local icons={}
 for i,b in ipairs(C.Birds) do
     local x,y=20+(i-1)%4*102,178+math.floor((i-1)/4)*61
     local tile=box(page,x,y,94,55,hex("0E2639"),9)
-    grad(tile,hex("284A5F"),hex("0B2233"),100)
+    grad(tile,hex("284A5F"),hex("0B2233"),100);journalSurface(tile,false)
     local trim=stroke(tile,hex("668A9B"),.7)
     local body=box(tile,31,15,26,13,mid,7)
     local head=box(tile,43,7,15,17,mid,8)
@@ -238,13 +270,14 @@ local goldLabel=txt(page,16,298,400,24,"Gold border = golden duckling rescued",1
 local hatLabel=txt(page,16,318,350,24,"DUCK HATS  /  rescue milestones",12,mint,true,Enum.Font.GothamBold)
 local styles={}
 for i in ipairs(C.Hats) do
-    styles[i]=button(page,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream)
+    styles[i]=button(page,20+(i-1)%3*135,344+math.floor((i-1)/3)*54,128,47,"",cream);journalAction(styles[i])
     styles[i].Activated:Connect(function()
         if (player:GetAttribute("Saved") or 0)>=Unlocks[i] then trimEvent:FireServer(i) end
     end)
 end
 local sound=button(page,20,458,195,46,"Audio • On",mint)
 local effects=button(page,225,458,195,46,"Effects • Full",mint)
+journalAction(sound);journalAction(effects)
 local save=txt(page,20,510,400,24,"",12,mutedText,true,Enum.Font.GothamMedium)
 local rulesLabel=txt(page,16,533,400,22,"RESCUE TOKENS / XP LEVELS",12,mint,true,Enum.Font.GothamBold)
 local rules={
@@ -595,7 +628,7 @@ local function refreshBook(total)
         local open=total>=Unlocks[i]
         b.BackgroundColor3=if player:GetAttribute("Trim")==i then gold elseif open then cream else hex("294557")
         b.Text=if open then C.Hats[i] else C.Hats[i].." at "..Unlocks[i]
-        b.TextColor3=if open then ink else mutedText
+        b.TextColor3=if open then cream else mutedText
     end
     local mode=player:GetAttribute("Storage")
     save.Text=if mode=="Online" then "Progress saves automatically" elseif mode=="Save delayed" then "Save delayed • stay connected" else (mode or "Joining").."  /  progress lasts this session"
