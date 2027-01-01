@@ -1,0 +1,268 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index b7e125d..32937e1 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -1046,7 +1046,7 @@ local function render()
+         end
+         local away=player:GetAttribute("MapZone")
+         -- The arrows to the eggs only exist in the first harbor.
+-        coach.Visible=ready and player:GetAttribute("SecretObbyActive")~=true and ((coachStep~="egg" and coachStep~="find") or away==nil or away=="starter") and coachStep~="over" and not danger and not inWater and not otherModal and not book.Visible and player:GetAttribute("MapTransitActive")~=true
++        coach.Visible=ready and player:GetAttribute("SecretObbyActive")~=true and player:GetAttribute("LocalHop")~=true and ((coachStep~="egg" and coachStep~="find") or away==nil or away=="starter") and coachStep~="over" and not danger and not inWater and not otherModal and not book.Visible and player:GetAttribute("MapTransitActive")~=true
+     end
+     pulse.BackgroundColor3=if danger then red else mint
+     topEdge.Color=if danger then red else hex(Rail.Palette.ink)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 3d4eb77..5287ca3 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -969,7 +969,7 @@ function Ocean.start(config, player, epoch)
+                     local isLocal=user==player
+                     local count = if isLocal then (if low then 12 else 24) elseif low then 1 else 3
+                     follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal,low,if isLocal then love else nil)
+-                    if isLocal then love.update(t,if (trails[user].rest or 0)==1 then t-(trails[user].since or t) else 0) end
++                    if isLocal then love.update(t,if (trails[user].rest or 0)==1 and other.Position.Y>7 then t-(trails[user].since or t) else 0) end
+                 elseif trails[user] then
+                     clearTrail(trails[user])
+                     trails[user] = nil
+diff --git a/src/client/WaveHop.client.luau b/src/client/WaveHop.client.luau
+index d253c43..6afa13b 100644
+--- a/src/client/WaveHop.client.luau
++++ b/src/client/WaveHop.client.luau
+@@ -212,11 +212,19 @@ local function words(t)
+         write(detail,if best>0 then "Best: level "..best.." by "..board:GetAttribute("BestName") else "Hop on the stage to start")
+     end
+     clear=not UI.blocked(player,gui,false)
+-    local over=not now and t<overUntil
+-    gui.Enabled=shown and fits and clear and (now or over)
++    -- The countdown is on your own card too: the sign can end up behind you.
++    local ready=not now and playing==0 and go>0 and root~=nil and H.onStage(root.Position.X,root.Position.Z)
++    local over=not now and not ready and t<overUntil
++    gui.Enabled=shown and fits and clear and (now or over or ready)
++    local busy=shown and (now or ready)
++    if (player:GetAttribute("LocalHop")==true)~=busy then player:SetAttribute("LocalHop",busy) end
+     if now then
+         write(top,"Level "..playing)
+         write(under,if t<get("From")+H.Ready then (if playing<=2 then "Jump over every wave!" else "Gulls ahead: stay down for them!") elseif stay then "Gulls!  Stay down" else "Wave "..math.min(passed+1,H.Waves).." of "..H.Waves..":  jump!")
++    elseif ready then
++        hp=H.Hearts
++        write(top,"Starts in "..math.max(0,math.ceil(go-t)))
++        write(under,"Get ready to jump!")
+     elseif over then
+         local n=player:GetAttribute("HopLevel") or 0
+         write(top,if n>0 then "You finished level "..n.."!" else "Splash! So close")
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index 6f58840..3c1fb84 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -42,7 +42,20 @@ local function mirror(pl,s)
+     pl:SetAttribute("JumpAppliedPower",if s.applied then s.applied.power else 58)
+     pl:SetAttribute("JumpFlightActive",s.flight~=nil)
+ end
++-- When the server lowers someone's jump, their own game hears of it a moment later. A hop begun before then still has
++-- the height they had earned, and is no reason to send them anywhere. It lasts this long, and only for the same body.
++local Late=1.5
++local function lowering(s,power)
++    local old=if s.applied then s.applied.power else 0
++    if old>power then s.before={power=old,at=workspace:GetServerTimeNow(),character=s.character} end
++end
++local function launchPower(s,m)
++    local b=s.before
++    if b and b.character==m.character and m.t-b.at<=Late then return math.max(b.power,s.applied.power) end
++    return s.applied.power
++end
+ local function clearMotion(s)
++    lowering(s,baseline.power)
+     s.last,s.flight,s.applied=nil,nil,nil
+     s.placed,s.seeded,s.poseAt=nil,nil,nil
+ end
+@@ -106,6 +119,7 @@ local function apply(hum,s,ent)
+     -- Only called for verified supported feet, never a client jump request.
+     if hum.UseJumpPower~=true then hum.UseJumpPower=true end
+     if hum.JumpPower~=ent.power then hum.JumpPower=ent.power end
++    lowering(s,ent.power)
+     s.applied=ent
+ end
+ -- A hard landing presses the body into the deck for a moment. That is still standing on it.
+@@ -178,6 +192,32 @@ local function flightSample(f,last,m)
+     end
+     return true
+ end
++-- Jumping out of the water against a deck, the feet catch its edge halfway up and the body hops again from there.
++-- No landing is ever seen. So when a flight breaks a rule, and the body was just low beside an edge, it is measured
++-- again as one ordinary hop from that edge. Only a body going up counts: hanging in the air there is still refused. Each such hop needs a new visit to the edge, and every limit still holds.
++local Edge={} for _,o in ipairs(M.FootSteps) do table.insert(Edge,{x=o.x/M.FootReach*3,z=o.z/M.FootReach*3}) end
++local function besideEdge(zone,x,z)
++    local first=M.onWalkable(zone,x,z)
++    for _,o in ipairs(Edge) do if M.onWalkable(zone,x+o.x,z+o.z)~=first then return true end end
++    return false
++end
++local function fly(f,last,m)
++    local before=table.clone(f)
++    local ok,why=flightSample(f,last,m)
++    local edge=before.edge
++    if not ok and edge and why~="HOVER" and m.feetY-last.feetY>.5 and not m.supported and m.t-edge<=.6 then
++        local again=table.clone(before)
++        again.policy=J.beginFlight(f.policy.power,M.Floor,edge-.15,edge)
++        again.edge,again.descending,again.stationarySince=nil,nil,nil
++        if again.policy and flightSample(again,last,m) then
++            table.clear(f)
++            for k,v in pairs(again) do f[k]=v end
++            ok,why=true,nil
++        end
++    end
++    if ok and not m.supported and m.feetY>=.5 and m.feetY<=M.Floor+2.5 and besideEdge(m.zone,m.x,m.z) then f.edge=m.t end
++    return ok,why
++end
+ local function collect(s,receipts)
+     local result={}
+     for _,r in ipairs(receipts) do
+@@ -271,18 +311,18 @@ function advance(pl,s,e,m,hum)
+             if not s.last or s.last.supported~=true or (s.last.supportKind~="deck" and s.last.supportKind~="water") or not s.applied then
+                 return reject(pl,s,"NO_VERIFIED_LAUNCH")
+             end
+-            local policy,reason=J.beginFlight(s.applied.power,s.last.feetY,s.last.t,m.t)
++            local policy,reason=J.beginFlight(launchPower(s,m),s.last.feetY,s.last.t,m.t)
+             if not policy then return reject(pl,s,reason) end
+             local id=Http:GenerateGUID(false)
+             s.flight={id=id,policy=policy,startup=.25,seeded=s.seeded,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+         end
+         local f=s.flight
+-        local ok,reason=flightSample(f,s.last,m)
++        local ok,reason=fly(f,s.last,m)
+         if not ok then return reject(pl,s,reason) end
+         -- Correct only to the already verified launch power; never calculate
+         -- or apply a new entitlement while airborne.
+         if hum.UseJumpPower~=true then hum.UseJumpPower=true end
+-        if hum.JumpPower~=f.policy.power then hum.JumpPower=f.policy.power end
++        if hum.JumpPower~=s.applied.power then hum.JumpPower=s.applied.power end
+         if f.tracker then
+             local valid
+             contacts,valid=W.observe(f.tracker,s.last,m,f.policy.power)
+diff --git a/src/server/WaveHop.server.luau b/src/server/WaveHop.server.luau
+index cacc9c7..96d2cc0 100644
+--- a/src/server/WaveHop.server.luau
++++ b/src/server/WaveHop.server.luau
+@@ -110,7 +110,9 @@ Run.Heartbeat:Connect(function()
+             player:SetAttribute("HopLevel",0)
+             player:SetAttribute("HopIn",true)
+         end
+-        begin(1,t)
++        -- In Studio a tester can start higher: workspace:SetAttribute("TestHopLevel",3)
++        local first=if Run:IsStudio() then workspace:GetAttribute("TestHopLevel") else nil
++        begin(if type(first)=="number" and first>=1 and first<=50 then math.floor(first) else 1,t)
+     end
+ end)
+ Players.PlayerRemoving:Connect(function(player) team[player],hopped[player],watches[player]=nil,nil,nil end)
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 6bd5438..3c12e8c 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -19,6 +19,10 @@ function methods.Raycast(_,from,ray,params)
+         if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
+             return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
+         end
++        -- The real Shallows lie 1.6 high under all of this, 150 studs out.
++        if SEABED and math.abs(from.X)<=150 and math.abs(from.Z)<=150 and from.Y>=1.6 and from.Y+ray.Y<=1.6 and not M.onWalkable("starter",from.X,from.Z) then
++            return {Instance=base,Position=Vector3.new(from.X,1.6,from.Z)}
++        end
+         return nil
+     end
+     local best=nil
+@@ -190,4 +194,40 @@ walk(A,0,0) wait(.5) walk(A,45,0) waves=eventCount(A,"Wave") local dodged=false
+ for _=1,60*30 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local d=C.wave(t,2) if d and d<45+5 and d>45-5 then r.CFrame=CFrame.new(45,60,0) dodged=true end step(1/30) if dodged and (not d or d<30) then break end if eventCount(A,"Wave")>waves then break end end wait(.2)
+ expect(near(0,0,4) or eventCount(A,"Wave")>waves or near(45,0,4),"warping dodged a wave, now at "..at())
+ assert(#bad==0,"SIM FAILED: "..#bad.." problems")
++do
++-- Hopping in and out of the water at a deck's edge, holding jump. A body that rises against the edge catches it with
++-- its feet and hops again from there, halfway through its jump.
++local g,seed=196.2,7 local function rnd() seed=(seed*16807)%2147483647 return seed/2147483647 end
++local function ledges(style,secs,inside,outside,z,M)
++    local function floorAt(x) return if M.onFooting("starter",z,x) then 0 else -4.4 end
++    local c={t=0,x=inside,y=0,v=0,rest=.02,way=-1,caught=0}
++    local function run(to) while c.t<to do local dt=1/240 c.t+=dt
++        local nx=c.x+(if outside<inside then c.way else -c.way)*style.walk*dt
++        if math.abs(nx-inside)>math.abs(outside-inside) and c.way<0 then c.way=1 elseif (nx-inside)*(outside-inside)<0 and c.way>0 then c.way=-1 end
++        local f=floorAt(nx)
++        if c.y<f-2.5 then f=floorAt(c.x) else c.x=nx end -- too low to get on: pressed against the side
++        if c.y<f-2.5 then c.x=nx f=-4.4 end
++        if c.rest>0 then c.rest-=dt c.y=math.max(c.y,f) if c.rest<=0 then c.v=style.power end
++        else c.v-=g*dt c.y+=c.v*dt
++            if c.y<=f then if c.v>0 then c.caught+=1 end c.y=math.max(c.y,f-1) c.rest=style.hold*(.5+rnd()) c.v=0 end
++        end end end
++    place("starter",z,inside) wait(.3) SENT.why=nil
++    local packets={{t=0,x=inside,y=0},{t=0,x=inside,y=0}} local sendAt,t,put,why,s0=0,0,0,{},SENT.n
++    while t<secs do t+=1/60
++        while sendAt<=t do run(sendAt+1e-9) table.insert(packets,{t=math.max(sendAt+style.lag+(rnd()-.5)*style.jitter,packets[#packets].t+.001),x=c.x,y=c.y}) sendAt+=1/style.rate end
++        local a,b for i=#packets,1,-1 do if packets[i].t<=t then a,b=packets[i],packets[i+1] break end end a=a or packets[1]
++        local k=if b and style.smooth then math.clamp((t-a.t)/math.max(b.t-a.t,1e-3),0,1) else 0 b=b or a
++        if #packets>40 then table.remove(packets,1) end
++        r.CFrame=CFrame.new(z,9+a.y+(b.y-a.y)*k,a.x+(b.x-a.x)*k) step(1/60)
++        if SENT.n>s0 then if SENT.why then put+=1 why[SENT.why]=(why[SENT.why] or 0)+1 end SENT.why=nil wait(.35) -- without a reason it is the rescue from cold water
++            c.x,c.y,c.v,c.rest,c.way,c.t=inside,0,0,.02,-1,t place("starter",z,inside) wait(.3) packets={{t=t,x=inside,y=0},{t=t,x=inside,y=0}} sendAt=t s0=SENT.n end
++    end
++    local w="" for n,k in pairs(why) do w..=n.."="..k.." " end return put,c.caught,w end
++SEABED=true
++local Map=server.cache.MapExpansionPolicy or assert(loadstring(SRC.MapExpansionPolicy))()
++for _,st in ipairs({{n="smooth",rate=20,lag=.06,jitter=.03,hold=.03,smooth=true,power=63,walk=16},{n="raw",rate=20,lag=.06,jitter=.02,hold=.03,smooth=false,power=58,walk=16},{n="slow",rate=30,lag=.05,jitter=.01,hold=.02,smooth=true,power=63,walk=7}}) do
++    for _,q in ipairs({{-56,-42,-110},{7,24,-110}}) do local put,caught,w=ledges(st,40,q[1],q[2],q[3],Map) print("ledge",st.n,q[3],"put back",put,"caught",caught,w) LEDGE=(LEDGE or 0)+put end
++end
++check(LEDGE==0,"hopping out of the water was refused")
++end
+ print("OK")
+diff --git a/tools/sim/jump_service.luau b/tools/sim/jump_service.luau
+index 81bcefc..d6031bb 100644
+--- a/tools/sim/jump_service.luau
++++ b/tools/sim/jump_service.luau
+@@ -172,6 +172,38 @@ S.reset(a)
+ pose(a,1362,0,220,6,true)
+ eq(S.step(a),true); eq(ah.JumpPower,128)
+ 
++-- A lowered jump reaches the player's own game a moment later, so the next hop can still be the earned, higher one.
++do
++    local p,t=b,2000
++    profiles[p]=profile("outer",3,40) profiles[p].persistedUnlockedStage=nil
++    local q,qr,qh=addPlayer("C",844,390,2) roots[q],humans[q]=qr,qh
++    local function start(pl,level,credits) profiles[pl]=profile("outer",level,credits) S.reset(pl) pose(pl,t,0,220,6,true) check(S.step(pl),"start") end
++    -- Jumps at power from a floor, until something is refused. Returns whether the whole hop passed.
++    local function hop(pl,power,floor,kind)
++        local air=2*power/196.2 local n=math.ceil(air/.05)
++        for i=1,n do local age=math.min(i*.05,air)
++            pose(pl,t+age,0,220,if i==n then floor else floor+power*age-.5*196.2*age*age,i==n,if i==n then kind else nil)
++            local ok,why=S.step(pl) if not ok then return false,why end
++        end
++        t+=air return true
++    end
++    start(q,3,40) eq(qh.JumpPower,82,"earned")
++    for _,wait in ipairs({0,.1,.3}) do -- a dip in the water
++        t+=.2 pose(q,t,0,220,1.6,true,"water") check(S.step(q),"dip") eq(qh.JumpPower,58,"small hop from water")
++        if wait>0 then t+=wait pose(q,t,0,220,1.6,true,"water") check(S.step(q),"dip") end
++        local ok,why=hop(q,82,1.6,"water") check(ok,"the last earned jump from water was refused: "..tostring(why)) eq(qh.JumpPower,58,"the higher jump was given back")
++        t+=.2 pose(q,t,0,220,6,true) check(S.step(q),"deck") eq(qh.JumpPower,82)
++    end
++    S.placed(q,"outer",0,220) qh.JumpPower=58 t+=.2 -- put back on deck while holding jump
++    pose(q,t,0,220,6+82*.1-.5*196.2*.01,false) check(S.step(q),"put back") local ok=true
++    for i=1,20 do local age=.1+i*.04 local y=6+82*age-.5*196.2*age*age pose(q,t+i*.04,0,220,math.max(6,y),y<=6) local yes,why=S.step(q) check(yes,"put back again: "..tostring(why)) if y<=6 then break end end
++    t+=1 pose(q,t,0,220,1.6,true,"water") check(S.step(q),"dip") t+=2 pose(q,t,0,220,1.6,true,"water") check(S.step(q),"dip")
++    check(not hop(q,82,1.6,"water"),"the higher jump stays allowed") t+=1
++    -- Nobody borrows a jump they never earned, and a new body starts afresh.
++    start(q,3,40) local n,nr,nh=addPlayer("D",844,390,2) roots[n],humans[n]=nr,nh
++    start(n,1,0) S.placed(n,"outer",0,220) t+=.2 pose(n,t,0,220,6,true) check(S.step(n),"stand") check(not hop(n,82,6,"deck"),"an unearned jump passed")
++end
++
+ ready=false
+ pose(a,1363,0,220,6,true)
+ eq(S.step(a),false)
+diff --git a/tools/sim/wave_hop.luau b/tools/sim/wave_hop.luau
+index 1affff5..d5f4be6 100644
+--- a/tools/sim/wave_hop.luau
++++ b/tools/sim/wave_hop.luau
+@@ -75,7 +75,8 @@ local A=join("A") toStage(A)
+ -- Walking over the stage never starts a game. One hop does.
+ tick(60) check(get("Go")==0 and get("Waiting")==0,"started without a hop")
+ jump(A) tick(30) check(get("Go")>0 and get("Waiting")==1,"a hop did not start it")
+-walk(A,-60,-160) check(get("Go")==0,"walking away kept the countdown") walk(A,H.Center.x,H.Center.z) jump(A)
++do local top,words=A.p.PlayerGui.WaveHop,"" for _,d in ipairs(top:GetDescendants()) do if d:IsA("TextLabel") then words..=tostring(d.Text) end end check(top.Enabled and words:find("Starts in")~=nil and A.p:GetAttribute("LocalHop")==true,"no countdown on the card: "..words) end
++walk(A,-60,-160) tick(6) check(not A.p.PlayerGui.WaveHop.Enabled and A.p:GetAttribute("LocalHop")==false,"card stays after walking away") check(get("Go")==0,"walking away kept the countdown") walk(A,H.Center.x,H.Center.z) jump(A)
+ check(play({},function() return get("Level")==1 end,H.Gather+3),"never began") check(A.p:GetAttribute("HopIn")==true and A.p:GetAttribute("HopHearts")==3,"not in")
+ -- Good jumps clear level after level, and nobody is moved, hurt or paid.
+ local tokens,saved=A.p:GetAttribute("PetTokens"),A.p:GetAttribute("Saved")
