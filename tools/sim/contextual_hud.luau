@@ -21,7 +21,7 @@ local H=ctx.cache.HudLayout
 local function hits(a,b) return a.x<a.x+a.w and a.x<b.x+b.w and b.x<a.x+a.w and a.y<b.y+b.h and b.y<a.y+a.h end
 local function rect(o) return {x=o.Position.X.Offset,y=o.Position.Y.Offset,w=o.Size.X.Offset,h=o.Size.Y.Offset} end
 local Input=svcget("UserInputService")
-for _,d in ipairs({{750,330},{844,390},{844,410},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
+for _,d in ipairs({{750,330},{844,390},{844,410},{940,410},{1024,445},{1200,545},{1100,545},{939,545},{1100,549},{1100,550},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
  local w,h=d[1],d[2]
  for _,touch in ipairs({false,true}) do
   raw[Input].p.TouchEnabled=touch
@@ -39,6 +39,10 @@ for _,d in ipairs({{750,330},{844,390},{844,410},{390,844},{320,568},{1024,768},
    assert(not hits(q,objective) and not hits(q,toast),"activity overlaps primary objective")
    for _,b in pairs(rail.nav) do assert(not hits(q,b),"activity overlaps rail") end
    assert(not hits(q,rail.wallet),"activity overlaps wallet "..w.."x"..h.." touch "..tostring(touch))
+  end
+  if w>=940 and h>=410 then
+   assert(rail.wallet.x+rail.wallet.w<=w*.30 or rail.wallet.x>=w*.70,"wallet obscures central desktop play")
+   assert(weather.x>=w*.70,"weather obscures central desktop play")
   end
   local note=U.layout(w,h,touch,math.min(350,w-16),118,true)
   assert(note.visible and note.w>=44 and note.h>=44,"note outside accessible region")
@@ -60,4 +64,4 @@ local cinema=Instance.new("ScreenGui");cinema.Name="HatchCinema";cinema.Parent=p
 wait(.2);assert(not card.Visible,"cinema not blocked");cinema:Destroy();wait(.2);assert(card.Visible)
 p:SetAttribute("SecretObbyActive",false);wait(4.2);assert(not card.Visible,"notice expiry")
 ob.Destroying:Fire();wait(.1);assert(not p.PlayerGui:FindFirstChild("SecretObbyStatus"))
-print("PASS actual contextual checkpoint/status, 9 viewports x desktop/touch, no primary/rail/wallet overlap, modal/cinema and teardown")
+print("PASS actual contextual checkpoint/status, 16 viewports x desktop/touch, no primary/rail/wallet overlap, modal/cinema and teardown")

@@ -265,6 +265,7 @@ local revealCleanup=nil
 local revealUntil=0
 local pendingReveal=nil
 local hatchSequence=0
+local hatchNotice={serial=0,message=nil,shown=false,lastEffect=nil,latestId=0,phase=nil}
 local panelTarget=1
 local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream);skip.Modal=true
 skip.AnchorPoint=Vector2.new(.5,1)
@@ -299,6 +300,21 @@ local function announce(str)
         notice.Visible=true
         messageUntil=os.clock()+3.4
     end
+end
+-- Correlate state/FX independent of order. Delayed unrelated state is not
+-- confirmation of a hatch reveal; preserve the earned result until shown.
+function hatchNotice.validId(n)
+    return type(n)=="number" and n>0 and n%1==0 and n<1e12
+end
+function hatchNotice.deliver(seq,message)
+    if stopped or seq~=hatchNotice.serial or hatchNotice.message~=message then return end
+    if pendingReveal or reveal.Visible or notice.Visible then
+        task.delay(.2,function() hatchNotice.deliver(seq,message) end)
+        return
+    end
+    hatchNotice.shown=true
+    hatchNotice.phase="shown"
+    announce(message)
 end
 local function send(action,...)
     if stopped then return false end
@@ -1143,7 +1159,7 @@ listen(player:GetAttributeChangedSignal("LowFX"),function()
     if panel.Visible and tab=="Collection" then refreshHero() end
     for _,plr in Players:GetPlayers() do follow(plr) end
 end)
-listen(player.CharacterRemoving,function() pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
+listen(player.CharacterRemoving,function() hatchNotice.serial+=1;hatchNotice.message=nil;hatchNotice.shown=false;hatchNotice.lastEffect=nil;hatchNotice.phase="fx"; pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
 local function updateState(new)
     if type(new)~="table" then return end
     local old=state
@@ -1189,7 +1205,32 @@ local function updateState(new)
             scroller.CanvasPosition=scroll
         end
     end
-    if new.message and new.message~=old.message and not new.message:match("^%+%d+ pet tokens$") and new.message~="Fusion complete" then announce(new.message) end
+    if new.message and new.message:match("^Hatched ") then
+        local id=new.hatchPresentationId
+        local seen=hatchNotice.validId(id)
+        local fresh=if seen then id>hatchNotice.latestId else
+            new.message~=old.message or (type(new.tokens)=="number" and type(old.tokens)=="number" and new.tokens<old.tokens)
+        if fresh then
+            if notice.Visible and noticeText.Text:match("^Hatched ") then notice.Visible=false end
+            hatchNotice.serial+=1
+            hatchNotice.message=new.message
+            hatchNotice.shown=false
+            hatchNotice.phase="waiting"
+            if seen then hatchNotice.latestId=id end
+            if not seen and hatchNotice.lastEffect==new.message then
+                -- Legacy test/older packet: match the next corresponding
+                -- state, without a short wall-clock cutoff.
+                hatchNotice.message=nil
+                hatchNotice.lastEffect=nil
+                hatchNotice.phase="fx"
+            else
+                local seq,message=hatchNotice.serial,new.message
+                task.delay(8,function() hatchNotice.deliver(seq,message) end)
+            end
+        end
+    elseif new.message and new.message~=old.message and not new.message:match("^%+%d+ pet tokens$") and new.message~="Fusion complete" then
+        announce(new.message)
+    end
     if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
     if new.equipped~="" and new.equipped~=nil then
         learnedEquip=true
@@ -1217,15 +1258,50 @@ listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
     local r=root()
     if not mine and (not r or (position-r.Position).Magnitude>140) then return end
     if event=="Hatch" then
+        local alreadyNamed=false
         if mine then
+            local preview=type(extra)=="table" and extra.preview==true
+            if not preview then
+                local presentation=type(extra)=="table" and extra.hatchPresentationId
+                local variant=type(extra)=="table" and type(extra.award)=="table" and extra.award.variant
+                local message="Hatched "..Catalog.Pets[id].name..(if variant and variant~="Normal" then " ["..variant.."]" else "")
+                if hatchNotice.validId(presentation) then
+                    if presentation<hatchNotice.latestId or (presentation==hatchNotice.latestId and hatchNotice.phase=="fx") then return end
+                    alreadyNamed=presentation==hatchNotice.latestId and hatchNotice.shown
+                    hatchNotice.latestId=presentation
+                    hatchNotice.phase="fx"
+                    hatchNotice.serial+=1
+                    hatchNotice.message=nil
+                    hatchNotice.shown=false
+                    hatchNotice.lastEffect=nil
+                elseif hatchNotice.message==message then
+                    alreadyNamed=hatchNotice.shown
+                    hatchNotice.serial+=1
+                    hatchNotice.message=nil
+                    hatchNotice.shown=false
+                    hatchNotice.phase="fx"
+                else
+                    hatchNotice.lastEffect=message
+                end
+            end
+            if notice.Visible and noticeText.Text:match("^Hatched ") then notice.Visible=false end
             closePanel()
             clearReveal()
-            local preview=type(extra)=="table" and extra.preview==true
             hatchSequence+=1
             hatchSafeAt=os.clock()+1.3
             pendingReveal={id=id,preview=preview,award=if type(extra)=="table" then extra.award else nil}
         end
-        local _,duration=Visuals.hatch(id,position,reduced,mine,owner)
+        if alreadyNamed then
+            -- A missing FX packet already showed the saved result; a late
+            -- effect may present its final actionable card, not a closed egg.
+            finishHatch()
+            return
+        end
+        local ok,_,duration=pcall(Visuals.hatch,id,position,reduced,mine,owner)
+        if not ok then
+            if mine then finishHatch() end
+            return
+        end
         if mine then
             local seconds=if type(duration)=="number" then duration else (if reduced or Catalog.Pets[id].rarity~="Mythic" then .75 else 3.6)
             skip.Visible=seconds>.3

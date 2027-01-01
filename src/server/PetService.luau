@@ -109,7 +109,7 @@ local function refreshPulses(s,t)
  end
  for i=#s.pulses,#inv.slots+1,-1 do s.pulses[i]=nil end
 end
-local function send(pl,s,msg)
+local function send(pl,s,msg,hatchPresentationId)
  if not pl.Parent then return end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
  pl:SetAttribute("PetTokens",s.data.tokens)
@@ -135,10 +135,10 @@ local function send(pl,s,msg)
  carryLevel=s.data.carryLevel,carryCapacity=K.capacity(s.data.carryLevel),carryUpgradeCost=K.cost(s.data.carryLevel),carryUpgradeMax=K.MaxLevel,
  carryNextCapacity=if s.data.carryLevel<K.MaxLevel then K.capacity(s.data.carryLevel+1) else 0,carryUpgradeAvailable=not s.failed and s.data.carryLevel<K.MaxLevel,
  duckMultiplier=stats.duckMultiplier,eventMultiplier=stats.eventMultiplier,speciesMultiplier=stats.speciesMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
- cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
+ cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or "",hatchPresentationId=hatchPresentationId})
 end
-local function effect(event,pl,id,pos,aim,points,preview,award)
- Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true,award=award})
+local function effect(event,pl,id,pos,aim,points,preview,award,hatchPresentationId)
+ Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true,award=award,hatchPresentationId=hatchPresentationId})
 end
 local function fresh() return Rules.read(nil,P.StarterTokens) end
 local function cancelEffect(pl,s,id)
@@ -653,8 +653,10 @@ function Pet.install(roster,sync,sharedCrew)
      local id,award=op(pl,s,"hatch",{cost=egg.cost,eggId=egg.id,roll=rng:NextInteger(1,10000),variantRoll=rng:NextInteger(1,10000),
        eventTime=clock(),pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
      if not id then send(pl,s,"Hatch not saved"); return end
-     send(pl,s,"Hatched "..P.Pets[id].name..(if award and award.variant~="Normal" then " ["..award.variant.."]" else ""))
-     effect("Hatch",pl,id,egg.position,nil,nil,false,award)
+     -- Presentation-only session correlation; no persisted receipt or grant.
+     s.hatchPresentationSerial=(s.hatchPresentationSerial or 0)+1
+     send(pl,s,"Hatched "..P.Pets[id].name..(if award and award.variant~="Normal" then " ["..award.variant.."]" else ""),s.hatchPresentationSerial)
+     effect("Hatch",pl,id,egg.position,nil,nil,false,award,s.hatchPresentationSerial)
      s.nextAction=clock()+1.2
    elseif action=="Equip" or action=="EquipSlots" then
      local kind,data
