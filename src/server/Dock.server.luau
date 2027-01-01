@@ -233,6 +233,7 @@ local function prepare(player,p,model)
         invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
+        p.lastEdgeCorrection,p.edgeAwaitDeck=nil,nil
         if p.onPart then p.onPart:Disconnect() end
         if p.evidenceDeath then p.evidenceDeath:Disconnect();p.evidenceDeath=nil end
         if evidenceWriter then
@@ -577,6 +578,12 @@ if hasMap then
     Jump.bind({ready=function() return workspace:FindFirstChild("Harbor")~=nil end,inspect=inspect,motion=function(player)
         local p=roster[player]
         return p and p.motion
+    end,probeDeck=function(player,impact)
+        local p=roster[player]
+        if not p or zone(player)~="starter" or not p.motion or p.motion.character~=player.Character
+            or not Map.onWalkable("starter",impact.x,impact.z) then return false end
+        local grounded,kind=supportAt(Vector3.new(impact.x,Map.Floor+3,impact.z),Map.Floor,"starter")
+        return grounded and kind=="deck"
     end})
     Transit.bind({ready=ready,inspect=inspect,
         acceptPosition=function(player,source,e)
@@ -657,6 +664,7 @@ if hasMap then
     })
 end
 local function starterFail(player,p,root,human,t)
+    p.edgeAwaitDeck=nil
     Pet.cancel(player)
     local lost=R.release(p,All,t,false)
     dock(player,p,root,human,t)
@@ -875,9 +883,47 @@ local function update(player,p,t,frameDt)
     if not ok then starterFail(player,p,root,human,t);return end
     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
     if hasMap then
+        -- A server correction is not independent post-correction evidence.
+        -- A delayed pre-correction airborne packet must not launch/score.
+        if p.edgeAwaitDeck then
+            if not grounded or kind~="deck" then starterFail(player,p,root,human,t);return end
+            p.edgeAwaitDeck=nil
+        end
         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
-        if not Jump.step(player) then starterFail(player,p,root,human,t);return end
+        local valid,why,out=Jump.step(player)
+        if not valid then
+            -- No synthetic launch, no proximity grants, and no rollback past a
+            -- hazard. Correct only down to an actual dry center-deck hit.
+            local impact=out and out.impact
+            if why=="MISSED_DECK_CONTACT" and impact and previous and out.prior
+                and t>=(p.lastEdgeCorrection or -100)+3 and t-previous.time<=.085
+                and hitchHazardFree("starter",previous,{x=impact.x,z=impact.z},t-previous.time) then
+                local offset=y-feet
+                local target=Vector3.new(impact.x,Map.Floor+offset,impact.z)
+                local supported,sk,sy=supportAt(target,Map.Floor,"starter")
+                if supported and sk=="deck" and Map.onWalkable("starter",impact.x,impact.z)
+                    and math.abs(x-impact.x)<=2 and math.abs(z-impact.z)<=2 then
+                    invalidateEvidence(player)
+                    Pet.cancel(player)
+                    root.CFrame=CFrame.new(target)
+                    root.AssemblyLinearVelocity=Vector3.zero
+                    p.last={x=impact.x,y=target.Y,z=impact.z,time=t,credit=credit or 0}
+                    p.motion={accepted=true,character=player.Character,zone="starter",x=impact.x,z=impact.z,feetY=Map.Floor,
+                        t=workspace:GetServerTimeNow(),supported=true,supportKind="deck",supportY=sy}
+                    Jump.reset(player)
+                    if Jump.step(player) then
+                        p.lastEdgeCorrection=t
+                        p.edgeAwaitDeck=true
+                        p.motion=nil -- no private portal or reward proof until next actual sample
+                        -- Invalidate rather than report a synthetic accepted pose;
+                        -- next actual sample must independently revalidate.
+                        return
+                    end
+                end
+            end
+            starterFail(player,p,root,human,t);return
+        end
         if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
     end
     exert(player,p,human,t,x,z,previous)

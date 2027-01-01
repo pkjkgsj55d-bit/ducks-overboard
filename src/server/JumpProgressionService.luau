@@ -145,6 +145,31 @@ local function flightSample(f,last,m)
     end
     return true
 end
+-- An unobserved very brief deck contact can occur between ordinary horizontal
+-- samples when the player holds jump while returning from the seabed. This is
+-- NOT accepted as a new flight: the owner may correct down to verified deck.
+local function missedDeck(f,last,m)
+    if not f.waterOrigin or f.policy.power~=58 or m.zone~="starter" or m.supported
+        or not last or last.supported or not f.prior or f.prior.supported
+        or not f.descending or last.feetY<M.Floor+.65 or last.feetY>M.Floor+2
+        or m.feetY<M.Floor+.65 or m.feetY>M.Floor+4 then return nil end
+    local prior=f.prior
+    local dt,span=m.t-last.t,last.t-prior.t
+    if dt<.02 or dt>.085 or span<.02 or span>.085 or prior.feetY-last.feetY<.7 then return nil end
+    local vx=(last.feetY-prior.feetY)/span-.5*J.Gravity*span
+    if vx>=-10 or vx< -58 then return nil end
+    local drop=last.feetY-M.Floor
+    local contact=(vx+math.sqrt(vx*vx+2*J.Gravity*drop))/J.Gravity
+    if contact<=.004 or contact>=dt-.004 then return nil end
+    local age=dt-contact
+    local predicted=M.Floor+58*age-.5*J.Gravity*age*age
+    if math.abs(m.feetY-predicted)>.3 then return nil end
+    -- Position interpolation must lie along already budgeted horizontal motion.
+    local k=contact/dt
+    local x,z=last.x+(m.x-last.x)*k,last.z+(m.z-last.z)*k
+    if not M.onWalkable("starter",x,z) then return nil end
+    return {x=x,z=z,t=last.t+contact}
+end
 local function collect(s,receipts)
     local result={}
     for _,r in ipairs(receipts) do
@@ -192,11 +217,18 @@ function S.step(pl)
             local policy,reason=J.beginFlight(s.applied.power,s.last.feetY,s.last.t,m.t)
             if not policy then return reject(pl,s,reason) end
             local id=Http:GenerateGUID(false)
-            s.flight={id=id,policy=policy,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+            s.flight={id=id,policy=policy,waterOrigin=s.last.supportKind=="water",tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
         end
         local f=s.flight
+        local impact=missedDeck(f,s.last,m)
+        if impact and binding.probeDeck and call(binding.probeDeck,pl,impact)==true then
+            local prior=s.last
+            reject(pl,s,"MISSED_DECK_CONTACT")
+            return false,"MISSED_DECK_CONTACT",{contacts={},receipts={},impact=impact,prior=prior}
+        end
         local ok,reason=flightSample(f,s.last,m)
         if not ok then return reject(pl,s,reason) end
+        f.prior=s.last
         -- Correct only to the already verified launch power; never calculate
         -- or apply a new entitlement while airborne.
         if hum.UseJumpPower~=true then hum.UseJumpPower=true end
