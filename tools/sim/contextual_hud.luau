@@ -21,7 +21,7 @@ local H=ctx.cache.HudLayout
 local function hits(a,b) return a.x<a.x+a.w and a.x<b.x+b.w and b.x<a.x+a.w and a.y<b.y+b.h and b.y<a.y+a.h end
 local function rect(o) return {x=o.Position.X.Offset,y=o.Position.Y.Offset,w=o.Size.X.Offset,h=o.Size.Y.Offset} end
 local Input=svcget("UserInputService")
-for _,d in ipairs({{750,330},{844,390},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
+for _,d in ipairs({{750,330},{844,390},{844,410},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
  local w,h=d[1],d[2]
  for _,touch in ipairs({false,true}) do
   raw[Input].p.TouchEnabled=touch
@@ -60,4 +60,4 @@ local cinema=Instance.new("ScreenGui");cinema.Name="HatchCinema";cinema.Parent=p
 wait(.2);assert(not card.Visible,"cinema not blocked");cinema:Destroy();wait(.2);assert(card.Visible)
 p:SetAttribute("SecretObbyActive",false);wait(4.2);assert(not card.Visible,"notice expiry")
 ob.Destroying:Fire();wait(.1);assert(not p.PlayerGui:FindFirstChild("SecretObbyStatus"))
-print("PASS actual contextual checkpoint/status, 8 viewports x desktop/touch, no primary/rail/wallet overlap, modal/cinema and teardown")
+print("PASS actual contextual checkpoint/status, 9 viewports x desktop/touch, no primary/rail/wallet overlap, modal/cinema and teardown")

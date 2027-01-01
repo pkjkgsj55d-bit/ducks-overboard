@@ -45,6 +45,12 @@ function C.layout(w,h,touch,width,height,note)
             x=math.max(238+20,math.floor((w-width)/2))
             width=math.min(width,w-x-172)
         else width=math.min(width,math.max(170,left+40)) end
+    elseif w>=h and w<940 and h<550 and left>=135 then
+        -- Mid-landscape rail reflows below the objective; the vacant top
+        -- side strips remain safe for secondary cards, unlike the wallet row.
+        width=math.min(width,left-16)
+        x=if note then w-width-8 else 8
+        y=8
     elseif w<h and h>=740 and w>=372 then
         x=math.max(100,w-width-10);y=math.ceil(top.toastY+40)
         width=math.min(width,w-x-8)

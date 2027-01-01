@@ -97,7 +97,7 @@ if a.scene in ('expedition_style','seam_edge_authority','main_spawn_hub','egg_ma
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
-if a.scene in ('egg_market','harbor_rail','expedition_style'):
+if a.scene in ('egg_market','harbor_rail','expedition_style','contextual_weather_rail'):
     out.append(open(here/'pet_ui_setup.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))

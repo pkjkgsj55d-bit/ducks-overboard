@@ -50,6 +50,7 @@ local caption=make(card,"TextLabel",{
 })
 UI.label(title,true);UI.label(caption,false)
 local fits=true
+local slimeFits=true
 -- A dedicated alert laid out inside the game's safe area. On desktop keep the
 -- left chat lane and the middle mission card free. Phones reuse the HUD slot.
 local lime=Color3.fromHex("CBFF54")
@@ -81,6 +82,7 @@ local function alertText(name,str,x,y,w,h,size,color)
     })
 end
 local mascot=blob(banner,"Jelly",jade,14,21,55,45,22)
+local mascotScale=make(mascot,"UIScale",{Scale=1})
 blob(mascot,"Tuft",lime,15,-8,25,20,10)
 blob(mascot,"Dome",lime,3,0,49,38,19)
 blob(mascot,"Glaze",Color3.fromHex("F8FFE6"),10,5,12,6,3)
@@ -96,25 +98,30 @@ local compact=false
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
-    local placement=UI.layout(v.X,v.Y,game:GetService("UserInputService").TouchEnabled,238,36)
-    fits=placement.visible
-    scale.Scale=placement.w/238
+    local touch=game:GetService("UserInputService").TouchEnabled==true
+    local placement=UI.layout(v.X,v.Y,touch,238,36)
+    local slime=UI.layout(v.X,v.Y,touch,238,60)
+    fits=placement.visible;slimeFits=slime.visible
+    scale.Scale=1
     card.AnchorPoint=Vector2.zero
-    card.Position=U(placement.x,placement.y)
+    card.Position=U(placement.x,placement.y);card.Size=U(placement.w,36)
+    emblem.Position=U(10,10)
+    title.Position=U(34,2);title.Size=U(placement.w-42,18)
+    caption.Position=U(34,20);caption.Size=U(placement.w-42,14)
+    title.TextSize=if placement.w<210 then 12 else 14
+    caption.TextSize=11
     compact=true
-    banner.AnchorPoint=Vector2.zero
-    banner.Position=card.Position
-    banner.Size=U(400,60)
-    bannerScale.Scale=placement.w/400
-    mascot.Position=U(14,if compact then 10 else 21)
-    headline.Position=U(73,if compact then 1 else 6)
-    headline.Size=U(204,if compact then 34 else 46)
-    timerBack.Position=U(284,if compact then 8 else 12)
-    countdown.Position=timerBack.Position
-    hint.Position=U(76,if compact then 33 else 49)
-    hint.TextSize=if compact then 17 else 13
+    banner.AnchorPoint=Vector2.zero;banner.Position=U(slime.x,slime.y)
+    banner.Size=U(slime.w,60);bannerScale.Scale=1
+    mascot.Position=U(7,8);mascotScale.Scale=.54
+    local tw=if slime.w<210 then 54 else 65
+    headline.Position=U(43,3);headline.Size=U(slime.w-43-tw-7,29)
+    headline.TextSize=if slime.w<210 then 15 else 18
+    timerBack.Position=U(slime.w-tw-5,5);timerBack.Size=U(tw,28)
+    countdown.Position=timerBack.Position;countdown.Size=timerBack.Size;countdown.TextSize=19
+    hint.Position=U(7,32);hint.Size=U(slime.w-14,18);hint.TextSize=if slime.w<190 then 11 else 13
     hint.Visible=true
-    meter.Visible=not compact
+    meter.Position=U(8,53);meter.Size=U(slime.w-16,5);meter.Visible=true
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
@@ -123,8 +130,8 @@ resize()
 -- edges of the screen so the player's route, waves and skill targets stay clear.
 local function slimeOverlay(mode,showCard,showFX,now)
     local active=mode.active and mode.event.id=="slime_rain"
-    banner.Visible=active and showCard
-    card.Visible=not active and showCard
+    banner.Visible=active and showCard and slimeFits
+    card.Visible=showCard and (not active or not slimeFits)
     spray.Visible=active and showFX
     if not active then
         if #drips>0 then
