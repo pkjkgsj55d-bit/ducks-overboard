@@ -1,0 +1,205 @@
+diff --git a/src/client/AuroraSky.client.luau b/src/client/AuroraSky.client.luau
+index a24d7dc..940aeb9 100644
+--- a/src/client/AuroraSky.client.luau
++++ b/src/client/AuroraSky.client.luau
+@@ -8,11 +8,12 @@ local hex=Color3.fromHex
+ local V=Vector3.new
+ local center=M.arrival("aurora")
+ local sin,cos,pi=math.sin,math.cos,math.pi
+--- from, to: compass angles in turns of pi around the arrival point, 0 is straight north. Nearer curtains hang lower.
++-- from, to: compass angles in turns of pi around the arrival point, 0 is straight north. They start just above the horizon,
++-- because the camera behind a player only shows about twenty degrees of sky.
+ local curtains={
+-    {from=-.62,to=.18,far=520,low=150,tall=150,count=12,a="6CFFC2",b="7C8CFF"},
+-    {from=-.1,to=.7,far=600,low=190,tall=190,count=12,a="59F2D0",b="C07BFF"},
+-    {from=.82,to=1.3,far=560,low=170,tall=150,count=8,a="8BFFB0",b="8F7BFF"},
++    {from=-.62,to=.18,far=520,low=40,tall=170,count=12,a="6CFFC2",b="7C8CFF"},
++    {from=-.1,to=.7,far=600,low=55,tall=210,count=12,a="59F2D0",b="C07BFF"},
++    {from=.82,to=1.3,far=560,low=48,tall=170,count=8,a="8BFFB0",b="8F7BFF"},
+ }
+ local anchor=nil
+ local strips={}
+diff --git a/src/server/MapExpansionSession.luau b/src/server/MapExpansionSession.luau
+index 03f67a1..c4b82c8 100644
+--- a/src/server/MapExpansionSession.luau
++++ b/src/server/MapExpansionSession.luau
+@@ -176,8 +176,9 @@ local function inspect(pl,position)
+ end
+ -- Server prompt adapter and accepted aperture consumer only; no exposed remote.
+ -- Only the ferry can take a flock aboard. Everything else still asks players to bank first.
+-function S.stow(pl,gate)
+-    return S.ready() and binding.stow~=nil and sessions[pl]~=nil and sessions[pl].phase=="idle" and call(binding.stow,pl,gate)==true
++function S.stow(pl,gate,position)
++    -- The same spot check as boarding itself, so nobody is paid by a ferry they could not board.
++    return S.ready() and T.positionAtGate(gate,position) and binding.stow~=nil and sessions[pl]~=nil and sessions[pl].phase=="idle" and call(binding.stow,pl,gate)==true
+ end
+ function S.tryTransit(pl,gateId,position,moveTo,lead)
+     if type(moveTo)~="function" then return false,"NOT_BOUND" end
+diff --git a/src/server/MapTransit.server.luau b/src/server/MapTransit.server.luau
+index cede162..b6c73dd 100644
+--- a/src/server/MapTransit.server.luau
++++ b/src/server/MapTransit.server.luau
+@@ -91,7 +91,7 @@ for _,gate in ipairs(M.Gates) do
+         local p,char=evidence(pl,gate)
+         if not p then message(pl,"Stand on the gate platform."); return end
+         local ok,why=S.tryTransit(pl,gate.id,p,mover(pl,char),true)
+-        local stowed=not ok and why=="BANK_FIRST" and S.stow(pl,gate)
++        local stowed=not ok and why=="BANK_FIRST" and S.stow(pl,gate,p)
+         if stowed then ok,why=S.tryTransit(pl,gate.id,p,mover(pl,char),true) end
+         if ok then
+             message(pl,if stowed then "Your ducks are safe! Welcome to "..M.Zones[gate.to].title.."." elseif gate.to=="starter" then "Returned to starter harbor." else "Welcome to "..M.Zones[gate.to].title..".")
+diff --git a/src/server/Rewards.luau b/src/server/Rewards.luau
+index 583d11b..d514ba2 100644
+--- a/src/server/Rewards.luau
++++ b/src/server/Rewards.luau
+@@ -28,14 +28,14 @@ local function book(player)
+     return books[player]
+ end
+ -- The achievement only counts as paid once the tokens arrive. If they do not, the next try can still earn them.
+-local function award(player,name,why,work,best)
++local function award(player,name,why,work,bestMillis)
+     local b=book(player)
+     if not b then return false end
+-    local paid,best=b.paid[name],b.best[name]
++    local priorPaid,priorBest=b.paid[name],b.best[name]
+     local amount=work(b)
+     if amount<1 then return false end
+-    if R.give(player,amount,why,"game:"..name,G.Most,best) then return true end
+-    b.paid[name],b.best[name]=paid,best
++    if R.give(player,amount,why,"game:"..name,G.Most,bestMillis) then return true end
++    b.paid[name],b.best[name]=priorPaid,priorBest
+     return false
+ end
+ function R.level(player,name,level,why) return award(player,name,why,function(b) return G.level(b,name,level) end) end
+diff --git a/src/shared/Giants.luau b/src/shared/Giants.luau
+index 3dcb989..89493e2 100644
+--- a/src/shared/Giants.luau
++++ b/src/shared/Giants.luau
+@@ -2,9 +2,10 @@
+ -- a face and a direction to walk. Pure placement: always far outside the decks, looking at the arrival point.
+ local function giant(o) return table.freeze(o) end
+ return table.freeze({
+-    -- x, z: where it floats. size: studs across the body. The head peeks over the cliffs.
++    -- x, z: where it floats. size: studs across the body. To the side of the big bank signs, and inside
++-- the cliffs in Stormglass.
+     outer=giant({x=262,z=682,size=64,body="FFBE1A",wing="FF9A14",beak="FF8A3C",trim="FF6F7D",hat="float"}),
+-    stormglass=giant({x=1680,z=838,size=96,body="8FB2FF",wing="6C7BEA",beak="FFD36B",trim="BFF6FF",hat="crystals",glass=true}),
+-    embervault=giant({x=4800,z=842,size=84,body="E9784A",wing="B84A38",beak="FFD36B",trim="FFB347",hat="crown"}),
+-    aurora=giant({x=7900,z=812,size=88,body="F1FAFF",wing="BFE6F5",beak="FFB36B",trim="8CFFE0",hat="ribbons"}),
++    stormglass=giant({x=1808,z=1050,size=56,body="8FB2FF",wing="6C7BEA",beak="FFD36B",trim="BFF6FF",hat="crystals",glass=true}),
++    embervault=giant({x=4975,z=920,size=84,body="E9784A",wing="B84A38",beak="FFD36B",trim="FFB347",hat="crown"}),
++    aurora=giant({x=7780,z=831,size=88,body="F1FAFF",wing="BFE6F5",beak="FFB36B",trim="8CFFE0",hat="ribbons"}),
+ })
+diff --git a/src/shared/PetRules.luau b/src/shared/PetRules.luau
+index 9cec81f..1abe8eb 100644
+--- a/src/shared/PetRules.luau
++++ b/src/shared/PetRules.luau
+@@ -230,7 +230,7 @@ local function legacySlots(d,pet)
+ end
+ local function sig(op)
+     if op.kind=="obbyCredit" then return "obbyCredit:350" end
+-    if op.kind=="bonus" then return table.concat({"bonus",tostring(op.amount),op.source or "",tostring(op.cap or 0)},":") end
++    if op.kind=="bonus" then return table.concat({"bonus",tostring(op.amount),op.source or "",tostring(op.cap or 0)},":")..(if op.best then ":best:"..tostring(op.best) else "") end
+     if op.kind=="carryUpgrade" then return "carryUpgrade:"..tostring(op.expectedLevel) end
+     if op.kind=="earn" then
+         local old=table.concat({"earn",op.amount,op.physical or 0,op.credited or 0,op.tokenRate or 0},":")
+@@ -342,8 +342,10 @@ function M.apply(old,starter,op)
+         if op.source then
+             local total=(d.earnedOnce[op.source] or 0)+op.amount
+             if total>op.cap then return d,"ALREADY_EARNED" end
++            local old=d.bestTimes[op.source]
++            if op.best and old and op.best>=old then return d,"NOT_FASTER" end
+             d.earnedOnce[op.source]=total
+-            if op.best then d.bestTimes[op.source]=math.min(d.bestTimes[op.source] or op.best,op.best) end
++            if op.best then d.bestTimes[op.source]=op.best end
+         end
+         d.tokens+=op.amount
+     elseif op.kind=="obbyCredit" then
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
+index 91a7dd3..8e8a281 100644
+--- a/src/shared/PlaceMood.luau
++++ b/src/shared/PlaceMood.luau
+@@ -13,7 +13,7 @@ M.Places=table.freeze({
+     stormglass=mood({tint="EAF0FF",air="9DB4F2",mix=.65,haze=.35,sat=.03,con=.05,exp=.03}),
+     embervault=mood({tint="FFF0E0",air="FFB98A",mix=.65,haze=.35,sat=.07,con=.04,exp=.03}),
+     aurora=mood({tint="F3F6FF",air="7F8FE0",mix=.6,haze=.1,sat=.1,con=.04,exp=.04,
+-        twilight=table.freeze({clock=18.7,bright=1.6,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
++        twilight=table.freeze({clock=18.05,bright=1.6,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
+ })
+ -- Added on top of the place.
+ M.Moments=table.freeze({
+diff --git a/tests/giants.luau b/tests/giants.luau
+index 24bd2be..4a53210 100644
+--- a/tests/giants.luau
++++ b/tests/giants.luau
+@@ -8,7 +8,7 @@ for _,id in {"outer","stormglass","embervault","aurora"} do
+     end end
+     local a=M.arrival(id)
+     local far=math.sqrt((g.x-a.x)^2+(g.z-a.z)^2)
+-    assert(far>200 and far<430,id.." giant is at "..far)
++    assert(far>170 and far<430,id.." giant is at "..far)
+     for _,gate in M.Gates do if gate.from==id then assert((gate.x-g.x)^2+(gate.z-g.z)^2>(g.size+25)^2,id.." giant blocks a gate") end end
+     print("PASS",id,math.floor(far),"studs away")
+ end
+diff --git a/tests/secrets.luau b/tests/secrets.luau
+index acbf09c..19f6f13 100644
+--- a/tests/secrets.luau
++++ b/tests/secrets.luau
+@@ -63,6 +63,9 @@ local raced=K.apply(d,40,{id="r1",kind="bonus",time=1,amount=10,source="game:das
+ assert(raced.bestTimes["game:dash"]==60000 and K.read(raced,40).bestTimes["game:dash"]==60000)
+ raced=K.apply(raced,40,{id="r2",kind="bonus",time=2,amount=3,source="game:dash",cap=36,best=58000})
+ assert(raced.bestTimes["game:dash"]==58000 and raced.earnedOnce["game:dash"]==13)
++local slower,why=K.apply(raced,40,{id="r4",kind="bonus",time=3,amount=3,source="game:dash",cap=36,best=58000})
++assert(why=="NOT_FASTER" and slower.tokens==raced.tokens and not slower.receipts.r4 and slower.earnedOnce["game:dash"]==13,"paid without a better time")
++assert(not pcall(K.apply,raced,40,{id="r2",kind="bonus",time=2,amount=3,source="game:dash",cap=36,best=57000}),"a used receipt took a different time")
+ for _,bad in ipairs({0,-5,1.5,"9"}) do assert(not pcall(K.apply,d,40,{id="r3",kind="bonus",time=1,amount=3,source="game:dash",cap=36,best=bad}),"bad best") end
+ print("PASS token bonus")
+ for _,z in ipairs({"outer","stormglass","embervault","aurora"}) do assert(P.place(z)==z and P.Places[z]) end
+diff --git a/tools/sim/aurora_sky.luau b/tools/sim/aurora_sky.luau
+index 3d23458..5dc4ae0 100644
+--- a/tools/sim/aurora_sky.luau
++++ b/tools/sim/aurora_sky.luau
+@@ -12,13 +12,13 @@ assert(L.ClockTime<17.5,"the harbor stays in daylight")
+ local function sky() return workspace:FindFirstChild("Aurora sky") end
+ assert(not sky())
+ p:SetAttribute("MapZone","aurora") r.CFrame=CFrame.new(7900,9,1200) wait(3)
+-assert(L.ClockTime==18.7 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
++assert(L.ClockTime==18.05 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
+ assert(L.OutdoorAmbient.R>.65,"the ground must stay bright")
+ local a=sky() assert(a)
+ local beams,up=0,nil
+ for _,x in ipairs(a:GetDescendants()) do if x:IsA("Beam") then beams+=1 up=up or x
+  assert(x.Attachment1.Position.Y-x.Attachment0.Position.Y>60,"curtain upside down or flat")
+- assert(x.Attachment0.Position.Y>90,"curtain touches the ground") end end
++ assert(x.Attachment0.Position.Y>15,"curtain touches the ground") end end
+ assert(beams==32,beams.." curtains")
+ local before=up.Attachment0.Position wait(3) assert((up.Attachment0.Position-before).Magnitude>.05,"curtains drift")
+ p:SetAttribute("LowFX",true) wait(.2) before=up.Attachment0.Position wait(3) assert((up.Attachment0.Position-before).Magnitude==0,"still under Light effects")
+diff --git a/tools/sim/secrets.luau b/tools/sim/secrets.luau
+index ccf5d84..614a162 100644
+--- a/tools/sim/secrets.luau
++++ b/tools/sim/secrets.luau
+@@ -134,4 +134,23 @@ wait(1) walk(A,0,-192) walk(A,b1.x-3,b1.z+3) wait(.6) check(tokens()==had+S.Each
+ for i=2,4 do local b=S.List[i] walk(A,0,-192) if i==2 then walk(A,100,-192) elseif i==3 then walk(A,-100,-192) else walk(A,0,-164) end walk(A,b.x+(if b.x>0 then -2 else 2),b.z+(if i==2 then 2 else 0)) wait(.6) check(mask():sub(i,i)=="1","bottle "..i.." not found at "..at()) end
+ -- While the tokens cannot be paid, the bottle stays. It pays as soon as they can.
+ do local bonus=server.cache.PetService.bonus server.cache.PetService.bonus=function() return false end local b=S.List[5] local m0=mask() walk(A,0,-164) walk(A,b.x-2,b.z) wait(1) check(mask()==m0,"found without being paid") server.cache.PetService.bonus=bonus wait(1) check(mask():sub(5,5)=="1","never paid") end
++-- A race pays and saves its time in one step, through the real reward and pet services.
++do
++ local Rewards,Pets=server.cache.Rewards,server.cache.PetService
++ local src="game:dash"
++ local before=tokens()
++ check(Rewards.race(p,"dash",60.25,"Pier Dash")==true and Pets.best(p,src)==60250,"first time not saved: "..tostring(Pets.best(p,src)))
++ local first=tokens()-before check(first==Pets.earned(p,src) and first>0,"first finish pay")
++ check(Rewards.race(p,"dash",58,"Pier Dash")==true and Pets.best(p,src)==58000,"better time not saved: "..tostring(Pets.best(p,src)))
++ local paid=tokens()
++ -- A later visit starts with empty memory and only the saved profile.
++ local function visit() local f=assert(loadstring(SRC.Rewards,"Rewards")) setfenv(f,envFor(server,"Rewards",{Parent=parent,Destroying=signal()})) return f() end
++ local again=visit()
++ check(not again.race(p,"dash",90,"Pier Dash") and not again.race(p,"dash",60.25,"Pier Dash") and not again.race(p,"dash",58,"Pier Dash") and tokens()==paid and Pets.best(p,src)==58000,"an old time paid again")
++ -- A payment that fails keeps the old time, and the same run can still earn it.
++ local bonus=Pets.bonus Pets.bonus=function() return false end check(not again.race(p,"dash",50,"Pier Dash") and Pets.best(p,src)==58000,"failed pay saved a time")
++ Pets.bonus=bonus check(again.race(p,"dash",50,"Pier Dash") and Pets.best(p,src)==50000 and tokens()>paid,"retry not paid")
++ local ready=Pets.earned Pets.earned=function() return nil end local early=visit() check(not early.race(p,"dash",30,"Pier Dash"),"paid before the profile was ready")
++ Pets.earned=ready check(early.race(p,"dash",30,"Pier Dash") and Pets.best(p,src)==30000,"early call left bad memory")
++end
+ print("tokens",tokens()-had,mask()) wait(13) check(not p.PlayerGui.SecretNote.Enabled,"the note never closes") print("OK")
