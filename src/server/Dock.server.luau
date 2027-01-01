@@ -437,7 +437,7 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
     if event=="Wave" then signal(player,p,event) end
     Net.Feedback:FireClient(player,event,lost)
 end
-local function updateRemote(player,p,root,human,t,current,frameDt)
+local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
     local route=remoteRoute(current)
     if not route then return end
     local corrected=recoverHitch(player,p,root,human,t,current,frameDt)
@@ -448,6 +448,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
     local previous=p.last
     local max=if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance
     local ok,credit=JPolicy.horizontal(previous,at.X,at.Z,t,max,Map.Zones[current].sea)
+    if ok and seamCredit~=nil then credit=math.min(credit,seamCredit) end
     if not ok or not (feet==feet and feet>=-2 and feet<=78) or not previous
         or t-previous.time>.25 then
         remoteFail(player,p,root,human,t,current); return
@@ -750,6 +751,60 @@ local function linkedCross(player,p,root,human,t,current)
     player:SetAttribute("MapTransitNotice",(player:GetAttribute("MapTransitNotice") or 0)+1)
     return true
 end
+-- At the narrow edges of the physical promenade, both authored seabeds
+-- overlap the tenancy seam. A genuine adjacent side-step may otherwise
+-- fall into the foreign movement envelope and scatter the entire flock.
+-- This validation-only probe is NOT an extension of either zone.
+local seamProbeBounds=table.freeze({minX=-16,maxX=16,minZ=hasMap and Map.Link.seamZ-5 or 119,maxZ=hasMap and Map.Link.seamZ+5 or 129})
+local function stopAtSeamEdge(player,p,root,human,t,current)
+    if current~="starter" and current~="outer" then return nil end
+    local previous,m=p.last,p.motion
+    local at=root.Position
+    local seam=Map.Link.seamZ
+    if not(previous and m and m.accepted==true and m.character==player.Character
+        and p.character==player.Character and m.zone==current
+        and previous.time<t and t-previous.time<=.16
+        and math.abs(m.t-(epoch+previous.time))<=.02
+        and math.abs(m.x-previous.x)<=.02 and math.abs(m.z-previous.z)<=.02
+        and math.abs(previous.x)<=16 and math.abs(previous.z-seam)<=5) then return nil end
+    if not(math.abs(at.X)>Map.Link.halfWidth and math.abs(at.X)<=16 and math.abs(at.Z-seam)<=5) then return nil end
+    -- A verified source-side predecessor is mandatory; never disguise a
+    -- distant warp or change tenancy outside the existing linkedCross path.
+    if current=="starter" then
+        if previous.z>=seam or at.Z<seam then return nil end
+    elseif previous.z<seam or at.Z>=seam then return nil end
+    local jump=Jump.snapshot(player)
+    if jump.zone~=current or not ((m.supported and (m.supportKind=="deck" or m.supportKind=="water"))
+        or (not m.supported and m.supportKind=="air" and jump.flightActive)) then return nil end
+    local feet=C.feet(root,human)
+    local offset=at.Y-feet
+    if not(feet==feet and feet>=-2 and feet<=78 and offset>=1 and offset<=8) then return nil end
+    local allowance=if p.sprinted and t-p.sprinted<S.Grace then S.Allowance else S.WalkAllowance
+    local ok,credit=JPolicy.horizontal(previous,at.X,at.Z,t,allowance,seamProbeBounds)
+    local d=math.sqrt((at.X-previous.x)^2+(at.Z-previous.z)^2)
+    if not ok or d>math.min(5,allowance*(t-previous.time)+1.2) then return nil end
+    -- Refuse only the crossing Z; keep the observed X and all vertical
+    -- physics. The previous accepted Z is already on this source side,
+    -- so projection never needs a larger movement than the raw attempt.
+    local target=Vector3.new(at.X,at.Y,previous.z)
+    if current=="starter" and not Map.starterEnvelope(target.X,target.Z) then return nil end
+    local grounded=supportAt(target,feet,current)
+    if not grounded then
+        -- A legitimate fall remains airborne and must pass Jump.step.
+        -- Require a real same-zone deck/seabed beneath its projected
+        -- horizontal point; these probes never fabricate actual contact.
+        local deck=supportAt(Vector3.new(target.X,Map.Floor+offset,target.Z),Map.Floor,current)
+        local water=supportAt(Vector3.new(target.X,1.6+offset,target.Z),1.6,current)
+        if not (deck or water) then return nil end
+    end
+    root.CFrame=root.CFrame+Vector3.new(0,0,target.Z-at.Z)
+    local v=root.AssemblyLinearVelocity
+    local way=if current=="starter" then 1 else -1
+    root.AssemblyLinearVelocity=Vector3.new(v.X,v.Y,if v.Z*way>0 then 0 else v.Z)
+    -- Ordinary source validator, full flight/soak/wave/gameplay path still
+    -- runs exactly once. Charge raw credit, never refund the refused Z.
+    return credit
+end
 local function update(player,p,t,frameDt)
     -- UI only: ordinary capture always checks current proof independently.
     -- Poll lightly when a carry upgrade changes without a rescue sync.
@@ -776,11 +831,13 @@ local function update(player,p,t,frameDt)
         return
     end
     if p.wasObby then p.wasObby=nil end
+    local seamCredit=nil
     if hasMap then
         if Transit.isPending(player) then invalidateEvidence(player);return end
         local current=zone(player)
         if linkedCross(player,p,root,human,t,current) then return end
-        if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end
+        seamCredit=stopAtSeamEdge(player,p,root,human,t,current)
+        if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt,seamCredit); return end
         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
         local corrected=recoverHitch(player,p,root,human,t,"starter",frameDt)
         if corrected=="authority_failed" then starterFail(player,p,root,human,t);return end
@@ -803,6 +860,7 @@ local function update(player,p,t,frameDt)
         grounded,kind,supportY=support(root,human,"starter")
         if previous then
             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
+            if ok and seamCredit~=nil then credit=math.min(credit,seamCredit) end
         else
             ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
             credit=11
