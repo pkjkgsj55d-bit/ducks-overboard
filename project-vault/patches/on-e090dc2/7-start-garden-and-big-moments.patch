@@ -1,0 +1,773 @@
+diff --git a/src/client/ArrivalGarden.client.luau b/src/client/ArrivalGarden.client.luau
+new file mode 100644
+index 0000000..0482e55
+--- /dev/null
++++ b/src/client/ArrivalGarden.client.luau
+@@ -0,0 +1,257 @@
++-- The start area's garden: lawns, blossom trees, a duck family out for a walk, a giant friendly duck in the lagoon,
++-- drifting duck balloons and a rainbow. Local looks only. Nothing here can be walked into or stood on.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi,abs=math.sin,math.cos,math.pi,math.abs
++local hex=Color3.fromHex
++local smooth,grassy,neon=Enum.Material.SmoothPlastic,Enum.Material.Grass,Enum.Material.Neon
++local white=Color3.new(1,1,1)
++local ink,gold,orange=hex("22243A"),hex("FFD23F"),hex("FF8A3C")
++local floorY=6
++local root=Instance.new("Folder") root.Name="ArrivalGarden"
++local still=Instance.new("Model") still.Name="Garden" still.Parent=root
++local moving=Instance.new("Model") moving.Name="Life" moving.Parent=root
++local extra=Instance.new("Model") extra.Name="Extras" extra.Parent=root -- left out with Light effects
++local function piece(parent,color,size,at,kind,material,clear)
++    local p=Instance.new("Part")
++    p.Name,p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow="Garden",true,false,false,false,false
++    p.Color,p.Material,p.Size,p.CFrame,p.Transparency=color,material or smooth,size,at,clear or 0
++    if kind=="ball" then
++        local m=Instance.new("SpecialMesh") m.MeshType=Enum.MeshType.Sphere m.Parent=p
++    elseif kind=="rod" then p.Shape=Enum.PartType.Cylinder end
++    p.Parent=parent
++    return p
++end
++-- Everything that moves is posed in one bulk call.
++local parts,frames={},{}
++local function rig(list)
++    local r={first=#parts+1,rest={}}
++    for i,q in ipairs(list) do parts[r.first+i-1]=q.part r.rest[i]=q.rest frames[r.first+i-1]=q.rest end
++    return r
++end
++local function pose(r,at) for i,rest in ipairs(r.rest) do frames[r.first+i-1]=at*rest end end
++
++-- Lawns beside the promenade. The crossing ribbon, the walkway and every sign foot stay clear.
++local blooms={hex("FF7FA8"),hex("FFE15C"),hex("FFFFFF"),hex("B98CFF"),hex("FF9A5C")}
++local grass,deep,stem=hex("7FD069"),hex("4FB45C"),hex("3E9A52")
++local seed=7
++local function roll() seed=(seed*1103515245+12345)%2147483648 return seed/2147483648 end
++local beds={}
++local function lawn(x1,x2,z1,z2,far)
++    local w,d=x2-x1,z2-z1
++    local mid=V((x1+x2)/2,floorY+.31,(z1+z2)/2)
++    piece(still,hex("FFF1D2"),V(w+1,.05,d+1),C(mid-V(0,.005,0)),nil,smooth)
++    piece(still,grass,V(w,.07,d),C(mid+V(0,.01,0)),nil,grassy)
++    -- Flowers grow along the edge away from the path.
++    local edge=if far then z2-1.3 else z1+1.3
++    local n=math.floor(w/3.1)
++    for i=0,n do
++        local x=x1+1.4+(w-2.8)*i/n
++        local z=edge+(roll()-.5)*1.2
++        local high=.9+.7*roll()
++        local color=blooms[(i+math.floor(x1))%#blooms+1]
++        local parent=if i%2==0 then still else extra
++        piece(parent,stem,V(.14,high,.14),C(x,floorY+.34+high/2,z))
++        piece(parent,color,V(1.15,.55,1.15),C(x,floorY+.4+high,z),"ball")
++        piece(parent,hex("FFC93C"),V(.42,.5,.42),C(x,floorY+.55+high,z),"ball")
++        if i%3==1 then piece(still,deep,V(2.6,1.5,1.9),C(x+1.3,floorY+.7,z),"ball",grassy) end
++    end
++end
++for _,s in ipairs({{9,44},{56,93},{107,142}}) do
++    for side=-1,1,2 do
++        local a,b=s[1],s[2]
++        if side<0 then a,b=-s[2],-s[1] end
++        -- The Pier Challenge walkway comes ashore at x -42 to -22, and your pet's stand keeps its place.
++        if side<0 and s[1]==9 then
++            lawn(-19.5,-9,-180.5,-170,false)
++        else lawn(a,b,-180.5,-170,false) end
++        if s[1]~=9 then lawn(a,b,-158,-149,true) elseif side>0 then lawn(20,44,-158,-149,true) end
++    end
++end
++
++-- Blossom trees. The crowns sway.
++local trees={}
++local function tree(x,z,size,tint)
++    local u=size
++    piece(still,hex("8A5A3C"),V(7.2*u,1.1*u,1.1*u),C(x,floorY+3.6*u,z)*A(0,0,pi/2),"rod",Enum.Material.Wood)
++    local list={}
++    for _,q in ipairs({{0,9.2,0,7.4,5.4},{-2.8,7.7,.7,5,3.9},{2.9,8,-.6,5.2,4},{.4,7.7,2.6,4.8,3.7},{-.3,8.1,-2.6,4.9,3.8}}) do
++        local shade=tint:Lerp(white,.06+.28*((#list%3)/2))
++        table.insert(list,{part=piece(moving,shade,V(q[4],q[5],q[4])*u,C(0,-50,0),"ball",grassy),rest=C(q[1]*u,q[2]*u,q[3]*u)})
++    end
++    table.insert(trees,{rig=rig(list),x=x,z=z,phase=x*.13+z*.07})
++end
++local pink,peach,lilac=hex("FF9CC2"),hex("FFC08A"),hex("C9A2FF")
++tree(21,-178,1.15,pink) tree(-15.5,-178.4,.95,lilac) tree(40,-151,1.1,peach) tree(88,-178,1.2,lilac)
++tree(-60,-178,1.15,pink) tree(-88,-151.5,1.1,peach) tree(112,-151.5,1.1,pink) tree(-112,-178,1.2,lilac)
++
++-- A duck drawn on a body two units wide, facing -Z.
++local function duck(parent,u,body,wing,hat)
++    local list,eyes={},{}
++    local function add(color,size,rest,kind,material)
++        local p=piece(parent,color,size*u,C(0,-50,0),kind or "ball",material)
++        table.insert(list,{part=p,rest=C(rest.Position*u)*rest.Rotation})
++        return p
++    end
++    local heart=add(body,V(2,1.55,2.7),C(0,.95,.1))
++    add(body,V(.9,.8,1),C(0,1.45,1.35)*A(.6,0,0))
++    add(body,V(1.5,1.45,1.5),C(0,2.35,-.85))
++    for s=-1,1,2 do
++        add(wing,V(.5,1,1.7),C(s*.95,1.1,.25)*A(0,0,s*.18))
++        table.insert(eyes,{part=add(ink,V(.24,.34,.2),C(s*.42,2.55,-1.5)),size=V(.24,.34,.2)*u})
++        add(white,V(.09,.11,.08),C(s*.38,2.64,-1.59))
++        add(hex("FF9EB5"),V(.3,.18,.14),C(s*.6,2.22,-1.44))
++    end
++    add(orange,V(.85,.26,.75),C(0,2.2,-1.72))
++    if hat then
++        -- A captain's cap.
++        add(white,V(1.25,.6,1.25),C(0,3.15,-.8))
++        add(hex("21406E"),V(.3,1.2,1.2),C(0,2.98,-.82)*A(0,0,pi/2),"rod")
++        add(ink,V(.95,.1,.55),C(0,2.9,-1.5)*A(-.2,0,0),nil)
++        add(gold,V(.3,.3,.14),C(0,3.15,-1.42),nil,neon)
++    end
++    return {rig=rig(list),eyes=eyes,heart=heart,shut=false}
++end
++local function blink(d,shut)
++    if d.shut==shut then return end
++    d.shut=shut
++    for _,e in ipairs(d.eyes) do e.part.Size=if shut then V(e.size.X*1.1,e.size.Y*.15,e.size.Z) else e.size end
++end
++
++-- The Captain floats in the lagoon, looking at everyone who arrives.
++local home=CFrame.lookAt(V(30,.2,-124),V(0,.2,-192))
++local captain=duck(moving,7.6,gold,hex("F5A82C"),true)
++local foam={}
++for i=0,9 do
++    local a=i*pi/5
++    table.insert(foam,{part=piece(moving,white,V(4.6,.5,3),C(0,-50,0),"ball",smooth,.25),rest=C(8.6*cos(a),.9,10.6*sin(a))*A(0,-a,0)})
++end
++local ring=rig(foam)
++-- Two jets of water arc up beside it.
++local jets={}
++do
++    local list={}
++    for i=1,22 do table.insert(list,{part=piece(extra,hex("DDF7FF"),V(.95,.95,.95),C(0,-50,0),"ball",smooth,.2),rest=C()}) end
++    jets=rig(list)
++end
++
++-- The family walks round the plaza's rim all day.
++local family={}
++for i=0,5 do
++    family[i+1]=duck(moving,if i==0 then .95 else .5,if i==0 then white else hex("FFE066"),if i==0 then hex("E4ECF5") else hex("FFC93C"),false)
++end
++local hop={}
++
++-- Hot-air balloons shaped like ducks' rubber rings, far up and slow.
++local balloons={}
++for i,b in ipairs({{70,74,-60,"FF6F7D"},{-95,92,-30,"6FC7FF"},{8,112,40,"B98CFF"},{150,104,10,"FFB83F"}}) do
++    local tint=hex(b[4])
++    local list={}
++    local function add(color,size,rest,kind,material) table.insert(list,{part=piece(if i>2 then extra else moving,color,size,C(0,-50,0),kind,material),rest=rest}) end
++    add(tint,V(19,21,19),C(0,0,0),"ball")
++    add(white,V(19.3,5,19.3),C(0,1.4,0),"ball")
++    add(tint:Lerp(ink,.18),V(3,7,7),C(0,-9.6,0)*A(0,0,pi/2),"rod")
++    add(hex("9B603E"),V(4.4,3.2,4.4),C(0,-16.4,0),nil,Enum.Material.Wood)
++    for s=-1,1,2 do add(ink,V(.25,5.4,.25),C(s*1.9,-12.6,0)) end
++    add(gold,V(2.5,2.2,2.5),C(0,-14,0),"ball")
++    table.insert(balloons,{rig=rig(list),x=b[1],y=b[2],z=b[3],phase=i*1.7})
++end
++
++-- A soft rainbow beyond the lighthouse.
++for band,color in ipairs({"FF8C8C","FFC27A","FFF08A","8FE8A8","86C8FF","C3A1FF"}) do
++    local r=196-band*5
++    for i=0,15 do
++        local a=(i+.5)*pi/16
++        piece(extra,hex(color),V(r*pi/16+1.2,5.2,.6),C(r*cos(a),r*sin(a)-26,150)*A(0,0,a+pi/2),nil,neon,.72)
++    end
++end
++
++-- Tap the Captain for a quack.
++local quackAt=-10
++local function sound(from,pitch,loud)
++    if player:GetAttribute("SoundOff")==true then return end
++    local s=Instance.new("Sound")
++    s.SoundId,s.Volume,s.PlaybackSpeed="rbxasset://sounds/electronicpingshort.wav",loud,pitch
++    s.RollOffMaxDistance=160
++    s.PlayOnRemove=true
++    s.Parent=from
++    s:Destroy()
++end
++captain.heart.CanQuery=true
++local tap=Instance.new("ClickDetector")
++tap.MaxActivationDistance=110
++tap.Parent=captain.heart
++local tapped=tap.MouseClick:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t<quackAt+1.1 and t>=quackAt then return end
++    quackAt=t
++    sound(captain.heart,.42,.5)
++    task.delay(.16,function() if captain.heart.Parent then sound(captain.heart,.36,.5) end end)
++end)
++
++local function posePark(t,low)
++    for _,q in ipairs(trees) do
++        local sway=if low then 0 else .035*sin(t*.9+q.phase)+.015*sin(t*2.3+q.phase*2)
++        pose(q.rig,C(q.x,floorY,q.z)*A(sway*.6,0,sway))
++    end
++    -- The Captain bobs, looks round now and then, and jumps when tapped.
++    local since=t-quackAt
++    local jump=if since>=0 and since<1 then 5*sin(pi*since) else 0
++    local lean=if since>=0 and since<1 then .22*sin(pi*2*since) else 0
++    local bob=if low then 0 else .55*sin(t*1.1)
++    pose(captain.rig,home*C(0,bob+jump,0)*A(if low then 0 else .025*sin(t*.9),if low then 0 else .16*sin(t*.31),(if low then 0 else .04*sin(t*.73))+lean))
++    blink(captain,not low and t%4.6<.16)
++    pose(ring,home*C(0,if low then 0 else .12*sin(t*1.7),0))
++    if not low then
++        for i,_ in ipairs(jets.rest) do
++            local side=if i%2==0 then 1 else -1
++            local k=(t*.55+i/22)%1
++            frames[jets.first+i-1]=home*C(side*(9+9*k),30*k*(1-k)*1.6,-2)
++        end
++    end
++    for i,b in ipairs(balloons) do
++        local drift=if low then 0 else t*.02+b.phase
++        pose(b.rig,C(b.x+22*sin(drift),b.y+(if low then 0 else 2.4*sin(t*.3+b.phase)),b.z+14*cos(drift)))
++    end
++end
++local function walkFamily(t,low,at)
++    for i,d in ipairs(family) do
++        local back=if i==1 then 0 else 2.6+(i-2)*1.75
++        local a=(if low then .9 else t*.045)-back/37
++        local x,z=37*sin(a),-192-37*cos(a)
++        -- They hop for a passer-by.
++        local near=at and (at.X-x)^2+(at.Z-z)^2<81
++        if near and not low and t-(hop[i] or -9)>1.2+i*.11 then hop[i]=t end
++        local since=t-(hop[i] or -9)
++        local up=if since>=0 and since<.45 then 1.7*sin(pi*since/.45) else 0
++        local step=if low then 0 else sin(t*9+i*1.3)
++        -- Round the rim, facing the way they walk: forward is -Z.
++        pose(d.rig,C(x,floorY+.17+up+.07*abs(step),z)*A(0,-a-pi/2,0)*A(0,0,.11*step))
++        blink(d,not low and (t+i*.83)%3.9<.14)
++    end
++end
++local nextWalk,nextPark,was=0,0,nil
++local function light() extra.Parent=if player:GetAttribute("LowFX")==true then nil else root end
++local lowLink=player:GetAttributeChangedSignal("LowFX"):Connect(function() light() was=nil end)
++light()
++local beat=Run.Heartbeat:Connect(function()
++    local zone=player:GetAttribute("MapZone")
++    local here=(zone==nil or zone=="starter") and player:GetAttribute("SecretObbyActive")~=true
++    root.Parent=if here then workspace else nil
++    if not here then was=nil return end
++    local t=workspace:GetServerTimeNow()
++    local low=player:GetAttribute("LowFX")==true
++    if low and was==low then return end
++    local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local at=me and me.Position
++    local close=at==nil or at.X*at.X+(at.Z+170)^2<190^2
++    if was~=nil and t<nextWalk and nextWalk-t<1 then return end
++    nextWalk=t+(if close then 1/30 else 1/6)
++    was=low
++    if close or t>=nextPark or nextPark-t>1 then nextPark=t+.3 posePark(t,low) end
++    walkFamily(t,low,at)
++    workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
++end)
++script.Destroying:Connect(function() beat:Disconnect() lowLink:Disconnect() tapped:Disconnect() root:Destroy() extra:Destroy() end)
+diff --git a/src/client/FirstFinds.client.luau b/src/client/FirstFinds.client.luau
+index f69b296..b9a674e 100644
+--- a/src/client/FirstFinds.client.luau
++++ b/src/client/FirstFinds.client.luau
+@@ -72,7 +72,8 @@ local function place()
+     card.Position=if wide then UDim2.fromOffset(16,if h<410 then math.min(192,h-120) else math.floor(h*.45-56)) else UDim2.new(.5,0,1,-34)
+ end
+ place()
+-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
++local links={} -- everything to let go of when this script is removed
++table.insert(links,gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place))
+ local bell=make(gui,"Sound",{SoundId="rbxasset://sounds/electronicpingshort.wav",Volume=.35})
+ local function chime()
+     if player:GetAttribute("SoundOff")==true then return end
+@@ -99,23 +100,26 @@ local function check(attribute,golden)
+     if type(now)~="string" then return end
+     -- Whatever an earlier visit already found is not news.
+     if player:GetAttribute("Storage")=="Loading" or not before[attribute] then before[attribute]=now return end
+-    local found=select(2,now:gsub("1",""))
++    local found=select(2,before[attribute]:gsub("1","")) -- counts up card by card when several arrive at once
+     for i=1,#C.Birds do
+-        if now:sub(i,i)=="1" and before[attribute]:sub(i,i)~="1" and #queue<8 then table.insert(queue,{kind=i,golden=golden,found=found}) end
++        if now:sub(i,i)=="1" and before[attribute]:sub(i,i)~="1" then
++            found+=1
++            if #queue<8 then table.insert(queue,{kind=i,golden=golden,found=found}) end
++        end
+     end
+     before[attribute]=now
+ end
+ for _,a in ipairs({{"Album",false},{"GoldAlbum",true}}) do
+     check(a[1],a[2])
+-    player:GetAttributeChangedSignal(a[1]):Connect(function() check(a[1],a[2]) end)
++    table.insert(links,player:GetAttributeChangedSignal(a[1]):Connect(function() check(a[1],a[2]) end))
+ end
+-player:GetAttributeChangedSignal("Storage"):Connect(function()
++table.insert(links,player:GetAttributeChangedSignal("Storage"):Connect(function()
+     if player:GetAttribute("Storage")~="Loading" then
+         before.Album,before.GoldAlbum=player:GetAttribute("Album"),player:GetAttribute("GoldAlbum")
+     end
+-end)
++end))
+ local untilTime,started=0,0
+-local beat=Run.Heartbeat:Connect(function()
++links[#links+1]=Run.Heartbeat:Connect(function()
+     local t=workspace:GetServerTimeNow()
+     if gui.Enabled then
+         if t>=untilTime or busy() then gui.Enabled=false return end
+@@ -141,4 +145,4 @@ local beat=Run.Heartbeat:Connect(function()
+     else pop.Scale=1 end
+     chime()
+ end)
+-script.Destroying:Connect(function() beat:Disconnect() table.clear(queue) gui:Destroy() end)
++script.Destroying:Connect(function() for _,l in ipairs(links) do l:Disconnect() end table.clear(queue) gui:Destroy() end)
+diff --git a/src/client/HomeParty.client.luau b/src/client/HomeParty.client.luau
+new file mode 100644
+index 0000000..28d6ef7
+--- /dev/null
++++ b/src/client/HomeParty.client.luau
+@@ -0,0 +1,150 @@
++-- The good moments, big enough to feel: each duck you pick up pops a count over your head, and bringing the flock
++-- home sends every duck leaping through a ring of light. Looks only. The server decides what was found and banked.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local Birds=require(Rep:WaitForChild("Shared"):WaitForChild("Config")).Birds
++local feedback=Rep:WaitForChild("Dock"):WaitForChild("Feedback")
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local gold,mint,ink,cream=hex("FFD23F"),hex("8CE8DA"),hex("102B46"),hex("FFF6DC")
++local Most,Leap=12,1.15
++local away=C(0,-80,0)
++local folder=Instance.new("Folder")
++folder.Name="HomeParty"
++local function part(color,size,kind,material,clear)
++    local p=Instance.new("Part")
++    p.Name,p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow="Party",true,false,false,false,false
++    p.Color,p.Size,p.CFrame,p.Transparency=color,size,away,clear or 0
++    p.Material=material or Enum.Material.SmoothPlastic
++    if kind=="ball" then
++        local m=Instance.new("SpecialMesh") m.MeshType=Enum.MeshType.Sphere m.Parent=p
++    elseif kind=="rod" then p.Shape=Enum.PartType.Cylinder end
++    p.Parent=folder
++    return p
++end
++-- One pool, made once, used by every party.
++local ducks={}
++local rests={C(0,0,0),C(0,.95,-.5),C(0,.85,-1.15),C(-.28,1.15,-1.02),C(.28,1.15,-1.02)}
++local function pool()
++    if #ducks>0 then return end
++    for i=1,Most do
++        ducks[i]={part(gold,V(1.5,1.2,1.9),"ball"),part(gold,V(1.1,1.05,1.1),"ball"),part(hex("FF8A3C"),V(.6,.22,.5),"ball"),
++            part(ink,V(.18,.26,.14),"ball"),part(ink,V(.18,.26,.14),"ball")}
++    end
++end
++local halos={}
++for i=1,3 do halos[i]={part=part(gold,V(.12,1,1),"rod",Enum.Material.Neon,1),from=-9,wide=10,life=.6,at=away.Position} end
++local nextHalo=0
++local function halo(at,color,wide,life,delay)
++    nextHalo=nextHalo%#halos+1
++    local h=halos[nextHalo]
++    h.part.Color,h.from,h.wide,h.life,h.at=color,workspace:GetServerTimeNow()+(delay or 0),wide,life,at
++end
++-- The count over your head.
++local seat=part(gold,V(.2,.2,.2),nil,nil,1)
++local board=Instance.new("BillboardGui")
++board.Name,board.Size,board.AlwaysOnTop,board.LightInfluence,board.Enabled="Count",UDim2.fromOffset(230,64),true,0,false
++board.Parent=seat
++local word=Instance.new("TextLabel")
++word.Name,word.Size,word.BackgroundTransparency,word.Font,word.TextScaled,word.Text="Word",UDim2.fromScale(1,1),1,Enum.Font.FredokaOne,true,""
++word.TextStrokeColor3=ink
++word.Parent=board
++local say={from=-9,life=.9,rise=2.6}
++local function shout(text,color,life,rise)
++    word.Text,word.TextColor3=text,color
++    say.from,say.life,say.rise=workspace:GetServerTimeNow(),life,rise
++end
++local party
++local held={}
++local function remember()
++    local now={}
++    for kind,shine in string.gmatch(player:GetAttribute("Flock") or "","(%d+)(g?)") do table.insert(now,{kind=tonumber(kind),gold=shine=="g"}) end
++    if #now>0 then held=now end -- the flock is already empty when the good news arrives
++    return #now
++end
++remember()
++local links={}
++links[1]=player:GetAttributeChangedSignal("Flock"):Connect(remember)
++local function root()
++    return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++end
++links[2]=feedback.OnClientEvent:Connect(function(event,n,golden)
++    local me=root()
++    if not me then return end
++    local low=player:GetAttribute("LowFX")==true
++    local foot=me.Position-V(0,2.7,0)
++    if event=="Found" then
++        local bird=Birds[n]
++        if not bird then return end
++        local count=math.max(1,remember())
++        shout(if golden then "GOLDEN!" elseif count>1 then "x"..count.."!" else "+1 DUCK!",if golden then gold else hex(bird.color):Lerp(cream,.25),.9,2.4)
++        if not low then halo(foot,if golden then gold else hex(bird.color),if golden then 15 else 10,.5) end
++    elseif event=="Home" then
++        local count=tonumber(n) or 1
++        shout("+"..count.." HOME!",gold,1.5,3.4)
++        if low then return end
++        pool()
++        halo(foot,mint,24,.75) halo(foot,gold,34,.9,.14) halo(foot,cream,44,1.05,.28)
++        local some=math.min(count,Most)
++        party={from=workspace:GetServerTimeNow(),at=foot,count=some}
++        for i,d in ipairs(ducks) do
++            local one=held[(i-1)%math.max(#held,1)+1]
++            local color=if one and one.gold then gold elseif one and Birds[one.kind] then hex(Birds[one.kind].color) else gold
++            d[1].Color,d[2].Color=color,color:Lerp(Color3.new(1,1,1),.14)
++            if i>some then for _,q in ipairs(d) do q.CFrame=away end end
++        end
++    end
++end)
++local parts,frames={},{}
++local asleep=true
++links[3]=Run.RenderStepped:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    local busy=false
++    local talk=t-say.from
++    if talk>=0 and talk<say.life then
++        busy=true
++        local me=root()
++        if me then seat.CFrame=C(me.Position+V(0,4.2+say.rise*(1-(1-talk/say.life)^2),0)) end
++        local fade=math.clamp((talk/say.life-.6)/.4,0,1)
++        word.TextTransparency,word.TextStrokeTransparency=fade,.1+.9*fade
++        local pop=if talk<.18 and player:GetAttribute("LowFX")~=true then .6+2.6*talk else 1
++        board.Size=UDim2.fromOffset(230*pop,64*pop)
++        board.Enabled=me~=nil
++    else board.Enabled=false end
++    for _,h in ipairs(halos) do
++        local k=(t-h.from)/h.life
++        if k>=0 and k<1 then
++            busy=true
++            local wide=h.wide*(1-(1-k)^3)
++            h.part.Size=V(.1,wide,wide)
++            h.part.CFrame=C(h.at+V(0,.5,0))*A(0,0,pi/2)
++            h.part.Transparency=.45+.55*k
++        elseif h.part.Transparency<1 then h.part.Transparency=1 h.part.CFrame=away
++        elseif k<0 and k>-1 then busy=true end
++    end
++    if party then
++        table.clear(parts) table.clear(frames)
++        local live=false
++        for i=1,party.count do
++            local k=(t-party.from-(i-1)*.055)/Leap
++            local at=away
++            if k>=0 and k<1 then
++                -- Up and out in a fountain, one somersault each.
++                local a=i*2.4
++                local out=2+8*k
++                live=true
++                at=C(party.at+V(out*cos(a),1+34*k*(1-k),out*sin(a)))*A(0,-a-pi/2,0)*A(-2*pi*k,0,0)
++            elseif k<0 then live=true end
++            for j,q in ipairs(ducks[i]) do table.insert(parts,q) table.insert(frames,if at==away then away else at*rests[j]) end
++        end
++        if folder.Parent==workspace then workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
++        busy=busy or live
++        if not live then party=nil end
++    end
++    -- Nothing stays in the world between moments.
++    if busy==asleep then asleep=not busy folder.Parent=if busy then workspace else nil end
++end)
++script.Destroying:Connect(function() for _,l in ipairs(links) do l:Disconnect() end folder:Destroy() end)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 306bbf7..a36f001 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -545,7 +545,8 @@ local function present(message,bg)
+     notice.TextColor3=bg:Lerp(cream,.45)
+     toast.Visible=not book.Visible and player:GetAttribute("LocalPetPanelOpen")~=true
+     shownAt=now()
+-    expiry=shownAt+(if #waiting>0 then 1.2 else 1.65)
++    -- A short pickup line goes quickly. A sentence stays long enough to read.
++    expiry=shownAt+(if #waiting>0 then 1.2 elseif #message>24 then math.clamp(#message*.075,2.6,4.5) else 1.65)
+     if not player:GetAttribute("LowFX") then
+         toast.Position=toastRest-UDim2.fromOffset(0,5)
+         animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 67a2c57..23af899 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -761,7 +761,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
+         show(follower,folder)
+         if i==1 and trail.badge then
+-            trail.badge.CFrame=C(dest.Position+V(0,2.1,0))
++            trail.badge.CFrame=C(dest.Position+V(0,3.1,0))
+             if trail.badge.Parent~=workspace then trail.badge.Parent=workspace end
+         end
+     end
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index f4b2360..2bfc550 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -886,7 +886,7 @@ task.spawn(function()
+     for i,egg in ipairs(Catalog.Eggs) do
+         local shell=holder:WaitForChild(egg.name,10)
+         if shell and shell:IsA("BasePart") then
+-            local prompt=make(shell,"ProximityPrompt",{Enabled=false,Name="InspectEggClient",ActionText="Open egg",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=15,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
++            local prompt=make(shell,"ProximityPrompt",{Enabled=false,Name="InspectEggClient",ActionText="Open egg",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=10,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
+             -- Do not draw a duplicate floating plaque behind the focused prompt.
+             local plaque=shell:FindFirstChild("Egg plaque")
+             local function promptVisible(shown)
+@@ -895,7 +895,11 @@ task.spawn(function()
+                     plaque.Enabled=not (shown or plaque:GetAttribute("LocalHatching")==true)
+                 end
+             end
+-            local function syncPrompt() prompt.Enabled=(player:GetAttribute("Saved") or 0)>0 or player:GetAttribute("HasPet")==true or (player:GetAttribute("PetTokens") or 0)>=egg.cost end
++            -- The eggs stand 20 studs apart, so a reach of 10 never offers the wrong one. A first pet always starts at the first egg.
++            local function syncPrompt()
++                if i>1 and player:GetAttribute("HasPet")==false then prompt.Enabled=false return end
++                prompt.Enabled=(player:GetAttribute("Saved") or 0)>0 or player:GetAttribute("HasPet")==true or (player:GetAttribute("PetTokens") or 0)>=egg.cost
++            end
+             player:GetAttributeChangedSignal("PetTokens"):Connect(syncPrompt)
+             player:GetAttributeChangedSignal("Saved"):Connect(syncPrompt)
+             player:GetAttributeChangedSignal("HasPet"):Connect(syncPrompt)
+diff --git a/src/client/Sprint.client.luau b/src/client/Sprint.client.luau
+index 8855d0d..e89b312 100644
+--- a/src/client/Sprint.client.luau
++++ b/src/client/Sprint.client.luau
+@@ -99,11 +99,29 @@ local function letGo(human)
+         human.AutoRotate=true
+     end
+ end
++-- An open menu always gets a free mouse. Modal is Roblox's own switch for that, and it also covers a lock set by anything else.
++local freeMouse=make(gui,"TextButton",{Name="FreeMouse",Size=UDim2.fromOffset(1,1),Position=UDim2.fromOffset(-4,-4),BackgroundTransparency=1,Text="",
++    Selectable=false,Modal=true,Visible=false})
++local function menuOpen()
++    for _,name in ipairs({"LocalPetPanelOpen","LocalRescueJournalOpen","LocalFastTravelOpen","LocalUpgradeOpen"}) do
++        if player:GetAttribute(name)==true then return true end
++    end
++    return false
++end
+ -- After the default camera has moved, face the character where the camera looks.
+ Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function()
+     local human,root=parts()
+     local camera=workspace.CurrentCamera
+-    if not locked or not human or not camera or busy() then letGo(human) return end
++    local menu=menuOpen()
++    if freeMouse.Visible~=menu then freeMouse.Visible=menu end
++    if not locked or not human or not camera or busy() then
++        letGo(human)
++        if menu and Input.MouseBehavior==Enum.MouseBehavior.LockCenter then
++            Input.MouseBehavior=Enum.MouseBehavior.Default
++            Input.MouseIconEnabled=true
++        end
++        return
++    end
+     holding=true
+     Input.MouseBehavior=Enum.MouseBehavior.LockCenter
+     Input.MouseIconEnabled=false
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index f6bd32c..7ab3ce0 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -860,6 +860,18 @@ local function linkedCross(player,p,root,human,t,current)
+     player:SetAttribute("MapTransitNotice",(player:GetAttribute("MapTransitNotice") or 0)+1)
+     return true
+ end
++-- Beside the boardwalk the two harbors meet in open water. Walking off its edge there used to count as leaving the
++-- map and sent people back again and again. Now it is a soft wall: nothing forward, and the ordinary rules go on.
++local function seamWall(p,root,current)
++    local last,at=p.last,root.Position
++    if not last or (current~="starter" and current~="outer") or math.abs(at.X)>125 or Map.linkSide(at.X,at.Z) then return end
++    local way=if current=="starter" then 1 else -1
++    local past,before=(at.Z-Map.Link.seamZ)*way,(last.z-Map.Link.seamZ)*way
++    if past<=.5 or past>5 or before>.75 or before<-5 then return end
++    root.CFrame=root.CFrame+Vector3.new(0,0,Map.Link.seamZ+.5*way-at.Z)
++    local v=root.AssemblyLinearVelocity
++    root.AssemblyLinearVelocity=Vector3.new(v.X,v.Y,if v.Z*way>0 then 0 else v.Z)
++end
+ local function update(player,p,t,frameDt)
+     -- UI only: ordinary capture always checks current proof independently.
+     -- Poll lightly when a carry upgrade changes without a rescue sync.
+@@ -890,6 +902,7 @@ local function update(player,p,t,frameDt)
+         if Transit.isPending(player) then invalidateEvidence(player);return end
+         local current=zone(player)
+         if linkedCross(player,p,root,human,t,current) then return end
++        seamWall(p,root,current)
+         if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt); return end
+         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
+         local corrected=recoverHitch(player,p,root,human,t,"starter",frameDt)
+@@ -1017,6 +1030,11 @@ local Places=table.freeze({
+     eggs=table.freeze({x=82,z=-192,tx=106,tz=-192,say="Eggs! Walk up to one to see what is inside."}),
+     portals=table.freeze({x=-82,z=-192,tx=-110,tz=-192,say="Portals lead to new worlds you earn."}),
+ })
++-- Counted, so the same answer twice in a row still shows twice.
++local function tell(player,text)
++    player:SetAttribute("MapTransitMessage",text)
++    player:SetAttribute("MapTransitNotice",(player:GetAttribute("MapTransitNotice") or 0)+1)
++end
+ local function hopRefusal(player,p,root,human,t)
+     if t<p.waitUntil or not p.last or Transit.isPending(player) or not Transit.ready() or not Jump.ready() or (hasObby and Obby.shouldSuspendHarbor(player)) then return "One moment, then try again" end
+     if zone(player)~="starter" then return "Quick travel works in the first harbor" end
+@@ -1042,7 +1060,7 @@ hopEvent.OnServerEvent:Connect(function(player,id)
+     local human=character and character:FindFirstChildOfClass("Humanoid")
+     if not root or not human or human.Health<=0 or root.Anchored then return end
+     local why=hopRefusal(player,p,root,human,t)
+-    if why then player:SetAttribute("Tip",why) return end
++    if why then tell(player,why) return end
+     local offset=root.Position.Y-C.feet(root,human)
+     if not (offset==offset and offset>=1 and offset<=8) then return end
+     p.nextHop=t+2
+@@ -1062,7 +1080,7 @@ hopEvent.OnServerEvent:Connect(function(player,id)
+     p.inAirSince,p.ground=nil,nil
+     p.waitUntil=t+.35
+     Jump.placed(player,"starter",x,z)
+-    player:SetAttribute("Tip",place.say)
++    tell(player,place.say)
+ end)
+ Net.Sprint.OnServerEvent:Connect(function(player,wants)
+     local p=roster[player]
+diff --git a/tools/sim/first_finds.luau b/tools/sim/first_finds.luau
+index 1ed1979..37c4aa1 100644
+--- a/tools/sim/first_finds.luau
++++ b/tools/sim/first_finds.luau
+@@ -26,7 +26,7 @@ for _,size in ipairs({{1920,1022},{844,332},{750,330},{390,700},{320,480},{280,5
+     look.DisplayOrder=5 go(2) assert(not g.Enabled,"stayed over a warning") look.DisplayOrder=3 go(30)
+     p:SetAttribute("Album","11111111") go(500) assert(g.Card.Count.Text=="You found every kind!",g.Card.Count.Text)
+     -- Removing the script mid-card takes the card and its chimes with it.
+-    p:SetAttribute("Album","00000000") go(2) p:SetAttribute("Album","10000000") go(1) gone:Fire() go(20) assert(not p.PlayerGui:FindFirstChild("FirstFinds"),"card left behind")
++    p:SetAttribute("Album","00000000") go(2) p:SetAttribute("Album","10000000") go(1) gone:Fire() go(20) assert(not p.PlayerGui:FindFirstChild("FirstFinds"),"card left behind") local chimes=0 local build=Instance.new Instance.new=function(c,...) if c=="Sound" then chimes+=1 end return build(c,...) end p:SetAttribute("Album","11100000") p:SetAttribute("GoldAlbum","10000000") p:SetAttribute("Storage","Ready") go(20) Instance.new=build assert(chimes==0,"a removed card still listens")
+     p.Character:Destroy()
+ end
+ print("PASS first finds: one reveal per kind, right counts, old saves quiet, steps aside for warnings")
+diff --git a/tools/sim/linked_main1.luau b/tools/sim/linked_main1.luau
+index 8e8290d..b1e4ca2 100644
+--- a/tools/sim/linked_main1.luau
++++ b/tools/sim/linked_main1.luau
+@@ -237,3 +237,28 @@ if not HARBOR then
+         "real new Outer physical bank exact, no synthetic multiplier")
+     print("PASS actual appended Outer dry site capture/bank +1 physical/+1 credit/+8 tokens")
+ end
++raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100 -- this part gets wet
++-- Holding forward diagonally off the boardwalk's edge right at the seam, both edges, both ways: never thrown back.
++for _,case in ipairs({{"starter",7,1},{"starter",-7,1},{"outer",7,-1},{"outer",-7,-1}}) do
++    local from,x0,way=case[1],case[2],case[3]
++    local A=if from=="starter" then B else A
++    walk(A,if x0>0 then 5.5 else -5.5,124-way*3)
++    check(Transit.zone(A.p)==from,"edge test starts in "..from)
++    local thrown,fall=0,0
++    for _=1,60 do
++        local p=A.r.Position
++        local onDeck=M.onWalkable("starter",p.X,p.Z) or M.onWalkable("outer",p.X,p.Z) or math.abs(p.X)<8.9
++        fall=if onDeck and p.Y>8.5 then 0 else fall+196.2/30
++        local y=if fall==0 then 9 else math.max(4.6,p.Y-fall/30)
++        local go=Vector3.new(p.X+math.sign(x0)*.36,y,p.Z+way*.46)
++        A.r.CFrame=CFrame.new(go.X,go.Y,go.Z)
++        A.r.AssemblyLinearVelocity=Vector3.new(math.sign(x0)*10.8,if fall>0 and y>4.6 then -fall else 0,way*13.8)
++        step(1/30)
++        local q=A.r.Position
++        if math.abs(q.X-go.X)>.1 or q.Y-go.Y>.1 or math.abs(q.Z-go.Z)>1 then thrown+=1 end
++    end
++    check(thrown==0,"thrown back "..thrown.." times at the seam edge, "..from.." x"..x0)
++    -- This fixture has no sea floor to stand on, so climb out by hand. fair_respawns covers the cold water rescue.
++    A.r.CFrame=CFrame.new(0,9,124-way*3) A.r.AssemblyLinearVelocity=Vector3.zero wait(2)
++end
++print("PASS seam edges are a soft wall")
+diff --git a/tools/sim/quick_travel.luau b/tools/sim/quick_travel.luau
+index 99563b8..e0c14a9 100644
+--- a/tools/sim/quick_travel.luau
++++ b/tools/sim/quick_travel.luau
+@@ -122,7 +122,7 @@ fresh(0,9,0) wait(.8)
+ local Go=Rep.Dock:FindFirstChild("QuickHop")
+ expect(Go~=nil,"no travel remote")
+ local function ask(...) context={player=p} Go.OnServerEvent:Fire(p,...) context=nil end
+-local function tip() local v=p:GetAttribute("Tip") p:SetAttribute("Tip",nil) return v or "" end
++local function tip() local v=p:GetAttribute("MapTransitMessage") p:SetAttribute("MapTransitMessage",nil) return v or "" end
+ local spots={{"eggs",82,-192},{"portals",-82,-192},{"ducks",0,-12}}
+ for _,s in ipairs(spots) do for k=1,3 do
+     local sent=SENT.n ask(s[1])
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index cb772c8..16efe6f 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else
+ d=json.load(open(api))
+ cls={c['Name']:c for c in d['Classes']}
+ def q(s): return json.dumps(s)
+-need="Part Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
++need="Part ClickDetector Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+ out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
+ for n in need:
+     props,ev,fn={}, [], []
+diff --git a/tools/sim/start_garden.luau b/tools/sim/start_garden.luau
+new file mode 100644
+index 0000000..febda8e
+--- /dev/null
++++ b/tools/sim/start_garden.luau
+@@ -0,0 +1,56 @@
++-- The start garden and the home party: looks only, off the walkways, bounded, and gone when not wanted.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++local p=addPlayer("P",1100,620,2) p:SetAttribute("MapZone","starter") p:SetAttribute("Flock","")
++local gone,gone2=signal(),signal()
++local function mount(name,stop) local f=assert(loadstring(SRC[name])) setfenv(f,envFor({player=p},name,{Parent=make("Folder"),Destroying=stop})) context={player=p} f() context=nil end
++mount("ArrivalGarden",gone)
++local r=p.Character.HumanoidRootPart r.CFrame=CFrame.new(0,9,-192)
++local function go(s) for _=1,math.ceil(s*30) do step(1/30) end end
++go(1)
++local g=workspace:FindFirstChild("ArrivalGarden") check(g,"no garden")
++local function all() local o={} for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then table.insert(o,q) end end return o end
++local full=#all() check(full<=760,"too many parts: "..full)
++local function clear()
++    for _,q in ipairs(all()) do
++        check(not q.CanCollide and not q.CanTouch and q.Anchored,"garden can be bumped into")
++        local at,s=q.CFrame.Position,q.Size
++        -- The crossing ribbon, the gold walkway and both bridges: nothing between knee and head height.
++        if at.Y>6.6 and at.Y<13 and (q.Parent.Name~="Life" or s.X>=4) then -- the little family may waddle across
++            local x,z=math.abs(at.X),at.Z
++            check(not(z>-167.5 and z<-160.5 and x<250 and s.X<20),"something stands on the crossing at "..at.X..","..z)
++            check(not(x<6.5 and z>-182 and z<-146),"something stands on the gold walkway")
++            check(not(at.X>-41 and at.X<-23 and z>-160 and z<-25),"something stands on the challenge bridge at "..at.X..","..z)
++        end
++        if at.Y<6.5 and s.Y<.2 then check(at.Y+s.Y/2<6.38,"a lawn would hide the guide arrows") end
++    end
++end
++for _=1,12 do go(3) clear() end
++-- The family hops when you come close, and the Captain answers a tap once at a time.
++local function life() return g:FindFirstChild("Life"):GetChildren() end
++local sounds=0 local build=Instance.new Instance.new=function(c,...) if c=="Sound" then sounds+=1 end return build(c,...) end
++local tap for _,q in ipairs(g:GetDescendants()) do if q:IsA("ClickDetector") then tap=q end end check(tap,"no way to tap the Captain")
++tap.MouseClick:Fire(p) tap.MouseClick:Fire(p) go(.5) check(sounds==2,"one tap, one double quack, heard "..sounds)
++p:SetAttribute("SoundOff",true) go(2) tap.MouseClick:Fire(p) go(.5) check(sounds==2,"quacks while muted")
++Instance.new=build
++p:SetAttribute("LowFX",true) go(1) check(#all()<full*.72,"Light effects keeps "..#all().." of "..full)
++local a=life()[1].CFrame.Position go(2) check((life()[1].CFrame.Position-a).Magnitude<1e-6,"still moving with Light effects")
++p:SetAttribute("MapZone","outer") go(.5) check(g.Parent==nil,"garden follows to other worlds")
++p:SetAttribute("MapZone","starter") p:SetAttribute("LowFX",false) go(.5) check(g.Parent==workspace and #all()==full,"garden does not come back whole")
++gone:Fire() go(.2) check(not workspace:FindFirstChild("ArrivalGarden"),"garden left behind")
++-- Pickups and coming home.
++mount("HomeParty",gone2)
++local fb=Rep.Dock:FindFirstChild("Feedback")
++local function hear(...) fb.OnClientEvent:Fire(...) end
++local function shown() return workspace:FindFirstChild("HomeParty") end
++go(.2) check(not shown(),"party parts wait in the world")
++p:SetAttribute("Flock","1,2g") hear("Found",2,true) go(.1) check(shown(),"no pickup pop")
++local text for _,q in ipairs(shown():GetDescendants()) do if q:IsA("TextLabel") then text=q end end check(text.Text=="GOLDEN!","pickup says "..text.Text)
++hear("Found",1) go(.1) check(text.Text=="x2!","count says "..text.Text) go(2) check(not shown(),"pop never leaves")
++p:SetAttribute("Flock","") hear("Home",30,60) go(.6) check(text.Text=="+30 HOME!","home says "..text.Text)
++local up=0 for _,q in ipairs(shown():GetDescendants()) do if q:IsA("BasePart") and q.CFrame.Position.Y>8 then up+=1 end end check(up>=30,"ducks do not leap: "..up)
++local made=#shown():GetDescendants() go(4) check(not shown(),"party never ends")
++for _=1,4 do hear("Home",5,9) go(.3) end check(#shown():GetDescendants()==made,"parties pile up parts") go(4)
++p:SetAttribute("LowFX",true) hear("Home",5,9) go(.3) up=0 for _,q in ipairs(shown():GetDescendants()) do if q:IsA("BasePart") and q.Name=="Party" and q.Transparency<1 and q.CFrame.Position.Y>0 then up+=1 end end check(up==0,"Light effects still throws ducks: "..up)
++gone2:Fire() go(.2) check(not shown(),"party left behind")
++print("PASS start garden and home party",full)
+diff --git a/tools/world.py b/tools/world.py
+index 65b87f2..9ff51ca 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -311,6 +311,13 @@ def main_hub(root):
+         disc(g,label+'Edge',(x,6.063,z),r-.8,.025,tint)
+         disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'B98F5E')
+         disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'CDA672' if x==0 else 'C9AE86')
++        if x==0:
++            # A park, not a beach: grass, two cream paths and a bright compass in the middle.
++            disc(g,label+'Lawn',(x,6.126,z),r-4.6,.016,'78C963',material='Grass')
++            part(g,label+'Path',(x,6.137,z),(15,.016,2*(r-5.4)),'EBCB94')
++            part(g,label+'Path',(x,6.139,z),(2*(r-5.2),.016,17),'EBCB94')
++            disc(g,label+'CompassRim',(x,6.148,z),17.4,.016,GOLD)
++            disc(g,label+'CompassBed',(x,6.158,z),16.3,.016,'1FA99F')
+         # Small mosaic panels, not extra collision.
+         for i in range(12):
+             a=i*tau/12
