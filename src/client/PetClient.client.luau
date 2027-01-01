@@ -15,6 +15,7 @@ local Shared=Rep:WaitForChild("Shared")
 local Catalog=require(Shared:WaitForChild("PetCatalog"))
 local CarryCredit=require(Shared:WaitForChild("CarryCapacity"))
 local Config=require(Shared:WaitForChild("Config"))
+local hasHub,Hub=pcall(function() return require(Shared.MapExpansionPolicy) end)
 local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
 local Art=require(script.Parent:WaitForChild("PetUiArt"))
 local Policy=require(script.Parent:WaitForChild("PetUiPolicy"))
@@ -273,11 +274,6 @@ local function ownedCount()
     for _,id in ipairs(petIds) do if ((state.owned or {})[id] or 0)>0 then count+=1 end end
     return count
 end
-local function promptKey()
-    local input=Inputs:GetLastInputType()
-    if input.Name:find("Gamepad") then return "R3" elseif input==Enum.UserInputType.Touch then return "Tap prompt" end
-    return "E"
-end
 local function announce(str)
     if str and str~="" then
         noticeText.Text=str
@@ -470,13 +466,15 @@ local function eggArt(parent,egg,c,x,y,w,h)
     part(Vector3.new(.14,2.7,2.7),CFrame.new(0,-1.38,0)*CFrame.Angles(0,0,math.pi/2),hex("264651"),Enum.PartType.Cylinder,Enum.Material.Metal)
     return inset
 end
+local function hatchStatus(egg,r,t)
+    local d=if r then (r.Position-egg.position).Magnitude else nil
+    local busy=t<hatchSafeAt or (state.phase or "")~=""
+    return Policy.hatchStatus(d,Catalog.EggDistance,if received then state.tokens else nil,egg.cost,busy)
+end
 local function requestHatch(egg)
-    if os.clock()<hatchSafeAt then announce("Preparing companion…"); return end
-    local r=root()
-    if not r or (r.Position-egg.position).Magnitude>(Catalog.EggDistance or 18) then announce("Find this egg at the east Pet Egg Market."); return end
-    if not received then announce("Opening your rescue ledger."); return end
-    if state.tokens<egg.cost then announce("Earn tokens by bringing ducks back safely."); return end
-    send("Hatch",egg.id)
+    local ready,_,reason=hatchStatus(egg,root(),os.clock())
+    if not ready then announce(reason);return end
+    if not send("Hatch",egg.id) then announce("Please try again in a moment.") end
 end
 local refreshHero
 local function refreshRows()
@@ -487,7 +485,7 @@ local function refreshRows()
     scroller.Visible=tab~="Collection" and tab~="Team"
     if grid then grid.Parent=nil end
     local sideEggs=not portrait and panelWidth>=620
-    local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool,landscape,sideEggs)
+    local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool)
     local eggHeight=eggRows.height
     if sideEggs and tab=="Eggs" then
         list.Parent=nil
@@ -504,32 +502,39 @@ local function refreshRows()
         for i,egg in ipairs(Catalog.Eggs) do
             local color=if egg.id=="harbor" then gold else hex("BBAAFF")
             local card=row(eggHeight,i,color)
-            local artW=if landscape then 76 elseif sideEggs then 94 elseif portrait then 89 else 124
-            local left=if landscape then 92 elseif sideEggs then 112 elseif portrait then 106 else 149
             local width=if sideEggs then cardWidth else panelWidth-51
-            eggArt(card,egg,color,10,if sideEggs then 29 else 12,artW,if landscape then math.min(72,shortCardHeight-80) elseif sideEggs then 130 elseif portrait then 166 else 143)
-            local title=text(card,if sideEggs then 11 else left,if sideEggs then 3 else 10,width-(if sideEggs then 22 else left)-8,23,egg.name,if sideEggs or portrait then 16 else 19,cream,true,Enum.Font.FredokaOne)
+            local artW=if width<280 then 78 else 91
+            local left=artW+22
+            local actionW=width-left-12
+            card.Name="EggCard_"..egg.id
+            eggArt(card,egg,color,11,10,artW,91)
+            text(card,left,7,actionW,24,egg.name,if width<280 then 17 else 20,cream,true,Enum.Font.FredokaOne)
+            local distance=text(card,left,eggRows.distanceY,actionW,21,"",12,mint,true,Enum.Font.GothamMedium)
+            distance.Name="EggStatus"
+            local b=button(card,left,eggRows.hatchY,actionW,44,"Hatch  •  "..egg.cost.." tokens",color)
+            b.Name="HatchEgg"
+            if actionW<155 then b.TextSize=12 end
+            eggButtons[i]={button=b,distance=distance,egg=egg,accent=color}
+            b.Activated:Connect(function() requestHatch(egg) end)
             local pool,adjusted=Inventory.odds(state,egg)
+            eggButtons[i].adjusted=adjusted
             local sum=0
             for _,v in ipairs(pool) do sum+=v.weight end
-            if not landscape then text(card,left+1,if sideEggs then 25 else 36,width-left-16,15,if adjusted then (if (state.luckMultiplier or 1)>1 then "LUCK ODDS / CREDIT x" else "DROP ODDS / CREDIT x") elseif portrait or sideEggs then "BASE ODDS / CREDIT x" else "BASE ODDS / CREDIT x",11,muted,true,Enum.Font.GothamMedium) end
+            stripe(card,12,108,width-24,1,hex("466172"))
+            text(card,13,eggRows.oddsY,width-92,18,"COMPANION  /  CREDIT",10,muted,true,Enum.Font.GothamBold)
+            text(card,width-84,eggRows.oddsY,76,18,if adjusted then "LIVE ODDS" else "BASE ODDS",10,muted,false,Enum.Font.GothamBold)
             for n,v in ipairs(pool) do
                 local pet=Catalog.Pets[v.id]
                 local y=eggRows.start+(n-1)*eggRows.rowH
                 local c=if pet then rarityColor(pet) else cream
                 local lineH=eggRows.rowH
-                if n%2==0 then local shade=frame(card,left-4,y,width-left-12,lineH,ink,4); shade.BackgroundTransparency=.38 end
-                stripe(card,left,y+4,2,7,c)
-                text(card,left+7,y,width-left-(if sideEggs or portrait then 59 else 76),lineH,pet and (pet.name.."\n"..pet.rarity.." / "..creditLabel(v.id,nil,true)) or v.id,10,c,true,Enum.Font.GothamMedium)
-                text(card,width-(if sideEggs or portrait then 55 else 80),y,if sideEggs or portrait then 48 else 69,lineH,percent(v.weight,sum),12,c)
+                if n%2==0 then local shade=frame(card,9,y,width-18,lineH,ink,4); shade.BackgroundTransparency=.38 end
+                stripe(card,13,y+5,3,20,c)
+                text(card,23,y,width-101,lineH,pet and (pet.name.."\n"..pet.rarity.." / "..creditLabel(v.id,nil,true)) or v.id,11,c,true,Enum.Font.GothamMedium)
+                text(card,width-78,y,64,lineH,percent(v.weight,sum),13,cream)
             end
             local roster=if egg.id=="rift" then "ALTERNATE MYTHICS: Moth + Hydra" else "MYTHICS: Leviathan + Jackal"
             text(card,9,eggRows.rosterY,width-18,34,roster.."\nSame base tier odds as the other egg",11,cream,true,Enum.Font.GothamMedium)
-            local b=button(card,if sideEggs then 9 else 12,eggRows.hatchY,if sideEggs then width-18 elseif portrait then 100 else 124,44,"HATCH  /  "..egg.cost,color)
-            local distance=text(card,9,eggRows.distanceY,width-18,17,"",if landscape then 11 else 12,cream,true,Enum.Font.GothamMedium)
-            distance.Visible=not landscape or shortCardHeight>=180
-            eggButtons[i]={button=b,distance=distance,egg=egg,accent=color}
-            b.Activated:Connect(function() requestHatch(egg) end)
         end
     elseif tab=="Collection" then
         local displayIds=table.clone(petIds)
@@ -859,7 +864,10 @@ local stopEggPrompts=EggPrompts.bind(player,Catalog.Eggs,function(i)
     toggle(true)
     if i>1 and (portrait or panelWidth<620) then
         task.defer(function()
-            if not stopped and panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end
+            if not stopped and panel.Visible and tab=="Eggs" and (portrait or panelWidth<620) then
+                local rowH=Policy.eggRows(#Catalog.Eggs[1].pool).height
+                scroller.CanvasPosition=Vector2.new(0,(i-1)*(rowH+list.Padding.Offset))
+            end
         end)
     end
 end)
@@ -1257,13 +1265,13 @@ local function render()
     openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
     if panel.Visible then
         if tab=="Eggs" then
-            local _,adjusted=Inventory.odds(state,Catalog.Eggs[1])
-            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck-adjusted odds / active guarantees included" else "Current odds / active guarantees included") else "Base odds / both eggs count"
+            local adjusted=eggButtons[1] and eggButtons[1].adjusted
+            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck and guarantees included" else "Guarantees included") else "Both eggs count toward guarantees"
             if Inventory.v2(state) and state.practiceOnly then
                 local event=Weather.at(server).event
                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
             end
-            sectionTitle.Text=if ownedCount()==0 then "Lighthouse • "..promptKey().." nearby | "..oddsText else oddsText
+            sectionTitle.Text="Pet Egg Market  •  "..oddsText
         elseif tab=="Collection" then
             local chosen=selectedPet and Catalog.Pets[selectedPet]
             local learned=selectedPet and ((state.owned or {})[selectedPet] or 0)>0
@@ -1297,17 +1305,19 @@ local function render()
             if panel.Visible then toggle(false) end
             if reveal.Visible then clearReveal() end
         end
-        local lane,along=Config.locate(r.Position.X,r.Position.Z)
+        local lane,along,side=Config.locate(r.Position.X,r.Position.Z)
         local dist=Config.wave(workspace:GetServerTimeNow()-epoch,lane)
         local dir=Config.Lanes[lane]
         local v=r.AssemblyLinearVelocity
-        local impact=Config.contact(dist,along,v.X*dir.x+v.Z*dir.z)
+        local starter=(player:GetAttribute("MapZone") or "starter")=="starter"
+        local safe=hasHub and Hub.onHubSafe(r.Position.X,r.Position.Z)
+        local impact=starter and not safe and Config.contact(dist,along,v.X*dir.x+v.Z*dir.z,side)
         if impact and impact<1.45 then if panel.Visible then toggle(false) end; if reveal.Visible then clearReveal() end; announce("Wave ahead • jump!") end
     end
     for _,item in ipairs(eggButtons) do
-        local d=if r then math.floor((r.Position-item.egg.position).Magnitude+.5) else 999
-        item.distance.Text=if d<=(Catalog.EggDistance or 18) then (if (state.tokens or 0)>=item.egg.cost then "Ready to hatch" else "Earn "..math.max(0,item.egg.cost-(state.tokens or 0)).." more tokens") else d.." studs away  •  Pet Egg Market"
-        local afford=(state.tokens or 0)>=item.egg.cost and d<=(Catalog.EggDistance or 18)
+        local afford,label=hatchStatus(item.egg,r,t)
+        item.distance.Text=label
+        item.distance.TextColor3=if afford then mint else cream
         item.button.BackgroundColor3=if afford then item.accent else hex("334D60")
         item.button.TextColor3=if afford then ink else cream
     end

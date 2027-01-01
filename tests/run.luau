@@ -407,6 +407,8 @@ test("jump cue respects approach speed, distance and safe zone",function()
     equal(C.contact(nil,50,0),nil)
     equal(C.contact(24,18,0),nil)
     equal(C.contact(42,50,20),nil)
+    assert(C.contact(65,50,20,19))
+    equal(C.contact(65,50,20,19.01),nil)
     for _,speed in ipairs({0,10,20}) do
         local atCue=50+3.2+(.47*(C.WaveSpeed+speed))
         local eta=C.contact(atCue,50,speed)

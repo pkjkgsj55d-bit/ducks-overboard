@@ -201,7 +201,9 @@ function C.feet(root,human)
     return root.Position.Y-root.Size.Y/2-human.HipHeight-(if human.RigType.Name=="R6" then 2 else 0)
 end
 -- Time until the FRONT edge reaches the player, not the wave's center.
-function C.contact(distance,along,outwardSpeed)
+function C.contact(distance,along,outwardSpeed,side)
+    -- Same lateral reach as Rescue.breaker. A parallel meadow is outside the pier.
+    if side and side>19 then return nil end
     if not distance or along<=C.Bank then return nil end
     local speed=C.WaveSpeed+outwardSpeed
     if speed<=0 or distance<along-3.2 then return nil end

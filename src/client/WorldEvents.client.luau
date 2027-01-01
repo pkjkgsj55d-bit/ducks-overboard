@@ -9,6 +9,7 @@ local Presentation=require(script.Parent:WaitForChild("WeatherPresentation"))
 local Shared=Rep:WaitForChild("Shared")
 local E=require(Shared:WaitForChild("WorldEvents"))
 local C=require(Shared:WaitForChild("Config"))
+local hasHub,Hub=pcall(function() return require(Shared.MapExpansionPolicy) end)
 local hasHazard,Hazard=pcall(function() return require(Shared.Main1HazardRules) end)
 local Dock=Rep:WaitForChild("Dock")
 local state=Dock:WaitForChild("WorldEventState")
@@ -265,12 +266,12 @@ local function danger(now,hrp)
     if zone=="stormglass" or zone=="embervault" or zone=="aurora" then return false end
     local epoch=Dock:GetAttribute("Epoch")
     if type(epoch)~="number" then return false end
-    local lane,r=C.locate(at.X,at.Z)
-    if r<=C.Bank then return false end
+    local lane,r,side=C.locate(at.X,at.Z)
+    if r<=C.Bank or (hasHub and Hub.onHubSafe(at.X,at.Z)) then return false end
     local distance=C.wave(now-epoch,lane)
     local dir=C.Lanes[lane]
     local velocity=hrp.AssemblyLinearVelocity
-    local impact=C.contact(distance,r,velocity.X*dir.x+velocity.Z*dir.z)
+    local impact=C.contact(distance,r,velocity.X*dir.x+velocity.Z*dir.z,side)
     return impact~=nil and impact<1.45
 end
 local neutral=Color3.fromHex("6B91B2")

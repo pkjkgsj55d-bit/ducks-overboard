@@ -53,6 +53,13 @@ walk(B,0,-192)
 local a,r=A.p,A.r
 local init=petState[a.Name].tokens
 runScript("FirstTrailClient",{player=a})
+runScript("Lookout",{player=a})
+local function objective(title)
+    for _,label in ipairs(a.PlayerGui.Lookout:GetDescendants()) do
+        if label:IsA("TextLabel") and label.Text==title then return end
+    end
+    check(false,"missing HUD message "..title)
+end
 local trail=workspace:FindFirstChild("FirstTrail")
 -- Check the actual visible authored painted deck (not just invisible collision support).
 -- Flat Block tops and horizontal Cylinder discs are exact footprints here.
@@ -134,10 +141,12 @@ local function follow(limit,done)
     error("actual trail led nowhere end="..r.Position.X..","..r.Position.Z,0)
 end
 wait(15)
+objective("1/3   Find a duckling")
 local found=follow(40,function() return (a:GetAttribute("Flock") or "")~="" end)
 check(E.read(a) and E.read(a).supportKind=="deck","actual physical rescue from new spawn")
 local firstCell=M.starterCell(r.Position.X,r.Position.Z)
 check(firstCell and firstCell.near and found<12,"fresh default guide reaches new near coast in first 12 seconds")
+wait(.12) objective("2/3   Bring it home")
 local home=follow(40,function() return a:GetAttribute("Saved")>0 end)
 local n=a:GetAttribute("Saved")
 check(M.starterCell(r.Position.X,r.Position.Z)==firstCell and home<4,"actual first near coast local bank")
@@ -148,6 +157,8 @@ check((a:GetAttribute("Flock") or "")=="" and ev(A,"Found")==n and a:GetAttribut
 print("PAINT",sampleCount,"intersections",intersections,"minimum gap",clearance,"max top",bestTop,"worst",worst)
 check(sampleCount>100 and bestTop>=6.32,"actual arrows cross painted raised surface")
 check(intersections==0 and clearance>=.025,"all sampled arrow footprints clear actual floor paint")
+wait(.12) objective("3/3   Hatch your first pet")
+objective("Companions → Eggs → Harbor Egg")
 local before=petState[a.Name].tokens
 context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
 wait(.8)

@@ -679,13 +679,19 @@ local function render()
     end
     crew.Text=reward
     crew.TextColor3=if boost>0 then gold else mint
-    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    if not root then
+    local character=player.Character
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    local human=character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
+        or root.Parent~=character or not human or human.Parent~=character or human.Health<=0 then
         if gui.DisplayOrder~=3 then gui.DisplayOrder=3 end
+        if status.Text:match("^[123]/3   ") then
+            status.Text,hint.Text="Waiting for your character","Your rescue route will return"
+        end
         return
     end
     local v=root.Position
-    local lane,r=C.locate(v.X,v.Z)
+    local lane,r,side=C.locate(v.X,v.Z)
     local dist,eta,num=C.wave(t,lane)
     local count=#kinds
     local title,tip="Find a duckling",if goal then "Save "..left.." "..goal.next else "Walk up to bring it along"
@@ -705,8 +711,7 @@ local function render()
     if count==0 and started and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
         title,tip="Hatch your first companion",FirstEgg.name.."  /  "..FirstEgg.cost.." tokens at Pet Egg Market"
     end
-    local human=player.Character:FindFirstChildOfClass("Humanoid")
-    local inWater=human and C.feet(root,human)<C.WaterLine
+    local inWater=C.feet(root,human)<C.WaterLine
     if inWater then
         title,tip="Get out of the water!","Swim to a pier and jump up"
         danger=true
@@ -719,7 +724,7 @@ local function render()
     if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
-        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
+        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z,side)
         if impact then
             if not inWater then tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs" end
             if impact<1.45 then
@@ -808,6 +813,24 @@ local function render()
         title=name..(if count>0 then ": bank your flock" else ": rescue route")
         tip=if completed==9 then (if ember then "9 sites banked - earn Aurora requirements" else "All 9 sanctuary sites banked")
             else tostring(completed).."/9 distinct sites banked"
+    end
+    -- Use the existing HUD, after district copy but below water and wave alerts.
+    if not danger and not inWater and not inRemote and top.Visible and gui.Enabled
+        and not gui.Parent:FindFirstChild("HatchCinema") and not player:GetAttribute("SecretObbyActive")
+        and (player:GetAttribute("DashLeg") or 0)==0
+        and (hub or localCell or localTrunk) and (total==0 or player:GetAttribute("HasPet")==false) then
+        local trail=workspace:FindFirstChild("FirstTrail")
+        local step=trail and trail:GetAttribute("Objective")
+        if step=="duck" and count==0 and total==0 then
+            title,tip="1/3   Find a duckling","Follow arrows to a duckling"
+        elseif step=="bank" and count>0 and total==0 then
+            title,tip="2/3   Bring it home","Lead your flock into the bank ring"
+        elseif step=="egg" and count==0 and player:GetAttribute("HasPet")==false then
+            local egg=FirstEgg.position
+            local near=(v-egg).Magnitude<=(Catalog.EggDistance or 18)
+            title="3/3   Hatch your first pet"
+            tip=if near then "Companions → Eggs → "..FirstEgg.name else "Follow arrows to the Egg Market"
+        end
     end
     if danger then
         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
