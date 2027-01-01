@@ -110,6 +110,7 @@ function methods.GetAttributeChangedSignal(s,k) local d=data[s] d.sig["attr"..k]
 function methods.IsDescendantOf(s,a) local x=s while x do if x==a then return true end x=data[x].parent end return false end
 keys={} binds={} function methods.IsKeyDown(_,k) return keys[k.Name]==true end function methods.GetLastInputType() return LASTINPUT or Enum.UserInputType.Keyboard end function methods.BindToRenderStep(_,n,p,f) assert(type(p)=="number") binds[n]={f=f,ctx=context} end
 function methods.UnbindFromRenderStep(_,n) binds[n]=nil end
+function methods.IsMouseButtonPressed(_,k) return keys[k.Name]==true end
 function methods.GetFocusedTextBox() return nil end guid=0 function methods.GenerateGUID() guid+=1 return "g"..guid end
 -- Strict deterministic JSON for replicated metadata. Reject unsupported values.
 local function jsonString(s)
