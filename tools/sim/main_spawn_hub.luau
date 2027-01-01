@@ -171,8 +171,36 @@ check(intersections==0 and clearance>=.025,"all sampled arrow footprints clear a
 wait(.12) objective("3/3   Hatch your first pet")
 objective("Companions → Eggs → Harbor Egg")
 local before=petState[a.Name].tokens
+-- Actual saved hatch and actual client projection (optional renderer boundary
+-- remains the existing petContext test adapter). No fake receipt/award.
+local hatchCtx=petContext(a);local hatchClient=runScript("PetClient",hatchCtx)
+local hatchGui=a.PlayerGui.PetLookout
+for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("GuiObject") and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end end
+setSize(hatchGui,844,390);wait(.3)
+local function visible(o)
+ local v=o
+ while v and v~=hatchGui do if v:IsA("GuiObject") and not v.Visible then return false end;v=v.Parent end
+ return v==hatchGui
+end
+local function assertNoPremature()
+ for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextLabel") and visible(o) then check(not o.Text:match("^Hatched "),"real hatch state spoiled the cinematic") end end
+end
 context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
+assertNoPremature();wait(.1);assertNoPremature()
+-- The strict mock records FireAllClients rather than delivering to listeners;
+-- forward the exact real server-owned effect payload to this actual client.
+local fx=effects[#effects]
+check(fx and fx[1]=="Hatch" and fx[2]==a,"actual server did not issue hatch FX")
+Rep.Dock.PetEffect:FireClient(a,table.unpack(fx));wait(.1);assertNoPremature()
+for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextButton") and o.Text=="SKIP REVEAL" and visible(o) then context=hatchCtx;o.Activated:Fire();context=nil;break end end
 wait(.8)
+local won=petState[a.Name]
+local result=won.message:match("^Hatched (.+)")
+local found=false
+for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextLabel") and visible(o) and result and result:find(o.Text,1,true) and #o.Text>=3 then found=true end end
+check(found,"actual saved result visible after skip")
+for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextButton") and o.Text=="Later" and visible(o) then context=hatchCtx;o.Activated:Fire();context=nil;break end end
+hatchClient.Destroying:Fire()
 check(a:GetAttribute("HasPet")==true and petState[a.Name].tokens==before-40,"actual relocated hatch debits exactly40")
 check(not workspace:FindFirstChild("FirstTrail"),"guide cleans after real hatch")
 walk(A,106,-192);walk(A,0,-192);walk(A,-110,-192)

@@ -31,15 +31,25 @@ size(844,390);wait(.4)
 assert(shop.Active,"actual earned shop projection not ready")
 assert(amount("Rebirths")=="0" and amount("Credits")=="0" and amount("Gems")=="0","initial actual currency projection")
 local before=petState.Rail.tokens
-for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{1024,768},{1920,1080},{3840,2160}}) do
+for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{940,410},{1024,445},{1200,545},{1100,545},{1100,549},{1100,550},{1024,768},{1920,1080},{3840,2160}}) do
  local w,h=s[1],s[2];size(w,h)
  local boxes={rect(wallet,w,h)};for _,b in ipairs(buttons) do assert(b.Visible and b.Selectable and b.Size.X.Offset>=44 and b.Size.Y.Offset>=44);local q=rect(b,w,h);assert(q.x>=0 and q.y>=0 and q.x+q.w<=w and q.y+q.h<=h);table.insert(boxes,q)
-  local a=find(b,"HarborLabel");assert(a.TextStrokeTransparency==0 and a.TextColor3~=nil and a.BackgroundTransparency==1)
+  local a=find(b,"HarborLabel");if b==upgrades and q.w<86 then assert(a.Position.Y.Scale==1 and a.TextWrapped==false,"narrow Upgrades must fit a single centered caption") end;assert(a.TextStrokeTransparency==0 and a.TextColor3~=nil and a.BackgroundTransparency==1)
  end
  for i,a in ipairs(boxes) do for j=i+1,#boxes do assert(not hit(a,boxes[j]),"actual rail overlaps") end end
  for _,b in ipairs(pg.Sprint:GetChildren()) do if b:IsA("TextButton") and b.Visible then
   for i,a in ipairs(boxes) do assert(not hit(a,rect(b,w,h)),("actual Sprint overlap %dx%d rail %d %s"):format(w,h,i,b.Text)) end
  end end
+end
+-- Wide short desktop and touch use the new peripheral column, not the compact row.
+for _,dims in ipairs({{940,410},{1024,445},{1200,545},{1100,549},{1100,550},{1920,1080}}) do
+ local w,h=dims[1],dims[2]
+ raw[UIS].p.TouchEnabled=false;size(w,h)
+ local q=rect(wallet,w,h);assert(wallet.Visible and q.x+q.w<=w*.30,"desktop wallet crosses the play area")
+ for _,b in ipairs(buttons) do local bq=rect(b,w,h);assert(b.Visible and b.Selectable and bq.x+bq.w<=w*.30 and not hit(bq,q),("desktop rail overlaps %dx%d %s vis %s active %s x %.1f w %.1f wallet %.1f/%.1f"):format(w,h,b.Name,tostring(b.Visible),tostring(b.Active),bq.x,bq.w,q.x,q.w))
+ end
+ raw[UIS].p.TouchEnabled=true;size(w,h)
+ q=rect(wallet,w,h);assert(wallet.Visible and q.x>=w*.70,"touch wallet crosses the play area")
 end
 local function hideRail() wait(.25);for _,b in ipairs(buttons) do assert(not b.Visible,"launcher survived modal") end;assert(not wallet.Visible,"wallet survived modal") end
 local function showRail() wait(.25);for _,b in ipairs(buttons) do assert(b.Visible,"launcher failed to return "..b.Name) end;assert(wallet.Visible,"wallet failed to return") end
@@ -122,4 +132,4 @@ assert(not ctx.cache.HarborRail.characterReady(p));context=ctx;for _,b in ipairs
 assert(not p:GetAttribute("LocalPetPanelOpen") and not ug.UpgradeModal.Visible and not tg.FastTravelModal.Visible);fake:Destroy()
 r=Instance.new("Part");r.Name="HumanoidRootPart";r.Size=Vector3.new(2,2,1);r.CFrame=CFrame.new(0,9,0);r.AssemblyLinearVelocity=Vector3.zero;r.Parent=char;showRail()
 p:SetAttribute("SecretObbyActive",true);hideRail();p:SetAttribute("SecretObbyActive",false);showRail()
-print("PASS actual HarborRail: 13 viewport Sprint clearance, four real panels, credits/gems, touch/controller/keyboard, LowFX, hazard/loading, invalid wrapper/dead/replaced root")
+print("PASS actual HarborRail: 19 viewport Sprint clearance, four real panels, credits/gems, touch/controller/keyboard, LowFX, hazard/loading, invalid wrapper/dead/replaced root")

@@ -265,6 +265,7 @@ local revealCleanup=nil
 local revealUntil=0
 local pendingReveal=nil
 local hatchSequence=0
+local hatchNotice={serial=0,message=nil,shown=false,lastEffect=nil,effectAt=-math.huge}
 local panelTarget=1
 local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream);skip.Modal=true
 skip.AnchorPoint=Vector2.new(.5,1)
@@ -1143,7 +1144,7 @@ listen(player:GetAttributeChangedSignal("LowFX"),function()
     if panel.Visible and tab=="Collection" then refreshHero() end
     for _,plr in Players:GetPlayers() do follow(plr) end
 end)
-listen(player.CharacterRemoving,function() pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
+listen(player.CharacterRemoving,function() hatchNotice.serial+=1;hatchNotice.message=nil;hatchNotice.shown=false;hatchNotice.lastEffect=nil; pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
 local function updateState(new)
     if type(new)~="table" then return end
     local old=state
@@ -1189,7 +1190,30 @@ local function updateState(new)
             scroller.CanvasPosition=scroll
         end
     end
-    if new.message and new.message~=old.message and not new.message:match("^%+%d+ pet tokens$") and new.message~="Fusion complete" then announce(new.message) end
+    if new.message and (new.message~=old.message or (new.message:match("^Hatched ") and type(new.tokens)=="number"
+        and type(old.tokens)=="number" and new.tokens<old.tokens)) and not new.message:match("^%+%d+ pet tokens$") and new.message~="Fusion complete" then
+        if new.message:match("^Hatched ") then
+            -- Saved state precedes the reveal FX. Preserve an eventual notice
+            -- if the effect never arrives, without spoiling an active reveal.
+            hatchNotice.serial+=1
+            hatchNotice.message=new.message
+            hatchNotice.shown=false
+            if hatchNotice.lastEffect==new.message and os.clock()-hatchNotice.effectAt<2 then
+                -- FX may arrive first on its own RemoteEvent.
+                hatchNotice.message=nil
+                hatchNotice.lastEffect=nil
+            else
+                local seq,message=hatchNotice.serial,new.message
+                task.delay(8,function()
+                    if not stopped and seq==hatchNotice.serial and not pendingReveal and not reveal.Visible
+                        and hatchNotice.message==message and state.message==message then
+                        hatchNotice.shown=true
+                        announce(message)
+                    end
+                end)
+            end
+        else announce(new.message) end
+    end
     if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
     if new.equipped~="" and new.equipped~=nil then
         learnedEquip=true
@@ -1217,15 +1241,39 @@ listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
     local r=root()
     if not mine and (not r or (position-r.Position).Magnitude>140) then return end
     if event=="Hatch" then
+        local alreadyNamed=false
         if mine then
             closePanel()
             clearReveal()
             local preview=type(extra)=="table" and extra.preview==true
+            if not preview then
+                local variant=type(extra)=="table" and type(extra.award)=="table" and extra.award.variant
+                local message="Hatched "..Catalog.Pets[id].name..(if variant and variant~="Normal" then " ["..variant.."]" else "")
+                if hatchNotice.message==message then
+                    alreadyNamed=hatchNotice.shown
+                    hatchNotice.serial+=1
+                    hatchNotice.message=nil
+                    hatchNotice.shown=false
+                else
+                    hatchNotice.lastEffect=message
+                    hatchNotice.effectAt=os.clock()
+                end
+            end
             hatchSequence+=1
             hatchSafeAt=os.clock()+1.3
             pendingReveal={id=id,preview=preview,award=if type(extra)=="table" then extra.award else nil}
         end
-        local _,duration=Visuals.hatch(id,position,reduced,mine,owner)
+        if alreadyNamed then
+            -- A missing FX packet already showed the saved result; a late
+            -- effect may present its final actionable card, not a closed egg.
+            finishHatch()
+            return
+        end
+        local ok,_,duration=pcall(Visuals.hatch,id,position,reduced,mine,owner)
+        if not ok then
+            if mine then finishHatch() end
+            return
+        end
         if mine then
             local seconds=if type(duration)=="number" then duration else (if reduced or Catalog.Pets[id].rarity~="Mythic" then .75 else 3.6)
             skip.Visible=seconds>.3

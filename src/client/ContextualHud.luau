@@ -35,7 +35,7 @@ function C.layout(w,h,touch,width,height,note)
     local top=H.top(w,h,6)
     local left=math.floor((w-top.width*top.scale)/2)
     local x,y
-    if w>=940 and h>=550 then
+    if w>=940 and h>=410 then
         x=w-width-12;y=8
         if rail.wallet.x+rail.wallet.w>x-4 and rail.wallet.x<x+width+4 and rail.wallet.y<y+height+4 then y=rail.wallet.y+rail.wallet.h+8 end
         if note then y=math.max(y+79,math.ceil(top.toastY+40)) end

@@ -15,6 +15,13 @@ function R.layout(w,h,touch)
         local y=math.max(56,math.floor(h*.09));local bh=math.min(math.floor(84*s),math.max(66,math.floor((h-230-y)/4)))
         local gap,bw,ww,wh=math.floor(7*s),math.floor(96*s),math.floor(180*s),math.floor(138*s)
         grid(12,y,bw,bh,1,gap);out.wallet=if touch then rect(w-ww-12,8,ww,wh) else rect(12,math.max(y+4*(bh+gap)+12,h-wh-20),ww,wh)
+    elseif w>=940 and h>=410 then
+        -- Wide but short safe-area: keep launchers and wallet on the fringe
+        -- instead of the compact centered row. Preserve 44px controls.
+        local wh=96
+        local bh=math.clamp(math.floor((h-56-wh-20)/4)-5,44,66)
+        grid(12,56,96,bh,1,5)
+        out.wallet=if touch then rect(w-162,8,150,wh) else rect(12,56+4*(bh+5)+7,150,wh)
     elseif w<h and h>=740 and w>=372 then
         local y=202;grid(8,y,82,58,1,5);out.wallet=rect(8,y+4*63+13,146,108)
     elseif h<410 and w>=h and side>=99 then
@@ -148,11 +155,14 @@ function R.place(v,w,h,kind)
     local tall=q.h>=58
     local large=q.h>=95
     local side=if tall then math.min(if large then 61 else 42,math.floor(q.h*.87-(if large then 35 else 24))) else 18
-    if tall or q.w<68 then
+    local stacked=tall or q.w<86
+    v.caption.TextWrapped=false
+    if stacked then
         local captionH=if large then 31 elseif q.h>=70 then 24 elseif tall then 18 else 14
         v.icon.Size=UDim2.fromOffset(side,side);v.icon.Position=UDim2.new(.5,-side/2,0,if q.h>=70 then 7 elseif tall then 4 else 3)
         v.caption.Position=UDim2.new(0,2,1,-captionH);v.caption.Size=UDim2.new(1,-4,0,captionH)
-        v.caption.TextSize=if large then 22 elseif q.h>=70 then 17 elseif tall then 14 else 10
+        local size=if large then 22 elseif q.h>=70 then 17 elseif tall then 14 else 10
+        v.caption.TextSize=if q.w<86 then math.max(8,math.min(size,math.floor((q.w-6)/5))) else size
     else
         v.icon.Size=UDim2.fromOffset(25,25);v.icon.Position=UDim2.fromOffset(5,8)
         v.caption.Position=UDim2.fromOffset(31,8);v.caption.Size=UDim2.new(1,-32,1,-10);v.caption.TextSize=11
