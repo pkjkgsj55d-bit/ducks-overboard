@@ -1,0 +1,723 @@
+diff --git a/src/client/AuroraSky.client.luau b/src/client/AuroraSky.client.luau
+index 940aeb9..7728c63 100644
+--- a/src/client/AuroraSky.client.luau
++++ b/src/client/AuroraSky.client.luau
+@@ -11,67 +11,73 @@ local sin,cos,pi=math.sin,math.cos,math.pi
+ -- from, to: compass angles in turns of pi around the arrival point, 0 is straight north. They start just above the horizon,
+ -- because the camera behind a player only shows about twenty degrees of sky.
+ local curtains={
+-    {from=-.62,to=.18,far=520,low=40,tall=170,count=12,a="6CFFC2",b="7C8CFF"},
+-    {from=-.1,to=.7,far=600,low=55,tall=210,count=12,a="59F2D0",b="C07BFF"},
+-    {from=.82,to=1.3,far=560,low=48,tall=170,count=8,a="8BFFB0",b="8F7BFF"},
++    {from=-.72,to=.3,far=540,low=42,tall=150,count=22,a="5CFFC0",b="8A7BFF"},
++    {from=.24,to=1.24,far=590,low=52,tall=165,count=22,a="59F2D0",b="C07BFF"},
+ }
+-local anchor=nil
++-- Each ribbon is three bands high and fades as it rises: share of the height, transparency, color mix.
++local bands={{.2,.5,0},{.32,.68,.45},{.48,.84,1}}
++-- Glowing see-through panels, because beams this far away did not show up in Studio.
++local sky=nil
+ local strips={}
++local function panel(name,color,clear)
++    local p=Instance.new("Part")
++    p.Name=name
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Material,p.Color,p.Transparency=Enum.Material.Neon,color,clear
++    p.Parent=sky
++    return p
++end
+ local function build()
+-    anchor=Instance.new("Part")
+-    anchor.Name="Aurora sky"
+-    anchor.Anchored,anchor.CanCollide,anchor.CanTouch,anchor.CanQuery,anchor.CastShadow=true,false,false,false,false
+-    anchor.Transparency,anchor.Size=1,V(1,1,1)
+-    anchor.CFrame=CFrame.new(center.x,0,center.z)
+-    local fade=NumberSequence.new({
+-        NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.16,.35),
+-        NumberSequenceKeypoint.new(.5,.62),NumberSequenceKeypoint.new(1,1),
+-    })
++    sky=Instance.new("Folder")
++    sky.Name="Aurora sky"
+     for c,k in ipairs(curtains) do
+-        local color=ColorSequence.new(hex(k.a),hex(k.b))
++        -- Panels share their edges, so a curtain is one unbroken ribbon.
++        local wide=pi*(k.to-k.from)*k.far/k.count*1.01
+         for i=1,k.count do
+-            local foot,top=Instance.new("Attachment"),Instance.new("Attachment")
+-            foot.Parent,top.Parent=anchor,anchor
+-            local beam=Instance.new("Beam")
+-            beam.Name="Curtain"
+-            beam.Attachment0,beam.Attachment1=foot,top
+-            beam.Color,beam.Transparency=color,fade
+-            beam.LightEmission,beam.LightInfluence,beam.FaceCamera,beam.Segments=1,0,true,8
+-            -- Neighbors overlap a little, so a curtain reads as one sheet of light.
+-            local wide=pi*(k.to-k.from)*k.far/k.count
+-            beam.Width0,beam.Width1=wide*1.12,wide*1.3
+-            beam.Parent=anchor
+-            table.insert(strips,{foot=foot,top=top,k=k,u=(i-.5)/k.count,phase=c*2.1})
++            local strip={k=k,i=i,phase=c*2.1,panels={}}
++            for _,band in ipairs(bands) do
++                local p=panel("Curtain",hex(k.a):Lerp(hex(k.b),band[3]),band[2])
++                p.Size=V(wide,k.tall*band[1],1)
++                table.insert(strip.panels,p)
++            end
++            table.insert(strips,strip)
+         end
+     end
+ end
++local function edge(k,i,phase,t)
++    local u=i/k.count
++    local a=pi*(k.from+(k.to-k.from)*u)
++    local far=k.far+34*sin(u*11+t*.11+phase)
++    return center.x+sin(a)*far,center.z-cos(a)*far
++end
+ local function drift(t)
+     for _,s in ipairs(strips) do
+         local k=s.k
+-        local wave=sin(s.u*9+t*.11+s.phase)
+-        local a=pi*(k.from+(k.to-k.from)*s.u)+.03*sin(t*.07+s.phase)
+-        local far=k.far+46*wave
+-        local low=k.low+20*sin(s.u*6-t*.09+s.phase)
+-        local tall=k.tall*(.85+.25*sin(s.u*13+t*.16+s.phase))
+-        local x,z=sin(a)*far,-cos(a)*far
+-        s.foot.Position=V(x,low,z)
+-        s.top.Position=V(x*1.05,low+tall,z*1.05)
++        local x0,z0=edge(k,s.i-1,s.phase,t)
++        local x1,z1=edge(k,s.i,s.phase,t)
++        local y=k.low+22*sin(s.i/k.count*6-t*.09+s.phase)
++        local face=CFrame.Angles(0,math.atan2(z0-z1,x1-x0),0)
++        for _,p in ipairs(s.panels) do
++            local tall=p.Size.Y
++            p.CFrame=CFrame.new((x0+x1)/2,y+tall/2,(z0+z1)/2)*face
++            y+=tall
++        end
+     end
+ end
+ local nextMove=0
+ local function look()
+     local here=player:GetAttribute("MapZone")=="aurora"
+-    if not here then if anchor then anchor.Parent=nil end return end
+-    if not anchor then build() end
++    if not here then if sky then sky.Parent=nil end return end
++    if not sky then build() end
+     drift(workspace:GetServerTimeNow())
+-    anchor.Parent=workspace
++    sky.Parent=workspace
+ end
+ player:GetAttributeChangedSignal("MapZone"):Connect(look)
+ look()
+ Run.Heartbeat:Connect(function()
+-    if not anchor or not anchor.Parent or player:GetAttribute("LowFX")==true then return end
++    if not sky or not sky.Parent or player:GetAttribute("LowFX")==true then return end
+     local t=workspace:GetServerTimeNow()
+     if t<nextMove and nextMove-t<1 then return end
+-    nextMove=t+1/15
++    nextMove=t+1/12
+     drift(t)
+ end)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 54dac94..348d6e1 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -625,25 +625,27 @@ local function clearTrail(trail)
+     if trail.badge then trail.badge:Destroy();trail.badge=nil;trail.badgeText=nil end
+ end
+ 
+--- A big number on the last duck of every line, so friends can show off how many they are bringing home.
+-local function flockBadge(trail,root,total)
+-    local last=trail.birds[#trail.birds]
+-    if total<2 or not last then
++-- A big number over the first duck of every line, so friends can show off how many they are bringing home.
++-- It rides on a small clear part of its own: ducks are parked and swapped, and the last one is often below the screen.
++local function flockBadge(trail,total)
++    if total<2 or not trail.birds[1] then
+         if trail.badge then trail.badge:Destroy();trail.badge=nil;trail.badgeText=nil end
+         return
+     end
+-    if trail.badge and trail.badge.Parent~=root then trail.badge:Destroy();trail.badge=nil end
+     if not trail.badge then
++        local seat=Instance.new("Part")
++        seat.Name="Flock badge"
++        seat.Anchored,seat.CanCollide,seat.CanTouch,seat.CanQuery,seat.CastShadow=true,false,false,false,false
++        seat.Transparency,seat.Size=1,V(.2,.2,.2)
+         local gui=Instance.new("BillboardGui")
+-        gui.Name="Flock badge";gui.Size=UDim2.fromScale(2.5,1.5);gui.StudsOffset=V(0,2.5,0);gui.MaxDistance=75
+-        gui.LightInfluence=0;gui.Parent=root
++        gui.Name="Board";gui.Size=UDim2.fromOffset(66,30);gui.MaxDistance=75
++        gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Parent=seat
+         local text=Instance.new("TextLabel");text.Name="Count"
+         text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1
+-        text.TextColor3=white;text.TextStrokeColor3=navy;text.TextStrokeTransparency=0
++        text.TextStrokeColor3=navy;text.TextStrokeTransparency=0
+         text.TextScaled=true;text.Font=Enum.Font.FredokaOne;text.Parent=gui
+-        trail.badge,trail.badgeText=gui,text
++        trail.badge,trail.badgeText=seat,text
+     end
+-    trail.badge.Adornee=last.PrimaryPart or last:FindFirstChildOfClass("Part")
+     trail.badgeText.Text="x"..total
+     trail.badgeText.TextColor3=if total>=20 then sun else white
+ end
+@@ -697,9 +699,8 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+             birds[i] = nil
+         end
+         trail.trim, trail.signature,trail.total,trail.low = trim, signature,total,low
+-        trail.badgeRoot=nil
++        flockBadge(trail,total)
+     end
+-    if trail.badgeRoot~=root then trail.badgeRoot=root;flockBadge(trail,root,trail.total or 0) end
+     if isLocal then flockSummary(trail,root,trail.total or 0,#birds) end
+     local pos = root.Position
+     local flat = V(pos.X, floorY+0.16, pos.Z)
+@@ -748,6 +749,10 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         trail.points[i] = point
+         pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
+         show(follower,folder)
++        if i==1 and trail.badge then
++            trail.badge.CFrame=C(dest.Position+V(0,2.1,0))
++            if trail.badge.Parent~=workspace then trail.badge.Parent=workspace end
++        end
+     end
+ end
+ 
+diff --git a/src/client/PetStands.client.luau b/src/client/PetStands.client.luau
+new file mode 100644
+index 0000000..77ab6ce
+--- /dev/null
++++ b/src/client/PetStands.client.luau
+@@ -0,0 +1,91 @@
++-- Everyone's first pet stands big on the start plaza. Local looks only: no collision, and it sleeps when you're away.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local Shared=Rep:WaitForChild("Shared")
++local G=require(Shared:WaitForChild("PetGallery"))
++local Catalog=require(Shared:WaitForChild("PetCatalog"))
++local Visuals=require(script.Parent:WaitForChild("PetVisuals"))
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local root=Instance.new("Folder")
++root.Name="Pet gallery"
++local stands={}
++local function disc(parent,name,color,wide,tall,y,at,material)
++    local p=Instance.new("Part")
++    p.Name,p.Shape=name,Enum.PartType.Cylinder
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Color,p.Material,p.Size=Color3.fromHex(color),material or Enum.Material.SmoothPlastic,V(tall,wide,wide)
++    p.CFrame=C(at.x,y,at.z)*A(0,0,math.pi/2)
++    p.Parent=parent
++    return p
++end
++local function stand(i)
++    local s=stands[i]
++    if s then return s end
++    local at=G.Spots[i]
++    local model=Instance.new("Folder")
++    model.Name="Stand"
++    disc(model,"Step","FFF1D6",7.4,.5,G.Floor+.25,at)
++    disc(model,"Drum","5CC9C4",6.2,.6,G.Floor+.8,at)
++    local top=disc(model,"Top","FFD36A",6.5,.2,G.Floor+G.Height-.1,at)
++    local board=Instance.new("BillboardGui")
++    board.Name,board.Size,board.StudsOffset,board.MaxDistance="Plate",UDim2.fromOffset(170,40),V(0,8.6,0),75
++    board.Parent=top
++    local text=Instance.new("TextLabel")
++    text.Name,text.Size,text.BackgroundTransparency="Who",UDim2.fromScale(1,1),1
++    text.Font,text.TextSize=Enum.Font.GothamBold,15
++    text.TextColor3,text.TextStrokeColor3,text.TextStrokeTransparency=Color3.new(1,1,1),Color3.fromHex("22304A"),.25
++    text.Parent=board
++    -- Everyone faces the middle of the plaza.
++    s={model=model,text=text,home=CFrame.lookAt(V(at.x,G.Floor+G.Height,at.z),V(0,G.Floor+G.Height,-192))}
++    stands[i]=s
++    return s
++end
++local function clear(s)
++    if s.pet then s.pet.destroy(); s.pet=nil end
++    s.key=nil
++end
++local function refresh()
++    local byId,ids={},{}
++    for _,plr in ipairs(Players:GetPlayers()) do byId[plr.UserId]=plr; table.insert(ids,plr.UserId) end
++    local used=0
++    for _,id in ipairs(G.order(player.UserId,ids)) do
++        local plr=byId[id]
++        local desc=plr and Visuals.primary(plr)
++        local info=desc and Catalog.Pets[desc.species]
++        if plr and (info or plr==player) then
++            used+=1
++            local s=stand(used)
++            local words=if info then G.label(plr.DisplayName,info.name,desc.tier,plr==player) else "Your pet stands here\nEquip one to show it"
++            if s.text.Text~=words then s.text.Text=words end
++            local key=info and id..":"..desc.species
++            if s.key~=key or (s.pet and not s.pet.sculpted and Visuals.sculptReady(desc.species)) then
++                clear(s)
++                if info then s.pet=Visuals.statue(desc.species,G.Scale,s.home,s.model) end
++                s.key=key
++            end
++            if s.model.Parent~=root then s.model.Parent=root end
++        end
++    end
++    for i=used+1,#stands do clear(stands[i]); stands[i].model.Parent=nil end
++end
++local look,draw,here=1,0,false
++Run.Heartbeat:Connect(function(dt)
++    look+=dt
++    if look>=.5 then
++        look=0
++        local body=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++        local zone=player:GetAttribute("MapZone")
++        local p=body and body.Position
++        here=p~=nil and (zone==nil or zone=="starter") and (p.X^2+(p.Z+192)^2)<=G.Near^2
++        if here then refresh() end
++        root.Parent=if here then workspace else nil
++    end
++    if not here or player:GetAttribute("LowFX") then return end
++    draw+=dt
++    if draw<1/20 then return end
++    draw=0
++    local t=os.clock()
++    for i,s in ipairs(stands) do if s.pet and s.model.Parent==root then s.pet.stand(t+i*1.7) end end
++end)
+diff --git a/src/client/PetVisuals.luau b/src/client/PetVisuals.luau
+index 9c31f87..168566f 100644
+--- a/src/client/PetVisuals.luau
++++ b/src/client/PetVisuals.luau
+@@ -706,6 +706,53 @@ function visuals.follow(plr,id,reduced)
+     refreshSlots(plr,state)
+ end
+ Players.PlayerRemoving:Connect(visuals.cleanup)
++-- What a player's first pet is right now: {species,tier,variant}, or nil.
++function visuals.primary(plr)
++    local state=follow[plr]
++    local slot=state and state.slots[1]
++    return slot and slot.desc
++end
++-- A big copy of a pet that stands in one place. stand(t) poses it with its feet at `home`.
++function visuals.statue(id,scale,home,parent)
++    local pet=makePet(id)
++    local drawn=pet.mesh~=nil
++    pet.model.Name="Pet statue"
++    local list={}
++    if drawn then
++        for _,piece in ipairs(pet.mesh.pieces) do
++            piece.size*=scale; piece.part.Size=piece.size
++            table.insert(list,piece.part)
++        end
++    else
++        for _,entry in ipairs(pet.parts) do
++            entry.part.Size*=scale
++            table.insert(list,entry.part)
++        end
++    end
++    for _,part in ipairs(list) do part.Anchored,part.CanCollide,part.CanTouch,part.CanQuery,part.CastShadow=true,false,false,false,false end
++    local lift=nil
++    local function stand(t)
++        pose(pet,CFrame.identity,t,false)
++        if not lift then
++            lift=math.huge
++            for _,part in ipairs(list) do
++                local cf,half=part.CFrame,part.Size*.5
++                local turn=cf.Rotation -- CFrame products, so this only needs positions
++                local reach=math.abs((turn*C(half.X,0,0)).Y)+math.abs((turn*C(0,half.Y,0)).Y)+math.abs((turn*C(0,0,half.Z)).Y)
++                lift=math.min(lift,cf.Position.Y*scale-reach)
++            end
++        end
++        for _,part in ipairs(list) do
++            local cf=part.CFrame
++            part.CFrame=home*C(cf.Position*scale-V(0,lift,0))*cf.Rotation
++        end
++    end
++    stand(0)
++    pet.model.Parent=parent
++    return {stand=stand,sculpted=drawn,parts=#list,destroy=function() pet.model:Destroy() end}
++end
++-- True once a better looking sculpt than the quick native one is ready.
++function visuals.sculptReady(id) return Meshes.get(id)~=nil end
+ -- Only the primary companion uses the existing skill animation and server skill contract.
+ local function skillAction(x,t)
+     local a=x.action
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index 348761f..640e762 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -278,7 +278,7 @@ local function ferry(name,x,z)
+         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
+     end
+     disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFCC55",false,Enum.Material.Neon)
+-    sign(boat,x,11,z,"FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / bank first" else "Starter Harbor / free / bank first", "FFCC55",72)
++    sign(boat,x,11,z,"FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / takes your ducks home" else "Starter Harbor / free / bank first", "FFCC55",72)
+ end
+ ferry("Starter Outer Harbor Ferry Boat",-29,101)
+ ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
+@@ -328,6 +328,7 @@ for _,gate in ipairs(M.Gates) do
+     local requirement=if gate.id=="main2_gate" then "400 physical / level 10 / jump 4 / 3 certificates / prestige 1"
+         elseif gate.id=="ember_gate" then "650 rescues / level 23 / 9 Citadel sites"
+         elseif gate.id=="aurora_gate" then "900 rescues / level 29 / 9 Embervault sites"
++        elseif gate.id=="main1_ferry" then "Free / takes your ducks home"
+         else "Free travel / bank first"
+     -- The ferry stands beside the boardwalk arch, so its sign hangs lower and to the side.
+     local ferry=gate.title:find("FERRY")~=nil
+diff --git a/src/shared/MapTransitRules.luau b/src/shared/MapTransitRules.luau
+index d6e6124..7355712 100644
+--- a/src/shared/MapTransitRules.luau
++++ b/src/shared/MapTransitRules.luau
+@@ -47,6 +47,7 @@ function T.main2Eligible(e)
+     return true,"OK"
+ end
+ function T.gateRequirement(g)
++    if g and g.id=="main1_ferry" then return "Free / takes your ducks home" end
+     if not g or not g.requiresEarnedUnlock then return "Free travel / bank first" end
+     if g.id=="main2_gate" then return "400 physical / level 10 / jump 4 / 3 certificates / prestige 1" end
+     local r=T.LaterRequirements[g.id]
+diff --git a/src/shared/PetGallery.luau b/src/shared/PetGallery.luau
+new file mode 100644
+index 0000000..98562ad
+--- /dev/null
++++ b/src/shared/PetGallery.luau
+@@ -0,0 +1,22 @@
++-- Where players' pets stand big on the start plaza. Clear of the welcome column, planters, signs and bridges.
++local G={Scale=1.9,Floor=6.12,Height=1.3,Near=120}
++local x0,z0,r=0,-192,42
++G.Spots={}
++for i,degrees in ipairs({-22,22,-34,34,-60,60}) do
++    local a=math.rad(degrees)
++    G.Spots[i]={x=x0+r*math.sin(a),z=z0-r*math.cos(a)}
++end
++-- You first, then everyone else in a steady order, so stands never shuffle when somebody else joins later.
++function G.order(me,ids)
++    local list={}
++    for _,id in ipairs(ids) do if id~=me then table.insert(list,id) end end
++    table.sort(list)
++    table.insert(list,1,me)
++    while #list>#G.Spots do table.remove(list) end
++    return list
++end
++function G.label(owner,pet,tier,own)
++    local name=if tier and tier~="" and tier~="Normal" then tier.." "..pet else pet
++    return (if own then "Your pet" else owner.."\'s pet").."\n"..name
++end
++return G
+diff --git a/src/shared/PetRules.luau b/src/shared/PetRules.luau
+index 1abe8eb..58e7290 100644
+--- a/src/shared/PetRules.luau
++++ b/src/shared/PetRules.luau
+@@ -115,6 +115,7 @@ local function sameOwned(a,b)
+     for id,n in pairs(b) do if n~=a[id] then return false end end
+     return true
+ end
++M.RaceStep=1000     -- a race only pays again when it is this many thousandths faster, the same second as GameRewards.Faster
+ M.MaxBonus=60       -- the most one skill, mini game or secret reward may pay in tokens
+ function M.read(old,starter)
+     assert(whole(starter,0))
+@@ -343,7 +344,7 @@ function M.apply(old,starter,op)
+             local total=(d.earnedOnce[op.source] or 0)+op.amount
+             if total>op.cap then return d,"ALREADY_EARNED" end
+             local old=d.bestTimes[op.source]
+-            if op.best and old and op.best>=old then return d,"NOT_FASTER" end
++            if op.best and old and op.best>old-M.RaceStep then return d,"NOT_FASTER" end
+             d.earnedOnce[op.source]=total
+             if op.best then d.bestTimes[op.source]=op.best end
+         end
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
+index 8e8a281..3876ab6 100644
+--- a/src/shared/PlaceMood.luau
++++ b/src/shared/PlaceMood.luau
+@@ -1,6 +1,6 @@
+ -- How the light feels in each place and moment. Pure numbers; Sky.client applies them. Always bright: moods tint, never darken.
+ local M={}
+--- twilight: this place keeps its own early evening sky. The ground light stays high, so paths and ducks are easy to see.
++-- twilight: this place keeps its own early evening sky. The sun stays up: after sunset the engine paints the sky black. The ground light stays high, so paths and ducks are easy to see.
+ local function mood(t) return table.freeze(t) end
+ M.None=mood({tint="FFFFFF",air="FFFFFF",mix=0,haze=0,sat=0,con=0,exp=0})
+ M.Places=table.freeze({
+@@ -13,7 +13,7 @@ M.Places=table.freeze({
+     stormglass=mood({tint="EAF0FF",air="9DB4F2",mix=.65,haze=.35,sat=.03,con=.05,exp=.03}),
+     embervault=mood({tint="FFF0E0",air="FFB98A",mix=.65,haze=.35,sat=.07,con=.04,exp=.03}),
+     aurora=mood({tint="F3F6FF",air="7F8FE0",mix=.6,haze=.1,sat=.1,con=.04,exp=.04,
+-        twilight=table.freeze({clock=18.05,bright=1.6,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
++        twilight=table.freeze({clock=17.2,bright=1.9,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
+ })
+ -- Added on top of the place.
+ M.Moments=table.freeze({
+diff --git a/tests/pet_gallery.luau b/tests/pet_gallery.luau
+new file mode 100644
+index 0000000..e1cd698
+--- /dev/null
++++ b/tests/pet_gallery.luau
+@@ -0,0 +1,13 @@
++local G=require("../src/shared/PetGallery")
++local M=require("../src/shared/MapExpansionPolicy")
++-- Things already on the plaza: x, z, radius (columns, planters, sign posts, bridge mouths, first steps).
++local taken={{0,-222,8},{31,-222,3.2},{-31,-222,3.2},{31,-203,1},{-31,-203,1},{46,-192,10},{-46,-192,10},{0,-192,14}}
++for i,a in G.Spots do
++    for k=0,7 do assert(M.hubDistrict(a.x+3.7*math.cos(k*math.pi/4),a.z+3.7*math.sin(k*math.pi/4))=="spawn","stand "..i.." hangs off the plaza") end
++    for _,t in taken do assert((a.x-t[1])^2+(a.z-t[2])^2>=(t[3]+3.7)^2,`stand {i} touches {t[1]},{t[2]}`) end
++    for j=i+1,#G.Spots do local b=G.Spots[j] assert((a.x-b.x)^2+(a.z-b.z)^2>=8^2,"stands touch") end
++end
++assert(table.concat(G.order(7,{9,3,7,1}),",")=="7,1,3,9","you first, then steady")
++assert(#G.order(99,{1,2,3,4,5,6,7,8,99})==#G.Spots,"never more than the stands")
++assert(G.label("Ann","Moon Gull","Gold",false)=="Ann's pet\nGold Moon Gull" and G.label("Ann","Moon Gull","Normal",true)=="Your pet\nMoon Gull")
++print("PASS pet gallery rules")
+diff --git a/tests/secrets.luau b/tests/secrets.luau
+index 19f6f13..c4cff13 100644
+--- a/tests/secrets.luau
++++ b/tests/secrets.luau
+@@ -66,6 +66,15 @@ assert(raced.bestTimes["game:dash"]==58000 and raced.earnedOnce["game:dash"]==13
+ local slower,why=K.apply(raced,40,{id="r4",kind="bonus",time=3,amount=3,source="game:dash",cap=36,best=58000})
+ assert(why=="NOT_FASTER" and slower.tokens==raced.tokens and not slower.receipts.r4 and slower.earnedOnce["game:dash"]==13,"paid without a better time")
+ assert(not pcall(K.apply,raced,40,{id="r2",kind="bonus",time=2,amount=3,source="game:dash",cap=36,best=57000}),"a used receipt took a different time")
++assert(select(2,K.apply(raced,40,{id="r5",kind="bonus",time=3,amount=3,source="game:dash",cap=36,best=57001}))=="NOT_FASTER","paid for less than a second")
++assert(K.RaceStep==require("../src/shared/GameRewards").Faster*1000)
++-- The whole profile written out as plain data and read back: old times and used receipts still pay nothing, a faster one does.
++local function copy(v) if type(v)~="table" then return v end local o={} for k,x in pairs(v) do o[k]=copy(x) end return o end
++local back=K.read(copy(raced),40)
++for n,b in ipairs({60000,58000,57001}) do local r,w=K.apply(back,40,{id="b"..n,kind="bonus",time=4,amount=3,source="game:dash",cap=36,best=b}) assert(w=="NOT_FASTER" and r.tokens==back.tokens) end
++assert(K.apply(back,40,{id="r2",kind="bonus",time=2,amount=3,source="game:dash",cap=36,best=58000}).tokens==back.tokens,"a replayed receipt paid after reload")
++local fast=K.apply(back,40,{id="b9",kind="bonus",time=5,amount=3,source="game:dash",cap=36,best=57000})
++assert(fast.tokens==back.tokens+3 and fast.bestTimes["game:dash"]==57000)
+ for _,bad in ipairs({0,-5,1.5,"9"}) do assert(not pcall(K.apply,d,40,{id="r3",kind="bonus",time=1,amount=3,source="game:dash",cap=36,best=bad}),"bad best") end
+ print("PASS token bonus")
+ for _,z in ipairs({"outer","stormglass","embervault","aurora"}) do assert(P.place(z)==z and P.Places[z]) end
+diff --git a/tools/check.py b/tools/check.py
+index 2d26e63..b5d10f9 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -10,10 +10,11 @@ def check(*cmd):
+     run(list(map(str,cmd)),check=True)
+ 
+ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
+-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/game_rewards.luau')
++check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/game_rewards.luau')
+ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
+ check('luau','tests/giants.luau')
++check('luau','tests/pet_gallery.luau')
+ check('luau','tests/game_rewards.luau')
+ check('luau','tests/pets.luau')
+ check('luau','tests/carry_capacity.luau')
+diff --git a/tools/sim/accepted_movement_evidence.luau b/tools/sim/accepted_movement_evidence.luau
+index 9f67c8f..cbd1717 100644
+--- a/tools/sim/accepted_movement_evidence.luau
++++ b/tools/sim/accepted_movement_evidence.luau
+@@ -72,7 +72,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+diff --git a/tools/sim/aurora_sky.luau b/tools/sim/aurora_sky.luau
+index 5dc4ae0..afa3f2d 100644
+--- a/tools/sim/aurora_sky.luau
++++ b/tools/sim/aurora_sky.luau
+@@ -12,16 +12,19 @@ assert(L.ClockTime<17.5,"the harbor stays in daylight")
+ local function sky() return workspace:FindFirstChild("Aurora sky") end
+ assert(not sky())
+ p:SetAttribute("MapZone","aurora") r.CFrame=CFrame.new(7900,9,1200) wait(3)
+-assert(L.ClockTime==18.05 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
++assert(L.ClockTime==17.2 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
+ assert(L.OutdoorAmbient.R>.65,"the ground must stay bright")
+ local a=sky() assert(a)
+-local beams,up=0,nil
+-for _,x in ipairs(a:GetDescendants()) do if x:IsA("Beam") then beams+=1 up=up or x
+- assert(x.Attachment1.Position.Y-x.Attachment0.Position.Y>60,"curtain upside down or flat")
+- assert(x.Attachment0.Position.Y>15,"curtain touches the ground") end end
+-assert(beams==32,beams.." curtains")
+-local before=up.Attachment0.Position wait(3) assert((up.Attachment0.Position-before).Magnitude>.05,"curtains drift")
+-p:SetAttribute("LowFX",true) wait(.2) before=up.Attachment0.Position wait(3) assert((up.Attachment0.Position-before).Magnitude==0,"still under Light effects")
++local panels,up=0,nil
++for _,x in ipairs(a:GetChildren()) do panels+=1 up=up or x
++ assert(not x.CanCollide and not x.CanQuery and x.Anchored,"curtain in the way")
++ assert(x.Transparency>=.4 and x.Transparency<=.9,"curtain solid or invisible")
++ local d=Vector3.new(x.Position.X-7900,0,x.Position.Z-1200).Magnitude
++ assert(d>480 and d<650,"curtain too near or far "..d)
++ assert(x.Position.Y-x.Size.Y/2>15,"curtain touches the ground") end
++assert(panels==132,panels.." panels")
++local before=up.Position wait(3) assert((up.Position-before).Magnitude>.05,"curtains drift")
++p:SetAttribute("LowFX",true) wait(.2) before=up.Position wait(3) assert((up.Position-before).Magnitude==0,"still under Light effects")
+ p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","stormglass") r.CFrame=CFrame.new(1680,9,1200) wait(3)
+-assert(not sky() and L.ClockTime<17.5,"day comes back after leaving")
++assert(not sky() and L.ClockTime~=17.2,"day comes back after leaving")
+ print("PASS aurora sky")
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index d1568bc..70f35bc 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -77,7 +77,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+diff --git a/tools/sim/first_trail_earned.luau b/tools/sim/first_trail_earned.luau
+index 1818936..82600be 100644
+--- a/tools/sim/first_trail_earned.luau
++++ b/tools/sim/first_trail_earned.luau
+@@ -72,7 +72,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+diff --git a/tools/sim/held_jump.luau b/tools/sim/held_jump.luau
+index 13f4e6e..622bf64 100644
+--- a/tools/sim/held_jump.luau
++++ b/tools/sim/held_jump.luau
+@@ -77,7 +77,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+diff --git a/tools/sim/lag_hitch.luau b/tools/sim/lag_hitch.luau
+index 001e075..883910a 100644
+--- a/tools/sim/lag_hitch.luau
++++ b/tools/sim/lag_hitch.luau
+@@ -72,7 +72,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
+index 0c68fd6..3266452 100644
+--- a/tools/sim/map_expansion.luau
++++ b/tools/sim/map_expansion.luau
+@@ -102,7 +102,7 @@ for _,cell in ipairs(P.RescueCells.OuterCells) do
+     check(rim and rim.Position.X==cell.x and rim.Position.Z==cell.z and rim.Size.Y==36 and rim.Size.Z==36 and not rim.CanCollide,"local bank visual receipt perimeter")
+ end
+ check(textCount(root,"Coastal landmark")==26 and textCount(root,"Rescue route / bank your flock")==13,"all island route/shelter signs")
+-check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
++check(textCount(root,"Outer Harbor / free / takes your ducks home")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
+ check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"400 physical / level 10 / jump 4 / 3 certificates / prestige 1")==1,"earned signage, no false locked title")
+ for _,d in ipairs(root:GetDescendants()) do
+     if d:IsA("TextLabel") then check(not string.find(string.lower(d.Text),"preview",1,true) and not string.find(string.lower(d.Text),"future wave bypass",1,true),"no stale preview or fake shelter protection") end
+diff --git a/tools/sim/pet_gallery.luau b/tools/sim/pet_gallery.luau
+new file mode 100644
+index 0000000..5f5179a
+--- /dev/null
++++ b/tools/sim/pet_gallery.luau
+@@ -0,0 +1,62 @@
++-- Everyone's first pet on the start plaza: right pet, right name, feet on the stand, never in the way, asleep when you leave.
++VERBOSE=false
++for _,n in ipairs({"PetGallery","PetCatalog"}) do if not shared:FindFirstChild(n) then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++local me,meRoot=addPlayer("Me",1366,768,2)
++local pal,palRoot=addPlayer("Pal",1366,768,40)
++raw[me].p.UserId=5 raw[pal].p.UserId=9 raw[me].p.DisplayName="Me" raw[pal].p.DisplayName="Pal"
++local cam=Instance.new("Camera") cam.CFrame=CFrame.new(0,11,0) raw[workspace].p.CurrentCamera=cam
++local snaps={}
++function methods.JSONDecode(_,s) return assert(snaps[s],"unrecognized JSON fixture") end
++local function publish(plr,species,tier)
++ local slots={{key=species..":Normal:"..tier,species=species,variant="Normal",tier=tier}}
++ local j=methods.JSONEncode(nil,slots) snaps[j]=slots plr:SetAttribute("EquippedPetSlots",j)
++end
++local meshes={request=function() end,get=function() return nil end,create=function() return nil end,pose=function() end}
++local parent={}
++function parent:WaitForChild(n) assert(SRC[n],"missing "..n) return {__mod=n,Parent=self} end
++local ctx={player=me,cache={PetMeshes=meshes,HatchCinema={prepare=function() end}}}
++local chunk=assert(loadstring(SRC.PetVisuals,"PetVisuals"))
++setfenv(chunk,envFor(ctx,"PetVisuals",{Parent=parent}))
++context=ctx local visuals=chunk() context=nil
++ctx.cache.PetVisuals=visuals
++me:SetAttribute("MapZone","starter") pal:SetAttribute("MapZone","starter")
++visuals.follow(me,nil,false) visuals.follow(pal,nil,false)
++meRoot.CFrame=CFrame.new(0,9,-192)
++local code=assert(loadstring(SRC.PetStands,"PetStands"))
++setfenv(code,envFor(ctx,"PetStands",{Parent=parent}))
++context=ctx code() context=nil
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function gallery() return workspace:FindFirstChild("Pet gallery") end
++local function texts() local t={} for _,d in ipairs(gallery():GetDescendants()) do if d.Name=="Who" then table.insert(t,d.Text) end end table.sort(t) return table.concat(t,"|") end
++wait(1)
++assert(texts()=="Your pet stands here\nEquip one to show it","empty stand: "..texts())
++visuals.follow(me,"gull",false) publish(me,"gull","Normal")
++visuals.follow(pal,"jackal",false) publish(pal,"jackal","Gold") wait(1)
++assert(texts():find("Your pet\nMoon Gull",1,true) and texts():find("Pal's pet\nGold Redline Jackal",1,true),"names: "..texts())
++local function low(model)
++ local y=math.huge
++ for _,p in ipairs(model:GetChildren()) do
++  local c,h=p.CFrame,p.Size*.5
++  local r=c.Rotation y=math.min(y,c.Position.Y-math.abs((r*CFrame.new(h.X,0,0)).Y)-math.abs((r*CFrame.new(0,h.Y,0)).Y)-math.abs((r*CFrame.new(0,0,h.Z)).Y))
++  assert(p.Anchored and not p.CanCollide and not p.CanQuery and not p.CanTouch,"statue in the way")
++ end
++ return y
++end
++local G=loadstring(SRC.PetGallery)()
++local found,total=0,0
++for _,d in ipairs(gallery():GetDescendants()) do if d.Name=="Pet statue" then
++ found+=1 total+=#d:GetChildren()
++ local y=low(d) assert(math.abs(y-(G.Floor+G.Height))<.7,"feet at "..y)
++end end
++assert(found==2,"statues "..found) print("OK two statues,",total,"parts")
++-- New pet replaces the old one.
++visuals.follow(me,"comet",false) publish(me,"comet","Normal") wait(1)
++assert(texts():find("Comet Duck",1,true) and not texts():find("Moon Gull",1,true),"swap: "..texts())
++-- Light effects keeps them still.
++local one for _,d in ipairs(gallery():GetDescendants()) do if d.Name=="Pet statue" then one=d:GetChildren()[1] end end
++local a=one.CFrame wait(.4) assert(one.CFrame~=a,"statues should breathe")
++me:SetAttribute("LowFX",true) wait(.2) a=one.CFrame wait(.6) assert(one.CFrame==a,"Light effects keeps them still")
++-- Away: nothing left in the world.
++meRoot.CFrame=CFrame.new(0,9,60) wait(1) assert(not gallery(),"gallery should sleep")
++meRoot.CFrame=CFrame.new(0,9,-192) wait(1) assert(gallery(),"gallery should wake")
++print("PASS pet gallery")
+diff --git a/tools/sim/secrets.luau b/tools/sim/secrets.luau
+index 614a162..f6a2d74 100644
+--- a/tools/sim/secrets.luau
++++ b/tools/sim/secrets.luau
+@@ -77,7 +77,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
+diff --git a/tools/sim/stormglass_certificates.luau b/tools/sim/stormglass_certificates.luau
+index f5179bc..1e56afe 100644
+--- a/tools/sim/stormglass_certificates.luau
++++ b/tools/sim/stormglass_certificates.luau
+@@ -72,7 +72,7 @@ local function gateStatus(id)
+  for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
+ end
+ check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
+-check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
+ 
+ local function trigger(b,pr)
+     context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(if pr.Parent and pr.Parent.Parent and pr.Parent.Parent.Name=="main2_gate" or pr.Parent and pr.Parent.Parent and pr.Parent.Parent.Name=="storm_return" then .45 else .18)
+diff --git a/tools/sim/supply_visual.luau b/tools/sim/supply_visual.luau
+index 4797fa1..c8c9c82 100644
+--- a/tools/sim/supply_visual.luau
++++ b/tools/sim/supply_visual.luau
+@@ -91,12 +91,14 @@ p:SetAttribute("Flock","");peer:SetAttribute("Flock","");p:SetAttribute("MapZone
+ r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(2.5)
+ local own,again=extraCounts();check(own==first and again==visible,"return rebuild exact waiting duck density")
+ check(not r:FindFirstChild("Flock overflow"),"bank/departure destroys overflow indicator")
+-check(not r:FindFirstChild("Flock badge") and not pr:FindFirstChild("Flock badge"),"no count badge without ducks")
++local function badges() local o={} for _,x in ipairs(workspace:GetChildren()) do if x.Name=="Flock badge" then table.insert(o,x) end end return o end
++check(#badges()==0,"no count badge without ducks")
+ p:SetAttribute("Flock","1,2,3");peer:SetAttribute("Flock","2,2,2,2,2");wait(1)
+-check(r["Flock badge"].Count.Text=="x3" and pr["Flock badge"].Count.Text=="x5","true flock size on both lines, past the three ducks drawn for friends")
+-check(r["Flock badge"].Adornee and r["Flock badge"].Adornee.Parent,"badge rides on a real duck")
++local seen={} for _,x in ipairs(badges()) do seen[x.Board.Count.Text]=x end
++check(#badges()==2 and seen.x3 and seen.x5,"true flock size on both lines, past the three ducks drawn for friends")
++check((seen.x3.Position-r.Position).Magnitude<6 and seen.x3.Board.AlwaysOnTop,"badge rides right behind its player")
+ p:SetAttribute("Flock","");peer:SetAttribute("Flock","");wait(1)
+-check(not r:FindFirstChild("Flock badge") and not pr:FindFirstChild("Flock badge"),"badge goes home with the ducks")
++check(#badges()==0,"badge goes home with the ducks")
+ 
+ -- Full actual authored dry support plus clearance against current local
+ -- beach/Cozy geometry. Visual assertions never grant or move server ducks.
