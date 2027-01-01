@@ -128,7 +128,7 @@ local function getFerry(b)
 end
 -- To avoid wave timing nondeterminism, this is a real legal walk during the south lane's initial calm.
 getFerry(A)
-check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1,"actual ferry moved A")
+check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-420)<1,"actual ferry moved A")
 check(Transit.zone(B.p)=="starter","B tenancy unchanged")
 check(Jump.snapshot(A.p).appliedStage==1 and A.h.JumpPower==58,"initial outer jump")
 -- Actual local presentation, not rendered pixels.
@@ -150,7 +150,7 @@ local baseline,baseXP,baseCredits,baseTokens=saved(A),score(A),credits(A),tokens
 local waveBefore=eventCount(A,"Wave")
 local giant=giantAfter(14)
 untilTime(giant-10)
-walk(A,0,1298)
+walk(A,0,518)
 local south=O.Spots[7]
 walk(A,south.x,south.z)
 check(#(A.p:GetAttribute("Flock") or "")>0,"beginner got south duck")
@@ -161,22 +161,22 @@ A.h.JumpPower=160
 wait(.13)
 check(A.h.JumpPower==58 and A.p:GetAttribute("JumpAppliedPower")==58,"forged power ignored")
 untilTime(giant+9)
-check(eventCount(A,"Wave")==waveBefore+1 and math.abs(A.r.Position.Z-1200)<1,"actual giant low contact causes recovery")
+check(eventCount(A,"Wave")==waveBefore+1 and math.abs(A.r.Position.Z-420)<1,"actual giant low contact causes recovery")
 check(saved(A)==baseline and score(A)==baseXP and credits(A)==baseCredits and tokens(A)==baseTokens and #(A.p:GetAttribute("Flock") or "")==0,"wave loss cannot mint")
 check(Transit.zone(B.p)=="starter" and saved(B)==0,"other player unaffected by wave")
 
 -- Independent second player cannot invoke remote return from starter.
 trigger(B,back);check(Transit.zone(B.p)=="starter","B cannot use remote return")
 -- Exact actual first route north: center bridge, then route spots; safe dry walk.
-walk(A,0,1102)
+walk(A,0,322)
 for i=1,3 do local s=O.Spots[i];walk(A,s.x,s.z) end
 check(A.p:GetAttribute("OuterTaken"):sub(1,3)=="222","outer captures personal")
 check(hudText("Outer Harbor: bank your flock"),"outer bank cue")
 check(B.p:GetAttribute("OuterTaken"):sub(1,3)=="000","B personal picks isolated")
-walk(A,0,1102);walk(A,0,1160);walk(A,-22,1200)
+walk(A,0,322);walk(A,0,380);walk(A,-22,420)
 trigger(A,back)
 check(Transit.zone(A.p)=="outer" and saved(A)==baseline and A.p:GetAttribute("MapTransitMessage")=="Bank your flock before travelling.","carried flock cannot use return")
-walk(A,0,1200)
+walk(A,0,420)
 check(saved(A)==baseline+3 and score(A)>baseXP and credits(A)==baseCredits+3 and tokens(A)>baseTokens,"actual bank awards")
 local c=credits(A)
 wait(1);check(credits(A)==c,"bank cannot replay")
@@ -187,13 +187,13 @@ check(Pet.zoneEvidence(A.p).skillIdle,"outer skills unavailable via private zone
 check(petState[A.p.Name].message=="Pet skills are unavailable on this expedition route","truthful actual Outer skill error")
 -- Hostile teleport out of the authorized zone returns to hub without reward.
 A.r.CFrame=CFrame.new(0,9,0);wait(.3)
-check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and credits(A)==c,"outer hostile teleport recovery")
+check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-420)<1 and credits(A)==c,"outer hostile teleport recovery")
 -- Bad vertical burst likewise no reward.
-A.r.CFrame=CFrame.new(0,100,1200);wait(.3)
+A.r.CFrame=CFrame.new(0,100,420);wait(.3)
 check(math.abs(A.r.Position.Y-9.18)<.5 and credits(A)==c,"vertical rejection")
-A.r.CFrame=CFrame.new(0,-10,1200);wait(.3)
+A.r.CFrame=CFrame.new(0,-10,420);wait(.3)
 check(math.abs(A.r.Position.Y-9.18)<.5 and credits(A)==c,"fall recovery")
-walk(A,-22,1200);trigger(A,back)
+walk(A,-22,420);trigger(A,back)
 check(Transit.zone(A.p)=="starter" and A.r.Position.Z<1 and A.h.JumpPower==58,"actual return and baseline")
 trigger(A,main2);check(Transit.zone(A.p)=="starter","Main2 remains locked")
 check(saved(B)==0 and credits(B)==0,"unrelated player not awarded")
@@ -204,13 +204,13 @@ client.Destroying:Fire()
 getFerry(B)
 check(Transit.zone(B.p)=="outer" and Transit.zone(A.p)=="starter","second tenancy independent")
 local bs,bc=saved(B),credits(B)
-walk(B,98,1200)
+walk(B,98,420)
 for i=4,6 do local s=O.Spots[i];walk(B,s.x,s.z) end
 check(B.p:GetAttribute("OuterTaken"):sub(4,6)=="222","second player island captures")
-walk(B,98,1200);walk(B,0,1200)
+walk(B,98,420);walk(B,0,420)
 check(saved(B)==bs+3 and credits(B)==bc+3 and saved(A)==baseline+3 and credits(A)==c,"second bank isolated")
 -- Reset while carrying: starter spawn and revoked session, no paid credit.
-wait(12);walk(B,98,1200);local s=O.Spots[4];walk(B,s.x,s.z)
+wait(12);walk(B,98,420);local s=O.Spots[4];walk(B,s.x,s.z)
 check(#(B.p:GetAttribute("Flock") or "")>0,"B holding before reset")
 local old=B.p.Character
 local m=Instance.new("Model");m.Name="B-new";m.Parent=workspace
@@ -258,12 +258,12 @@ check(credits(A)==credit0+350 and saved(A)==saved0 and score(A)==xp0 and tokens(
 -- actual PetService lifetime evidence (no forged attributes or test grants).
 getFerry(A)
 local function fullTrip(b)
-    walk(b,0,1102)
+    walk(b,0,322)
     for i=1,3 do local s=O.Spots[i];walk(b,s.x,s.z) end
-    walk(b,0,1102);walk(b,0,1160);walk(b,40,1200);walk(b,98,1200)
+    walk(b,0,322);walk(b,0,380);walk(b,40,420);walk(b,98,420)
     for i=4,6 do local s=O.Spots[i];walk(b,s.x,s.z) end
     check(#(b.p:GetAttribute("Flock") or "")==11 or b.p:GetAttribute("OuterTaken"):sub(1,6)=="222222","six carried")
-    walk(b,98,1200);walk(b,0,1200)
+    walk(b,98,420);walk(b,0,420)
 end
 for _=1,3 do
     if Jump.snapshot(A.p).appliedStage>=2 then break end
@@ -277,14 +277,14 @@ for i=1,math.ceil(2*power/196.2*30)+2 do
     A.r.CFrame=CFrame.new(ats.X,9+math.max(0,power*th-98.1*th*th),ats.Z)
     step(1/30)
 end
-check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-1200)<1 and A.h.JumpPower==power and not Jump.snapshot(A.p).flightActive,"actual entitled flight landed")
+check(Transit.zone(A.p)=="outer" and math.abs(A.r.Position.Z-420)<1 and A.h.JumpPower==power and not Jump.snapshot(A.p).flightActive,"actual entitled flight landed")
 -- Actual earned stage2 flight through a moving giant. Six south ducks can
 -- be banked legitimately; no reward before real landing/bank.
 local gstart=giantAfter(16)
 untilTime(gstart-12)
-walk(A,0,1298)
+walk(A,0,518)
 for i=7,8 do local q=O.Spots[i];walk(A,q.x,q.z) end
-walk(A,0,1345)
+walk(A,0,565)
 local beforeLeap=eventCount(A,"Leap")
 local beforeCredits,beforeSaved,beforeTokens=credits(A),saved(A),tokens(A)
 check(Jump.snapshot(A.p).power==82,"exact stage2 for giant")
@@ -296,7 +296,7 @@ for i=1,math.ceil(2*82/196.2*30)+2 do
     A.r.CFrame=CFrame.new(0,9+math.max(0,82*th-98.1*th*th),startZ+20*th)
     A.r.AssemblyLinearVelocity=Vector3.new(0,0,20)
     step(1/30)
-    if A.r.Position.Z<1300 then break end
+    if A.r.Position.Z<520 then break end
 end
 check(eventCount(A,"Leap")==beforeLeap+1 and math.abs(A.r.Position.Z-(startZ+20*(math.ceil(2*82/196.2*30)+2)/30))<1,"actual full giant sweep landed")
 check(credits(A)==beforeCredits and saved(A)==beforeSaved and tokens(A)==beforeTokens,"clearance not instant physical cash")
@@ -308,9 +308,9 @@ untilTime(gstart+11)
 for i=9,9 do local q=O.Spots[i];walk(A,q.x,q.z) end
 for i=13,15 do local q=O.Spots[i];walk(A,q.x,q.z) end
 check(#(A.p:GetAttribute("Flock") or "")==11,"actual six southern pickups")
-walk(A,0,1298);walk(A,0,1200)
+walk(A,0,518);walk(A,0,420)
 check(credits(A)==beforeCredits+6 and saved(A)==beforeSaved+6 and tokens(A)==beforeTokens+48,"full challenge normal physical bank exact")
-walk(A,-22,1200);trigger(A,back)
+walk(A,-22,420);trigger(A,back)
 check(Transit.zone(A.p)=="starter" and A.h.JumpPower==82,"earned starter stage reapplied after fresh support")
 -- Cross-slice: B earned all credit from actual physical outer banks, no obby,
 -- no prestige, no test-granted currency. Spend 15 while lifetime qualifies stage2.
@@ -323,8 +323,8 @@ end
 -- Extra giant scenario changes shared clock and thus calm route pickup timing.
 -- Earn one more actual north pickup if the threshold was reached at exactly 40.
 if lifetime(B)==40 then
-    wait(12);walk(B,0,1102);local q=O.Spots[1];walk(B,q.x,q.z)
-    walk(B,0,1102);walk(B,0,1160);walk(B,0,1200)
+    wait(12);walk(B,0,322);local q=O.Spots[1];walk(B,q.x,q.z)
+    walk(B,0,322);walk(B,0,380);walk(B,0,420)
 end
 local before=lifetime(B);local beforeWallet=credits(B)
 check(before==41 and beforeWallet==41,"exact physical lifetime and wallet 41")
@@ -340,7 +340,7 @@ context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"BuyExpeditionIte
 check(credits(B)==beforeWallet-15 and lifetime(B)==before,"purchase replay cannot spend twice")
 context={player=B.p};Rep.Dock.PetAction.OnServerEvent:Fire(B.p,"EquipExpeditionItem","signal_pin");context=nil;wait(.35)
 check(B.p:GetAttribute("ExpeditionWearable_signal")=="signal_pin" and Jump.snapshot(B.p).appliedStage>=2,"outer wardrobe equip remains server authoritative")
-walk(B,-22,1200);trigger(B,back)
+walk(B,-22,420);trigger(B,back)
 check(Transit.zone(B.p)=="starter" and B.h.JumpPower==82 and Jump.snapshot(B.p).appliedStage==2 and lifetime(B)==before and credits(B)==26,"fresh supported starter stage2 retains earned lifetime after spend")
 print("PASS cross-slice actual outer physical bank -> spend 15: lifetime",before,"wallet",credits(B),"stage2 preserved, replay denied")
 print("PASS actual Main1 ferry -> two independent dry rescue routes -> exact bank -> return; hostile warp/fall, reset, skill and Main2 locked; actual obby 350; earned outer jump stage",power)

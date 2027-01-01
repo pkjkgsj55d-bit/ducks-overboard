@@ -1,6 +1,7 @@
 -- Background islands: clear of play, varied, inside terrain limits.
 local L=require("../src/shared/Landscape")
 local C=require("../src/shared/Config")
+local M=require("../src/shared/MapExpansionPolicy")
 local worst=0
 for x=-L.Clear,L.Clear,5 do for z=-L.Clear,L.Clear,5 do
     if x*x+z*z<=L.Clear^2 then assert(L.height(x,z)==L.Floor,"land inside the clear zone") end
@@ -39,8 +40,9 @@ print("PASS scenery lands on dry ground, away from play")
 for _,r in ipairs(L.Lanes) do
     assert(r-8>125,"boat lane inside play")
     for i=0,719 do for off=-6,6,3 do
-        local a=math.rad(i/2)
-        assert(L.height(math.cos(a)*(r+off),math.sin(a)*(r+off))<2,"boat lane "..r.." runs aground")
+        local x,z=L.boatAt(r+off,math.rad(i/2))
+        assert(L.height(x,z)<2,"boat lane "..r.." runs aground")
+        assert(not M.onWalkable("starter",x,z) and not M.onWalkable("outer",x,z),"boat lane enters playable district")
     end end
 end
 print("PASS drifting boats stay in open water")

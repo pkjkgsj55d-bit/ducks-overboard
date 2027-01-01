@@ -180,9 +180,10 @@ end
 local function animate(t)
     for _,b in ipairs(blades) do b.m:PivotTo(b.at*A(0,0,t*.55)) end
     for i,b in ipairs(boats) do
-        local a=b.phase+b.way*t*.006
-        local at=V(cos(a)*b.r,3.05+.22*sin(t*.9+i),sin(a)*b.r)
-        b.m:PivotTo(CFrame.lookAt(at,at+V(-sin(a)*b.way,0,cos(a)*b.way))*A(.025*sin(t*.8+i),0,.04*sin(t*.7+i*2)))
+        local phase=b.phase+t*.006
+        local x,z,dx,dz=L.boatAt(b.r,phase)
+        local at=V(x,3.05+.22*sin(t*.9+i),z)
+        b.m:PivotTo(CFrame.lookAt(at,at+V(dx,0,dz))*A(.025*sin(t*.8+i),0,.04*sin(t*.7+i*2)))
     end
     if player:GetAttribute("LowFX")==true then return end
     for _,b in ipairs(beams) do b.m:PivotTo(b.at*A(0,t*.5+b.phase,0)) end

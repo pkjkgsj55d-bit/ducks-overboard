@@ -20,7 +20,7 @@ local function evidence(zone)
         physical=0,xp=0,unlockedJumpStage=1,appliedJumpStage=1}
 end
 local states={[p1]=evidence("starter"),[p2]=evidence("starter")}
-local positions={main1_ferry={x=-5,z=101,feetY=6,grounded=true},outer_ferry_back={x=-22,z=1200,feetY=6,grounded=true},
+local positions={main1_ferry={x=-5,z=101,feetY=6,grounded=true},outer_ferry_back={x=-22,z=420,feetY=6,grounded=true},
     main2_gate={x=12.6,z=-12.6,feetY=6,grounded=true},storm_return={x=1680,z=1228,feetY=6,grounded=true}}
 local moved,commits,recovered=0,0,0
 local function mover(p)
@@ -64,7 +64,7 @@ states[p1].emptyFlock=false
 eq(S.tryTransit(p1,"main1_ferry",positions.main1_ferry,mover(p1)),false)
 states[p1].emptyFlock=true
 eq(S.tryTransit(p1,"main1_ferry",positions.main1_ferry,mover(p1)),true,"legitimate ferry")
-eq(S.zone(p1),"outer"); eq(S.zone(p2),"starter"); eq(r1.Position.Z,1200); eq(moved,1); eq(commits,1)
+eq(S.zone(p1),"outer"); eq(S.zone(p2),"starter"); eq(r1.Position.Z,420); eq(moved,1); eq(commits,1)
 eq(S.tryTransit(p1,"main1_ferry",positions.main1_ferry,mover(p1)),false,"replayed old source")
 eq(S.tryTransit(p2,"outer_ferry_back",positions.outer_ferry_back,mover(p2)),false,"foreign zone")
 eq(S.tryTransit(p1,"outer_ferry_back",positions.outer_ferry_back,mover(p1)),true)

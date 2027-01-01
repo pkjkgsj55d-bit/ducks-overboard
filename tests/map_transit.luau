@@ -100,12 +100,38 @@ test("independent player sessions and reset cancel pending receipts; wrong zone 
     eq(T.reset(away).zone,"starter")
 end)
 test("per-zone coarse bounds never accept starter or a foreign remote zone",function()
-    eq(T.expandedEnvelope("outer",0,6,1200),true)
+    eq(T.expandedEnvelope("outer",0,6,420),true)
     eq(T.expandedEnvelope("outer",1680,6,1200),false)
     eq(T.expandedEnvelope("outer",0,6,0),false)
-    eq(T.expandedEnvelope("outer",0,79,1200),false)
+    eq(T.expandedEnvelope("outer",0,79,420),false)
     eq(T.expandedEnvelope("stormglass",1680,6,1200),true)
     eq(T.expandedEnvelope("starter",0,6,0),false)
     eq(T.expandedEnvelope("stormglass",math.huge,6,1200),false)
+end)
+test("linked walk only crosses fresh adjacent supported seam, never portal/warps/carry",function()
+    local a=T.new()
+    local before={x=0,z=123.5,feetY=6,t=10,grounded=true}
+    local after={x=0,z=124.1,feetY=6,t=10.05,grounded=true}
+    local e=ordinary("starter")
+    local outer,ok=T.walkAcross(a,"starter","outer",e,before,after)
+    eq(ok,true);eq(outer.zone,"outer");eq(outer.generation,a.generation+1)
+    local _,again=T.walkAcross(outer,"starter","outer",e,before,after);eq(again,false)
+    local back,yes=T.walkAcross(outer,"outer","starter",ordinary("outer"),
+        {x=0,z=124.2,feetY=6,t=11,grounded=true},
+        {x=0,z=123.6,feetY=6,t=11.05,grounded=true})
+    eq(yes,true);eq(back.zone,"starter");eq(back.generation,outer.generation+1)
+    for _,key in ipairs({"ready","movementReady","emptyFlock","skillIdle"}) do
+        local b=table.clone(e);b[key]=false
+        local _,good=T.walkAcross(a,"starter","outer",b,before,after);eq(good,false)
+    end
+    for _,bad in ipairs({
+        {x=0,z=420,feetY=6,t=10.05,grounded=true},
+        {x=10,z=124.1,feetY=6,t=10.05,grounded=true},
+        {x=0,z=124.1,feetY=6,t=10.4,grounded=true},
+        {x=0,z=124.1,feetY=11,t=10.05,grounded=true},
+        {x=0,z=124.1,feetY=6,t=10.05,grounded=false},
+        {x=0,z=123.8,feetY=6,t=10.05,grounded=true},
+    }) do local _,good=T.walkAcross(a,"starter","outer",e,before,bad);eq(good,false) end
+    local _,storm=T.walkAcross(a,"starter","stormglass",e,before,after);eq(storm,false)
 end)
 print("Map transit groups passed:",groups)

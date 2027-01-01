@@ -83,6 +83,30 @@ function T.finish(s,id,success,now)
     end
     return state(s.pending.to,s.generation,"idle",nil),true,"OK"
 end
+-- Separate private walking transition, no teleport receipt or prompt.
+-- The Dock has already proved a real support raycast for both samples.
+-- This layer independently checks topology, freshness and player evidence.
+function T.walkAcross(s,from,to,evidence,before,after)
+    if s.phase~="idle" or s.zone~=from then return s,false,"BUSY" end
+    if not ((from=="starter" and to=="outer") or (from=="outer" and to=="starter")) then
+        return s,false,"WRONG_ZONE"
+    end
+    if type(evidence)~="table" or evidence.ready~=true or evidence.movementReady~=true
+        or evidence.zone~=from then return s,false,"AUTHORITY_NOT_READY" end
+    if evidence.emptyFlock~=true then return s,false,"BANK_FIRST" end
+    if evidence.activeObby~=false or evidence.skillIdle~=true then return s,false,"ACTIVE_ACTIVITY" end
+    if type(before)~="table" or type(after)~="table" or before.grounded~=true or after.grounded~=true
+        or not finite(before.x) or not finite(before.z) or not finite(before.feetY) or not finite(before.t)
+        or not finite(after.x) or not finite(after.z) or not finite(after.feetY) or not finite(after.t)
+        or before.feetY<5.55 or before.feetY>6.65 or after.feetY<5.55 or after.feetY>6.65
+        or after.t<=before.t or after.t-before.t>.16 or math.abs(after.feetY-before.feetY)>.65
+        or M.linkSide(before.x,before.z)~=from or M.linkSide(after.x,after.z)~=to
+        or not M.onLink(from,before.x,before.z) or not M.onLink(to,after.x,after.z)
+        or (after.x-before.x)^2+(after.z-before.z)^2>25 then
+        return s,false,"MOTION_NOT_ACCEPTED"
+    end
+    return state(to,s.generation+1,"idle",nil),true,"OK"
+end
 function T.reset(s)
     return state("starter",s.generation+1,"idle",nil)
 end
