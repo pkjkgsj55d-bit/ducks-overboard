@@ -685,7 +685,7 @@ local function render()
         return
     end
     local v=root.Position
-    local lane,r=C.locate(v.X,v.Z)
+    local lane,r,side=C.locate(v.X,v.Z)
     local dist,eta,num=C.wave(t,lane)
     local count=#kinds
     local title,tip="Find a duckling",if goal then "Save "..left.." "..goal.next else "Walk up to bring it along"
@@ -719,7 +719,7 @@ local function render()
     if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
-        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z)
+        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z,side)
         if impact then
             if not inWater then tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs" end
             if impact<1.45 then

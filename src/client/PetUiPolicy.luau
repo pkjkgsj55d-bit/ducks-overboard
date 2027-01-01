@@ -28,14 +28,28 @@ end
 function Policy.gridWidth(panelW,columns)
     return math.floor((panelW-54-10*(columns-1))/columns)
 end
--- Each actual drop row has two lines (name/tier); footer never overlaps.
-function Policy.eggRows(count,landscape,sideEggs)
+-- Keep the action in the first 110 pixels, including the shortest landscape viewport.
+-- The full odds list scrolls below it. Both cards use the same measured row stride.
+function Policy.eggRows(count)
     assert(count>=1 and count<=64)
-    local start=if landscape then 30 elseif sideEggs then 40 else 55
-    local rowH=27
-    local rosterY=start+count*rowH+7
-    local height=start+count*rowH+126
-    return {start=start,rowH=rowH,height=height,rosterY=rosterY,hatchY=height-49,distanceY=height-72}
+    local start,rowH=136,30
+    local rosterY=start+count*rowH+6
+    return {start=start,rowH=rowH,rosterY=rosterY,height=rosterY+44,
+        distanceY=32,hatchY=57,oddsY=113}
+end
+function Policy.hatchStatus(distance,radius,balance,cost,busy)
+    if not distance then return false,"Waiting for character","Waiting for your character." end
+    if balance==nil then return false,"Loading tokens","Opening your rescue ledger." end
+    if busy then return false,"Action in progress","Finish your current action first." end
+    if distance>radius then
+        return false,math.ceil(distance).." studs away","Move within "..radius.." studs of this egg at the east Pet Egg Market."
+    end
+    if balance<cost then
+        local left=cost-balance
+        local short="Earn "..left.." more token"..(if left==1 then "" else "s")
+        return false,short,short.." by rescuing ducks."
+    end
+    return true,"Ready to hatch"
 end
 function Policy.firstStep(saved,owned,equipped,used)
     if owned==0 then return if saved then "hatch" else "rescue" end
