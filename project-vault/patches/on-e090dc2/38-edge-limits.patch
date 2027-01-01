@@ -1,0 +1,66 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index f199aaa..941b61d 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -594,7 +594,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+             end
+         end
+         -- With jump held, a landing can fall between two samples. The jump rules already checked it was on real deck.
+-        local landed=(grounded and kind=="deck") or (waveResult.ground~=nil and waveResult.ground.supportKind=="deck")
++        local landed=(grounded and kind=="deck") or (waveResult.ground~=nil and waveResult.ground.supportKind=="deck" and not waveResult.ground.graze)
+         for _,receipt in ipairs(waveResult.receipts) do
+             if receipt.zone=="outer" and receipt.lane==Hazard.Lane and receipt.cycle==p.challengeContact
+                 and receipt.cycle>(p.challengeRewardCycle or -1) and landed then
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index ef0160f..3c420c1 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -305,14 +305,16 @@ function S.step(pl)
+             if s.flight.tracker then s.flight.tracker=W.new(m.zone,s.flight.id) end
+         elseif dy>.05 or m.supported then f.guess=nil end
+     end
+-    if m.supported then s.grazed=nil end
++    -- Both favors, a graze and an edge hop, come back only when the feet are seen on a floor or must have touched the deck.
++    if m.supported then s.grazed,s.usedEdge=nil,nil elseif s.flight and s.flight.edged then s.usedEdge=true end
+     local ground=if m.zone~="obby" then bounce(s,m) else nil
+     if not ground then return advance(pl,s,e,m,hum) end
+     local falling=table.clone(s.flight)
+     falling.guess=nil
++    if ground.graze then s.flight.unpaid=true end -- keeps the jump going, but never earns a receipt
+     local ok,reason,landed=advance(pl,s,e,ground,hum)
+     if not ok then return ok,reason,landed end
+-    s.grazed=ground.graze or nil
++    if ground.graze then s.grazed=true elseif ground.supportKind=="deck" then s.grazed,s.usedEdge=nil,nil end
+     local again,reason2,rising=advance(pl,s,e,m,hum)
+     if again and s.flight then s.flight.guess=falling end
+     for _,c in ipairs(rising.contacts) do table.insert(landed.contacts,c) end
+@@ -344,7 +346,7 @@ function advance(pl,s,e,m,hum)
+             local policy,reason=J.beginFlight(power,s.last.feetY,s.last.t,m.t)
+             if not policy then return reject(pl,s,reason) end
+             local id=Http:GenerateGUID(false)
+-            s.flight={id=id,policy=policy,startup=.25,seeded=s.seeded,unpaid=late,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
++            s.flight={id=id,policy=policy,startup=.25,seeded=s.seeded,unpaid=late,edged=s.usedEdge,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+         end
+         local f=s.flight
+         local ok,reason=fly(f,s.last,m)
+diff --git a/tools/sim/jump_service.luau b/tools/sim/jump_service.luau
+index 9ada904..247921c 100644
+--- a/tools/sim/jump_service.luau
++++ b/tools/sim/jump_service.luau
+@@ -219,6 +219,16 @@ do
+     -- The same rise away from any edge, and a body that hangs or bobs at the edge, are refused.
+     dip(n,60,ez-30) check(rise(n,60,ez-30,1.6,.04)) check(not rise(n,60,ez-30,4.2,.3),"an edge hop far from the edge")
+     local oz=ez repeat oz-=.5 until not M.onFooting("outer",ex,oz) dip(n,ex,oz) check(rise(n,ex,oz,1.6,.08)) ok=true for i=1,90 do if not at(n,.04,ex,oz,6+.3*(i%2)) then ok=false break end end check(not ok,"bobbing at the edge for seconds")
++    -- A pose at deck height just past the edge keeps a held jump going once. It is never a landing that pays, and a second one is refused.
++    do local gz=oz repeat gz+=.05 until M.onFooting("outer",ex,gz) gz-=.3
++        profiles[n]=profile("outer",1,0) S.reset(n) check(at(n,.1,ex,ez+6,6,"deck"),"on deck")
++        local seen,paidOut=0,0
++        local function hop(first)
++            for a=.04,.6,.04 do local y=6+58*a-98.1*a*a if y<=6.2 then break end local yes,w,out=at(n,.04,ex,if first then ez+6+(gz-ez-6)*math.min(a/.5,1) else gz,y) if not yes then return false,w end if out.ground and out.ground.graze then seen+=1 end paidOut+=#out.receipts end
++            return at(n,.04,ex,gz,6)
++        end
++        local y1,w1=hop(true) check(y1,"first hop "..tostring(w1)) local y2,w2=hop(false) check(y2 and seen==1,"graze hop "..tostring(w2).." "..seen)
++        local more=0 while more<6 and hop(false) do more+=1 end check(more<=1 and seen==1,"stayed up past the edge for "..more.." more hops, "..seen) check(paidOut==0,"a guessed landing paid") end
+     -- One player's old power or edge is nobody else's, and the old power is spent by a single launch.
+     dip(q,60,ez-30) check(not rise(q,60,ez-30,4.2,.3),"borrowed an edge")
+     profiles[q]=profile("outer",3,40) S.reset(q) check(at(q,.1,0,220,6,"deck")) eq(qh.JumpPower,82) check(at(q,.2,0,220,1.6,"water")) eq(qh.JumpPower,58)
