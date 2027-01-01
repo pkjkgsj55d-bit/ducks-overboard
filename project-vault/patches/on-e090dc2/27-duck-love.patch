@@ -1,0 +1,329 @@
+diff --git a/src/client/DuckLove.luau b/src/client/DuckLove.luau
+new file mode 100644
+index 0000000..e77dfc3
+--- /dev/null
++++ b/src/client/DuckLove.luau
+@@ -0,0 +1,72 @@
++-- Tap a duck in your own line and it hops, quacks and tells you its name. Looks only, on your screen only.
++-- Ocean says where each duck is. This never touches what the server knows about the flock.
++local Tap=require(script.Parent:WaitForChild("Tap"))
++local M={}
++local V=Vector3.new
++local gold,ink=Color3.fromHex("FFE27A"),Color3.fromHex("102B46")
++local Most,Hop,Say=24,.6,1.5
++local lines={"%s loves that!","%s says quack!","%s is so happy!","%s wants more!"}
++function M.start(player)
++    local love={at={},name={},n=0}
++    local last,links={},{}
++    local told,hinted,clock,count=-9,false,0,0
++    local seat=Instance.new("Part")
++    seat.Name="Duck words"
++    seat.Anchored,seat.CanCollide,seat.CanTouch,seat.CanQuery,seat.CastShadow=true,false,false,false,false
++    seat.Transparency,seat.Size=1,V(.2,.2,.2)
++    local board=Instance.new("BillboardGui")
++    board.Name,board.Size,board.AlwaysOnTop,board.LightInfluence,board.MaxDistance,board.Enabled="Words",UDim2.fromOffset(190,30),true,0,60,false
++    board.Parent=seat
++    local words=Instance.new("TextLabel")
++    words.Name,words.Size,words.BackgroundTransparency,words.Font,words.TextScaled,words.Text="Say",UDim2.fromScale(1,1),1,Enum.Font.FredokaOne,true,""
++    words.TextColor3,words.TextStrokeColor3,words.TextStrokeTransparency=gold,ink,0
++    words.Parent=board
++    local speaker=0
++    local function say(i,text) speaker,told=i,clock words.Text=text end
++    local function chirp(at,pitch,loud)
++        if player:GetAttribute("SoundOff")==true then return end
++        local s=Instance.new("Sound")
++        s.SoundId,s.Volume,s.PlaybackSpeed,s.RollOffMaxDistance="rbxasset://sounds/electronicpingshort.wav",loud,pitch,60
++        s.PlayOnRemove=true
++        s.Parent=at
++        s:Destroy()
++    end
++    local function pet(i)
++        if last[i] and clock-last[i]<Hop+.1 and clock>=last[i] then return end
++        last[i]=clock
++        hinted=true
++        count+=1
++        say(i,lines[(count-1)%#lines+1]:format(love.name[i] or "Your duck"))
++        local pitch=.72+(i%5)*.07
++        chirp(seat,pitch,.35)
++        task.delay(.13,function() if seat.Parent then chirp(seat,pitch*1.18,.3) end end)
++    end
++    for i=1,Most do
++        table.insert(links,Tap.world(45,function()
++            if i>love.n or not love.at[i] then return nil end
++            return love.at[i],1.6
++        end,function() pet(i) end,"flock"))
++    end
++    -- How far through its happy hop duck i is: nil when it has none.
++    function love.hop(i,t)
++        local k=last[i] and (t-last[i])/Hop
++        return if k and k>0 and k<1 then k else nil
++    end
++    function love.update(t,rested)
++        clock=t
++        for i in pairs(last) do if i>love.n then last[i]=nil end end
++        -- Told once per visit, when you have stood still for a moment with a duck beside you.
++        if not hinted and love.n>0 and rested>3 and player:GetAttribute("LocalPetPanelOpen")~=true then hinted=true say(1,"Tap me!") end
++        local on=speaker>0 and speaker<=love.n and t-told<(if words.Text=="Tap me!" then 4 else Say) and t>=told and love.at[speaker]~=nil
++        if board.Enabled~=on then board.Enabled=on end
++        if on then seat.CFrame=CFrame.new(love.at[speaker]+V(0,3,0)) end
++        if not seat.Parent then seat.Parent=workspace end
++    end
++    function love.stop()
++        for _,off in ipairs(links) do off() end
++        table.clear(links)
++        seat:Destroy()
++    end
++    return love
++end
++return table.freeze(M)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index f9aa920..b7e125d 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -1041,7 +1041,7 @@ local function render()
+             if step~=coachStep then
+                 coachStep=step
+                 coachLine.Text,coachMore.Text=words,more
+-                coach.Position=UDim2.new(.5,0,1,-Layout.coach(gui.AbsoluteSize.X,gui.AbsoluteSize.Y,step=="done").bottom)
++                coach.Position=UDim2.new(.5,0,1,-Layout.coach(gui.AbsoluteSize.X,gui.AbsoluteSize.Y,player:GetAttribute("HasPet")==true).bottom) -- above the skill card on every step, not only the last
+             end
+         end
+         local away=player:GetAttribute("MapZone")
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index d6b26f8..2d9d2a0 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -1,6 +1,7 @@
+ -- Local presentation only. The server independently resolves pickups and hazards.
+ local Players = game:GetService("Players")
+ local RunService = game:GetService("RunService")
++local DuckLove = require(script.Parent:WaitForChild("DuckLove"))
+ 
+ local Ocean = {}
+ local activeStop
+@@ -706,7 +707,7 @@ local function pastime(t, i, since)
+     return -0.14*arc,0,0.16*sin(k*26)*arc,0
+ end
+ 
+-local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal, low)
++local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal, low, love)
+     local flock = user:GetAttribute("Flock") or ""
+     local trim = user:GetAttribute("Trim") or 1
+     local signature = flock..":"..trim..":"..limit
+@@ -765,6 +766,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         if trail.rising == 2 and t-(trail.jump or -9) > 0.6 then trail.jump = t end
+     end
+     trail.at,trail.was,trail.high = t,flat,pos.Y
++    if love then love.n = #birds end
+     if #birds == 0 then return end
+     local rest = trail.rest or 0
+     local look = root.CFrame.LookVector
+@@ -802,6 +804,8 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+             if rest == 1 then hop,dip,turn,spread = pastime(t,i,trail.since or t) end
+             local k = (t-(trail.jump or -9)-0.11*i)/0.5
+             if k > 0 and k < 1 then hop,spread = 2.1*4*k*(1-k),1 end
++            local joy = love and love.hop(i,t)
++            if joy then hop,dip,turn,spread = 1.7*4*joy*(1-joy),0,2*pi*joy,1 end
+         end
+         local dest = CFrame.lookAt(point, point+forward) * C(0,lift+hop+0.11*sway*sin(gait),0)
+             * A(0.05+lift*0.05+dip,turn,0.13*sway*cos(gait))
+@@ -816,6 +820,10 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         end
+         local pace = (point-(trail.points[i] or point)).Magnitude
+         trail.points[i] = point
++        if love then
++            love.at[i] = (dest*C(0,0.9,-0.3)).Position
++            love.name[i] = (follower.Name:gsub("g$",""))
++        end
+         pose(follower,dest,t,"calm",if rest > 0.5 then pos else nil,if pace > 0.12 then gait else nil,spread)
+         show(follower,folder)
+         if i==1 and trail.badge then
+@@ -876,6 +884,7 @@ function Ocean.start(config, player, epoch)
+         for _,bird in ipairs(lagoon) do show(bird,nil) end
+     end
+     local render,leaving,destroying
++    local love=DuckLove.start(player)
+     local stopped=false
+     local function stop()
+         if stopped then return end
+@@ -883,6 +892,7 @@ function Ocean.start(config, player, epoch)
+         if render then render:Disconnect() end
+         if leaving then leaving:Disconnect() end
+         if destroying then destroying:Disconnect() end
++        love.stop()
+         hideStarter()
+         for user,trail in pairs(trails) do clearTrail(trail);trails[user]=nil end
+         for i=1,config.CoreSpotCount or #config.Spots do
+@@ -917,6 +927,8 @@ function Ocean.start(config, player, epoch)
+             if main1WasVisible~=false then hideStarter() end
+             main1WasVisible=false
+             for user,trail in pairs(trails) do clearTrail(trail);trails[user]=nil end
++            love.n=0
++            love.update(t,0)
+             elapsed=0
+             debug.profileend()
+             return
+@@ -954,7 +966,8 @@ function Ocean.start(config, player, epoch)
+                     -- Peers remain inexpensive; capacity changes never drop held.
+                     local isLocal=user==player
+                     local count = if isLocal then (if low then 12 else 24) elseif low then 1 else 3
+-                    follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal,low)
++                    follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal,low,if isLocal then love else nil)
++                    if isLocal then love.update(t,if (trails[user].rest or 0)==1 then t-(trails[user].since or t) else 0) end
+                 elseif trails[user] then
+                     clearTrail(trails[user])
+                     trails[user] = nil
+diff --git a/src/client/Tap.luau b/src/client/Tap.luau
+index ec1c50b..b671ea7 100644
+--- a/src/client/Tap.luau
++++ b/src/client/Tap.luau
+@@ -15,20 +15,25 @@ local function reachable(p,q)
+     local ray=camera:ScreenPointToRay(p.X,p.Y)
+     local way=ray.Direction.Unit
+     local along=(middle-ray.Origin):Dot(way)
+-    if along<=0 or (ray.Origin+way*along-middle).Magnitude>radius then return nil end
++    local miss=(ray.Origin+way*along-middle).Magnitude
++    if along<=0 or miss>radius then return nil end
+     -- Something solid in between hides it. Your own character does not.
+     local seen=RaycastParams.new()
+     seen.FilterType,seen.FilterDescendantsInstances=Enum.RaycastFilterType.Exclude,{player.Character}
+     seen.RespectCanCollide=true
+     if workspace:Raycast(ray.Origin,way*math.max(.1,along-radius),seen) then return nil end
+-    return along
++    return along,miss
+ end
+--- One press reaches one thing: the nearest under the pointer.
++-- One press reaches one thing: the nearest under the pointer. In a group that stands close together, it is the one
++-- you pointed at best.
+ local function press(p,taken)
+-    local best,near=nil,math.huge
++    local best,near,off=nil,math.huge,math.huge
+     for _,q in ipairs(targets) do
+-        local along=reachable(p,q)
+-        if along and along<near then best,near=q,along end
++        local along,miss=reachable(p,q)
++        if along then
++            local together=best and q.group and best.group==q.group
++            if if together then miss<off else along<near then best,near,off=q,along,miss end
++        end
+     end
+     if not best then return end
+     if taken then
+@@ -39,8 +44,8 @@ local function press(p,taken)
+ end
+ local links=nil
+ -- where() gives its middle and how big it is, or nil when it can't be tapped now. Returns a disconnect.
+-function M.world(reach,where,fn)
+-    local q={reach=reach,where=where,fn=fn}
++function M.world(reach,where,fn,group)
++    local q={reach=reach,where=where,fn=fn,group=group}
+     table.insert(targets,q)
+     links=links or {
+         Input.InputBegan:Connect(function(i,taken) if i.UserInputType==mouse then press(i.Position,taken) end end),
+diff --git a/tools/sim/calm_hud.luau b/tools/sim/calm_hud.luau
+index 9588adc..506c40c 100644
+--- a/tools/sim/calm_hud.luau
++++ b/tools/sim/calm_hud.luau
+@@ -19,6 +19,10 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     local was={Flock=p:GetAttribute("Flock"),Saved=p:GetAttribute("Saved")}
+     local function says(want) go(4,0,0) check(coach.Visible and string.find(coach.Line.Text,want,1,true),"guide says "..coach.Line.Text.." not "..want) end
+     p:SetAttribute("Flock","3") says("Bring it to the glowing ring")
++    -- With a pet before the first rescue, every step still sits above the skill card.
++    p:SetAttribute("HasPet",true) local up=if H<430 then 60 else 80
++    for _,q in ipairs({{"","Follow the gold arrows"},{"3","Bring it to the glowing ring"},{"","Follow the gold arrows"}}) do p:SetAttribute("Flock",q[1]) says(q[2]) check(-coach.Position.Y.Offset>=up,"the guide hides behind the skill card at: "..q[2]) end
++    p:SetAttribute("HasPet",nil)
+     p:SetAttribute("Flock","") p:SetAttribute("Saved",1) p:SetAttribute("HasPet",false) p:SetAttribute("PetTokens",500) says("hatch your first pet") check(p:GetAttribute("LocalNewcomer")==true,"extra buttons show before the first pet")
+     p:SetAttribute("HasPet",true) says("You know the way") check(-coach.Position.Y.Offset>=(if H<430 then 60 else 80),"the guide hides behind the skill card: "..coach.Position.Y.Offset) check(p:GetAttribute("LocalNewcomer")==false,"extra buttons stay hidden after the first pet") go(200,0,0) check(not coach.Visible,"the guide never leaves")
+     p:SetAttribute("Saved",was.Saved) p:SetAttribute("Flock",was.Flock) go(10,0,0) check(not coach.Visible,"the guide came back")
+diff --git a/tools/sim/duck_love.luau b/tools/sim/duck_love.luau
+new file mode 100644
+index 0000000..22301a9
+--- /dev/null
++++ b/tools/sim/duck_love.luau
+@@ -0,0 +1,42 @@
++-- Tap a duck in your line: it hops, quacks and says its name. Never a duck that isn't yours, and nothing on the server changes.
++VERBOSE=false math.randomseed(SEED)
++local function need(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++local from,aim=Vector3.new(),Vector3.new(0,0,-1)
++function methods.ScreenPointToRay() return {Origin=from,Direction=(aim-from).Unit} end
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++local cam=workspace.CurrentCamera or make("Camera") workspace.CurrentCamera=cam
++runScript("Lookout",{player=p})
++local held="1,2,3"
++local function go(x,z,n,each) for i=1,n do p:SetAttribute("Flock",held) r.CFrame=CFrame.new(x,9,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if each then each(i) end end end
++go(0,-9,30) for i=1,40 do go(0,-9+i*.4,1) end
++local z=r.Position.Z
++local function ducks() local o={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=m:IsA("Model") and not m.Name:find("Lagoon") and m:FindFirstChild("Eye",true) if e then local dx,dz=e.Position.X-r.Position.X,e.Position.Z-r.Position.Z if math.abs(dx)<1.5 and math.abs(dz)<9 then table.insert(o,m) end end end table.sort(o,function(a,b) return a:FindFirstChild("Eye",true).Position.Z>b:FindFirstChild("Eye",true).Position.Z end) return o end
++local mine=ducks() need(#mine==3,"three ducks, saw "..#mine)
++local seat=workspace:FindFirstChild("Duck words") local board=seat.Words
++-- The hint comes once, after standing still, and not before.
++go(0,z,20) need(not board.Enabled,"words too early")
++go(0,z,120) need(board.Enabled and board.Say.Text=="Tap me!","no hint")
++go(0,z,180) need(not board.Enabled,"the hint stays up")
++go(0,z,200) need(not board.Enabled,"the hint came back")
++local sounds=0 local old=methods.Destroy function methods.Destroy(s) if s.ClassName=="Sound" and s.PlayOnRemove and s.Parent==seat then sounds+=1 end return old(s) end
++local Input=game:GetService("UserInputService")
++local function tap(at,taken) aim=at from=at+Vector3.new(6,7,9) Input.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},taken==true) end
++local function eye(i) return mine[i]:FindFirstChild("Eye",true).Position end
++local function rise(i) local low,high=99,-99 go(0,z,20,function() local y=eye(i).Y low,high=math.min(low,y),math.max(high,y) end) return high-low end
++local tokens,flock=p:GetAttribute("PetTokens"),p:GetAttribute("Flock")
++for i=1,3 do
++    go(0,z,70) sounds=0
++    tap(eye(i)) go(0,z,2)
++    need(board.Enabled and board.Say.Text:find(mine[i].Name,1,true),("duck %d said %q, its name is %s"):format(i,board.Say.Text,mine[i].Name))
++    need((seat.Position-eye(i)).Magnitude<6,"words over the wrong duck")
++    need(rise(i)>1.2,"no hop") need(sounds==2,"quacks: "..sounds)
++end
++go(0,z,90) need(not board.Enabled,"words stay up")
++sounds=0 tap(eye(1),true) tap(Vector3.new(40,9,40)) go(0,z,10) need(not board.Enabled and sounds==0,"a menu tap or an empty spot reached a duck")
++p:SetAttribute("SoundOff",true) tap(eye(2)) go(0,z,10) need(board.Enabled and sounds==0,"sound while sound is off") p:SetAttribute("SoundOff",false)
++need(p:GetAttribute("PetTokens")==tokens and p:GetAttribute("Flock")==flock,"petting changed the game")
++-- Banked or lost: nothing left to tap, and no words hanging in the air.
++go(0,z,80) local at=eye(1) tap(at) held="" go(0,z,3) need(not board.Enabled,"words without a duck") tap(at) go(0,z,5) need(not board.Enabled,"tapped a duck that is gone")
++held="1,2,3" go(0,z,60) p:SetAttribute("LowFX",true) go(0,z,60) mine=ducks() tap(eye(1)) need(rise(1)<.1,"hops in light effects") need(board.Enabled,"no words in light effects")
++print("PASS duck love")
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 565c946..e47135c 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -102,7 +102,7 @@ function methods.IsA(s,c) return API[data[s].cls].is[c]==true end
+ function methods.FindFirstChild(s,n) for _,c in ipairs(data[s].ch) do if c.Name==n then return c end end return nil end
+ function methods.WaitForChild(s,n) local found=methods.FindFirstChild(s,n) if found then return found end
+  -- The client's own shared helper sits beside every client script.
+- if n=="Tap" and SRC.Tap then return {__mod="Tap",Parent=s} end
++ if (n=="Tap" or n=="DuckLove") and SRC[n] then return {__mod=n,Parent=s} end
+  error("infinite yield "..n) end
+ function methods.FindFirstChildOfClass(s,n) for _,c in ipairs(data[s].ch) do if c.ClassName==n then return c end end return nil end
+ function methods.GetChildren(s) return table.clone(data[s].ch) end
+diff --git a/tools/sim/ocean_lifecycle.luau b/tools/sim/ocean_lifecycle.luau
+index 071e4fb..9764a6f 100644
+--- a/tools/sim/ocean_lifecycle.luau
++++ b/tools/sim/ocean_lifecycle.luau
+@@ -31,9 +31,9 @@ peer:SetAttribute("MapZone","starter")
+ p:SetAttribute("Flock",string.rep("1,",119).."1")
+ peer:SetAttribute("Flock","2,2,2,2")
+ local ctx={player=p}
+-local obj={Destroying=signal()}
++local obj={Parent=make("Folder"),Destroying=signal()}
+ local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",obj))
+-local O=f()
++context=ctx;local O=f();context=nil
+ local epoch=workspace:GetServerTimeNow()
+ local function advance(s) for _=1,math.ceil(s*30) do step(1/30) end end
+ local renderBefore=#Run.RenderStepped.list
+diff --git a/tools/sim/supply_visual.luau b/tools/sim/supply_visual.luau
+index ec2975a..2f5753b 100644
+--- a/tools/sim/supply_visual.luau
++++ b/tools/sim/supply_visual.luau
+@@ -24,8 +24,8 @@ peer:SetAttribute("MapZone","starter")
+ Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow())
+ local ctx={player=p}
+ runScript("Cozy",ctx);runScript("Beaches",ctx)
+-local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",{Destroying=signal()}))
+-local O=f()
++local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",{Parent=make("Folder"),Destroying=signal()}))
++context=ctx;local O=f();context=nil
+ C.golden=function() return nil,99,0 end
+ context=ctx;O.start(C,p,workspace:GetServerTimeNow());context=nil
+ local surf=workspace.LocalSurf
