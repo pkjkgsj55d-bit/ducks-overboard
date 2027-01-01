@@ -21,7 +21,7 @@ local gold=I.key("a","crimson","Gold")
 test("v1 boolean/count migration preserves legacy wallet pity and equipment",function()
  local old={v=1,tokens=900,owned={a=3,b=true},equipped="b",receipts={old=1},awards={old="a"},dryRare=2,dryChase=3}
  local s=R.read(old,40)
- eq(s.v,2); eq(s.tokens,900); eq(s.owned.a,3); eq(s.owned.b,1); eq(s.equipped,"b"); eq(s.dryRare,2); eq(s.awards.old,"a")
+ eq(s.v,3); eq(s.tokens,900); eq(s.owned.a,3); eq(s.owned.b,1); eq(s.equipped,"b"); eq(s.dryRare,2); eq(s.awards.old,"a")
  eq(s.inventory.stacks[normal].count,3); eq(old.v,1); eq(old.owned.b,true)
  local bad=R.read(s,40); bad.owned.a=9; eq(pcall(R.read,bad,40),false)
 end)

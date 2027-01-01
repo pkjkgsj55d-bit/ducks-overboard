@@ -119,15 +119,15 @@ end
 function M.read(old,starter)
     assert(whole(starter,0))
     if old==nil then old={v=1,tokens=starter,owned={},equipped="",receipts={},awards={}} end
-    assert(type(old)=="table" and (old.v==1 or old.v==2) and whole(old.tokens,0)
+    assert(type(old)=="table" and (old.v==1 or old.v==2 or old.v==3) and whole(old.tokens,0)
       and type(old.owned)=="table" and type(old.equipped)=="string" and type(old.receipts)=="table")
     if old.v==1 then assert(old.inventory==nil,"Unexpected v1 inventory") end
     local d=table.clone(old)
     d.inventory=if old.v==1 then I.migrate(old) else I.migrate(old.inventory)
-    if old.v==2 then assert(type(old.inventory)=="table" and old.inventory.version==2,"Missing v2 inventory") end
+    if old.v>=2 then assert(type(old.inventory)=="table" and old.inventory.version==2,"Missing v2 inventory") end
     local owned,equipped=mirror(d.inventory)
-    if old.v==2 then assert(sameOwned(old.owned,owned) and old.equipped==equipped,"Stale inventory mirrors") end
-    d.owned,d.equipped,d.v=owned,equipped,2
+    if old.v>=2 then assert(sameOwned(old.owned,owned) and old.equipped==equipped,"Stale inventory mirrors") end
+    d.owned,d.equipped,d.v=owned,equipped,3
     d.receipts=table.clone(old.receipts)
     for id,t in pairs(d.receipts) do assert(identifier(id) and whole(t,0)) end
     assert(old.dryRare==nil or whole(old.dryRare,0))
@@ -143,7 +143,7 @@ function M.read(old,starter)
         assert(type(a)=="table" and d.awards[id]==a.species and eventValid(a.variant) and a.tier=="Normal" and a.key==I.key(a.species,a.variant,a.tier))
         d.awardDetails[id]=table.clone(a)
     end
-    assert(old.signatures==nil or type(old.signatures)=="table")
+    assert((old.v<3 and old.signatures==nil) or type(old.signatures)=="table","Missing or invalid receipt signatures")
     d.signatures=table.clone(old.signatures or {})
     for id,sig in pairs(d.signatures) do assert(d.receipts[id]~=nil and type(sig)=="string" and #sig<=3000) end
     d.creditedDucks=if old.creditedDucks==nil then 0 else old.creditedDucks
@@ -163,7 +163,8 @@ function M.read(old,starter)
     local carrySpent=0
     for level=0,d.carryLevel-1 do carrySpent+=K.cost(level) end
     assert(d.lifetimeCreditedDucks>=d.creditedDucks+carrySpent,"Invalid carry upgrade spending proof")
-    d.earnedOnce,d.bestTimes=G.read(old.earnedOnce,old.bestTimes)
+    d.earnedOnce,d.bestTimes,d.earnedSetVersions=G.read(old.earnedOnce,old.bestTimes,old.earnedSetVersions,old.v<3)
+    G.validateReceipts(d.earnedOnce,d.bestTimes,d.earnedSetVersions,d.signatures)
     d.expedition=X.read(old.expedition)
     d.wearables=W.read(old.wearables,d.expedition)
     return d
@@ -267,7 +268,8 @@ function M.apply(old,starter,op)
         end
     elseif op.kind=="carryUpgrade" then assert(K.validLevel(op.expectedLevel) and op.cost==nil and op.level==nil)
     elseif op.kind=="reward" then
-        assert(G.valid(op.source,op.value) and op.amount==nil and op.cap==nil and op.best==nil)
+        assert(G.valid(op.source,op.value) and op.amount==nil and op.cap==nil and op.best==nil
+            and op.setVersion==nil and op.version==nil and op.earnedSetVersions==nil)
     elseif op.kind=="obbyCredit" then assert(op.credited==350)
     elseif op.kind=="expedition" then
         assert(type(op.evidence)=="table")
@@ -329,11 +331,12 @@ function M.apply(old,starter,op)
         d.creditedDucks+=delta
         d.lifetimeCreditedDucks+=delta
     elseif op.kind=="reward" then
-        local amount,best=G.award(d.earnedOnce,d.bestTimes,op.source,op.value)
+        local amount,best,setVersion=G.award(d.earnedOnce,d.bestTimes,op.source,op.value)
         if amount==0 then return d,"NO_NEW_REWARD" end
         assert(whole(d.tokens+amount,0))
         d.earnedOnce[op.source]=(d.earnedOnce[op.source] or 0)+amount
         if best then d.bestTimes[op.source]=best end
+        if setVersion then d.earnedSetVersions[op.source]=setVersion end
         d.tokens+=amount
     elseif op.kind=="obbyCredit" then
         assert(whole(d.creditedDucks+350,0) and whole(d.lifetimeCreditedDucks+350,0))
