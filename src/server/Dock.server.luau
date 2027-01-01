@@ -206,7 +206,7 @@ local function tellNews(player,p)
     sync(player,p)
 end
 local function dock(player,p,root,human,t)
-    p.edgeAwaitDeck=nil
+    p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
     invalidateEvidence(player)
     root.AssemblyLinearVelocity=Vector3.zero
     root.AssemblyAngularVelocity=Vector3.zero
@@ -234,7 +234,7 @@ local function prepare(player,p,model)
         invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
-        p.lastEdgeCorrection,p.edgeAwaitDeck=nil,nil
+        p.lastEdgeCorrection,p.edgeAwaitDeck,p.dryAwaitDeck,p.lastDryCorrection=nil,nil,nil,nil
         if p.onPart then p.onPart:Disconnect() end
         if p.evidenceDeath then p.evidenceDeath:Disconnect();p.evidenceDeath=nil end
         if evidenceWriter then
@@ -357,6 +357,51 @@ local function hitchHazardFree(current,previous,safe,gap)
         else return false end
     end
     return true
+end
+-- Local dry correction is a server stop on a real deck, not another
+-- accepted flight. Verify all historical accepted XY samples and every short
+-- segment between them at the same physical deck height.
+local function dryDeckSegment(a,b,offset)
+    local dx,dz=b.x-a.x,b.z-a.z
+    local n=math.max(1,math.ceil(math.sqrt(dx*dx+dz*dz)/.5))
+    if n>8 then return false end
+    for i=0,n do
+        local x,z=a.x+dx*i/n,a.z+dz*i/n
+        if not Map.onWalkable("starter",x,z) then return false end
+        local grounded,kind=supportAt(Vector3.new(x,Map.Floor+offset,z),Map.Floor,"starter")
+        if not grounded or kind~="deck" then return false end
+    end
+    return true
+end
+local function dryRecoveryTarget(player,p,trace,x,z,t,offset)
+    local safe=p.safeDeck
+    if not safe or safe.character~=player.Character or safe.zone~="starter"
+        or p.challengeContact~=nil or t<(p.lastDryCorrection or -100)+.45
+        or type(trace)~="table" or #trace<2 or #trace>32
+        or offset~=offset or offset<1 or offset>8 then return nil end
+    local origin,last=trace[1],trace[#trace]
+    local gap=t-safe.time
+    if not origin.supported or origin.supportKind~="deck"
+        or math.abs(origin.feetY-Map.Floor)>.65
+        or math.abs(origin.t-(epoch+safe.time))>.035
+        or math.abs(origin.x-safe.x)>.1 or math.abs(origin.z-safe.z)>.1
+        or math.abs(last.x-x)>.1 or math.abs(last.z-z)>.1
+        or gap<.50 or gap>.85 then return nil end
+    -- Ordinary walking hops can cover more than two studs. Every
+    -- historical horizontal segment was already budgeted by Dock. Also bound
+    -- accumulated path length to walking speed and verify actual center deck
+    -- all the way; correction itself never grants horizontal travel.
+    local path=0
+    for i,q in ipairs(trace) do
+        if i>1 then
+            local a=trace[i-1]
+            path+=math.sqrt((q.x-a.x)^2+(q.z-a.z)^2)
+            if not dryDeckSegment(a,q,offset)
+                or not hitchHazardFree("starter",{x=a.x,z=a.z,time=a.t-epoch},q,q.t-a.t) then return nil end
+        end
+    end
+    if path>S.WalkAllowance*gap+.5 then return nil end
+    return Vector3.new(x,Map.Floor+offset,z)
 end
 local function recoverHitch(player,p,root,human,t,current,frameDt)
     local previous,safe,motion=p.last,p.safeDeck,p.motion
@@ -665,7 +710,7 @@ if hasMap then
     })
 end
 local function starterFail(player,p,root,human,t)
-    p.edgeAwaitDeck=nil
+    p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
     Pet.cancel(player)
     local lost=R.release(p,All,t,false)
     dock(player,p,root,human,t)
@@ -887,13 +932,68 @@ local function update(player,p,t,frameDt)
         -- A server correction is not independent post-correction evidence.
         -- A delayed pre-correction airborne packet must not launch/score.
         if p.edgeAwaitDeck then
-            if not grounded or kind~="deck" then starterFail(player,p,root,human,t);return end
+            local dry=p.dryAwaitDeck
+            if dry then
+                local at={x=x,z=z}
+                local moved=math.sqrt((x-dry.x)^2+(z-dry.z)^2)
+                local offset=y-feet
+                if offset~=offset or offset<1 or offset>8
+                    or dry.character~=player.Character or t>dry.deadline
+                    or dry.path+moved>S.WalkAllowance*(t-dry.time)+.5
+                    or not dryDeckSegment(dry,at,y-feet)
+                    or not hitchHazardFree("starter",{x=dry.x,z=dry.z,time=dry.lastTime},at,t-dry.lastTime) then
+                    if Run:IsStudio() then warn("[Ducks] Dry jump confirmation denied",math.round(x*10)/10,math.round(z*10)/10,math.round((t-dry.time)*100)/100) end
+                    starterFail(player,p,root,human,t);return
+                end
+                dry.x,dry.z,dry.path,dry.lastTime=x,z,dry.path+moved,t
+                if not grounded or kind~="deck" then
+                    -- Briefly stop old, nearby airborne replication until the
+                    -- corrected body returns actual grounded evidence. No
+                    -- accepted sample, motion/capture/skill/receipt or credit refund.
+                    if feet<Map.Floor or feet>Map.Floor+JPolicy.apex(58)+.65 then
+                        if Run:IsStudio() then warn("[Ducks] Dry jump stale height denied",math.round(feet*100)/100) end
+                        starterFail(player,p,root,human,t);return
+                    end
+                    dry.confirmSince=nil
+                    local target=Vector3.new(dry.x,Map.Floor+y-feet,dry.z)
+                    root.CFrame=CFrame.new(target)
+                    root.AssemblyLinearVelocity=Vector3.zero
+                    p.last={x=dry.x,y=target.Y,z=dry.z,time=t,credit=credit or 0}
+                    p.motion=nil
+                    return
+                end
+                dry.confirmSince=dry.confirmSince or t
+                if t-dry.time<.10 or t-dry.confirmSince<.06 then
+                    -- One frame containing our own placed body is not enough.
+                    -- Await a short genuinely ray-supported observation window.
+                    p.motion=nil
+                    return
+                end
+                p.dryAwaitDeck=nil
+            elseif not grounded or kind~="deck" then starterFail(player,p,root,human,t);return end
             p.edgeAwaitDeck=nil
         end
         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
         local valid,why,out=Jump.step(player)
         if not valid then
+            if (why=="AIRBORNE_RELAUNCH" or why=="FLIGHT_ENVELOPE") and out and out.dryTrace then
+                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet)
+                if target then
+                    invalidateEvidence(player)
+                    Pet.cancel(player)
+                    root.CFrame=CFrame.new(target)
+                    root.AssemblyLinearVelocity=Vector3.zero
+                    p.last={x=x,y=target.Y,z=z,time=t,credit=credit or 0}
+                    p.motion,p.safeDeck=nil,nil
+                    p.edgeAwaitDeck=true
+                    p.lastDryCorrection=t
+                    p.dryAwaitDeck={x=x,z=z,path=0,time=t,lastTime=t,deadline=t+.24,character=player.Character}
+                    Jump.reset(player)
+                    if Run:IsStudio() then print("[Ducks] Dry jump local correction",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
+                    return
+                end
+            end
             -- No synthetic launch, no proximity grants, and no rollback past a
             -- hazard. Correct only down to an actual dry center-deck hit.
             local impact=out and out.impact
@@ -924,6 +1024,7 @@ local function update(player,p,t,frameDt)
                     end
                 end
             end
+            if Run:IsStudio() then warn("[Ducks] Jump rejected",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
             starterFail(player,p,root,human,t);return
         end
         if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
@@ -984,13 +1085,13 @@ local function update(player,p,t,frameDt)
 end
 Net.Trim.OnServerEvent:Connect(function(player,index)
     local p=roster[player]
-    if not p or not p.ready or now()<p.nextTrim then return end
+    if not p or not p.ready or p.dryAwaitDeck or now()<p.nextTrim then return end
     p.nextTrim=now()+.4
     if typeof(index)=="number" and R.setTrim(p,index) then player:SetAttribute("Trim",p.trim) end
 end)
 Net.Swap.OnServerEvent:Connect(function(player)
     local p=roster[player]
-    if not p or not p.ready or now()<p.nextSwap then return end
+    if not p or not p.ready or p.dryAwaitDeck or now()<p.nextSwap then return end
     p.nextSwap=now()+.6
     R.skip(p)
     sync(player,p)

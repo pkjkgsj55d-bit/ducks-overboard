@@ -218,6 +218,11 @@ function S.step(pl)
             if not policy then return reject(pl,s,reason) end
             local id=Http:GenerateGUID(false)
             s.flight={id=id,policy=policy,waterOrigin=s.last.supportKind=="water",tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+            -- Baseline starter dry hops only: bounded historical XY trace for
+            -- a local downward correction, never another flight or receipt.
+            if s.last.supportKind=="deck" and m.zone=="starter" and policy.power==58 then
+                s.flight.dryTrace={s.last}
+            end
         end
         local f=s.flight
         local impact=missedDeck(f,s.last,m)
@@ -227,7 +232,31 @@ function S.step(pl)
             return false,"MISSED_DECK_CONTACT",{contacts={},receipts={},impact=impact,prior=prior}
         end
         local ok,reason=flightSample(f,s.last,m)
-        if not ok then return reject(pl,s,reason) end
+        if not ok then
+            local trace=f.dryTrace
+            local age=m.t-f.policy.earliest
+            -- A rejected rebound near the ordinary landing window can
+            -- request a local stop on actual deck, not acceptance of the
+            -- purported second jump. Only a low upward late-envelope rebound
+            -- matching the same shape is eligible; never generic envelope errors.
+            if (reason=="AIRBORNE_RELAUNCH" or reason=="FLIGHT_ENVELOPE") and trace and #trace>=2 and #trace<32
+                and not m.supported and s.last and not s.last.supported
+                and f.descending and age>=.50 and age<=.82
+                and s.last.feetY>=M.Floor and s.last.feetY<=M.Floor+2.35
+                and m.feetY>=M.Floor and m.feetY<=M.Floor+5.5
+                and m.feetY-s.last.feetY>.7
+                and m.t-s.last.t>=.02 and m.t-s.last.t<=.085
+                and m.feetY-s.last.feetY<=(math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15)*(m.t-s.last.t)+1.25 then
+                table.insert(trace,copySample(m))
+                reject(pl,s,reason)
+                return false,reason,{contacts={},receipts={},dryTrace=trace}
+            end
+            return reject(pl,s,reason)
+        end
+        if f.dryTrace then
+            if #f.dryTrace>=32 then f.dryTrace=nil
+            else table.insert(f.dryTrace,copySample(m)) end
+        end
         f.prior=s.last
         -- Correct only to the already verified launch power; never calculate
         -- or apply a new entitlement while airborne.
