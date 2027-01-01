@@ -12,7 +12,9 @@ local Egg=require(Shared:WaitForChild("PetCatalog")).Eggs[1]
 local Net=Rep:WaitForChild("Dock")
 local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
 local gold,mint=Color3.fromHex("FFC94A"),Color3.fromHex("8CE8DA")
-local floorY=C.Floor+.24
+-- The visible promenade paint rises above the invisible collision floor.
+-- Keep the original thin, nonphysical neon bars clear of that art.
+local floorY=C.Floor+.42
 local Count,Gap=9,4
 local folder=Instance.new("Folder")
 folder.Name="FirstTrail"

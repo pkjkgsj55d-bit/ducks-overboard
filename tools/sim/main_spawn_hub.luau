@@ -54,10 +54,70 @@ local a,r=A.p,A.r
 local init=petState[a.Name].tokens
 runScript("FirstTrailClient",{player=a})
 local trail=workspace:FindFirstChild("FirstTrail")
+-- Check the actual visible authored painted deck (not just invisible collision support).
+-- Flat Block tops and horizontal Cylinder discs are exact footprints here.
+local paint={}
+for _,part in ipairs(haul:GetDescendants()) do
+    if part:IsA("Part") and part.Transparency<1 then
+        local rr=part.CFrame.r
+        local s=part.Size
+        local top=part.Position.Y+(math.abs(rr[4])*s.X+math.abs(rr[5])*s.Y+math.abs(rr[6])*s.Z)/2
+        local bottom=part.Position.Y*2-top
+        local kind=if part.Shape==Enum.PartType.Block and math.abs(rr[5])>.999 then "block"
+            elseif part.Shape==Enum.PartType.Cylinder and math.abs(rr[4])>.999 then "disc" else nil
+        if kind and top>C.Floor+.1 and top<C.Floor+.55 and bottom<C.Floor+.37 then
+            paint[#paint+1]={p=part,rr=rr,s=s,top=top,kind=kind}
+        end
+    end
+end
+local sampleCount,intersections,clearance,bestTop=0,0,math.huge,0
+local worst=""
+local function arrowClearance()
+    local parts=trail:GetChildren()
+    check(#parts==20,"original bounded nine arrows and two pointer bars")
+    for i=1,18 do
+        local a=parts[i]
+        check(a.Anchored and not a.CanCollide and not a.CanQuery and not a.CanTouch,"local arrows never become physical")
+        if a.Transparency<.85 then
+            local cf=a.CFrame
+            local bottom=cf.Position.Y-a.Size.Y/2
+            for _,xz in ipairs({{0,0},{-.5,-.5},{-.5,.5},{.5,-.5},{.5,.5}}) do
+                local pos=cf.Position+cf:VectorToWorldSpace(Vector3.new(xz[1]*a.Size.X,0,xz[2]*a.Size.Z))
+                for _,m in ipairs(paint) do
+                    local d=pos-m.p.Position
+                    local rr=m.rr
+                    local inside=if m.kind=="disc" then d.X*d.X+d.Z*d.Z<=(m.s.Y/2)^2
+                        else math.abs(d.X*rr[1]+d.Z*rr[7])<=m.s.X/2 and math.abs(d.X*rr[3]+d.Z*rr[9])<=m.s.Z/2
+                    if inside then
+                        sampleCount+=1
+                        local gap=bottom-m.top
+                        if gap<clearance then clearance=gap;worst=m.p.Name end
+                        if gap<0 then intersections+=1 end
+                        bestTop=math.max(bestTop,m.top)
+                    end
+                end
+            end
+        end
+    end
+end
+-- LowFX retains the same actual clearance and twenty bounded geometry objects.
+a:SetAttribute("LowFX",true)
+wait(.25)
+arrowClearance()
+local lowParts=trail:GetChildren()
+local beforeLow=lowParts[1].CFrame.Position
+wait(.23)
+check((lowParts[1].CFrame.Position-beforeLow).Magnitude<.001 and lowParts[1].Transparency<1,"LowFX stationary visible near-spawn arrow")
+a:SetAttribute("LowFX",false)
+wait(.25)
+arrowClearance()
+check((lowParts[1].CFrame.Position-beforeLow).Magnitude>.01,"normal flowing arrows resume")
+local nextSample=0
 local function follow(limit,done)
     local from=clock
     while clock-from<limit do
         if done() then return clock-from end
+        if clock>=nextSample then arrowClearance();nextSample=clock+.2 end
         local parts=trail:GetChildren();local to=nil
         for i=1,18,2 do if parts[i].Transparency<1 then to=parts[i].CFrame.Position;break end end
         if not to and parts[19].Transparency<1 then to=parts[19].CFrame.Position end
@@ -85,6 +145,9 @@ print("first bank",n,petState[a.Name].tokens,ev(A,"Found"));check(n>=1 and n<=C.
 check(ev(A,"Wave")==0 and ev(A,"Splash")==0,"guide first rescue safe from new spawn")
 local hatch=follow(60,function() local p=r.Position;return (p.X-106)^2+(p.Z+182)^2<9 end)
 check((a:GetAttribute("Flock") or "")=="" and ev(A,"Found")==n and a:GetAttribute("Saved")==n and hatch<9,"near bank to egg route never accidentally captures")
+print("PAINT",sampleCount,"intersections",intersections,"minimum gap",clearance,"max top",bestTop,"worst",worst)
+check(sampleCount>100 and bestTop>=6.32,"actual arrows cross painted raised surface")
+check(intersections==0 and clearance>=.025,"all sampled arrow footprints clear actual floor paint")
 local before=petState[a.Name].tokens
 context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
 wait(.8)
