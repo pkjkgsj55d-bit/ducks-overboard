@@ -28,10 +28,23 @@ function R.layout(w,h,touch)
         -- existing event/repair toast free rather than shrink tap targets.
         local y=if w<372 then 148 else 197
         if h-y<220 then y=math.max(116,h-225) end
-        local bw=math.min(78,math.floor((w*.53-14)/2))
-        grid(8,y,math.max(50,bw),46,2,4)
-        local x=math.max(8+2*(math.max(50,bw)+4)+5,math.floor(w*.55))
-        out.wallet=rect(x,y,math.max(74,w-x-8),96)
+        local bw=math.max(50,math.min(78,math.floor((w*.53-14)/2)))
+        -- Portrait Sprint uses right inset 26 (RUN 66), and inset 104
+        -- (LOCK 50). Keep the left nav outside LOCK even on short phones.
+        if touch and w<h and w<=500 and h-y<296 then
+            bw=math.max(44,math.min(bw,math.floor((w-154-8-4-4)/2)))
+        end
+        grid(8,y,bw,46,2,4)
+        local x=math.max(8+2*(bw+4)+5,math.floor(w*.55))
+        local wy,wh=y,96
+        if touch and w<h and w<=500 then
+            -- Above actual RUN/LOCK top (h-208). A short portrait can put
+            -- its counters in the unused right lane alongside the weather.
+            if w>=372 then x=math.max(x,13+math.min(238,w-164));wy=149 end
+            wh=math.min(96,math.max(0,h-212-wy))
+        end
+        out.wallet=rect(x,wy,math.max(74,w-x-8),math.max(66,wh))
+        out.walletVisible=wh>=66 -- only at an exceptionally cramped height; balances remain in menus.
     end
     return out
 end
@@ -152,11 +165,23 @@ function R.available(v,on)
     v.face.BackgroundTransparency=if on then 0 else .28
     v.caption.TextColor3=hex(if on then "FFFFFF" else "D2C5C3")
 end
-function R.blocked(player,pg)
-    for _,a in ipairs({"LocalPetPanelOpen","LocalRescueJournalOpen","LocalUpgradeOpen","LocalFastTravelOpen","MapTransitActive","SecretObbyActive"}) do if player:GetAttribute(a)==true then return true end end
+function R.characterReady(player)
+    local character=player.Character
+    if not character or not character:IsDescendantOf(workspace) then return false end
+    local root=character:FindFirstChild("HumanoidRootPart")
+    local human=character:FindFirstChildOfClass("Humanoid")
+    return root~=nil and root:IsA("BasePart") and root.Parent==character and human~=nil and human.Parent==character and human.Health>0
+end
+function R.transitionBusy(player,pg)
+    if not pg or player:GetAttribute("MapTransitActive")==true or player:GetAttribute("SecretObbyActive")==true then return true end
     local t=player:GetAttribute("PortalTransition")
     if type(t)=="string" and t:find("|loading|",1,true) then return true end
-    if pg:FindFirstChild("HatchCinema") or pg:FindFirstChild("HarborLoading") or pg:FindFirstChild("PortalTravel") then return true end
+    return pg:FindFirstChild("HarborLoading")~=nil or pg:FindFirstChild("PortalTravel")~=nil
+end
+function R.blocked(player,pg)
+    if not R.characterReady(player) or R.transitionBusy(player,pg) then return true end
+    for _,a in ipairs({"LocalPetPanelOpen","LocalRescueJournalOpen","LocalUpgradeOpen","LocalFastTravelOpen"}) do if player:GetAttribute(a)==true then return true end end
+    if pg:FindFirstChild("HatchCinema") then return true end
     local lookout=pg:FindFirstChild("Lookout")
     return lookout and lookout:IsA("ScreenGui") and (not lookout.Enabled or lookout.DisplayOrder>=5) or false
 end
@@ -175,7 +200,7 @@ function R.updateWallet(v,player,w,h,visible)
     if w<100 or h<100 then v.frame.Visible=false;return end
     local touch=game:GetService("UserInputService").TouchEnabled==true
     if v.w~=w or v.h~=h or touch~=v.touch then
-        v.w,v.h,v.touch=w,h,touch;local q=R.layout(w,h,touch).wallet;v.frame.Position=UDim2.fromOffset(q.x,q.y);v.frame.Size=UDim2.fromOffset(q.w,q.h)
+        v.w,v.h,v.touch=w,h,touch;local layout=R.layout(w,h,touch);v.allowed=layout.walletVisible~=false;local q=layout.wallet;v.frame.Position=UDim2.fromOffset(q.x,q.y);v.frame.Size=UDim2.fromOffset(q.w,q.h)
         local rh=math.floor(q.h/3);local side=math.min(rh-3,if q.w<85 then 19 elseif rh>=54 then 51 else 36)
         for i,r in ipairs(v.rows) do
             r.row.Position=UDim2.fromOffset(0,(i-1)*rh);r.row.Size=UDim2.fromOffset(q.w,rh)
@@ -186,6 +211,6 @@ function R.updateWallet(v,player,w,h,visible)
         end
     end
     for _,r in ipairs(v.rows) do local s=R.format(player:GetAttribute(r.attr));if r.count.Text~=s then r.count.Text=s end end
-    v.frame.Visible=visible==true
+    v.frame.Visible=visible==true and v.allowed
 end
 return table.freeze(R)

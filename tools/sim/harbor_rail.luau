@@ -5,7 +5,11 @@ runScript("Dock",{});step(1/30)
 local p,r,hu=addPlayer("Rail",844,390,2);raw[hu].p.MaxHealth=100;Players.PlayerAdded:Fire(p)
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.3)
-local ctx=petContext(p);local look=runScript("Lookout",ctx);local pet=runScript("PetClient",ctx);runScript("UpgradeClient",ctx)
+-- Actual mobile Sprint controls, same native mock boundary as carry_upgrade_touch_ui.
+local UIS=svcget("UserInputService");raw[UIS].p.TouchEnabled=true;raw[UIS].p.KeyboardEnabled=false;raw[UIS].p.MouseBehavior=Enum.MouseBehavior.Default;raw[svcget("GuiService")].p.MenuIsOpen=false
+raw[hu].p.MoveDirection=Vector3.zero;raw[hu].p.WalkSpeed=20;raw[hu].p.CameraOffset=Vector3.zero
+local cam=Instance.new("Camera");cam.CFrame=CFrame.lookAt(Vector3.new(0,14,12),Vector3.new(10,9,0));cam.CameraType=Enum.CameraType.Custom;cam.FieldOfView=70;raw[workspace].p.CurrentCamera=cam
+local ctx=petContext(p);local look=runScript("Lookout",ctx);local pet=runScript("PetClient",ctx);runScript("UpgradeClient",ctx);runScript("Sprint",ctx)
 for _,n in ipairs({"FastTravelAction","FastTravelState"}) do if not net:FindFirstChild(n) then local q=Instance.new("RemoteEvent");q.Name=n;q.Parent=net end end
 runScript("FastTravelClient",ctx)
 -- No mock purchase; a local transport projection merely shows the already
@@ -22,21 +26,25 @@ local function text(g,s) for _,x in ipairs(g:GetDescendants()) do if x:IsA("Text
 local buttons={shop,pets,upgrades,travel}
 local function rect(b,w,h) local x=b.Position.X.Scale*w+b.Position.X.Offset-b.AnchorPoint.X*b.Size.X.Offset;local y=b.Position.Y.Scale*h+b.Position.Y.Offset-b.AnchorPoint.Y*b.Size.Y.Offset;return {x=x,y=y,w=b.Size.X.Offset,h=b.Size.Y.Offset} end
 local function hit(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
-local function size(w,h) for _,g in ipairs({lg,pgui,ug,tg}) do setSize(g,w,h) end;wait(.25) end
+local function size(w,h) for _,g in ipairs({lg,pgui,ug,tg,pg.Sprint}) do setSize(g,w,h) end;wait(.25) end
 size(844,390);wait(.4)
 assert(shop.Active,"actual earned shop projection not ready")
 assert(amount("Rebirths")=="0" and amount("Credits")=="0" and amount("Gems")=="0","initial actual currency projection")
 local before=petState.Rail.tokens
-for _,s in ipairs({{280,500},{320,568},{390,844},{750,330},{844,390},{1024,768},{1920,1080},{3840,2160}}) do
+for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{1024,768},{1920,1080},{3840,2160}}) do
  local w,h=s[1],s[2];size(w,h)
  local boxes={rect(wallet,w,h)};for _,b in ipairs(buttons) do assert(b.Visible and b.Selectable and b.Size.X.Offset>=44 and b.Size.Y.Offset>=44);local q=rect(b,w,h);assert(q.x>=0 and q.y>=0 and q.x+q.w<=w and q.y+q.h<=h);table.insert(boxes,q)
   local a=find(b,"HarborLabel");assert(a.TextStrokeTransparency==0 and a.TextColor3~=nil and a.BackgroundTransparency==1)
  end
  for i,a in ipairs(boxes) do for j=i+1,#boxes do assert(not hit(a,boxes[j]),"actual rail overlaps") end end
+ for _,b in ipairs(pg.Sprint:GetChildren()) do if b:IsA("TextButton") and b.Visible then
+  for i,a in ipairs(boxes) do assert(not hit(a,rect(b,w,h)),("actual Sprint overlap %dx%d rail %d %s"):format(w,h,i,b.Text)) end
+ end end
 end
 local function hideRail() wait(.25);for _,b in ipairs(buttons) do assert(not b.Visible,"launcher survived modal") end;assert(not wallet.Visible,"wallet survived modal") end
 local function showRail() wait(.25);for _,b in ipairs(buttons) do assert(b.Visible,"launcher failed to return "..b.Name) end;assert(wallet.Visible,"wallet failed to return") end
 local function click(b) context=ctx;b.Activated:Fire();context=nil;wait(.25) end
+local function key(code) context=ctx;UIS.InputBegan:Fire({KeyCode=code},false);context=nil;wait(.25) end
 local function closePets() for _,b in ipairs(pgui:GetDescendants()) do if b:IsA("TextButton") and b.Text=="CLOSE" then click(b);return end end error("missing real close") end
 size(750,330);LASTINPUT=Enum.UserInputType.Touch
 click(shop);assert(p:GetAttribute("LocalPetPanelOpen")==true,"shop did not open actual PetClient");assert(text(pgui,"PRACTICE / Earned shop / one item per slot"),"did not select real shop tab");hideRail();assert(petState.Rail.tokens==before,"shop opening spent tokens");closePets();showRail()
@@ -68,6 +76,24 @@ r.CFrame=CFrame.new(0,4,0);wait(.18);assert(lg.DisplayOrder==5);hideRail();for _
 assert(not p:GetAttribute("LocalPetPanelOpen") and not ug.UpgradeModal.Visible and not tg.FastTravelModal.Visible)
 r.CFrame=CFrame.new(0,9,0);wait(.25);showRail()
 local cinema=Instance.new("ScreenGui");cinema.Name="HatchCinema";cinema.Parent=pg;hideRail();cinema:Destroy();showRail()
-local loading=Instance.new("ScreenGui");loading.Name="HarborLoading";loading.Parent=pg;hideRail();loading:Destroy();showRail()
+local loading=Instance.new("ScreenGui");loading.Name="HarborLoading";loading.Parent=pg;hideRail()
+for _,k in ipairs({Enum.KeyCode.P,Enum.KeyCode.ButtonL1}) do key(k);assert(not p:GetAttribute("LocalPetPanelOpen"),"keyboard/controller opened during loading") end
+for _,b in ipairs(buttons) do click(b) end;assert(not p:GetAttribute("LocalPetPanelOpen") and not ug.UpgradeModal.Visible and not tg.FastTravelModal.Visible)
+loading:Destroy();showRail()
+-- Normal keyboard and controller opening and closing use the same real action.
+for _,k in ipairs({Enum.KeyCode.P,Enum.KeyCode.ButtonL1}) do key(k);assert(p:GetAttribute("LocalPetPanelOpen"));key(k);assert(not p:GetAttribute("LocalPetPanelOpen"));showRail() end
+-- A mounted modal is cleared on genuine wrapper detachment; stale signals
+-- may not reopen it even though the old HRP still exists as a child.
+click(shop);assert(p:GetAttribute("LocalPetPanelOpen"));local char=r.Parent;char.Parent=nil;hideRail();assert(not p:GetAttribute("LocalPetPanelOpen"),"detached pet menu retained")
+for _,b in ipairs(buttons) do click(b) end;for _,k in ipairs({Enum.KeyCode.P,Enum.KeyCode.ButtonL1}) do key(k) end
+assert(not p:GetAttribute("LocalPetPanelOpen") and not ug.UpgradeModal.Visible and not tg.FastTravelModal.Visible)
+char.Parent=workspace;showRail()
+click(upgrades);assert(ug.UpgradeModal.Visible);hu.Health=0;hideRail();assert(not ug.UpgradeModal.Visible);click(shop);key(Enum.KeyCode.P);assert(not p:GetAttribute("LocalPetPanelOpen"));hu.Health=100;showRail()
+click(travel);assert(tg.FastTravelModal.Visible);r:Destroy();hideRail();assert(not tg.FastTravelModal.Visible);local fake=Instance.new("Folder");fake.Name="HumanoidRootPart";fake.Parent=char
+-- Check the actual module and stale click synchronously; a malformed named
+-- Folder is not a legitimate mover for the unrelated legacy Sprint script.
+assert(not ctx.cache.HarborRail.characterReady(p));context=ctx;for _,b in ipairs(buttons) do b.Activated:Fire() end;context=nil
+assert(not p:GetAttribute("LocalPetPanelOpen") and not ug.UpgradeModal.Visible and not tg.FastTravelModal.Visible);fake:Destroy()
+r=Instance.new("Part");r.Name="HumanoidRootPart";r.Size=Vector3.new(2,2,1);r.CFrame=CFrame.new(0,9,0);r.AssemblyLinearVelocity=Vector3.zero;r.Parent=char;showRail()
 p:SetAttribute("SecretObbyActive",true);hideRail();p:SetAttribute("SecretObbyActive",false);showRail()
-print("PASS actual HarborRail: four real panels, actual credits/gems, eight viewports, touch/controller, LowFX, modal/hazard/loading and enabled states")
+print("PASS actual HarborRail: 13 viewport Sprint clearance, four real panels, credits/gems, touch/controller/keyboard, LowFX, hazard/loading, invalid wrapper/dead/replaced root")

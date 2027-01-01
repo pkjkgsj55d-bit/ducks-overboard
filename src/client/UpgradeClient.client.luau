@@ -82,7 +82,7 @@ end
 local function blocked()
     local lookout=pg:FindFirstChild("Lookout")
     local transition=player:GetAttribute("PortalTransition")
-    return (data~=nil and data.skillActive) or player:GetAttribute("MapTransitActive")==true or (type(transition)=="string" and transition:find("|loading|",1,true)~=nil) or player:GetAttribute("SecretObbyActive")==true
+    return not Rail.characterReady(player) or (data~=nil and data.skillActive) or player:GetAttribute("MapTransitActive")==true or (type(transition)=="string" and transition:find("|loading|",1,true)~=nil) or player:GetAttribute("SecretObbyActive")==true
         or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
         or player:GetAttribute("LocalFastTravelOpen")==true or pg:FindFirstChild("HatchCinema")~=nil
         or pg:FindFirstChild("HarborLoading")~=nil or pg:FindFirstChild("PortalTravel")~=nil

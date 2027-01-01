@@ -194,7 +194,7 @@ local function layout()
     if panel.Visible then render() end
 end
 local function show()
-    if travelling() or blockedByHud() or player:GetAttribute("LocalUpgradeOpen")==true then return end
+    if not Rail.characterReady(player) or Rail.transitionBusy(player,pg) or travelling() or blockedByHud() or player:GetAttribute("LocalUpgradeOpen")==true then return end
     if not panel.Visible then lastFocus=GuiService.SelectedObject end
     panel.Visible=true;dim.Visible=true
     player:SetAttribute("LocalFastTravelOpen",true)
@@ -261,7 +261,11 @@ local elapsed,railLink=0,nil
 railLink=Run.Heartbeat:Connect(function(dt)
     if not gui.Parent then railLink:Disconnect();return end
     elapsed+=dt
-    if elapsed>=.15 then elapsed=0;if not panel.Visible then normalVisibility() end end
+    if elapsed>=.15 then
+        elapsed=0
+        if panel.Visible and (not Rail.characterReady(player) or Rail.transitionBusy(player,pg)) then hide()
+        elseif not panel.Visible then normalVisibility() end
+    end
 end)
 gui.Destroying:Connect(function() if railLink then railLink:Disconnect() end end)
 -- Fetch projection after subscribing, not just relying on the join RemoteEvent.

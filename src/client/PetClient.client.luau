@@ -824,7 +824,7 @@ end
 local function toggle(forceOpen)
     if skip.Visible then return end
     local show=if forceOpen~=nil then forceOpen else not panel.Visible
-    if show and player:GetAttribute("LocalUpgradeOpen")==true then return end
+    if show and (player:GetAttribute("LocalUpgradeOpen")==true or not Rail.characterReady(player) or Rail.transitionBusy(player,gui.Parent)) then return end
     if show then
         if reveal.Visible and clearReveal then clearReveal() end
         if not panel.Visible then
@@ -969,8 +969,11 @@ end,false,Enum.KeyCode.T,Enum.KeyCode.ButtonL2)
 listen(Inputs.InputBegan,function(input,processed)
     if processed or Inputs:GetFocusedTextBox() then return end
     if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
-        if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
-        toggle()
+        if panel.Visible then toggle(false)
+        elseif not Rail.blocked(player,gui.Parent) and not skip.Visible and not reveal.Visible then
+            if ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
+            toggle(true)
+        end
     end
     if Run:IsStudio() and input.KeyCode==Enum.KeyCode.F8 then
         toggle(true); setTab("Preview")
@@ -1264,6 +1267,9 @@ local function render()
     end
     local saved=(player:GetAttribute("Saved") or 0)>0
     local step=Policy.firstStep(saved,ownedCount(),state.equipped,firstSkillDone)
+    -- CharacterRemoving can arrive after the wrapper has detached. Clear
+    -- only this invalid menu; ordinary hatch controls and close remain live.
+    if panel.Visible and (not Rail.characterReady(player) or Rail.transitionBusy(player,gui.Parent)) then closePanel() end
     local railVisible=not panel.Visible and not skip.Visible and not reveal.Visible and not Rail.blocked(player,gui.Parent)
     openBtn.Visible=railVisible;shopBtn.Visible=railVisible
     Rail.available(petRail,railVisible)
