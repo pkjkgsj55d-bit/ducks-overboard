@@ -56,7 +56,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
+if a.scene in ('ocean_lifecycle','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
