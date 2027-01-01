@@ -5,15 +5,12 @@ local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local Net=Rep:WaitForChild("Dock")
-while not Net:GetAttribute("Epoch") do task.wait(.1) end
-local epoch=Net:GetAttribute("Epoch")
 local A=CFrame.Angles
 local sin,cos=math.sin,math.cos
 
 -- Sounds that ship with Roblox, slowed and softened. No uploaded audio.
-local folder=Instance.new("Folder")
-folder.Name="Ambience"
-folder.Parent=workspace
+local folder,lapping,wind=nil,nil,nil
+local roars={}
 local function loop(parent,file,speed,low,high)
     local s=Instance.new("Sound")
     s.SoundId="rbxasset://sounds/"..file
@@ -25,21 +22,36 @@ local function loop(parent,file,speed,low,high)
     s:Play()
     return s
 end
-local lapping=loop(folder,"action_swim.mp3",.42,2,-16)
-local wind=loop(folder,"action_falling.mp3",.34,3,-22)
--- Each breaker carries its own roar, so players can hear one coming.
-local roars={}
-for i=1,#C.Lanes do
-    local p=Instance.new("Part")
-    p.Name="Breaker sound"
-    p.Size=Vector3.new(1,1,1)
-    p.Transparency=1
-    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery=true,false,false,false
-    p.Parent=folder
-    local s=loop(p,"action_falling.mp3",.62,6,-14)
-    s.RollOffMode=Enum.RollOffMode.InverseTapered
-    s.RollOffMinDistance,s.RollOffMaxDistance=14,95
-    roars[i]={part=p,sound=s}
+local function startAudio()
+    if folder then return end
+    folder=Instance.new("Folder")
+    folder.Name="Ambience"
+    folder.Parent=workspace
+    lapping=loop(folder,"action_swim.mp3",.42,2,-16)
+    wind=loop(folder,"action_falling.mp3",.34,3,-22)
+    -- Each breaker carries its own roar, so players can hear one coming.
+    for i=1,#C.Lanes do
+        local p=Instance.new("Part")
+        p.Name="Breaker sound"
+        p.Size=Vector3.new(1,1,1)
+        p.Transparency=1
+        p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery=true,false,false,false
+        p.Parent=folder
+        local s=loop(p,"action_falling.mp3",.62,6,-14)
+        s.RollOffMode=Enum.RollOffMode.InverseTapered
+        s.RollOffMinDistance,s.RollOffMaxDistance=14,95
+        roars[i]={part=p,sound=s}
+    end
+end
+local function stopAudio()
+    local function stop(s)
+        if s then pcall(function() s.Volume=0;s:Stop() end) end
+    end
+    stop(lapping);stop(wind)
+    for _,r in ipairs(roars) do stop(r.sound) end
+    if folder then pcall(function() folder:Destroy() end) end
+    folder,lapping,wind=nil,nil,nil
+    table.clear(roars)
 end
 local function soundscape(t)
     local on=if player:GetAttribute("SoundOff")==true then 0 else 1
@@ -60,7 +72,13 @@ end
 
 -- Moving pieces: each keeps its built position and swings around a shared pivot.
 local pieces,frames,movers={},{},{}
+local originals={}
+local function cosmetic(part)
+    return part:IsA("BasePart") and part.CanCollide~=true and part.CanQuery~=true and part.CanTouch~=true
+end
 local function add(part,mover)
+    if originals[part] or not cosmetic(part) then return end
+    originals[part]=part.CFrame
     table.insert(pieces,part)
     table.insert(frames,part.CFrame)
     table.insert(movers,{pivot=mover,rest=mover.at:Inverse()*part.CFrame})
@@ -78,7 +96,7 @@ local function pivot(at,kind,phase,parent,strength)
     return p
 end
 local function collect(harbor)
-    local sea=harbor:WaitForChild("OpenSea")
+    local sea=harbor:FindFirstChild("OpenSea")
     local boats,buoys={},{}
     for i=1,#C.Lanes do
         -- Same spots as tools/world.py: a boat at 130 studs and a buoy at 65 on each diagonal.
@@ -95,8 +113,8 @@ local function collect(harbor)
         end
         return best
     end
-    for i,part in ipairs(sea:GetChildren()) do
-        if part:IsA("BasePart") then
+    for i,part in ipairs(if sea then sea:GetChildren() else {}) do
+        if cosmetic(part) then
             if named(part,"Keel","Hull","Deck","Spar","Sail","Burgee") then
                 local p=nearest(boats,part.Position)
                 if p then add(part,p) end
@@ -109,26 +127,27 @@ local function collect(harbor)
         end
     end
     for index,lane in ipairs(C.Lanes) do
-        local route=harbor:WaitForChild(lane.name)
+        local route=harbor:FindFirstChild(lane.name)
+        if not route then continue end
         -- Palm fronds swing from the crown, which is where each frond begins.
         local fronds,crown={},Vector3.zero
         for _,part in ipairs(route:GetChildren()) do
-            if part:IsA("BasePart") and named(part,"Frond","Leaf") then table.insert(fronds,part) end
+            if cosmetic(part) and named(part,"Frond","Leaf") then table.insert(fronds,part) end
         end
         for _,part in ipairs(fronds) do crown+=part.Position/#fronds end
         -- The whole palm leans with the wind from its foot, and the fronds ride along on top.
         local foot,low=nil,math.huge
         for _,part in ipairs(route:GetChildren()) do
-            if part:IsA("BasePart") and named(part,"Bark") and part.Position.Y<low then foot,low=part,part.Position.Y end
+            if cosmetic(part) and named(part,"Bark") and part.Position.Y<low then foot,low=part,part.Position.Y end
         end
         local trunk=if foot then pivot(CFrame.new(foot.Position.X,C.Floor,foot.Position.Z),"trunk",index*1.3) else nil
         for _,part in ipairs(route:GetChildren()) do
-            if part:IsA("BasePart") then
+            if cosmetic(part) then
                 if trunk and named(part,"Bark","Coconut") then add(part,trunk) end
                 if named(part,"ParasolPole") then
                     local shade=pivot(CFrame.new(part.Position.X,C.Floor,part.Position.Z),"parasol",index*2.1)
                     for _,top in ipairs(route:GetChildren()) do
-                        if top:IsA("BasePart") and named(top,"Parasol","ParasolPole") then add(top,shade) end
+                        if cosmetic(top) and named(top,"Parasol","ParasolPole") then add(top,shade) end
                     end
                 end
             end
@@ -143,10 +162,15 @@ end
 -- Any map, now or later: a part or model with a number attribute "Sway" (1 is normal) leans in the wind from its base.
 local function plant(thing)
     local strength=thing:GetAttribute("Sway")
-    if type(strength)~="number" then return end
+    if type(strength)~="number" or strength~=strength or math.abs(strength)==math.huge then return end
     local parts={}
-    if thing:IsA("BasePart") then parts={thing}
-    else for _,p in ipairs(thing:GetDescendants()) do if p:IsA("BasePart") then table.insert(parts,p) end end end
+    if thing:IsA("BasePart") then
+        if cosmetic(thing) and not originals[thing] then parts={thing} end
+    else
+        for _,p in ipairs(thing:GetDescendants()) do
+            if cosmetic(p) and not originals[p] then table.insert(parts,p) end
+        end
+    end
     if #parts==0 then return end
     local middle,bottom=Vector3.zero,math.huge
     for _,p in ipairs(parts) do
@@ -156,6 +180,8 @@ local function plant(thing)
     local at=pivot(CFrame.new(middle.X,bottom,middle.Z),"plant",middle.X*.05+middle.Z*.08,nil,math.clamp(strength,0,3))
     for _,p in ipairs(parts) do add(p,at) end
 end
+local harbor=nil
+local dirty=true
 local function sway(t)
     local gust=.65+.35*sin(t*.37)+.2*sin(t*.83+1)
     for _,p in ipairs(pivots) do
@@ -178,36 +204,125 @@ local function sway(t)
             p.now=at*A((.08*sin(f*1.4)+.045*sin(f*2.6)+.02*sin(f*5.3))*gust,.03*sin(f*1.9)*gust,.045*sin(f*1.1)*gust)
         end
     end
-    for i,m in ipairs(movers) do frames[i]=m.pivot.now*m.rest end
-    workspace:BulkMoveTo(pieces,frames,Enum.BulkMoveMode.FireCFrameChanged)
-end
-local harbor=workspace:WaitForChild("Harbor")
-collect(harbor)
-for _,thing in ipairs(harbor:GetDescendants()) do plant(thing) end
-local moving=0
-local heard=0
-Run.Heartbeat:Connect(function(dt)
-    local zone=player:GetAttribute("MapZone")
-    if zone and zone~="starter" and zone~="outer" then
-        if heard~=-1 then
-            lapping.Volume,wind.Volume=0,0
-            for _,r in ipairs(roars) do r.sound.Volume=0 end
-        end
-        heard=-1; moving=0
-        return
+    for i,m in ipairs(movers) do
+        local part=pieces[i]
+        -- A stream-out/deferred ancestry event must never reach BulkMoveTo.
+        if not part:IsDescendantOf(harbor) or not cosmetic(part) then dirty=true;return end
+        frames[i]=m.pivot.now*m.rest
     end
-    if heard<0 then heard=0 end
+    if #pieces>0 then workspace:BulkMoveTo(pieces,frames,Enum.BulkMoveMode.FireCFrameChanged) end
+end
+local function restoreMotion()
+    for part,cf in pairs(originals) do
+        -- Detached live wrappers retain their authored pose on later arrival.
+        pcall(function() if cosmetic(part) then part.CFrame=cf end end)
+    end
+    table.clear(originals);table.clear(pieces);table.clear(frames)
+    table.clear(movers);table.clear(pivots)
+end
+local function signature(root)
+    -- Only relevant models, named decorative pieces and explicit Sway plants
+    -- are observed. Unrelated streamed geometry never rebuilds motion.
+    local result={}
+    local function group(model,sea)
+        if not model then return end
+        result[model]=true
+        for _,part in ipairs(model:GetChildren()) do
+            if cosmetic(part) and (if sea then named(part,"Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light","Ripple")
+                else named(part,"Frond","Leaf","Bark","Coconut","Parasol","ParasolPole")) then result[part]=model.Name.."|"..part.Name end
+        end
+    end
+    group(root:FindFirstChild("OpenSea"),true)
+    for _,lane in ipairs(C.Lanes) do group(root:FindFirstChild(lane.name),false) end
+    for _,thing in ipairs(root:GetDescendants()) do
+        local strength=thing:GetAttribute("Sway")
+        if type(strength)=="number" and strength==strength and math.abs(strength)<math.huge then
+            result[thing]=strength
+            if not thing:IsA("BasePart") then
+                for _,part in ipairs(thing:GetDescendants()) do
+                    if cosmetic(part) and result[part]==nil then result[part]=thing end
+                end
+            end
+        end
+    end
+    return result
+end
+local observed={}
+local function reconcile()
+    if not harbor then return end
+    local current=signature(harbor)
+    local changed=false
+    for object,value in pairs(current) do if observed[object]~=value then changed=true;break end end
+    if not changed then for object in pairs(observed) do if current[object]==nil then changed=true;break end end end
+    dirty=false
+    if not changed then return end
+    restoreMotion()
+    observed=current
+    collect(harbor)
+    for _,thing in ipairs(harbor:GetDescendants()) do plant(thing) end
+end
+local added,removing
+local stopped=false
+local moving,heard,scan=0,0,0
+local function activeRoot()
+    local zone=player:GetAttribute("MapZone")
+    local epoch=Net:GetAttribute("Epoch")
+    if (zone~=nil and zone~="starter" and zone~="outer") or type(epoch)~="number" or epoch~=epoch or math.abs(epoch)==math.huge then return nil end
+    return workspace:FindFirstChild("Harbor"),epoch
+end
+local function clearRoot()
+    if added then added:Disconnect();added=nil end
+    if removing then removing:Disconnect();removing=nil end
+    restoreMotion()
+    table.clear(observed)
+    stopAudio()
+    moving,heard,scan=0,0,0
+end
+local function refreshRoot()
+    local found,epoch=activeRoot()
+    if found~=harbor then
+        clearRoot()
+        harbor=found
+        dirty=true
+        if harbor then
+            added=harbor.DescendantAdded:Connect(function() dirty=true end)
+            removing=harbor.DescendantRemoving:Connect(function() dirty=true end)
+        end
+    end
+    if harbor and (not folder or folder.Parent~=workspace) then
+        stopAudio();startAudio();heard=0
+    end
+    return epoch
+end
+local zone=player:GetAttributeChangedSignal("MapZone"):Connect(function()
+    if not stopped then refreshRoot() end
+end)
+local heartbeat=Run.Heartbeat:Connect(function(dt)
+    if stopped then return end
+    local epoch=refreshRoot()
+    if not harbor then return end
+    scan+=dt
+    if dirty or scan>=.5 then
+        scan=0
+        reconcile()
+    end
     local t=workspace:GetServerTimeNow()-epoch
     heard+=dt
     if heard>=.1 then
         heard=0
         soundscape(t)
     end
-    if player:GetAttribute("LowFX")==true then return end -- Light effects keeps the scenery still.
+    if player:GetAttribute("LowFX")==true then moving=0;return end
     moving+=dt
     if moving>=1/24 then
         moving%=1/24
         sway(t)
     end
 end)
-print("[Ducks] Ambience ready",#pieces)
+script.Destroying:Connect(function()
+    if stopped then return end
+    stopped=true
+    zone:Disconnect();heartbeat:Disconnect()
+    clearRoot();harbor=nil
+end)
+refreshRoot()
