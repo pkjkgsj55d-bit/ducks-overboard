@@ -33,7 +33,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
+        return p~=nil and p.ready==true and not p.edgeAwaitDeck and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -48,7 +48,7 @@ if hasMap and hasEvidence then
     evidenceWriter=Evidence.bind(function(player)
         local p=roster[player]
         local char=player.Character
-        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last
+        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.edgeAwaitDeck
             or not char or p.character~=char or now()<p.waitUntil
             or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isPending(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
@@ -206,6 +206,7 @@ local function tellNews(player,p)
     sync(player,p)
 end
 local function dock(player,p,root,human,t)
+    p.edgeAwaitDeck=nil
     invalidateEvidence(player)
     root.AssemblyLinearVelocity=Vector3.zero
     root.AssemblyAngularVelocity=Vector3.zero
@@ -915,6 +916,7 @@ local function update(player,p,t,frameDt)
                     if Jump.step(player) then
                         p.lastEdgeCorrection=t
                         p.edgeAwaitDeck=true
+                        p.safeDeck=nil
                         p.motion=nil -- no private portal or reward proof until next actual sample
                         -- Invalidate rather than report a synthetic accepted pose;
                         -- next actual sample must independently revalidate.
