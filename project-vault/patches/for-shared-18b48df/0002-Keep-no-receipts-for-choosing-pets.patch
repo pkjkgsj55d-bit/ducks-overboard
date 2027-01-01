@@ -1,0 +1,57 @@
+From db5e9aeafa19c2a6c2fab9e48f6e5606d03564d1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 22:54:02 +0000
+Subject: [PATCH 2/2] Keep no receipts for choosing pets
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/server/PetService.luau   |  6 ++++++
+ tools/sim/pet_inventory.luau | 17 +++++++++++++++++
+ 2 files changed, 23 insertions(+)
+
+diff --git a/src/server/PetService.luau b/src/server/PetService.luau
+index bbecd31..ea3466e 100644
+--- a/src/server/PetService.luau
++++ b/src/server/PetService.luau
+@@ -162,6 +162,12 @@ local function op(pl,s,kind,data,serverReceipt)
+  s.busy=false
+  -- Rules.apply works on a copy, so the last valid profile is untouched: refuse this one change, keep the session.
+  if not ok then warn("[Ducks] Refused "..kind..": "..tostring(d)); send(pl,s,"That did not work. Nothing was changed."); return false end
++ if kind=="equip" or kind=="equipSlots" then
++  -- Choosing pets states a wish and grants nothing, and its id is made here, never by a client: no receipt to keep.
++  local done=d.receipts[data.id]~=nil
++  d.receipts[data.id],d.signatures[data.id],d.inventory.receipts[data.id]=nil,nil,nil
++  return done
++ end
+  if kind=="carryUpgrade" then return d.receipts[data.id]~=nil,why end
+  if kind=="expedition" then return d.receipts[data.id]~=nil,d.expedition.receipts[data.id],why,data.id end
+  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
+diff --git a/tools/sim/pet_inventory.luau b/tools/sim/pet_inventory.luau
+index 19d6c26..c50cb8f 100644
+--- a/tools/sim/pet_inventory.luau
++++ b/tools/sim/pet_inventory.luau
+@@ -160,3 +160,20 @@ do
+  action("EquipSlots",keys) equal(#state().equippedSlots,4)
+  print("A refused change does not end the session")
+ end
++do
++ -- Choosing pets over and over must leave nothing behind, and must not touch copies, slot order, tokens or other receipts.
++ local R=server.cache.PetRules
++ local apply,last=R.apply,nil
++ R.apply=function(...) local d,why=apply(...) last=d return d,why end
++ local function size() local n=0 for _,t in ipairs({last.receipts,last.signatures,last.inventory.receipts}) do for _ in pairs(t) do n+=1 end end return n end
++ local function copies() local o={} for k,q in pairs(last.inventory.stacks) do table.insert(o,k.."="..q.count) end table.sort(o) return table.concat(o,",") end
++ action("Equip","") local first,held,tokens=size(),copies(),state().tokens
++ assert(first>0 and held~="","nothing to compare")
++ for _=1,20 do
++  action("EquipSlots",keys) for i,key in ipairs(keys) do equal(last.inventory.slots[i],key) end
++  action("Equip","")
++ end
++ equal(size(),first) equal(copies(),held) equal(state().tokens,tokens)
++ R.apply=apply
++ print("Equip spam leaves no receipts, and keeps copies, order and tokens")
++end
+-- 
+2.43.0
+
