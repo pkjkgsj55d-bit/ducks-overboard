@@ -1,0 +1,254 @@
+diff --git a/src/client/FirstFinds.client.luau b/src/client/FirstFinds.client.luau
+new file mode 100644
+index 0000000..fc0ad18
+--- /dev/null
++++ b/src/client/FirstFinds.client.luau
+@@ -0,0 +1,133 @@
++-- The first time you meet each kind of duck it gets its own moment: a picture, its name, and how many kinds are left to find.
++-- Looks only. The server keeps the album.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local Tween=game:GetService("TweenService")
++local player=Players.LocalPlayer
++local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
++local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
++local hex=Color3.fromHex
++local ink,cream,orange=hex("22304A"),hex("FFF6E0"),hex("FF9A3D")
++local Stay=4.2
++-- One line each, so they feel like characters and not colors.
++local about={Sunny="Never takes the sunglasses off.",Pip="Hatched last week. Still wears the shell.",Guava="Smells like fruit punch.",
++    Sprout="Naps in flower pots.",Plum="Sings when it rains.",Skipper="Says it steers the whole harbor.",
++    Mango="Always has a song on.",Midnight="Counts the stars every night."}
++local function make(parent,kind,props)
++    local i=Instance.new(kind)
++    for k,v in pairs(props) do i[k]=v end
++    i.Parent=parent
++    return i
++end
++local gui=make(player:WaitForChild("PlayerGui"),"ScreenGui",{Name="FirstFinds",ResetOnSpawn=false,DisplayOrder=3,Enabled=false,
++    ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets})
++local card=make(gui,"Frame",{Name="Card",BackgroundColor3=cream,BorderSizePixel=0,Size=UDim2.fromOffset(300,112),Active=false})
++make(card,"UICorner",{CornerRadius=UDim.new(0,14)})
++local edge=make(card,"UIStroke",{Thickness=3,Color=orange})
++local pop=make(card,"UIScale",{Scale=1})
++local view=make(card,"ViewportFrame",{Name="Picture",Position=UDim2.fromOffset(6,6),Size=UDim2.fromOffset(100,100),BackgroundTransparency=1,
++    Ambient=Color3.fromRGB(190,190,190),LightColor=Color3.new(1,1,1),LightDirection=V(-1,-2,1)})
++local cam=make(view,"Camera",{FieldOfView=35})
++view.CurrentCamera=cam
++local function words(name,y,h,size,color)
++    return make(card,"TextLabel",{Name=name,Position=UDim2.fromOffset(112,y),Size=UDim2.fromOffset(180,h),BackgroundTransparency=1,
++        Font=Enum.Font.GothamBold,TextSize=size,TextColor3=color,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,Text=""})
++end
++local top,title,line,left=words("New",9,18,13,hex("C2571A")),words("Duck",26,28,24,ink),words("About",54,32,13,hex("5A4632")),words("Count",86,18,13,hex("2E7D6B"))
++local bird=nil
++local function draw(kind,golden)
++    if bird then bird:Destroy() end
++    bird=make(view,"Model",{Name="Duck"})
++    local coat=if golden then hex("FFC21A") else hex(C.Birds[kind].color)
++    local function ball(color,size,at)
++        local p=make(bird,"Part",{Anchored=true,CanCollide=false,Material=Enum.Material.SmoothPlastic,Color=color,Size=size,CFrame=at})
++        make(p,"SpecialMesh",{MeshType=Enum.MeshType.Sphere})
++    end
++    ball(coat,V(1.85,1.46,2.18),CF(0,.83,.16))
++    ball(coat:Lerp(Color3.new(1,1,1),.45),V(1.42,1.16,1.3),CF(0,.8,-.42))
++    ball(coat,V(1.6,1.55,1.56),CF(0,1.74,-.49))
++    ball(orange,V(1.01,.27,.8),CF(0,1.6,-1.2)*A(-.06,0,0))
++    ball(coat,V(.72,.5,1.02),CF(0,1.1,1.02)*A(-.55,0,0))
++    for _,s in ipairs({-1,1}) do
++        ball(ink,V(.27,.34,.23),CF(s*.432,1.9,-1.105))
++        ball(Color3.new(1,1,1),V(.1,.1,.07),CF(s*.432-.045,1.99,-1.215))
++        ball(coat:Lerp(Color3.new(1,1,1),.3),V(.42,.82,1.3),CF(s*.82,.95,.28)*A(-.28,0,0))
++    end
++end
++local function place()
++    local w=gui.AbsoluteSize.X
++    local wide=w>=600
++    card.AnchorPoint=if wide then Vector2.new(0,.5) else Vector2.new(.5,1)
++    card.Position=if wide then UDim2.new(0,16,.45,0) else UDim2.new(.5,0,1,-34)
++end
++place()
++gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
++local bell=make(gui,"Sound",{SoundId="rbxasset://sounds/electronicpingshort.wav",Volume=.35})
++local function chime()
++    if player:GetAttribute("SoundOff")==true then return end
++    for i,note in ipairs({0,4,7,12}) do
++        task.delay((i-1)*.1,function()
++            if not gui.Parent or player:GetAttribute("SoundOff")==true then return end
++            bell.PlaybackSpeed=.9*2^(note/12)
++            bell:Play()
++        end)
++    end
++end
++-- Warnings, menus and the rare duck card always go first. The moment waits for them.
++local function busy()
++    local pg=player.PlayerGui
++    local look,rare=pg:FindFirstChild("Lookout"),pg:FindFirstChild("RareDuckCard")
++    return (look~=nil and (look.Enabled==false or look.DisplayOrder>=5)) or (rare~=nil and rare.Enabled) or pg:FindFirstChild("HatchCinema")~=nil
++        or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
++        or player:GetAttribute("LocalFastTravelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
++end
++local queue={}
++local before={}
++local function check(attribute,golden)
++    local now=player:GetAttribute(attribute)
++    if type(now)~="string" then return end
++    -- Whatever an earlier visit already found is not news.
++    if player:GetAttribute("Storage")=="Loading" or not before[attribute] then before[attribute]=now return end
++    local found=select(2,now:gsub("1",""))
++    for i=1,#C.Birds do
++        if now:sub(i,i)=="1" and before[attribute]:sub(i,i)~="1" and #queue<8 then table.insert(queue,{kind=i,golden=golden,found=found}) end
++    end
++    before[attribute]=now
++end
++for _,a in ipairs({{"Album",false},{"GoldAlbum",true}}) do
++    check(a[1],a[2])
++    player:GetAttributeChangedSignal(a[1]):Connect(function() check(a[1],a[2]) end)
++end
++player:GetAttributeChangedSignal("Storage"):Connect(function()
++    if player:GetAttribute("Storage")~="Loading" then
++        before.Album,before.GoldAlbum=player:GetAttribute("Album"),player:GetAttribute("GoldAlbum")
++    end
++end)
++local untilTime,started=0,0
++Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if gui.Enabled then
++        if t>=untilTime or busy() then gui.Enabled=false return end
++        local spin=if player:GetAttribute("LowFX")==true then .5 else .5+.6*math.sin((t-started)*1.4)
++        cam.CFrame=CFrame.lookAt(V(5.4*math.sin(spin),2.3,-5.4*math.cos(spin)),V(0,1.2,0))
++        return
++    end
++    if #queue==0 or t<untilTime+.35 or busy() then return end
++    local new=table.remove(queue,1)
++    local b=C.Birds[new.kind]
++    draw(new.kind,new.golden)
++    edge.Color=if new.golden then hex("FFC21A") else hex(b.color)
++    top.Text=if new.golden then "FIRST GOLDEN ONE!" else "NEW DUCK!"
++    title.Text=if new.golden then "Golden "..b.name else b.name
++    line.Text=about[b.name] or ""
++    local all=new.found>=#C.Birds
++    left.Text=if all then "You found every kind!" else new.found.." of "..#C.Birds..(if new.golden then " golden ducks" else " kinds found")
++    untilTime,started=t+(if #queue>0 then 2.2 else Stay),t -- several at once take quick turns
++    gui.Enabled=true
++    if player:GetAttribute("LowFX")~=true then
++        pop.Scale=.7
++        Tween:Create(pop,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
++    else pop.Scale=1 end
++    chime()
++end)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index cdb4ebe..67a2c57 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -441,16 +441,21 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+     local built=0
+     for _,i in ipairs(ids) do
+         local spot=spots[i]
++        -- Too far to see feathers: the simple version, with the same shape and colors. The gap between the two
++        -- distances keeps a duck on the border from being swapped back and forth.
++        local home=config.Spots[i]
++        local gap=math.sqrt((home.x-eye.X)^2+(home.z-eye.Z)^2)
++        local simple=low or gap>(if spot and spot.plain then 44 else 52)
+         if not spot then
+             if built>=2 then continue end
+             built+=1
+-            spot=makeSpot(config,config.Spots[i],low);spot.extra=true;spots[i]=spot
++            spot=makeSpot(config,config.Spots[i],simple);spot.extra=true;spots[i]=spot
+             spot.body:SetAttribute("SupplyExtraSpot",i)
+             active[i]=true
+-        elseif spot.plain~=low and built<2 then
++        elseif spot.plain~=simple and built<2 then
+             built+=1
+             parkDuck(spot.body)
+-            spot.body=takeDuck(config.Birds[config.Spots[i].kind],1,false,false,low);spot.plain=low
++            spot.body=takeDuck(config.Birds[config.Spots[i].kind],1,false,false,simple);spot.plain=simple
+             if spot.extra then spot.body:SetAttribute("SupplyExtraSpot",i) end
+         end
+         local state=taken:sub(i,i)
+@@ -476,14 +481,14 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+                 pose(spot.body,spot.face*C(0,hop,0)*A(tilt*0.3,sin(phase*0.37)*0.4,tilt),t,
+                     if away < 34 then "calm" else nil, if away < 16 then eye else nil)
+             end
+-            if close and not low then
++            if close and away < 52 and not low then
+                 spot.glint:PivotTo(spot.face*C(0,3.40+0.15*sin(phase),0)*A(0,t*2,0.28*sin(phase)))
+             end
+         end
+         spot.wasClose = close
+         show(spot.body, visible and folder or nil)
+         show(spot.marker, close and folder or nil)
+-        show(spot.glint, close and not low and folder or nil)
++        show(spot.glint, close and away < 52 and not low and folder or nil)
+     end
+ end
+ 
+@@ -695,7 +700,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+                 local name = kind.name..shine
+                 if not birds[index] or birds[index].Name ~= name or trim ~= trail.trim or low ~= trail.low then
+                     if birds[index] then parkDuck(birds[index]) end
+-                    birds[index] = takeDuck(kind,trim,true,shine == "g",low)
++                    birds[index] = takeDuck(kind,trim,true,shine == "g",low or index > 8)
+                     birds[index].Name = name
+                 end
+             end
+diff --git a/tools/sim/duck_detail.luau b/tools/sim/duck_detail.luau
+new file mode 100644
+index 0000000..59979f6
+--- /dev/null
++++ b/tools/sim/duck_detail.luau
+@@ -0,0 +1,21 @@
++-- Ducks far away are drawn with fewer pieces, close ones with all of them, and nobody flickers between the two at the border.
++VERBOSE=false math.randomseed(SEED)
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++runScript("Lookout",{player=p})
++local function stay(x,z,n) for _=1,n do r.CFrame=CFrame.new(x,9,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) end end
++local function count() local n,m=0,0 for _,q in ipairs(workspace.LocalSurf:GetDescendants()) do if q:IsA("BasePart") then n+=1 if q:FindFirstChildOfClass("SpecialMesh") then m+=1 end end end return n,m end
++stay(-5,-20,200)
++local parts,meshes=count() print("near the lighthouse: parts",parts,"round meshes",meshes)
++local function beaks(m) local n=0 for _,q in ipairs(m:GetDescendants()) do if q:IsA("BasePart") then n+=1 end end return n end
++local near,far,wrong=0,0,0
++for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local b=m:IsA("Model") and not m.Name:find("Lagoon") and m:FindFirstChild("Eye",true)
++    if b then local d=(b.Position-r.Position) d=math.sqrt(d.X^2+d.Z^2) local n=beaks(m) if d<40 and n<14 then wrong+=1 elseif d>54 and n>14 then wrong+=1 end if d<40 then near+=1 elseif d>54 then far+=1 end end end
++print("close",near,"far",far,"wrong",wrong)
++if DETAIL~=false then assert(far>0 and wrong==0,wrong.." ducks with the wrong detail") end
++-- Shuffling on the border must not swap models over and over.
++local swaps=0 local seen={}
++local conn=workspace.LocalSurf.ChildAdded
++for i=1,300 do stay(-5+(i%2)*2,-20,1) local now={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do now[m]=true if i>1 and not seen[m] and m:FindFirstChild("Eye",true) then swaps+=1 end end seen=now end
++print("swaps while shuffling",swaps) assert(swaps<=6,"ducks keep being swapped: "..swaps)
++print("PASS duck detail follows distance")
+diff --git a/tools/sim/first_finds.luau b/tools/sim/first_finds.luau
+new file mode 100644
+index 0000000..bd18de9
+--- /dev/null
++++ b/tools/sim/first_finds.luau
+@@ -0,0 +1,27 @@
++-- Each kind of duck gets one reveal, never for an old save, never over a warning, and it says the right count.
++VERBOSE=false math.randomseed(SEED)
++local C=assert(loadstring(SRC.Config))()
++for _,b in ipairs(C.Birds) do assert(SRC.FirstFinds:find(b.name.."=\"",1,true),"no line for "..b.name) end
++for _,size in ipairs({{1920,1022},{844,332},{390,700},{320,480}}) do
++    local p,r=addPlayer("P"..size[1],size[1],size[2],2)
++    p:SetAttribute("Storage","Loading") p:SetAttribute("Album","00000000") p:SetAttribute("GoldAlbum","00000000")
++    runScript("FirstFinds",{player=p})
++    local g=p.PlayerGui.FirstFinds setSize(g,size[1],size[2])
++    local function go(n) for _=1,n do step(1/30) end end
++    p:SetAttribute("Album","11000000") p:SetAttribute("Storage","Ready") go(20) assert(not g.Enabled,"an old save was announced")
++    p:SetAttribute("Album","11100000") go(3)
++    assert(g.Enabled and g.Card.Duck.Text=="Guava" and g.Card.Count.Text=="3 of 8 kinds found","wrong card: "..g.Card.Duck.Text.." "..g.Card.Count.Text)
++    assert(g.Card.Size.X.Offset<=size[1]-16,"card is wider than the screen")
++    local y=if size[1]>=600 then size[2]*.45-56 else size[2]-34-112 assert(y>=0,"card off screen")
++    go(150) assert(not g.Enabled,"card never leaves")
++    -- Two at once take turns. The same duck again is not news.
++    p:SetAttribute("Album","11111000") go(3) local one=g.Card.Duck.Text go(150) local two=g.Card.Duck.Text assert(one=="Sprout" and two=="Plum","queue "..one.." "..two) go(160) assert(not g.Enabled)
++    p:SetAttribute("Album","11111000") go(10) assert(not g.Enabled,"announced twice")
++    local look=make("ScreenGui") look.Name="Lookout" look.Enabled=true look.DisplayOrder=5 look.Parent=p.PlayerGui
++    p:SetAttribute("GoldAlbum","10000000") go(20) assert(not g.Enabled,"covered a warning")
++    look.DisplayOrder=3 go(3) assert(g.Enabled and g.Card.Duck.Text=="Golden Sunny","golden find lost after the warning")
++    look.DisplayOrder=5 go(2) assert(not g.Enabled,"stayed over a warning") look.DisplayOrder=3 go(30)
++    p:SetAttribute("Album","11111111") go(500) assert(g.Card.Count.Text=="You found every kind!",g.Card.Count.Text)
++    p.Character:Destroy()
++end
++print("PASS first finds: one reveal per kind, right counts, old saves quiet, steps aside for warnings")
