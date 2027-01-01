@@ -12,11 +12,11 @@ a=argparse.ArgumentParser(); a.add_argument('scene'); a.add_argument('--seed',de
 api=root/'build'/'api.json'; api.parent.mkdir(exist_ok=True)
 if not api.exists():
     urllib.request.urlretrieve('https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json',api)
-driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else a.scene)+".luau")
+driver=here/(("sequential_portals" if a.scene in ("multiworld_portal_network","portal_prefetch_integration") else a.scene)+".luau")
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke UIPadding UISizeConstraint ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke UIPadding UISizeConstraint UIListLayout UIGridLayout UIAspectRatioConstraint ContextActionService ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
 out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
 for n in need:
     props,ev,fn={}, [], []
@@ -56,7 +56,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
+if a.scene in ('harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -84,17 +84,19 @@ if a.scene in ('camera_sign','beacon_lifecycle'):
 # coordinate assumption only here, never in shipped source. Actual moved
 # catalog, physical route, hatching and artwork are checked unmodified by
 # main_spawn_hub and egg_map_art with the generated real static geometry.
-if a.scene in ('eggs','pet_inventory','expedition','two_players'):
+if a.scene in ('eggs','pet_inventory','expedition','two_players','first_trail'):
     out.append("""local a,b,n
 a,n=SRC.PetCatalog:gsub("Vector3%.new%(106,9,%-182%)","Vector3.new(8,9,8)");assert(n==1)
 b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
 SRC.PetCatalog=b""")
 out.append(open(here/'mock.luau').read())
+if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
-if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards'):
+if a.scene in ('seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
 sys.exit(subprocess.run(['luau',str(root/'build'/'sim.luau')]).returncode)

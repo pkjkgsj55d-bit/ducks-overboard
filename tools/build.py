@@ -26,7 +26,7 @@ def main():
             x,y,z,*rot=p['CFrame']
             top=y+sum(abs(a*b) for a,b in zip(rot[3:6],p['Size']))/2
             assert min(abs(top-1.6),abs(top-6))<.01, (x,top,z)
-    assert len(solids)==45     # 39 physical decks (six ferry), six seabeds
+    assert len(solids)==47     # 39 physical decks (six ferry), six seabeds
     assert sum(abs(p['CFrame'][1]+sum(abs(a*b) for a,b in zip(p['CFrame'][6:9],p['Size']))/2-1.6)<.01 for p in solids)==6
     Path('Harbor.project.json').write_text(json.dumps({'name':'Harbor','tree':harbor},separators=(',',':'))+'\n')
     print(f'Harbor verified • {len(objs)} parts, {len(solids)-6} walkable, 6 seabeds',flush=True)

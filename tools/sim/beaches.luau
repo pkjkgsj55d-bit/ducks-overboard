@@ -17,6 +17,43 @@ stay(0,0,1) for _,at in ipairs({{47,47},{-47,47},{-50,-44},{66,66}}) do stay(at[
 for i,lane in ipairs(C.Lanes) do
  stay(lane.x*92,lane.z*92,1) check(#root:GetChildren()==1 and root:GetChildren()[1].Name==lane.name.."Beach","wrong beach for "..lane.name)
  local m=root:GetChildren()[1] local flowers=m:FindFirstChild("Flowers") local all=solid(m)
+ if lane.name=="Lilac" then
+  local function box(q)
+   local lo,hi=Vector3.new(math.huge,math.huge,math.huge),Vector3.new(-math.huge,-math.huge,-math.huge)
+   local radial=0
+   for _,a in ipairs({-1,1}) do for _,b in ipairs({-1,1}) do for _,c in ipairs({-1,1}) do
+    local p=(q.CFrame*CFrame.new(a*q.Size.X/2,b*q.Size.Y/2,c*q.Size.Z/2)).Position
+    radial=math.max(radial,math.sqrt(p.X^2+(p.Z-94)^2))
+    lo=Vector3.new(math.min(lo.X,p.X),math.min(lo.Y,p.Y),math.min(lo.Z,p.Z));hi=Vector3.new(math.max(hi.X,p.X),math.max(hi.Y,p.Y),math.max(hi.Z,p.Z))
+   end end end
+   return {lo=lo,hi=hi,radial=radial}
+  end
+  local function distance(a,b)
+   local dx=math.max(a.lo.X-b.hi.X,b.lo.X-a.hi.X,0);local dz=math.max(a.lo.Z-b.hi.Z,b.lo.Z-a.hi.Z,0)
+   return math.sqrt(dx*dx+dz*dz)
+  end
+  local function overlap(a,b) return a.lo.X<b.hi.X and a.hi.X>b.lo.X and a.lo.Y<b.hi.Y and a.hi.Y>b.lo.Y and a.lo.Z<b.hi.Z and a.hi.Z>b.lo.Z end
+  local features,static={},{}
+  local minX,maxRad,nearest,gap=math.huge,0,math.huge,math.huge
+  for _,q in ipairs(all) do if not q:IsDescendantOf(flowers) then
+   table.insert(features,box(q));minX=math.min(minX,features[#features].lo.X);maxRad=math.max(maxRad,features[#features].radial)
+  end end
+  local support=groups.Lilac:FindFirstChild("Beach_085")
+  check(support and support.Size.Y==34 and support.Position.Z==94 and support.Position.Y+support.Size.X/2==6,"actual Y6 beach support")
+  check(#features==16 and minX>6.95 and maxRad<17,"original easel composition, visual corridor or dry support")
+  for _,q in ipairs(solid(groups.Lilac)) do local b=box(q);if b.hi.Y>6.35 and b.lo.Y<10 and b.lo.Z<114 and b.hi.Z>76 then table.insert(static,b) end end
+  for _,a in ipairs(features) do for _,b in ipairs(static) do check(not overlap(a,b),"easel static collision");gap=math.min(gap,distance(a,b)) end end
+  for _=1,240 do
+   r.CFrame=CFrame.new(lane.x*92,9,lane.z*92);step(1/30)
+   for _,q in ipairs(all) do
+    local pos=q.Position
+    for _,site in ipairs(C.Spots) do nearest=math.min(nearest,math.sqrt((site.x-pos.X)^2+(site.z-pos.Z)^2)) end
+    if q:IsDescendantOf(flowers) then local b=box(q);for _,a in ipairs(features) do check(not overlap(a,b),"easel flower collision");gap=math.min(gap,distance(a,b)) end end
+   end
+  end
+  check(#static>0 and gap>.5 and nearest>5,"dynamic old site buffer and authored art clearance")
+  print("EASEL PROOF",#features,minX,maxRad,nearest,gap)
+ end
  local before={} for _,x in ipairs(all) do before[x]=x.Position
   check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way")
   local on,along,side=C.locate(x.Position.X,x.Position.Z) check(on==i and math.sqrt((along-94)^2+side^2)<17 and x.Position.Y>5.9,lane.name.." part off the sand "..along.." "..side) check(side>5,"blocks the path "..side)

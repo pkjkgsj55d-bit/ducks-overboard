@@ -317,15 +317,28 @@ check(Transit.zone(A.p)=="starter" and A.h.JumpPower==82,"earned starter stage r
 -- no prestige, no test-granted currency. Spend 15 while lifetime qualifies stage2.
 getFerry(B)
 local function lifetime(b) return petState[b.p.Name].lifetimeCreditedDucks end
+-- Shared-clock changes can legitimately alter B's earlier starter banks.
+-- A six-duck loop from 39 overshoots 41; never relax the exact spend test.
+-- Fill in complete six-duck trips only while that cannot overshoot, then use
+-- genuine single north pickups, each with an ordinary physical bank receipt.
 for _=1,8 do
-    if lifetime(B)>=40 then break end
+    if lifetime(B)>35 then break end
     wait(12);fullTrip(B)
 end
--- Extra giant scenario changes shared clock and thus calm route pickup timing.
--- Earn one more actual north pickup if the threshold was reached at exactly 40.
-if lifetime(B)==40 then
+for _=1,6 do
+    if lifetime(B)>=41 then break end
+    local life,cash,physical,token,previousXP=lifetime(B),credits(B),saved(B),tokens(B),score(B)
+    local found,home=eventCount(B,"Found"),eventCount(B,"Home")
+    local wave,splash,soak=eventCount(B,"Wave"),eventCount(B,"Splash"),eventCount(B,"Soak")
+    check((B.p:GetAttribute("Flock") or "")=="","exact top-up starts empty")
     wait(12);walk(B,0,322);local q=O.Spots[1];walk(B,q.x,q.z)
+    check(B.p:GetAttribute("OuterTaken"):sub(1,1)=="2" and eventCount(B,"Found")==found+1,"single actual north pickup")
+    check(lifetime(B)==life and credits(B)==cash and saved(B)==physical and tokens(B)==token,"pickup alone never pays")
     walk(B,0,322);walk(B,0,380);walk(B,0,420)
+    check((B.p:GetAttribute("Flock") or "")=="" and eventCount(B,"Home")==home+1,"one actual top-up bank")
+    check(lifetime(B)==life+1 and credits(B)==cash+1 and saved(B)==physical+1 and tokens(B)==token+8 and score(B)>previousXP,"exact one physical/credit/lifetime bank")
+    check(eventCount(B,"Wave")==wave and eventCount(B,"Splash")==splash and eventCount(B,"Soak")==soak,"safe north top-up no losses")
+    print("ACTUAL EXACT TOP-UP",life,"->",lifetime(B))
 end
 local before=lifetime(B);local beforeWallet=credits(B)
 check(before==41 and beforeWallet==41,"exact physical lifetime and wallet 41")

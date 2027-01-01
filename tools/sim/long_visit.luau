@@ -6,7 +6,7 @@ local harbor=Instance.new("Model") harbor.Name="Harbor" harbor.Parent=workspace 
 for _,h in HARBOR do if not groups[h[1]] then local g=Instance.new("Model") g.Name=h[1] g.Parent=harbor groups[h[1]]=g end end
 local function arrive() for _,h in HARBOR do
  local p=Instance.new(h[3]) p.Name=h[2] p.Size=Vector3.new(unpack(h[4])) p.CFrame=CFrame.fromMatrix(Vector3.new(h[5][1],h[5][2],h[5][3]),Vector3.new(h[5][4],h[5][7],h[5][10]),Vector3.new(h[5][5],h[5][8],h[5][11]),Vector3.new(h[5][6],h[5][9],h[5][12]))
- p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.Parent=groups[h[1]] end end
+ p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.CanCollide=h[10] p.CanQuery=h[11] p.CanTouch=h[12] p.Anchored=h[13] p.Parent=groups[h[1]] end end
 arrive()
 if not shared:FindFirstChild("SkyLanterns") then local h=make("Folder") h.Name="SkyLanterns" h.Parent=shared data[h].mod="SkyLanterns" end
 runScript("WorldEventsServer",{})

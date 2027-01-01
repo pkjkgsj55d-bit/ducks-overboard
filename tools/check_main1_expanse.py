@@ -24,7 +24,7 @@ def main():
     supports=solid(rows)
     assert len(supports)==12
     vista=solid(parts(w['GrandRescueCoast']))
-    assert len(vista)==1 and vista[0][1]['$properties']['Size']==[500,1,36]
+    assert sorted(p[1]['$properties']['Size'] for p in vista)==[[8,1,16],[18,1,16],[500,1,36]]
     cells=[(-200,-100),(-300,58),(-100,-100),(-180,58),(100,-100),(180,58),(200,-100),(300,58)]
     for i,(x,z) in enumerate(cells,1):
         k,o=next((k,o) for k,o in supports if k.startswith('RescueCell%dWalkable_'%i))

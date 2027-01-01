@@ -16,6 +16,11 @@ O.FallY=69
 local function finite(n)
     return type(n)=="number" and n==n and math.abs(n)<1e9
 end
+-- Workspace:GetServerTimeNow is absolute Unix seconds, not server uptime.
+-- Keep coordinate validation narrow; only time needs the epoch-sized domain.
+local function finiteTime(t)
+    return type(t)=="number" and t==t and math.abs(t)<1e12
+end
 local function distance(x,z,a,b)
     return math.sqrt((x-a)^2+(z-b)^2)
 end
@@ -28,14 +33,14 @@ function O.canEnter(ready,physicalCarried,x,y,z)
     return ((x-p.x)^2+(y-p.y)^2+(z-p.z)^2)<=p.radius^2+1e-6
 end
 function O.new(runId,t)
-    assert(validId(runId) and finite(t),"invalid run")
+    assert(validId(runId) and finiteTime(t),"invalid run")
     local run={id=runId,checkpoint=1,phase="running"}
     O.reposition(run,t)
     return run
 end
 -- Only called after a server-directed teleport to current checkpoint.
 function O.reposition(run,t)
-    assert(finite(t))
+    assert(finiteTime(t))
     local pad=O.Pads[run.checkpoint]
     run.lastX,run.lastY,run.lastZ=pad.x,pad.y,pad.z
     run.lastTime,run.lastGround,run.stageTime=t,t,t
@@ -49,7 +54,7 @@ local function contact(stage,x,feetY,z)
 end
 function O.sample(run,t,x,feetY,z,groundedStage)
     if run.phase~="running" then return "done" end
-    if not (finite(t) and finite(x) and finite(feetY) and finite(z)) or t<run.lastTime then return "reset" end
+    if not (finiteTime(t) and finite(x) and finite(feetY) and finite(z)) or t<run.lastTime then return "reset" end
     if feetY<O.FallY or feetY>93 or x<710 or x>805 or math.abs(z)>17 then return "reset" end
     local dt=math.min(t-run.lastTime,1)
     -- Bounded burst budget accommodates replicated samples; sustained movement

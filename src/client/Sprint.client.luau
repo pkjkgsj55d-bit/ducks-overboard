@@ -56,10 +56,21 @@ local stamina=S.new()
 local toggled,sent,locked,holding=false,false,false,false
 local stillFor,view,zoomed,speed=0,70,false,11
 local function lastInput() return Input:GetLastInputType() end
+local function menuOpen()
+    return player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
+        or player:GetAttribute("LocalFastTravelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
+end
+local function mouseInput()
+    local kind=lastInput()
+    return kind==Enum.UserInputType.Keyboard or kind==Enum.UserInputType.MouseMovement
+        or kind==Enum.UserInputType.MouseButton1 or kind==Enum.UserInputType.MouseButton2 or kind==Enum.UserInputType.MouseButton3
+        or kind==Enum.UserInputType.MouseWheel
+end
+local function rightDragging() return Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end
 local function busy()
     local camera=workspace.CurrentCamera
     return Menu.MenuIsOpen or Input:GetFocusedTextBox()~=nil
-        or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
+        or menuOpen()
         or (camera~=nil and camera.CameraType~=Enum.CameraType.Custom)
 end
 -- Armed for a few seconds, so tapping RUN before moving works.
@@ -88,13 +99,15 @@ local function parts()
     if human and root and human.Health>0 then return human,root end
     return nil,nil
 end
-local function letGo(human)
+local function letGo(human,preserveMouse)
     if not holding then return end
     holding=false
     dot.Visible=false
     player:SetAttribute("ShiftLock",false)
-    Input.MouseBehavior=Enum.MouseBehavior.Default
-    Input.MouseIconEnabled=true
+    if not preserveMouse then
+        Input.MouseBehavior=Enum.MouseBehavior.Default
+        Input.MouseIconEnabled=true
+    end
     if human then
         human.AutoRotate=true
     end
@@ -103,7 +116,19 @@ end
 Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function()
     local human,root=parts()
     local camera=workspace.CurrentCamera
-    if not locked or not human or not camera or busy() then letGo(human) return end
+    local menu=menuOpen()
+    local custom=camera~=nil and camera.CameraType==Enum.CameraType.Custom
+    if not locked or not human or not camera or busy() then
+        -- Release our own pose once; a default camera can reassert its lock
+        -- on later frames. While a real mouse menu is open, free the cursor
+        -- without stealing right-drag, controller/touch or cinematic input.
+        letGo(human,menu and rightDragging())
+        if menu and custom and mouseInput() and not rightDragging() then
+            if Input.MouseBehavior~=Enum.MouseBehavior.Default then Input.MouseBehavior=Enum.MouseBehavior.Default end
+            if not Input.MouseIconEnabled then Input.MouseIconEnabled=true end
+        end
+        return
+    end
     holding=true
     Input.MouseBehavior=Enum.MouseBehavior.LockCenter
     Input.MouseIconEnabled=false
@@ -113,6 +138,11 @@ Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function
     local look=camera.CFrame.LookVector
     local flat=Vector3.new(look.X,0,look.Z)
     if flat.Magnitude>.05 then root.CFrame=CFrame.lookAt(root.Position,root.Position+flat) end
+end)
+script.Destroying:Connect(function()
+    Run:UnbindFromRenderStep("DuckShiftLock")
+    local human=parts()
+    letGo(human,rightDragging())
 end)
 Run.Heartbeat:Connect(function(dt)
     local human,root=parts()

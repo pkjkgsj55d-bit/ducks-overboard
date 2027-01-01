@@ -348,12 +348,18 @@ def main_hub(root):
     part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
 
 
+CORNERS=[(41,18),(-46,8)] # mirrored in RescueCellLayout.Corners
 def near_vista(root):
     """A real 500-wide shoreline promenade only 10 studs from the spawn,
     connecting four genuine pickup banks rather than an empty distant island.
     Iconic art is noncolliding and does not fill the original Poppy channel."""
     g=group(root,'GrandRescueCoast')
     part(g,'VistaWalkable',(0,5.5,-164),(500,1,36),BEAM,solid=True,alpha=1)
+    # Inside corners beside the two coasts: people cut across here with ducks in tow.
+    for x,w in CORNERS:
+        part(g,'CornerWalkable',(x,5.5,-139),(w,1,16),BEAM,solid=True,alpha=1)
+        part(g,'CornerFoundation',(x,5.19,-139),(w,.60,16),'9B603E',material='Wood')
+        part(g,'CornerDeck',(x,6.231,-139),(w,.07,16),'E8C28A',material='WoodPlanks')
     part(g,'VistaFoundation',(0,5.19,-164),(500,.60,36),'9B603E',material='Wood')
     part(g,'VistaDeck',(0,6.237,-164),(500,.07,36),'E8C28A',material='WoodPlanks')
     # Visually broad cross promenade and forward access from the Grand Plaza.
@@ -520,7 +526,7 @@ def rescue_expanse(root):
     shore=group(root,'ExpanseShallows')
     for side in (-1,1):
         part(shore,'ExpanseSeabed',(side*227,1.1,0),(276,1,240),SAND,solid=True,alpha=1)
-        part(shore,'VistaSeabed',(side*150,1.1,-130),(240,1,100),SAND,solid=True,alpha=1)
+        part(shore,'VistaSeabed',(side*150,1.1,-140),(240,1,120),SAND,solid=True,alpha=1)
 
 
 def ferry_bypass(root):

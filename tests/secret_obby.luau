@@ -115,4 +115,28 @@ test("100 independent repeat runs complete without a reward cooldown; each recei
     end
     eq(credit,35000)
 end)
+test("native-scale epoch validates only time; monotone checkpoint and replay rules remain",function()
+    local t=1.8e9
+    local run=O.new("real-clock",t)
+    eq(run.lastTime,t);eq(run.stageTime,t);eq(run.lastGround,t)
+    local result
+    t,result=cross(run,t,1,2)
+    eq(result,"checkpoint")
+    local p=O.Pads[2]
+    eq(O.sample(run,t-.01,p.x,p.y,p.z,2),"reset")
+    eq(O.sample(run,t+.01,1e9,p.y,p.z,2),"reset")
+    eq(O.sample(run,t+.01,p.x,0/0,p.z,2),"reset")
+    eq(O.sample(run,math.huge,p.x,p.y,p.z,2),"reset")
+    eq(O.sample(run,0/0,p.x,p.y,p.z,2),"reset")
+    eq(O.sample(run,1e12,p.x,p.y,p.z,2),"reset")
+    assert(not pcall(O.new,"invalid-time",math.huge))
+    assert(not pcall(O.new,"invalid-time",1e12))
+    assert(not pcall(O.reposition,run,0/0))
+    assert(not O.canEnter(true,0,1e9,p.y,p.z))
+    eq(run.checkpoint,2)
+    t+=.1;O.reposition(run,t);eq(run.stageTime,t)
+    for i=2,#O.Pads-1 do t,result=cross(run,t,i,i+1) end
+    eq(result,"complete")
+    eq(O.sample(run,t+.01,O.Pads[#O.Pads].x,O.Pads[#O.Pads].y,O.Pads[#O.Pads].z,#O.Pads),"done")
+end)
 print("Secret obby groups passed:",groups)

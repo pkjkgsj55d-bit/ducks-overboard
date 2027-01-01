@@ -9,6 +9,9 @@ local S={}
 local sessions={}
 local binding=nil
 local visits={}
+-- Optional best-effort streaming work is never a transit authority input.
+local streamInFlight={}
+local StreamTimeout=.20 -- positive and shorter than the unchanged .25s lead
 local travelAuthorizer=nil
 local required={"ready","inspect","acceptPosition","prepare","commit","recover"}
 local function now() return os.clock() end
@@ -114,6 +117,32 @@ end
 function S.leave(pl)
     sessions[pl]=nil
     visits[pl]=nil
+    streamInFlight[pl]=nil
+end
+local function prefetch(pl,pending,receipt)
+    -- No new remote or client destination. Only an already prepared receipt
+    -- can launch this transient server request; no persistent replication focus.
+    if workspace.StreamingEnabled~=true or streamInFlight[pl] then return end
+    local character=pl.Character
+    if not character or not character.Parent or not pl.Parent then return end
+    local token={}
+    streamInFlight[pl]=token
+    local launched=pcall(task.spawn,function()
+        -- The scheduled worker might start after a reset/expiry/departure.
+        -- Its completion is never read by the movement or commit path.
+        if streamInFlight[pl]==token and sessions[pl]==pending and pl.Parent
+            and pl.Character==character and character.Parent
+            and workspace.StreamingEnabled==true and T.inTransit(pending,now()) then
+            local arrival=receipt.arrival
+            pcall(function()
+                pl:RequestStreamAroundAsync(Vector3.new(arrival.x,M.Floor,arrival.z),StreamTimeout)
+            end)
+        end
+        -- At most one actual in-flight API call per player, even if an engine
+        -- request returns late. Never clear a successor's token after leave.
+        if streamInFlight[pl]==token then streamInFlight[pl]=nil end
+    end)
+    if not launched and streamInFlight[pl]==token then streamInFlight[pl]=nil end
 end
 -- Both actual portal and accessibility prompt use the same private receipt;
 -- fast travel has an additional bound server-only entitlement check.
@@ -129,7 +158,10 @@ local function execute(pl,before,pending,receipt,moveTo,lead)
     -- Bounded lead lets the client display aperture loading before commit.
     -- This is NOT a render-completion proof; the client separately checks
     -- replicated zone/arrival/support plus actual streaming witness.
-    if receipt.walkthrough and lead then task.wait(T.PortalLeadSeconds) end
+    if receipt.walkthrough and lead then
+        prefetch(pl,pending,receipt)
+        task.wait(T.PortalLeadSeconds)
+    end
     if sessions[pl]~=pending or not pl.Parent then return false,"STALE_RECEIPT" end
     if not T.inTransit(pending,now()) or not S.ready() then
         S.reset(pl,"transit_timeout",moveTo)
