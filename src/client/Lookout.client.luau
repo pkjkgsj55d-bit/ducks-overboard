@@ -861,11 +861,14 @@ local function render()
             title,tip="1/3   Find a duckling","Follow arrows to a duckling"
         elseif step=="bank" and count>0 and total==0 then
             title,tip="2/3   Bring it home","Lead your flock into the bank ring"
-        elseif step=="egg" and count==0 and player:GetAttribute("HasPet")==false then
+        elseif player:GetAttribute("HasPet")==false and (step=="egg" and count==0
+            or trail and count>0 and total>0 and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost) then
+            -- Carrying another duck hides the FirstTrail arrow objective by design,
+            -- but does not invalidate an already affordable hatch.
             local egg=FirstEgg.position
             local near=(v-egg).Magnitude<=(Catalog.EggDistance or 18)
             title="3/3   Hatch your first pet"
-            tip=if near then "Companions → Eggs → "..FirstEgg.name else "Follow arrows to the Egg Market"
+            tip=if near then "Companions → Eggs → "..FirstEgg.name elseif count>0 then "Head to the Egg Market" else "Follow arrows to the Egg Market"
         end
     end
     if danger then
