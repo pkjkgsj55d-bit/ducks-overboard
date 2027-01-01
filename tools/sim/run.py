@@ -56,7 +56,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('camera_deck_guard','expedition_style','harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','edge_hop_recovery','dry_jump_recovery','dry_jump_guards','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
+if a.scene in ('storage_fence','camera_deck_guard','expedition_style','harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','edge_hop_recovery','dry_jump_recovery','dry_jump_guards','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -93,7 +93,13 @@ out.append(open(here/'mock.luau').read())
 if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
-if a.scene in ('expedition_style','seam_edge_authority','edge_hop_recovery','dry_jump_recovery','dry_jump_guards','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
+# A published server with saving switched on. STORE is an in-memory stand-in; no live data store is touched.
+if a.scene=='storage_fence':
+    out.append('''local n SRC.Config,n=SRC.Config:gsub("SaveEnabled%s*=%s*false","SaveEnabled=true") assert(n==1)
+game.GameId=123 methods.IsStudio=function() return false end
+STORE={} function methods.GetDataStore() return {GetAsync=function(_,k) return STORE[k] end,UpdateAsync=function(_,k,f) STORE[k]=f(STORE[k]) return STORE[k] end} end
+local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId=1 return p,r,h end''')
+if a.scene in ('storage_fence','expedition_style','seam_edge_authority','edge_hop_recovery','dry_jump_recovery','dry_jump_guards','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
