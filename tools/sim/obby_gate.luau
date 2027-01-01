@@ -29,6 +29,27 @@ local course=workspace:FindFirstChild("SecretTideSteps")
 local prompt
 for _,x in course:GetDescendants() do if x:IsA("ProximityPrompt") and x.ActionText=="Investigate" then prompt=x end end
 check(prompt,"no entrance prompt")
+local signs=0
+for _,d in ipairs(course:GetDescendants()) do
+    if d:IsA("BillboardGui") then
+        signs+=1
+        local stepId=d.Parent:GetAttribute("ObbyStep")
+        check(type(stepId)=="number" and d.MaxDistance==42 and not d.AlwaysOnTop,"actual obby step sign visibility")
+        local box=d:FindFirstChildOfClass("Frame")
+        check(box:FindFirstChildOfClass("UIStroke").Thickness==2,"actual obby sign rim")
+        local words={}
+        for _,w in ipairs(box:GetChildren()) do
+            if w:IsA("TextLabel") then
+                check(w.Font==Enum.Font.FredokaOne and w.TextStrokeTransparency==.12,"actual obby plaque typography")
+                words[w.Text]=w
+            end
+        end
+        local heading=if stepId==1 then "HIDDEN TIDE STEPS" elseif stepId==#O.Pads then "FINISH" else ("CHECKPOINT %d/%d"):format(stepId-1,#O.Pads-2)
+        local detail=if stepId==1 then "Jump across the relic bridge" elseif stepId==#O.Pads then "Land here to return" else "Fall? Retry from here"
+        check(words[heading] and words[heading].TextSize==16 and words[detail] and words[detail].TextSize==13,"actual exact step text and sizes")
+    end
+end
+check(signs==#O.Pads,"one actual sign per authored step")
 
 local bots={}
 local function join(name)

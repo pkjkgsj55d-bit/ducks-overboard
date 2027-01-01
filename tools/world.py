@@ -86,8 +86,11 @@ def plaque(g, label, p, a, tint, width):
         '$properties':{'Face':'Front','CanvasSize':[int(width*60),172],
                        'LightInfluence':0,'MaxDistance':145},
         'Word':{'$className':'TextLabel','$properties':{
-            'Size':{'UDim2':[[1,0],[1,0]]},'TextScaled':True,'Font':'GothamBold',
-            'Text':label,'TextColor3':color(WHITE),'BackgroundTransparency':1}}}
+            'Size':{'UDim2':[[1,0],[1,0]]},'TextScaled':True,'Font':'FredokaOne',
+            'Text':label,'TextColor3':color(WHITE),'BackgroundTransparency':1,
+            # CameraReadability dims DROP OFF text but not independent stroke.
+            # Its native invisible stroke is deliberately preserved.
+            **({} if label=='DROP OFF' else {'TextStrokeColor3':color('291B24'),'TextStrokeTransparency':.12})}}}
 
 
 def home(root):

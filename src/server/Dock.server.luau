@@ -111,9 +111,9 @@ local function rankTag(player,p)
         word.Size=UDim2.fromScale(1,1)
         word.BackgroundTransparency=1
         word.TextScaled=true
-        word.Font=Enum.Font.GothamBold
-        word.TextStrokeTransparency=.35
-        word.TextStrokeColor3=Color3.fromHex("10334B")
+        word.Font=Enum.Font.FredokaOne
+        word.TextStrokeTransparency=.12
+        word.TextStrokeColor3=Color3.fromHex("291B24")
         word.Parent=tag
         tag.Parent=head
     end

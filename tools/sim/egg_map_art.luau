@@ -16,6 +16,17 @@ for _,egg in ipairs(p.Eggs) do
  assert(#model:GetChildren()==33,"old 32 geometry parts plus adornment folder")
  assert(model:FindFirstChild("Stone plinth") and model:FindFirstChild("Shell inlay"))
  assert(shell:FindFirstChildOfClass("PointLight") and shell:FindFirstChildOfClass("BillboardGui"))
+ local bill=assert(shell:FindFirstChild("Egg plaque"))
+ local card=bill:FindFirstChildOfClass("Frame")
+ assert(bill.MaxDistance==28 and not bill.AlwaysOnTop and card:FindFirstChildOfClass("UIStroke").Thickness==2,"actual original egg plaque range/rim")
+ local words={}
+ for _,d in ipairs(card:GetChildren()) do
+  if d:IsA("TextLabel") then
+   words[d.Text]=d
+   assert(d.Font==Enum.Font.FredokaOne and d.TextStrokeTransparency==.12 and d.BackgroundTransparency==1,"actual egg plaque typography")
+  end
+ end
+ assert(words[egg.name:upper()].TextSize==15 and words[egg.cost.." RESCUE TOKENS"].TextSize==12,"actual original egg price/name/size")
  local count,wedges=0,0
  for _,ornament in ipairs(art:GetChildren()) do
   assert(ornament:IsA("BasePart") and ornament.Anchored and not ornament.CanCollide and not ornament.CanTouch and not ornament.CanQuery and not ornament.CastShadow)

@@ -558,9 +558,9 @@ function Pet.install(roster,sync,sharedCrew)
    local bill=Instance.new("BillboardGui"); bill.Name="Egg plaque"; bill.Size=UDim2.fromOffset(174,52); bill.StudsOffset=Vector3.new(0,3.15,0); bill.AlwaysOnTop=false; bill.MaxDistance=28; bill.Parent=shell
    local card=Instance.new("Frame"); card.Size=UDim2.fromScale(1,1); card.BackgroundColor3=dark; card.BackgroundTransparency=.12; card.Parent=bill
    local corner=Instance.new("UICorner"); corner.CornerRadius=UDim.new(0,7); corner.Parent=card
-   local rim=Instance.new("UIStroke"); rim.Color=metal; rim.Thickness=1; rim.Transparency=.2; rim.Parent=card
-   local label=Instance.new("TextLabel"); label.Size=UDim2.new(1,-8,0,26); label.Position=UDim2.fromOffset(4,2); label.BackgroundTransparency=1; label.Font=Enum.Font.GothamBold; label.TextSize=15; label.TextColor3=Color3.fromRGB(255,247,226); label.Text=egg.name:upper(); label.Parent=card
-   local price=Instance.new("TextLabel"); price.Size=UDim2.new(1,-8,0,18); price.Position=UDim2.fromOffset(4,28); price.BackgroundTransparency=1; price.Font=Enum.Font.GothamMedium; price.TextSize=12; price.TextColor3=accent; price.Text=egg.cost.." RESCUE TOKENS"; price.Parent=card
+   local rim=Instance.new("UIStroke"); rim.Color=metal; rim.Thickness=2; rim.Transparency=.2; rim.Parent=card
+   local label=Instance.new("TextLabel"); label.Size=UDim2.new(1,-8,0,26); label.Position=UDim2.fromOffset(4,2); label.BackgroundTransparency=1; label.Font=Enum.Font.FredokaOne; label.TextStrokeColor3=Color3.fromHex("291B24"); label.TextStrokeTransparency=.12; label.TextSize=15; label.TextColor3=Color3.fromRGB(255,247,226); label.Text=egg.name:upper(); label.Parent=card
+   local price=Instance.new("TextLabel"); price.Size=UDim2.new(1,-8,0,18); price.Position=UDim2.fromOffset(4,28); price.BackgroundTransparency=1; price.Font=Enum.Font.FredokaOne; price.TextStrokeColor3=Color3.fromHex("291B24"); price.TextStrokeTransparency=.12; price.TextSize=12; price.TextColor3=accent; price.Text=egg.cost.." RESCUE TOKENS"; price.Parent=card
  end
 
  Net.PetAction.OnServerEvent:Connect(function(pl,action,arg,mode)

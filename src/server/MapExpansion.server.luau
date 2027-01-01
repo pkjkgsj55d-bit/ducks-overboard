@@ -50,11 +50,11 @@ local function sign(parent,x,y,z,title,subtitle,tint,range)
     local box=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromHex("142B42"),
         BorderSizePixel=0,BackgroundTransparency=.1})
     make(box,"UICorner",{CornerRadius=UDim.new(0,10)})
-    make(box,"UIStroke",{Color=Color3.fromHex(tint),Thickness=1})
+    make(box,"UIStroke",{Color=Color3.fromHex(tint),Thickness=2})
     make(box,"TextLabel",{Position=UDim2.fromOffset(5,4),Size=UDim2.new(1,-10,0,30),BackgroundTransparency=1,
-        Font=Enum.Font.GothamBold,TextColor3=Color3.fromHex(tint),Text=title,TextScaled=true})
+        Font=Enum.Font.FredokaOne,TextStrokeColor3=Color3.fromHex("291B24"),TextStrokeTransparency=.12,TextColor3=Color3.fromHex(tint),Text=title,TextScaled=true})
     make(box,"TextLabel",{Name="GateStatus",Position=UDim2.fromOffset(6,34),Size=UDim2.new(1,-12,0,25),BackgroundTransparency=1,
-        Font=Enum.Font.Gotham,TextColor3=Color3.fromHex("E8F3FF"),Text=subtitle,TextScaled=true})
+        Font=Enum.Font.FredokaOne,TextStrokeColor3=Color3.fromHex("291B24"),TextStrokeTransparency=.12,TextColor3=Color3.fromHex("E8F3FF"),Text=subtitle,TextScaled=true})
 end
 local palettes={
     harbor={land="F1D2A0",inner="C7E49B",water="6DE7D6",trim="FFCC55",rock="AABAA0"},
