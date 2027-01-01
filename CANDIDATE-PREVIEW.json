@@ -1,20 +1,20 @@
 {
   "status": "test-only",
-  "provenance": "Original full Harbor simulator UI theme on the independently verified first-rescue and Egg Market draft. No canonical or live release.",
-  "source_branch": "draft/harbor-simulator-ui-complete",
-  "source_sha": "aa93ac07fdf8d712bf11a819d23832b30bf4d96d",
-  "source_tree": "b1042fcc25882683e5461d3541407ae4f4bb6b45",
-  "source_parent": "9e682ecc26203ee14224f3bcc2a8f65c312ec990",
+  "provenance": "Scoped UI navigation repairs on full owner-requested Harbor Simulator UI and 170-case audited parent; no canonical/live release.",
+  "source_branch": "draft/harbor-ui-navigation-repairs",
+  "source_sha": "5c60df81067b5b678f829dae66325efcf69d6f3e",
+  "source_tree": "250e152f3de2da92d052fe16abd669a0deafed94",
+  "source_parent": "aa207f379a2ef1f278bc702f16605b1b6fd1d7cb",
   "main_sha": "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-  "previous_candidate": "df4f52f773c7b025c9da378c4a87733d81b36684",
-  "filename": "DucksOverboard-Harbor-Simulator-UI-test-candidate.rbxl",
-  "sha256": "62f1c56ffd369b4e3042e794e72a0c622a92476243b641b43e27b0910955b29f",
-  "bytes": 2947157,
-  "practice_features": "Original bright outlined native UI, collectible navigation and earned currency rail; existing companion/egg, journal, upgrade, travel, expedition/wardrobe and route certificates; initial/portal loading, contextual weather and activity cards, consistent authored world labels. Existing gameplay authority, prices, rewards, unlocks and geometry retained.",
+  "previous_candidate": "d567b1d6be071179f86007d6c7c099f714c30a86",
+  "filename": "DucksOverboard-Harbor-UI-Navigation-Repairs-test-candidate.rbxl",
+  "sha256": "d03658b6c95fdc00d59f25ab47ef1e13c09ddfa09ba94918991b8ae38db4365f",
+  "bytes": 2947410,
+  "practice_features": "Pets mouse/P/L1 opens real eggs/collection after Shop/Voyage; correct panel titles; hatch heading clearance with 44px controls; affordable first-egg guidance remains while carrying extra ducks. All previous theme and gameplay preserved.",
   "validation": {
-    "independent": "Exact full checker, 31 actual source scenarios, additional no duplicate/direct text gradients and exact normalized authored geometry checks, deterministic two build hashes matched. Source branch draft PR115.",
-    "native": "Native Studio visual, readability, input hit testing, FPS and actual streaming remain pending; StreamingEnabled remains false. No paid or live services were invoked."
+    "independent": "Full checker and 17 combined actual simulator scenes passed; two original failures reproduced and new tests pass. Deterministic double build hash. Parent exact build had 170-case audit.",
+    "native": "Parent UI exact hash confirmed native startup/pickup/bank/leap; new repair candidate still requires exact native input, reveal, visual/mobile/FPS testing. StreamingEnabled unchanged false."
   },
-  "exclusions": "Test-only local Roblox place; no production release, main merge, live saves or paid actions. Existing LATEST-PREVIEW and prior/teammate artifacts unchanged.",
-  "date_utc": "2027-01-01T11:13:37Z"
+  "exclusions": "No production release, main merge, paid/live saves, reward policy or geometry changes; prior LATEST-PREVIEW and alternate artifacts preserved.",
+  "date_utc": "2027-01-01T14:03:07Z"
 }
