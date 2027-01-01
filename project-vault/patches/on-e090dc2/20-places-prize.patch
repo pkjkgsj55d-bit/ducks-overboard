@@ -1,0 +1,310 @@
+diff --git a/src/client/AreaTitles.client.luau b/src/client/AreaTitles.client.luau
+index a60a8f8..cdf9fe1 100644
+--- a/src/client/AreaTitles.client.luau
++++ b/src/client/AreaTitles.client.luau
+@@ -1,4 +1,5 @@
+ -- A big friendly name when you walk into a place, and how many places of this world you have found on this visit.
++-- The server decides what is found (PlaceFinds.server.luau) and pays for a whole world; this only shows it.
+ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Run=game:GetService("RunService")
+@@ -31,26 +32,40 @@ end
+ local name=line("Place",0,.64,58)
+ local more=line("Found",.66,.34,22)
+ more.TextColor3=hex("FFFDF1")
+-local found,total={},{} -- by place and by world, for this visit only
++local shown={} -- finds already announced
+ local last={} -- when each name last showed
+ local here,since,began=nil,0,-99
++local pings={}
++local function hush()
++    for _,s in ipairs(pings) do s:Destroy() end
++    table.clear(pings)
++end
+ local function hide()
+     began=-99
++    hush()
+     if gui.Enabled then gui.Enabled=false end
+ end
+ local function chime()
++    hush()
+     if player:GetAttribute("SoundOff")==true then return end
+     for i,pitch in ipairs({1,1.5}) do
+         local s=Instance.new("Sound")
+         s.SoundId,s.Volume,s.PlaybackSpeed="rbxasset://sounds/electronicpingshort.wav",.14,pitch*.75
+         s.Parent=gui
+-        task.delay((i-1)*.12,function() if s.Parent then s:Play() end end)
+-        task.delay(2,function() s:Destroy() end)
++        table.insert(pings,s)
++        task.delay((i-1)*.12,function() if s.Parent and gui.Enabled and player:GetAttribute("SoundOff")~=true then s:Play() end end)
+     end
+ end
+ local function busy()
+     return Rail.blocked(player,pg) or (player:GetAttribute("DashLeg") or 0)>0 or player:GetAttribute("Storage")=="Loading"
+ end
++local function book(zone)
++    local n,ids,paid=0,{},false
++    for z,id in string.gmatch(player:GetAttribute("Places") or "","([^:;]+):([^;]+)") do
++        if z==zone then if id=="paid" then paid=true else ids[id]=true n+=1 end end
++    end
++    return n,ids,paid
++end
+ local due=0
+ local beat=Run.Heartbeat:Connect(function()
+     local t=workspace:GetServerTimeNow()
+@@ -76,23 +91,27 @@ local beat=Run.Heartbeat:Connect(function()
+     if not at then here=nil return end
+     if here~=at.id then here,since=at.id,t return end
+     if t-since<Stay then return end
+-    local new=not found[at.id]
++    local n,ids,paid=book(zone)
++    if not ids[at.id] and t-since<Stay+1.5 then return end -- the server is about to confirm it
++    local key=zone..":"..at.id
++    local new=ids[at.id]==true and not shown[key]
+     if not new and t-(last[at.id] or -999)<Again then last[at.id]=t return end
+     if gui.Enabled and not new then return end
+-    last[at.id]=t
+-    if new then found[at.id]=true total[zone]=(total[zone] or 0)+1 end
+     local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+-    if w<100 or h<100 then return end
++    if w<100 or h<100 then return end -- nothing counts as shown until it can be seen
++    last[at.id]=t
++    if new then shown[key]=true end
+     local spot=Places.layout(w,h)
+     box.Position,box.Size=UDim2.fromOffset(spot.x,spot.y),UDim2.fromOffset(spot.width,spot.height)
+     name.Text,name.TextColor3=at.name,hex(at.tint)
+     local all=Places.count(C,M,zone)
+-    local n=total[zone] or 0
+     more.Text=if not new then Places.world(M,zone) elseif n>=all then "You found every place in "..Places.world(M,zone).."!"
+-        else "New place!  "..n.." of "..all.." in "..Places.world(M,zone)
++        elseif paid then "New place!  "..n.." of "..all.." in "..Places.world(M,zone)
++        else "New place!  "..n.." of "..all..".  Find them all for "..Places.Prize.." tokens!"
+     more.Visible=(player:GetAttribute("Saved") or 0)>0 -- the very first minutes already have enough to read
+     began=t
+     gui.Enabled=true
+     if new then chime() end
+ end)
+-script.Destroying:Connect(function() beat:Disconnect() gui:Destroy() end)
++local mute=player:GetAttributeChangedSignal("SoundOff"):Connect(function() if player:GetAttribute("SoundOff")==true then hush() end end)
++script.Destroying:Connect(function() beat:Disconnect() mute:Disconnect() hush() gui:Destroy() end)
+diff --git a/src/server/PlaceFinds.server.luau b/src/server/PlaceFinds.server.luau
+new file mode 100644
+index 0000000..a64721d
+--- /dev/null
++++ b/src/server/PlaceFinds.server.luau
+@@ -0,0 +1,47 @@
++-- Remembers, for this visit, the named places a player really stood in, and pays once per world for finding them all.
++-- Only fresh accepted dry-deck evidence counts, never a position or a claim from the client.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local C=require(Rep.Shared.Config)
++local M=require(Rep.Shared.MapExpansionPolicy)
++local P=require(Rep.Shared.Places)
++local Rewards=require(script.Parent.Rewards)
++local Evidence=require(script.Parent.AcceptedMovementEvidence)
++local books={}
++local last=0
++local function publish(player,s)
++    local t={}
++    for zone in pairs(s.worlds) do
++        if Rewards.earned(player,P.source(zone))>0 then table.insert(t,zone..":paid") end
++        for id in pairs(s.worlds[zone].found) do table.insert(t,zone..":"..id) end
++    end
++    table.sort(t)
++    local text=table.concat(t,";")
++    if player:GetAttribute("Places")~=text then player:SetAttribute("Places",text) end
++end
++Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t-last<.25 then return end
++    last=t
++    for _,player in ipairs(Players:GetPlayers()) do
++        if Rewards.earned(player,P.source("starter"))==nil then continue end
++        local s=books[player]
++        if not s then s={worlds={}} books[player]=s end
++        local m=if player:GetAttribute("SecretObbyActive")==true then nil else Evidence.read(player)
++        if not(m and m.supported and m.supportKind=="deck" and m.characterIdentity==player.Character) then continue end
++        local at=P.at(C,M,m.zone,m.x,m.z)
++        if not at then continue end
++        local w=s.worlds[m.zone]
++        if not w then w={found={},count=0} s.worlds[m.zone]=w end
++        local new=not w.found[at.id]
++        if new then w.found[at.id]=true w.count+=1 end
++        -- A grant that failed is tried again while the player is in any of the world's places.
++        local paid=false
++        if w.count>=P.count(C,M,m.zone) and Rewards.earned(player,P.source(m.zone))==0 then
++            paid=Rewards.discover(player,P.source(m.zone),"every place in "..P.world(M,m.zone))
++        end
++        if new or paid then publish(player,s) end
++    end
++end)
++Players.PlayerRemoving:Connect(function(player) books[player]=nil end)
+diff --git a/src/server/Rewards.luau b/src/server/Rewards.luau
+index 5af6aad..3c67955 100644
+--- a/src/server/Rewards.luau
++++ b/src/server/Rewards.luau
+@@ -17,7 +17,7 @@ function R.race(player,name,seconds,why)
+     return award(player,"game:dash",math.max(1,math.floor(seconds*1000+.5)),why)
+ end
+ function R.discover(player,source,why)
+-    if type(source)~="string" or (string.sub(source,1,7)~="secret:" and string.sub(source,1,8)~="secrets:" and string.sub(source,1,5)~="rare:") then return false end
++    if type(source)~="string" or (string.sub(source,1,7)~="secret:" and string.sub(source,1,8)~="secrets:" and string.sub(source,1,5)~="rare:" and string.sub(source,1,7)~="places:") then return false end
+     return award(player,source,1,why)
+ end
+ return table.freeze(R)
+diff --git a/src/shared/GameRewards.luau b/src/shared/GameRewards.luau
+index 1a9af7d..61051b0 100644
+--- a/src/shared/GameRewards.luau
++++ b/src/shared/GameRewards.luau
+@@ -3,6 +3,7 @@
+ local scriptRef=getfenv().script
+ local S=if scriptRef then require(scriptRef.Parent.Secrets) else require("./Secrets")
+ local Rare=if scriptRef then require(scriptRef.Parent.RareDucks) else require("./RareDucks")
++local Places=if scriptRef then require(scriptRef.Parent.Places) else require("./Places")
+ local G={PerLevel=3,FirstRace=10,FasterRace=3,RaceStep=1000,Most=36,MaxRaceMillis=150000}
+ local levels=table.freeze({["game:echo"]=true,["game:glade"]=true})
+ local race="game:dash"
+@@ -24,6 +25,8 @@ sources["secrets:all"]={amount=S.AllBonus,needs=all,proof=first}
+ local flock={}
+ for i in ipairs(Rare.List) do sources[Rare.source(i)]={amount=Rare.Each}; table.insert(flock,Rare.source(i)) end
+ sources["rare:all"]={amount=Rare.AllBonus,needs=flock}
++-- Every named place of a world, found on one visit: once per world.
++for zone in pairs(S.Zones) do sources[Places.source(zone)]={amount=Places.Prize} end
+ local function whole(n,min,max)
+     return type(n)=="number" and n>=min and n<=max and n%1==0
+ end
+diff --git a/src/shared/Places.luau b/src/shared/Places.luau
+index 73b0fd9..a24fe01 100644
+--- a/src/shared/Places.luau
++++ b/src/shared/Places.luau
+@@ -1,6 +1,7 @@
+ -- The names of the places players walk through, for the big title on arrival. Pure rules, no Roblox objects.
+ -- Every name is the one already on that place's signs or in its rescue route.
+-local P={}
++local P={Prize=15} -- pet tokens, once per world, for finding every place in it
++function P.source(zone) return "places:"..zone end
+ local hub={spawn={"The Duck Plaza","FFD847"},eggs={"Pet Egg Market","FF9CC8"},portals={"World Travel","B9A2FF"},vista={"Grand Rescue Coast","7FE3DC"}}
+ local tints={harbor="FFD847",coral="FF9C8A",market="FFC56B",mangrove="9BE08A",moon="B9C8FF",storm="9DB4FF",ember="FFB070",aurora="B5A2FF"}
+ -- C: Config, M: MapExpansionPolicy. Returns {id=,name=,tint=} or nil between places (bridges, water).
+diff --git a/tests/game_rewards.luau b/tests/game_rewards.luau
+index 885d2a8..c9b6087 100644
+--- a/tests/game_rewards.luau
++++ b/tests/game_rewards.luau
+@@ -91,6 +91,12 @@ for i in ipairs(Rare.List) do
+ end
+ d=award(d,"rare:all",1,Rare.AllBonus) d=award(rehydrate(d),"rare:all",1,0)
+ assert(not G.valid("rare:"..#Rare.List+1,1) and not G.valid("rare:1",2))
++-- Every place of a world: once per world, for good.
++local Places=require("../src/shared/Places")
++for zone in pairs(S.Zones) do
++    d=award(d,Places.source(zone),1,Places.Prize) d=award(rehydrate(d),Places.source(zone),1,0)
++end
++assert(not G.valid("places:nowhere",1) and not G.valid("places:starter",2))
+ for _,bad in ipairs({{source="arbitrary",value=1},{source="game:dash",value=0},{source="game:dash",value=10.5},{source="secret:1",value=2},{source="game:echo",value=1,amount=1000}}) do
+     bad.id="malformed";bad.time=1;bad.kind="reward";assert(not pcall(K.apply,d,40,bad))
+ end
+diff --git a/tools/sim/area_titles.luau b/tools/sim/area_titles.luau
+index d103f6e..2520fa3 100644
+--- a/tools/sim/area_titles.luau
++++ b/tools/sim/area_titles.luau
+@@ -8,9 +8,11 @@ local pings=0 local build=Instance.new Instance.new=function(k) local o=build(k)
+ local script=runScript("AreaTitles",{player=p})
+ local gui=p.PlayerGui.AreaTitles setSize(gui,1366,768)
+ local name,more=gui.Title.Place,gui.Title.Found
+-local function at(x,z,s,y) for _=1,math.ceil(s*30) do r.CFrame=CFrame.new(x,y or 9,z) step(1/30) end end
++local book,have={},{} local lag=0
++local function server() local zone=p:GetAttribute("MapZone") local w=r.Position.Y>=C.Floor and P.at(C,M,zone,r.Position.X,r.Position.Z) if w and not have[zone..":"..w.id] then have[zone..":"..w.id]=true table.insert(book,zone..":"..w.id) end p:SetAttribute("Places",table.concat(book,";")) end
++local function at(x,z,s,y) for _=1,math.ceil(s*30) do r.CFrame=CFrame.new(x,y or 9,z) server() step(1/30) end end
+ at(0,-192,.3) check(not gui.Enabled,"shows at once, even for someone passing through") at(0,-192,.5)
+-check(gui.Enabled and name.Text=="The Duck Plaza" and more.Text=="New place!  1 of 17 in Duck Harbor","first place: "..tostring(name.Text).." / "..tostring(more.Text))
++check(gui.Enabled and name.Text=="The Duck Plaza" and more.Text=="New place!  1 of 17.  Find them all for 15 tokens!","first place: "..tostring(name.Text).." / "..tostring(more.Text))
+ check(not more.Visible,"a newcomer gets the count too") p:SetAttribute("Saved",3) at(0,-192,1) check(pings==2,"no chime "..pings) at(0,-192,3) check(not gui.Enabled,"never leaves") at(0,-192,120) check(not gui.Enabled,"comes back while standing still")
+ -- Running across: no flicker on borders, nothing for a place crossed in a blink.
+ for i=1,40 do at(0,-140+(i%2)*-2,.1) end check(not gui.Enabled,"flickers on a border")
+@@ -25,7 +27,16 @@ at(70,0,.8) check(gui.Enabled and name.Text=="Honey Pier","no title after the wa
+ -- Everything found, and another world has its own count.
+ local seen={} for x=-340,340,10 do for z=-240,110,10 do local w=P.at(C,M,"starter",x,z) if w and not seen[w.id] then seen[w.id]=true at(x,z,1) end end end
+ at(0,-192,.1) check(more.Text=="You found every place in Duck Harbor!","the last place: "..more.Text)
+-p:SetAttribute("MapZone","outer") at(0,420,.9) check(gui.Enabled and name.Text=="Harbor Exchange" and more.Text:find("1 of 13 in Outer Harbor",1,true),"other world: "..more.Text)
++p:SetAttribute("MapZone","outer") at(0,420,.9) check(gui.Enabled and name.Text=="Harbor Exchange" and more.Text:find("1 of 13.  Find them all",1,true),"other world: "..more.Text)
+ at(0,420,4) p:SetAttribute("SoundOff",true) pings=0 p:SetAttribute("LowFX",true) local isl=M.Zones.outer.islands[2] at(isl.x,isl.z,1) check(gui.Enabled and pings==0 and gui.Title.UIScale.Scale==1,"muted, still title")
++p:SetAttribute("SoundOff",false) p:SetAttribute("LowFX",false)
++-- A chime stops with its title; a screen with no size yet uses nothing up.
++local function sounds() local k=0 for _,o in ipairs(gui:GetChildren()) do if o.ClassName=="Sound" then k+=1 end end return k end
++local i3,i4,i5=M.Zones.outer.islands[3],M.Zones.outer.islands[4],M.Zones.outer.islands[5]
++at(isl.x,isl.z,4) have["outer:"..i3.id]=nil
++local function until_on(i) for _=1,60 do if gui.Enabled then return end at(i.x,i.z,1/30) end end
++pings=0 until_on(i3) at(i3.x,i3.z,1/40) check(gui.Enabled and pings==1 and sounds()==2,"chime start "..pings) p:SetAttribute("SoundOff",true) at(i3.x,i3.z,.5) check(pings==1 and sounds()==0,"muted mid-chime still rings") p:SetAttribute("SoundOff",false) at(i3.x,i3.z,4)
++pings=0 until_on(i4) at(i4.x,i4.z,1/40) p:SetAttribute("LocalPetPanelOpen",true) at(i4.x,i4.z,.5) check(pings==1 and sounds()==0 and not gui.Enabled,"a menu mid-chime") p:SetAttribute("LocalPetPanelOpen",false) at(isl.x,isl.z,1)
++setSize(gui,0,0) at(i5.x,i5.z,2) check(not gui.Enabled,"shows without a screen") setSize(gui,1366,768) at(i5.x,i5.z,.3) check(gui.Enabled and more.Text:find("New place!",1,true),"a title nobody saw was used up")
+ script.Destroying:Fire() check(not p.PlayerGui:FindFirstChild("AreaTitles"),"left behind")
+ print("PASS area titles")
+diff --git a/tools/sim/place_finds.luau b/tools/sim/place_finds.luau
+new file mode 100644
+index 0000000..64fdc77
+--- /dev/null
++++ b/tools/sim/place_finds.luau
+@@ -0,0 +1,32 @@
++-- The real server script: only accepted dry deck counts, each world pays once, and a failed payment is tried again.
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++parent.Rewards={__mod="Rewards",Parent=parent}
++local k SRC.PlaceFinds,k=SRC.PlaceFinds:gsub("Evidence%.read%(player%)","(PLACE_READ or Evidence.read)(player)") assert(k==1)
++serve("PlaceFinds")
++local A,B=once("PlaceA"),once("PlaceB")
++raw[A.h].p.MaxHealth=100 raw[B.h].p.MaxHealth=100
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(1.5)
++local C,M,P=require("./Config"),require("./MapExpansionPolicy"),require("./Places")
++local Pet=server.cache.PetService
++local function tokens(b) return petState[b.p.Name].tokens end
++local function n(b) local k=0 for _ in string.gmatch(b.p:GetAttribute("Places") or "",":") do k+=1 end return k end
++wait(1) check(n(A)==1 and (A.p:GetAttribute("Places")):find("starter:",1,true),"the real start was not found: "..tostring(A.p:GetAttribute("Places")))
++-- From here the accepted evidence is placed by hand, so every place can be visited; the rest stays real.
++local pose
++local base=tokens(A) local spots={}
++for x=-340,340,4 do for z=-240,110,4 do local w=P.at(C,M,"starter",x,z) if w and not spots[w.id] then spots[w.id]={x,z} end end end
++local list={} for id,s in pairs(spots) do table.insert(list,s) end check(#list==17,"17 places, got "..#list)
++local function stand(x,z,kind,who) pose={supported=kind~="air",supportKind=kind or "deck",characterIdentity=who or A.p.Character,zone="starter",x=x,z=z} wait(.35) end
++PLACE_READ=function(pl) return if pl==A.p then pose else nil end
++local had=n(A)
++for _,s in ipairs(list) do stand(s[1],s[2],"water") stand(s[1],s[2],"air") stand(s[1],s[2],"deck",B.p.Character) end check(n(A)==had,"water, air or another body counts")
++A.p:SetAttribute("SecretObbyActive",true) for _,s in ipairs(list) do stand(s[1],s[2]) end check(n(A)==had,"the secret course counts") A.p:SetAttribute("SecretObbyActive",false)
++local real=Pet.reward Pet.reward=function() return false end
++for _,s in ipairs(list) do stand(s[1],s[2]) end check(n(A)==17 and tokens(A)==base,"finds "..n(A).." tokens "..tokens(A)-base)
++Pet.reward=real wait(.4)
++check(tokens(A)==base+15 and A.p:GetAttribute("Places"):find("starter:paid",1,true),"not paid after the retry: "..tokens(A)-base)
++for _,s in ipairs(list) do stand(s[1],s[2]) end check(tokens(A)==base+15,"paid twice")
++check(n(B)<=1 and Pet.earned(B.p,"places:starter")==0,"another player shares the finds")
++check(not server.cache.Rewards.discover(A.p,"places:nowhere","x"),"unknown world")
++print("PASS place finds")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index d16930f..eed8278 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -49,6 +49,7 @@ script_aliases = {
+     "FireflyGlade.client.luau": "FireflyGladeClient",
+     "SkyLanterns.client.luau": "SkyLanternsClient",
+     "Secrets.server.luau": "SecretsServer",
++    "PlaceFinds.server.luau": "PlaceFinds",
+     "Secrets.client.luau": "SecretsClient",
+     "RareDucks.server.luau": "RareDucksServer",
+     "RareDucks.client.luau": "RareDucksClient",
+@@ -61,7 +62,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -98,7 +99,7 @@ out.append(open(here/'mock.luau').read())
+ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
