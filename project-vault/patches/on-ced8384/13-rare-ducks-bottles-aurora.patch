@@ -1,0 +1,1201 @@
+diff --git a/src/client/AuroraSky.client.luau b/src/client/AuroraSky.client.luau
+index 7728c63..6763fb9 100644
+--- a/src/client/AuroraSky.client.luau
++++ b/src/client/AuroraSky.client.luau
+@@ -11,11 +11,11 @@ local sin,cos,pi=math.sin,math.cos,math.pi
+ -- from, to: compass angles in turns of pi around the arrival point, 0 is straight north. They start just above the horizon,
+ -- because the camera behind a player only shows about twenty degrees of sky.
+ local curtains={
+-    {from=-.72,to=.3,far=540,low=42,tall=150,count=22,a="5CFFC0",b="8A7BFF"},
+-    {from=.24,to=1.24,far=590,low=52,tall=165,count=22,a="59F2D0",b="C07BFF"},
++    {from=-.72,to=.3,far=540,low=42,tall=150,count=22,a="17F0A0",b="6B4DFF"},
++    {from=.24,to=1.24,far=590,low=52,tall=165,count=22,a="1FE8C8",b="B04DFF"},
+ }
+ -- Each ribbon is three bands high and fades as it rises: share of the height, transparency, color mix.
+-local bands={{.2,.5,0},{.32,.68,.45},{.48,.84,1}}
++local bands={{.2,.3,0},{.32,.5,.45},{.48,.72,1}}
+ -- Glowing see-through panels, because beams this far away did not show up in Studio.
+ local sky=nil
+ local strips={}
+@@ -31,35 +31,36 @@ local function build()
+     sky=Instance.new("Folder")
+     sky.Name="Aurora sky"
+     for c,k in ipairs(curtains) do
+-        -- Panels share their edges, so a curtain is one unbroken ribbon.
+-        local wide=pi*(k.to-k.from)*k.far/k.count*1.01
++        -- Panels share their edges exactly, so a curtain is one unbroken ribbon without seams. Only height and glow change.
++        local function edge(i)
++            local u=i/k.count
++            local a=pi*(k.from+(k.to-k.from)*u)
++            local far=k.far+34*sin(u*11+c*2.1)
++            return center.x+sin(a)*far,center.z-cos(a)*far
++        end
+         for i=1,k.count do
+-            local strip={k=k,i=i,phase=c*2.1,panels={}}
++            local x0,z0=edge(i-1)
++            local x1,z1=edge(i)
++            local strip={i=i,low=k.low,count=k.count,phase=c*2.1,panels={},x=(x0+x1)/2,z=(z0+z1)/2,
++                face=CFrame.Angles(0,math.atan2(z0-z1,x1-x0),0)}
+             for _,band in ipairs(bands) do
+                 local p=panel("Curtain",hex(k.a):Lerp(hex(k.b),band[3]),band[2])
+-                p.Size=V(wide,k.tall*band[1],1)
+-                table.insert(strip.panels,p)
++                p.Size=V(math.sqrt((x1-x0)^2+(z1-z0)^2),k.tall*band[1],1)
++                table.insert(strip.panels,{part=p,clear=band[2]})
+             end
+             table.insert(strips,strip)
+         end
+     end
+ end
+-local function edge(k,i,phase,t)
+-    local u=i/k.count
+-    local a=pi*(k.from+(k.to-k.from)*u)
+-    local far=k.far+34*sin(u*11+t*.11+phase)
+-    return center.x+sin(a)*far,center.z-cos(a)*far
+-end
+ local function drift(t)
+     for _,s in ipairs(strips) do
+-        local k=s.k
+-        local x0,z0=edge(k,s.i-1,s.phase,t)
+-        local x1,z1=edge(k,s.i,s.phase,t)
+-        local y=k.low+22*sin(s.i/k.count*6-t*.09+s.phase)
+-        local face=CFrame.Angles(0,math.atan2(z0-z1,x1-x0),0)
++        local y=s.low+22*sin(s.i/s.count*6-t*.09+s.phase)
++        -- Brighter folds wander along the ribbon.
++        local glow=.5+.5*sin(s.i*.8-t*.5+s.phase)
+         for _,p in ipairs(s.panels) do
+-            local tall=p.Size.Y
+-            p.CFrame=CFrame.new((x0+x1)/2,y+tall/2,(z0+z1)/2)*face
++            local tall=p.part.Size.Y
++            p.part.CFrame=CFrame.new(s.x,y+tall/2,s.z)*s.face
++            p.part.Transparency=math.min(.9,p.clear+.14*(1-glow))
+             y+=tall
+         end
+     end
+diff --git a/src/client/Comfort.client.luau b/src/client/Comfort.client.luau
+index 88342ba..16fb7b7 100644
+--- a/src/client/Comfort.client.luau
++++ b/src/client/Comfort.client.luau
+@@ -3,6 +3,7 @@
+ local Players=game:GetService("Players")
+ local Lighting=game:GetService("Lighting")
+ local Run=game:GetService("RunService")
++local Input=game:GetService("UserInputService")
+ local Watch=require(game:GetService("ReplicatedStorage").Shared.FrameWatch)
+ local player=Players.LocalPlayer
+ -- What Light effects switches off in the picture itself. These cost the most on a weak graphics card.
+@@ -38,8 +39,12 @@ if decided then return end
+ task.wait(8) -- Let the harbor load and settle first.
+ if decided then return end
+ local state=Watch.new()
++-- A game window in the background is slowed down on purpose. That says nothing about the device.
++local front=true
++Input.WindowFocusReleased:Connect(function() front=false end)
++Input.WindowFocused:Connect(function() front=true state=Watch.new() end)
+ connection=Run.RenderStepped:Connect(function(dt)
+-    if not Watch.add(state,dt) then return end
++    if not front or not Watch.add(state,dt) then return end
+     connection:Disconnect()
+     connection=nil
+     mine=true
+diff --git a/src/client/GiantDucks.client.luau b/src/client/GiantDucks.client.luau
+index d6eea3e..0d172a8 100644
+--- a/src/client/GiantDucks.client.luau
++++ b/src/client/GiantDucks.client.luau
+@@ -96,8 +96,8 @@ local function look()
+     local from=M.arrival(id)
+     local spot=V(g.x,2.6,g.z)
+     home=CFrame.lookAt(spot,V(2*g.x-from.x,2.6,2*g.z-from.z)) -- its front is +Z, so look away to face the arrival
++    rigs[id].model.Parent=workspace -- first: bulk moves only reach parts that are in the world
+     place(rigs[id],g,home,workspace:GetServerTimeNow(),player:GetAttribute("LowFX")==true)
+-    rigs[id].model.Parent=workspace
+ end
+ player:GetAttributeChangedSignal("MapZone"):Connect(look)
+ look()
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index 3a06610..bfd497c 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -43,7 +43,9 @@ function H.journal(w,h,chatCompact)
+     local collectionY=lightY+lightH+8
+     local tilesY=collectionY+28
+     local goldY=tilesY+math.ceil(8/cols)*65
+-    local hatTitleY=goldY+27
++    local rareTitleY=goldY+27
++    local rareY=rareTitleY+28
++    local hatTitleY=rareY+math.ceil(10/cols)*65+4 -- ten rare ducks
+     local hatsY=hatTitleY+28
+     local settingsY=hatsY+math.ceil(6/hats)*54+12
+     local settingW=math.floor((content-8)/2)
+@@ -51,7 +53,7 @@ function H.journal(w,h,chatCompact)
+     local rulesY=saveY+42
+     return {width=width,height=height,scale=scale,content=content,pad=pad,cols=cols,hatCols=hats,
+         cellW=cell,hatW=hatW,orderH=orderH,orderY=orderY,lightY=lightY,lightH=lightH,collectionY=collectionY,tilesY=tilesY,
+-        goldY=goldY,hatTitleY=hatTitleY,hatsY=hatsY,settingsY=settingsY,settingW=settingW,
++        goldY=goldY,rareTitleY=rareTitleY,rareY=rareY,hatTitleY=hatTitleY,hatsY=hatsY,settingsY=settingsY,settingW=settingW,
+         saveY=saveY,rulesY=rulesY,canvasH=rulesY+175}
+ end
+ -- Chat configuration rectangles, in CoreUISafeInsets coordinates. Include
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index e652db4..fe41d00 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -14,6 +14,7 @@ local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
+ local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
+ local FirstEgg=Catalog.Eggs[1]
+ local Mission=require(Rep.Shared:WaitForChild("Mission"))
++local Rare=require(Rep.Shared:WaitForChild("RareDucks"))
+ local Layout=require(script.Parent:WaitForChild("HudLayout"))
+ local Net=Rep:WaitForChild("Dock")
+ local feedback=Net:WaitForChild("Feedback")
+@@ -269,6 +270,18 @@ for i,b in ipairs(C.Birds) do
+     icons[i]={body,txt(tile,4,31,86,23,"?",12,cream),head,beak,eye,trim,tile}
+ end
+ local goldLabel=txt(page,16,298,400,24,"Gold border = golden duckling rescued",12,gold,true,Enum.Font.GothamMedium)
++-- Rare ducks: each lives in one world and keeps moving. The tile says where it was last seen until you meet it.
++local rareLabel=txt(page,16,318,400,24,"",12,mint,true,Enum.Font.GothamBold)
++local rareTiles={}
++for i in ipairs(Rare.List) do
++    local tile=box(page,20,344,94,58,hex("0E2639"),9)
++    grad(tile,hex("284A5F"),hex("0B2233"),100)
++    local trim=stroke(tile,hex("668A9B"),.7)
++    local name=txt(tile,4,6,86,24,"?",12,cream,false,Enum.Font.GothamBlack)
++    local place=txt(tile,4,28,86,26,"",10,mutedText,false,Enum.Font.GothamMedium)
++    name.TextScaled,place.TextWrapped=false,true
++    rareTiles[i]={tile=tile,trim=trim,name=name,place=place}
++end
+ local hatLabel=txt(page,16,318,350,24,"DUCK HATS  /  rescue milestones",12,mint,true,Enum.Font.GothamBold)
+ local styles={}
+ for i in ipairs(C.Hats) do
+@@ -490,6 +503,12 @@ refreshJournal=function(force)
+         icon[2].Position=U(4,31); icon[2].Size=U(j.cellW-8,23)
+     end
+     goldLabel.Position=U(j.pad,j.goldY); goldLabel.Size=U(j.content,24)
++    rareLabel.Position=U(j.pad,j.rareTitleY); rareLabel.Size=U(j.content,24)
++    for i,r in ipairs(rareTiles) do
++        r.tile.Position=U(j.pad+(i-1)%j.cols*(j.cellW+8),j.rareY+math.floor((i-1)/j.cols)*65)
++        r.tile.Size=U(j.cellW,58)
++        r.name.Size=U(j.cellW-8,22); r.place.Size=U(j.cellW-8,28)
++    end
+     hatLabel.Position=U(j.pad,j.hatTitleY); hatLabel.Size=U(j.content,25)
+     for i,b in ipairs(styles) do
+         b.Position=U(j.pad+(i-1)%j.hatCols*(j.hatW+8),j.hatsY+math.floor((i-1)/j.hatCols)*54)
+@@ -676,6 +695,17 @@ local function refreshBook(total)
+         icons[i][6].Thickness=if isGolden then 2.5 else 1
+         icons[i][6].Transparency=if isGolden then .06 elseif got then .25 else .7
+     end
++    local met=player:GetAttribute("RareDucks") or ""
++    rareLabel.Text="RARE DUCKS  /  "..select(2,met:gsub("1","")).." of "..#Rare.List.." met"
++    for i,r in ipairs(rareTiles) do
++        local d=Rare.List[i]
++        local got=met:sub(i,i)=="1"
++        r.name.Text=if got then d.name else "?"
++        r.name.TextColor3=if got then hex(d.color):Lerp(cream,.35) else cream
++        r.place.Text=if got then Rare.Worlds[d.zone] elseif d.zone==(player:GetAttribute("MapZone") or "starter") then "Near "..Rare.area(i,workspace:GetServerTimeNow()) else Rare.Worlds[d.zone]
++        r.trim.Color=if got then hex(d.color) else hex("668A9B")
++        r.trim.Transparency=if got then .1 else .7
++    end
+     for i,b in ipairs(styles) do
+         local open=total>=Unlocks[i]
+         b.BackgroundColor3=if player:GetAttribute("Trim")==i then gold elseif open then cream else hex("294557")
+diff --git a/src/client/PetStands.client.luau b/src/client/PetStands.client.luau
+index 77ab6ce..aabde87 100644
+--- a/src/client/PetStands.client.luau
++++ b/src/client/PetStands.client.luau
+@@ -23,14 +23,16 @@ end
+ local function stand(i)
+     local s=stands[i]
+     if s then return s end
+-    local at=G.Spots[i]
++    -- Stand 0 is your own.
++    local at=if i==0 then G.Mine else G.Spots[i]
++    local wide=if i==0 then G.Mine.wide else 1
+     local model=Instance.new("Folder")
+     model.Name="Stand"
+-    disc(model,"Step","FFF1D6",7.4,.5,G.Floor+.25,at)
+-    disc(model,"Drum","5CC9C4",6.2,.6,G.Floor+.8,at)
+-    local top=disc(model,"Top","FFD36A",6.5,.2,G.Floor+G.Height-.1,at)
++    disc(model,"Step","FFF1D6",7.4*wide,.5,G.Floor+.25,at)
++    disc(model,"Drum","5CC9C4",6.2*wide,.6,G.Floor+.8,at)
++    local top=disc(model,"Top","FFD36A",6.5*wide,.2,G.Floor+G.Height-.1,at)
+     local board=Instance.new("BillboardGui")
+-    board.Name,board.Size,board.StudsOffset,board.MaxDistance="Plate",UDim2.fromOffset(170,40),V(0,8.6,0),75
++    board.Name,board.Size,board.StudsOffset,board.MaxDistance="Plate",UDim2.fromOffset(170,40),V(0,if i==0 then 9 else 6.6,0),90
+     board.Parent=top
+     local text=Instance.new("TextLabel")
+     text.Name,text.Size,text.BackgroundTransparency="Who",UDim2.fromScale(1,1),1
+@@ -50,19 +52,22 @@ local function refresh()
+     local byId,ids={},{}
+     for _,plr in ipairs(Players:GetPlayers()) do byId[plr.UserId]=plr; table.insert(ids,plr.UserId) end
+     local used=0
+-    for _,id in ipairs(G.order(player.UserId,ids)) do
++    local order=G.order(player.UserId,ids)
++    table.insert(order,1,player.UserId)
++    for _,id in ipairs(order) do
+         local plr=byId[id]
+         local desc=plr and Visuals.primary(plr)
+         local info=desc and Catalog.Pets[desc.species]
+         if plr and (info or plr==player) then
+-            used+=1
+-            local s=stand(used)
+-            local words=if info then G.label(plr.DisplayName,info.name,desc.tier,plr==player) else "Your pet stands here\nEquip one to show it"
++            local own=plr==player
++            if not own then used+=1 end
++            local s=stand(if own then 0 else used)
++            local words=if info then G.label(plr.DisplayName,info.name,desc.tier,own) else "Your pet stands here\nEquip one to show it"
+             if s.text.Text~=words then s.text.Text=words end
+             local key=info and id..":"..desc.species
+             if s.key~=key or (s.pet and not s.pet.sculpted and Visuals.sculptReady(desc.species)) then
+                 clear(s)
+-                if info then s.pet=Visuals.statue(desc.species,G.Scale,s.home,s.model) end
++                if info then s.pet=Visuals.statue(desc.species,if own then G.Mine.scale else G.Scale,s.home,s.model) end
+                 s.key=key
+             end
+             if s.model.Parent~=root then s.model.Parent=root end
+@@ -87,5 +92,5 @@ Run.Heartbeat:Connect(function(dt)
+     if draw<1/20 then return end
+     draw=0
+     local t=os.clock()
+-    for i,s in ipairs(stands) do if s.pet and s.model.Parent==root then s.pet.stand(t+i*1.7) end end
++    for i,s in pairs(stands) do if s.pet and s.model.Parent==root then s.pet.stand(t+i*1.7) end end
+ end)
+diff --git a/src/client/PetVisuals.luau b/src/client/PetVisuals.luau
+index 168566f..766cff2 100644
+--- a/src/client/PetVisuals.luau
++++ b/src/client/PetVisuals.luau
+@@ -747,8 +747,8 @@ function visuals.statue(id,scale,home,parent)
+             part.CFrame=home*C(cf.Position*scale-V(0,lift,0))*cf.Rotation
+         end
+     end
+-    stand(0)
+     pet.model.Parent=parent
++    stand(0)
+     return {stand=stand,sculpted=drawn,parts=#list,destroy=function() pet.model:Destroy() end}
+ end
+ -- True once a better looking sculpt than the quick native one is ready.
+diff --git a/src/client/PierDash.client.luau b/src/client/PierDash.client.luau
+index 2d229f0..82c1466 100644
+--- a/src/client/PierDash.client.luau
++++ b/src/client/PierDash.client.luau
+@@ -126,12 +126,14 @@ local function ring(pitch)
+ end
+ local function leg() return player:GetAttribute("DashLeg") or 0 end
+ local shownLeg,overUntil=0,0
++local stepOff=false -- finished, and still standing on the disc
+ local function changed()
+     local now=leg()
+     if now>shownLeg then ring(if now==1 then 1.2 else .8+now*.12) end
+     if now==0 and shownLeg>0 then
+         if (player:GetAttribute("DashPlace") or 0)>0 then
+             overUntil=workspace:GetServerTimeNow()+5
++            stepOff=true
+             ring(1.6)
+         else overUntil=0 end
+     end
+@@ -157,7 +159,9 @@ local function signWords(t)
+         write(detail,if count==1 then "1 racer. Friends can hop on!" else count.." racers ready")
+     else
+         write(title,"Pier Dash")
+-        write(detail,if record>0 then "Best here: "..P.clock(record).." by "..board:GetAttribute("RecordName") else "Stand here to race all four piers")
++        local root=stepOff and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++        if stepOff and not (root and P.onPad(root.Position.X,root.Position.Z)) then stepOff=false end
++        write(detail,if stepOff then "Step off and back on to race again" elseif record>0 then "Best here: "..P.clock(record).." by "..board:GetAttribute("RecordName") else "Stand here to race all four piers")
+     end
+ end
+ Run.RenderStepped:Connect(function(dt)
+diff --git a/src/client/RareDucks.client.luau b/src/client/RareDucks.client.luau
+new file mode 100644
+index 0000000..db11aa1
+--- /dev/null
++++ b/src/client/RareDucks.client.luau
+@@ -0,0 +1,249 @@
++-- The rare ducks themselves: drawn only when you are close, waddling in a small circle, calling softly so you can find them by ear.
++-- Looks only. The server decides who has met whom.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local Tween=game:GetService("TweenService")
++local player=Players.LocalPlayer
++local R=require(Rep:WaitForChild("Shared"):WaitForChild("RareDucks"))
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local white,ink,orange=Color3.new(1,1,1),hex("22304A"),hex("FF9A3D")
++local smooth,neon,glass=Enum.Material.SmoothPlastic,Enum.Material.Neon,Enum.Material.Glass
++local Near,Floor,Scale=170,6.08,1.5
++local art=Instance.new("Folder")
++art.Name="RareDucks"
++art.Parent=workspace
++-- What makes each one special. p(group,color,size,place,round,material,clear)
++local dress={}
++function dress.Captain(p)
++    p("head",hex("2A4B8D"),V(.3,1.5,1.5),C(0,2.5,-.45)*A(0,0,pi/2),"disc")
++    p("head",white,V(.55,1.25,1.25),C(0,2.85,-.45)*A(0,0,pi/2),"disc")
++    p("head",ink,V(1,.1,.6),C(0,2.42,-1.15)*A(.2,0,0))
++    p("head",hex("FFD34D"),V(.34,.34,.12),C(0,2.8,-1.07),"ball",neon)
++    for _,s in ipairs({-1,1}) do p("body",hex("FFD34D"),V(.5,.16,.6),C(s*.72,1.3,0)*A(0,0,-s*.5)) end
++end
++function dress.Pearl(p)
++    for i=0,7 do local a=i*pi/4 p("body",white,V(.3,.3,.3),C(.72*cos(a),1.22+.06*sin(a),-.32+.66*sin(a)),"ball",glass) end
++    for i=-2,2 do p("head",hex("FFC9D6"),V(.26,.72-.1*math.abs(i),.16),C(i*.22,2.66-.05*i*i,-.45)*A(0,0,-i*.3),"ball") end
++    p("head",white,V(.34,.34,.34),C(0,2.42,-.72),"ball",neon)
++end
++function dress.Glimmer(p)
++    p("tail",hex("F4FF9E"),V(.8,.7,.9),C(0,1.3,1.25),"ball",neon)
++    for _,s in ipairs({-1,1}) do
++        p("head",hex("35684A"),V(.08,.7,.08),C(s*.3,2.75,-.6)*A(-.3,0,-s*.35))
++        p("head",hex("F4FF9E"),V(.26,.26,.26),C(s*.42,3.08,-.7),"ball",neon)
++        p(if s<0 then "left" else "right",hex("DFFFE9"),V(.12,1.1,1.5),C(s*1.05,1.5,.4)*A(-.4,0,-s*.6),"ball",glass,.35)
++    end
++end
++function dress.Mooney(p)
++    -- A crescent moon, thick in the middle and thin at the tips.
++    for i=-4,4 do local a=pi+i*.47 local w=.4-.065*math.abs(i) p("head",hex("FFF3B0"),V(w,.34,.2),C(.5*cos(a)+.12,3.06+.5*sin(a),-.45)*A(0,0,a),"ball",neon) end
++    p("head",hex("5C6FC4"),V(1.5,.5,1.45),C(0,2.28,-.42),"ball")
++    for i=1,6 do local a=i*pi/3 p("body",hex("FFF3B0"),V(.14,.14,.14),C(.95*cos(a),1.05,.2+1.1*sin(a)),"ball",neon) end
++end
++function dress.Volt(p)
++    for _,s in ipairs({-1,1}) do
++        p("head",hex("FFE95C"),V(.2,.62,.16),C(s*.34,2.62,-.45)*A(0,0,-s*.5),nil,neon)
++        p("head",hex("FFE95C"),V(.2,.55,.16),C(s*.3,3,-.45)*A(0,0,s*.45),nil,neon)
++        p(if s<0 then "left" else "right",hex("FFE95C"),V(.1,.24,.9),C(s*1.06,1,.3)*A(-.3,0,0),nil,neon)
++    end
++end
++function dress.Prism(p)
++    local tones={"FF9FC4","FFD98A","A6F0B8","8FD3FF","C7A6FF"}
++    for i,c in ipairs(tones) do local k=i-3 p("head",hex(c),V(.3,.95-.14*math.abs(k),.3),C(k*.3,2.75-.07*k*k,-.4)*A(0,pi/4,-k*.28),nil,glass,.1) end
++    for _,s in ipairs({-1,1}) do for i=1,3 do p(if s<0 then "left" else "right",hex(tones[i+1]),V(.16,.3,.5),C(s*1.02,.75+.24*i,.15+.18*i),nil,glass,.1) end end
++end
++function dress.Toasty(p)
++    p("head",hex("FFF7EA"),V(.85,1.15,1.15),C(0,2.75,-.45)*A(0,0,pi/2),"disc")
++    p("head",hex("C98B52"),V(.16,1.18,1.18),C(0,3.14,-.45)*A(0,0,pi/2),"disc")
++    p("body",hex("D9573F"),V(.34,1.62,1.62),C(0,1.28,-.35)*A(0,0,pi/2),"disc")
++    p("body",hex("D9573F"),V(.4,.85,.16),C(.4,.95,-1.02)*A(-.1,0,.16))
++end
++function dress.Cinder(p)
++    for i=1,7 do local a=i*2.4 p("body",hex("FF8A3D"),V(.3,.12,.3),C(.9*cos(a),.75+.1*(i%4),.16+1.02*sin(a))*A(a,a,0),"ball",neon) end
++    for i=-1,1 do p("head",hex(if i==0 then "FFD071" else "FF8A3D"),V(.34,.95-.25*math.abs(i),.34),C(i*.28,2.8-.1*math.abs(i),-.4)*A(0,0,-i*.25),"ball",neon) end
++end
++function dress.Flurry(p)
++    p("body",hex("5AB6E8"),V(.36,1.62,1.62),C(0,1.28,-.35)*A(0,0,pi/2),"disc")
++    p("body",hex("5AB6E8"),V(.42,.95,.18),C(-.42,.9,-1.02)*A(-.1,0,-.16))
++    for _,s in ipairs({-1,1}) do p("head",hex("5AB6E8"),V(.42,.6,.6),C(s*.84,1.85,-.45),"ball") end
++    for i=0,2 do p("head",white,V(.1,.95,.1),C(0,2.85,-.45)*A(0,0,i*pi/3),nil,neon) end
++end
++function dress.Nova(p)
++    for i=0,4 do local a=i*2*pi/5+pi/2 p("head",hex("FFE48A"),V(.2,.62,.16),C(.3*cos(a),3+.3*sin(a),-.45)*A(0,0,a-pi/2),nil,neon) end
++    for i=1,9 do p("tail",hex(if i%2==0 then "FFE48A" else "E3D0FF"),V(.24,.24,.24)*(1.15-.08*i),C(.3*sin(i*1.9),1.25+.13*i,1.1+.24*i),"ball",neon) end
++end
++local function build(duck)
++    local m=Instance.new("Model")
++    m.Name=duck.name
++    local rig={model=m,list={},eyes={}}
++    local function p(group,color,size,at,round,material,clear)
++        local q=Instance.new("Part")
++        q.Name=group
++        q.Anchored,q.CanCollide,q.CanTouch,q.CanQuery,q.CastShadow=true,false,false,false,false
++        q.Color,q.Material,q.Transparency,q.Size=color,material or smooth,clear or 0,size*Scale
++        if round=="disc" then q.Shape=Enum.PartType.Cylinder
++        elseif round then
++            local mesh=Instance.new("SpecialMesh")
++            mesh.MeshType=Enum.MeshType.Sphere
++            mesh.Parent=q
++        end
++        q.Parent=m
++        local entry={part=q,group=group,rest=C(at.Position*Scale)*at.Rotation}
++        table.insert(rig.list,entry)
++        return entry
++    end
++    local coat=hex(duck.color)
++    local pale,deep=coat:Lerp(white,.45),coat:Lerp(ink,.14)
++    p("body",coat,V(1.85,1.46,2.18),C(0,.83,.16),"ball")
++    p("body",pale,V(1.42,1.16,1.3),C(0,.8,-.42),"ball")
++    p("head",coat,V(1.6,1.55,1.56),C(0,1.74,-.49),"ball")
++    p("head",orange,V(1.01,.27,.8),C(0,1.6,-1.2)*A(-.06,0,0),"ball")
++    p("head",orange:Lerp(ink,.18),V(.8,.2,.58),C(0,1.44,-1.13)*A(.1,0,0),"ball")
++    p("tail",coat,V(.72,.5,1.02),C(0,1.1,1.02)*A(-.55,0,0),"ball")
++    for _,s in ipairs({-1,1}) do
++        table.insert(rig.eyes,p("head",ink,V(.27,.34,.23),C(s*.432,1.9,-1.105),"ball"))
++        p("head",white,V(.1,.1,.07),C(s*.432-.045,1.99,-1.215),"ball")
++        p("head",hex("FF9DB0"),V(.24,.13,.19),C(s*.575,1.6,-.96),"ball",nil,.15)
++        p(if s<0 then "left" else "right",deep,V(.42,.82,1.3),C(s*.82,.95,.28)*A(-.28,0,0),"ball")
++        p(if s<0 then "footL" else "footR",orange,V(.5,.12,.66),C(s*.42,.08,-.2)*A(0,-s*.25,0),"ball")
++    end
++    dress[duck.name:match("^%a+")](p)
++    if player:GetAttribute("LowFX")~=true then
++        local s=Instance.new("ParticleEmitter")
++        s.Rate,s.Lifetime,s.Speed=3,NumberRange.new(1.2,1.9),NumberRange.new(.8)
++        s.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.4,.34),NumberSequenceKeypoint.new(1,0)})
++        s.Color,s.LightEmission,s.SpreadAngle=ColorSequence.new(pale),.7,Vector2.new(180,180)
++        s.Parent=rig.list[1].part
++    end
++    local call=Instance.new("Sound")
++    call.SoundId,call.Volume,call.RollOffMinDistance,call.RollOffMaxDistance="rbxasset://sounds/electronicpingshort.wav",.5,12,120
++    call.Parent=rig.list[1].part
++    rig.call=call
++    m.Parent=art
++    return rig
++end
++-- face: a point to look at, or nil. walk: stride, or nil when standing.
++local function pose(rig,cf,t,face,walk,joy)
++    local turn=.5*sin(t*.7)*sin(t*.31)
++    if face then
++        local at=(cf:Inverse()*C(face)).Position
++        turn=math.clamp(math.atan2(-at.X,-at.Z),-1,1)
++    end
++    rig.turn=(rig.turn or turn)+(turn-(rig.turn or turn))*.2
++    local step=walk or 0
++    local base=cf*C(0,(if joy then math.abs(sin(t*9))*1.1 else 0)+(if walk then math.abs(sin(step))*.12 else .03*sin(t*2)),0)*A(0,0,if walk then .09*sin(step) else 0)
++    local function at(x,y,z,turnBy) local n=C(V(x,y,z)*Scale) return base*n*turnBy*n:Inverse() end
++    local flap=if joy then .9+.7*sin(t*26) else .06+.05*sin(t*1.9)
++    local places={
++        body=base,head=at(0,1.3,-.3,A(.05*sin(t*1.6),rig.turn,0)),tail=at(0,1,.8,A(0,.2*sin(t*(if walk then 9 else 2.4)),0)),
++        left=at(-.7,1.15,0,A(0,0,-flap)),right=at(.7,1.15,0,A(0,0,flap)),
++        footL=base*C(0,math.max(0,sin(step))*.25,cos(step)*(if walk then .3 else 0)),footR=base*C(0,math.max(0,-sin(step))*.25,-cos(step)*(if walk then .3 else 0)),
++    }
++    for _,e in ipairs(rig.list) do e.part.CFrame=places[e.group]*e.rest end
++    local shut=t%3.7<.13 or t%8.1<.12
++    if rig.shut~=shut then
++        rig.shut=shut
++        for _,e in ipairs(rig.eyes) do e.part.Size=V(.27,if shut then .05 else .34,.23)*Scale end
++    end
++end
++-- The card when you meet one.
++local gui=Instance.new("ScreenGui")
++gui.Name,gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled="RareDuckCard",false,7,false
++gui.Parent=player:WaitForChild("PlayerGui")
++local card=Instance.new("TextButton")
++card.AnchorPoint,card.Position,card.Size=Vector2.new(.5,1),UDim2.new(.5,0,1,-112),UDim2.new(.86,0,0,96)
++card.Font,card.TextSize,card.TextWrapped,card.AutoButtonColor=Enum.Font.GothamBold,16,true,false
++card.BackgroundColor3,card.TextColor3=hex("FFF6E0"),hex("4A3524")
++card.Parent=gui
++local limit=Instance.new("UISizeConstraint")
++limit.MaxSize=Vector2.new(400,96)
++limit.Parent=card
++local round=Instance.new("UICorner")
++round.CornerRadius=UDim.new(0,12)
++round.Parent=card
++local edge=Instance.new("UIStroke")
++edge.ApplyStrokeMode,edge.Thickness=Enum.ApplyStrokeMode.Border,3
++edge.Parent=card
++card.Activated:Connect(function() gui.Enabled=false end)
++local function mask() return player:GetAttribute("RareDucks") or "" end
++local before,shown=mask(),0
++local joyUntil={}
++local function ring(rig,pitch)
++    if player:GetAttribute("SoundOff")==true then return end
++    rig.call.PlaybackSpeed=pitch
++    rig.call:Play()
++end
++local rigs={}
++player:GetAttributeChangedSignal("RareDucks"):Connect(function()
++    local m=mask()
++    -- The first value is what an earlier visit already found, so it gets no card.
++    for i,duck in ipairs(R.List) do
++        if before~="" and m:sub(i,i)=="1" and before:sub(i,i)=="0" then
++            shown+=1
++            local mine=shown
++            joyUntil[i]=os.clock()+4
++            edge.Color=hex(duck.color)
++            card.Text="You met "..duck.name.."!\n\u{201C}"..duck.hello.."\u{201D}\nRare duck "..select(2,m:gsub("1","")).." of "..#R.List.."   +"..R.Each.." pet tokens"
++            gui.Enabled=true
++            card.BackgroundTransparency=1
++            Tween:Create(card,TweenInfo.new(.3),{BackgroundTransparency=0}):Play()
++            local rig=rigs[i] and rigs[i].rig
++            if rig then for k,pitch in ipairs({1.2,1.5,1.8}) do task.delay((k-1)*.13,function() if rig.model.Parent then ring(rig,pitch) end end) end end
++            task.delay(8,function() if shown==mine then gui.Enabled=false end end)
++        end
++    end
++    before=m
++end)
++local look,draw=1,0
++Run.Heartbeat:Connect(function(dt)
++    look+=dt
++    draw+=dt
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local t=workspace:GetServerTimeNow()
++    if look>=.5 then
++        look=0
++        local zone=player:GetAttribute("MapZone") or "starter"
++        for i,duck in ipairs(R.List) do
++            local x,z,stop=R.at(i,t)
++            local r=rigs[i]
++            local close=root~=nil and duck.zone==zone and (root.Position.X-x)^2+(root.Position.Z-z)^2<Near^2
++            if r and (not close or r.stop~=stop) then r.rig.model:Destroy() rigs[i]=nil r=nil end
++            if close and not r then
++                rigs[i]={rig=build(duck),x=x,z=z,stop=stop,stride=0,nextCall=t+1+i%3}
++                draw=1
++            end
++        end
++    end
++    if next(rigs)==nil then return end
++    local low=player:GetAttribute("LowFX")==true
++    if draw<(if low then .2 else 1/30) then return end
++    draw=0
++    for i,r in pairs(rigs) do
++        local me=root and root.Position
++        local gap=if me then math.sqrt((me.X-r.x)^2+(me.Z-r.z)^2) else math.huge
++        local greet=gap<13
++        -- Ten seconds of waddling around the spot, then a short rest. It stops and looks when somebody comes close.
++        local cycle=t%16
++        local walking=cycle<10 and not greet and not low
++        if walking and r.last then r.stride+=math.min(t-r.last,.1) end
++        r.last=t
++        local a=r.stride*.55+i
++        local here=V(r.x+2.3*cos(a),Floor,r.z+2.3*sin(a))
++        local cf
++        if greet and me then
++            cf=CFrame.lookAt(here,V(me.X+.001,Floor,me.Z))
++        else cf=CFrame.lookAt(here,here+V(-sin(a),0,cos(a))) end
++        pose(r.rig,cf,t,if greet and me then V(me.X,me.Y+1,me.Z) else nil,if walking then r.stride*7 else nil,(joyUntil[i] or 0)>os.clock())
++        -- A soft two-note call now and then: follow the sound.
++        if t>=r.nextCall then
++            r.nextCall=t+7+i%4
++            if gap<110 then
++                ring(r.rig,.9+.04*i)
++                task.delay(.16,function() if r.rig.model.Parent then ring(r.rig,1.12+.04*i) end end)
++            end
++        end
++    end
++end)
+diff --git a/src/client/Secrets.client.luau b/src/client/Secrets.client.luau
+index 70838a2..fbe631d 100644
+--- a/src/client/Secrets.client.luau
++++ b/src/client/Secrets.client.luau
+@@ -46,8 +46,8 @@ end
+ local log=Instance.new("Model")
+ log.Name="Captain's Log"
+ local stand=CFrame.lookAt(Vector3.new(-30,6,-216),Vector3.new(0,6,-192))
+-part(log,"Post",Vector3.new(.7,4.4,.7),stand*CFrame.new(-3,2.2,0),"8A5F3C",Enum.Material.Wood)
+-part(log,"Post",Vector3.new(.7,4.4,.7),stand*CFrame.new(3,2.2,0),"8A5F3C",Enum.Material.Wood)
++part(log,"Post",Vector3.new(.7,4.4,.7),stand*CFrame.new(-3,2.2,.5),"8A5F3C",Enum.Material.Wood)
++part(log,"Post",Vector3.new(.7,4.4,.7),stand*CFrame.new(3,2.2,.5),"8A5F3C",Enum.Material.Wood)
+ local face=part(log,"Board",Vector3.new(8,4.2,.4),stand*CFrame.new(0,5.4,0),"A9764A",Enum.Material.Wood)
+ part(log,"Rope",Vector3.new(8.4,.3,.6),stand*CFrame.new(0,7.6,0),"E9D3A1",Enum.Material.Fabric)
+ log.Parent=art
+@@ -123,7 +123,7 @@ player:GetAttributeChangedSignal("Secrets"):Connect(function()
+     end
+     before=m
+ end)
+--- Only bottles close by exist at all, so fifteen secrets cost next to nothing.
++-- Only bottles close by exist at all, so all the secrets together cost next to nothing.
+ local built={}
+ while true do
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+diff --git a/src/client/Sky.client.luau b/src/client/Sky.client.luau
+index c5490c0..a7ddf98 100644
+--- a/src/client/Sky.client.luau
++++ b/src/client/Sky.client.luau
+@@ -3,6 +3,7 @@
+ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Lighting=game:GetService("Lighting")
++local Run=game:GetService("RunService")
+ local player=Players.LocalPlayer
+ local Net=Rep:WaitForChild("Dock")
+ while not Net:GetAttribute("Epoch") do task.wait(.1) end
+@@ -19,6 +20,7 @@ local looks={
+     {at=1,clock=16.9,bright=2.25,ambient=hex("807590"),outdoor=hex("A797AE"),haze=1.0,air=hex("FFC9A0"),decay=hex("EE9C96"),tint=hex("FFF1E2"),glow=.09,exposure=.08,cloud=hex("FFD6BE")},
+ }
+ local cover=nil
++local bare=nil -- a sky without sun and moon
+ local function blend(u,twilight)
+     local a,b=looks[1],looks[2]
+     if u>looks[2].at then a,b=looks[2],looks[3] end
+@@ -30,9 +32,16 @@ local function blend(u,twilight)
+     Lighting.ExposureCompensation=n("exposure")
+     Lighting.Ambient,Lighting.OutdoorAmbient=c("ambient"),c("outdoor")
+     if twilight then
+-        Lighting.ClockTime,Lighting.Brightness=twilight.clock,twilight.bright
++        -- TestClock: a Studio-only way to try other times without a new file.
++        local try=if Run:IsStudio() then workspace:GetAttribute("TestClock") else nil
++        Lighting.ClockTime,Lighting.Brightness=try or twilight.clock,twilight.bright
+         Lighting.Ambient,Lighting.OutdoorAmbient=hex(twilight.ambient),hex(twilight.outdoor)
+     end
++    if twilight and not bare and not Lighting:FindFirstChildOfClass("Sky") then
++        bare=Instance.new("Sky")
++        bare.Name,bare.CelestialBodiesShown="Evening sky",false
++    end
++    if bare then bare.Parent=if twilight then Lighting else nil end
+     air.Haze,air.Color,air.Decay=n("haze"),c("air"),c("decay")
+     grade.TintColor=c("tint")
+     rays.Intensity=n("glow")
+diff --git a/src/server/RareDucks.server.luau b/src/server/RareDucks.server.luau
+new file mode 100644
+index 0000000..d677d60
+--- /dev/null
++++ b/src/server/RareDucks.server.luau
+@@ -0,0 +1,37 @@
++-- Meeting a rare duck. Only positions the harbor has accepted count, and no client can ask for one.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local R=require(Rep.Shared.RareDucks)
++local Rewards=require(script.Parent.Rewards)
++local ok,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
++if not ok then return end
++local books={}
++local last=0
++Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t-last<.25 then return end
++    last=t
++    for _,player in ipairs(Players:GetPlayers()) do
++        local s=books[player]
++        if not s and Rewards.earned(player,R.source(1)) then
++            s=R.new()
++            for i in ipairs(R.List) do if Rewards.earned(player,R.source(i))>0 then R.meet(s,i) end end
++            books[player]=s
++            player:SetAttribute("RareDucks",R.pack(s))
++        end
++        local at=if not s or player:GetAttribute("SecretObbyActive")==true then nil else Evidence.read(player)
++        if at and at.supported and at.supportKind=="deck" and at.characterIdentity==player.Character then
++            local i=R.near(s,at.zone,at.x,at.z,t)
++            -- Met only once the tokens have really arrived, otherwise the next look tries again.
++            if i and Rewards.give(player,R.Each,"meeting "..R.List[i].name,R.source(i),R.Each) then
++                R.meet(s,i)
++                player:SetAttribute("RareDucks",R.pack(s))
++            end
++        end
++        if s and s.count==#R.List and Rewards.earned(player,"rare:all")==0 then
++            Rewards.give(player,R.AllBonus,"meeting every rare duck","rare:all",R.AllBonus)
++        end
++    end
++end)
++Players.PlayerRemoving:Connect(function(player) books[player]=nil end)
+diff --git a/src/shared/PetGallery.luau b/src/shared/PetGallery.luau
+index 98562ad..fa9a2f3 100644
+--- a/src/shared/PetGallery.luau
++++ b/src/shared/PetGallery.luau
+@@ -1,17 +1,18 @@
+ -- Where players' pets stand big on the start plaza. Clear of the welcome column, planters, signs and bridges.
+ local G={Scale=1.9,Floor=6.12,Height=1.3,Near=120}
+ local x0,z0,r=0,-192,42
++-- Yours is bigger and stands where you look when you arrive, just right of the way ahead.
++G.Mine={x=17,z=-166,scale=2.7,wide=1.45}
+ G.Spots={}
+ for i,degrees in ipairs({-22,22,-34,34,-60,60}) do
+     local a=math.rad(degrees)
+     G.Spots[i]={x=x0+r*math.sin(a),z=z0-r*math.cos(a)}
+ end
+--- You first, then everyone else in a steady order, so stands never shuffle when somebody else joins later.
++-- Friends, in a steady order, so stands never shuffle when somebody else joins later.
+ function G.order(me,ids)
+     local list={}
+     for _,id in ipairs(ids) do if id~=me then table.insert(list,id) end end
+     table.sort(list)
+-    table.insert(list,1,me)
+     while #list>#G.Spots do table.remove(list) end
+     return list
+ end
+diff --git a/src/shared/PierDash.luau b/src/shared/PierDash.luau
+index 77555a7..ce2e5a3 100644
+--- a/src/shared/PierDash.luau
++++ b/src/shared/PierDash.luau
+@@ -1,6 +1,7 @@
+ -- Pier Dash: a friendly race through a flag on each pier and back to the start pad. Pure rules.
+ local P={}
+ P.Pad=table.freeze({x=-13.5,z=13.5,r=2.7})
++P.Edge=1             -- toes on the painted edge count, even with the body just outside it
+ P.Along=60           -- how far out each flag stands
+ P.Early=4            -- how far before the flag line already counts
+ P.Gather=6           -- seconds friends have to step on the pad together
+@@ -13,7 +14,7 @@ P.Gates=table.freeze({
+     table.freeze({x=0,z=-P.Along}),table.freeze({x=P.Along,z=0}),
+     table.freeze({x=0,z=P.Along}),table.freeze({x=-P.Along,z=0}),
+ })
+-function P.onPad(x,z) return (x-P.Pad.x)^2+(z-P.Pad.z)^2<=P.Pad.r^2 end
++function P.onPad(x,z) return (x-P.Pad.x)^2+(z-P.Pad.z)^2<=(P.Pad.r+P.Edge)^2 end
+ function P.new(start) return {leg=1,start=start,x=P.Pad.x,z=P.Pad.z} end
+ function P.target(leg) return P.Gates[leg] or P.Pad end
+ -- Out past the flag line on the right pier. Jumping a wave right at the flag still counts after landing.
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
+index 3876ab6..d08df1a 100644
+--- a/src/shared/PlaceMood.luau
++++ b/src/shared/PlaceMood.luau
+@@ -1,6 +1,7 @@
+ -- How the light feels in each place and moment. Pure numbers; Sky.client applies them. Always bright: moods tint, never darken.
+ local M={}
+--- twilight: this place keeps its own early evening sky. The sun stays up: after sunset the engine paints the sky black. The ground light stays high, so paths and ducks are easy to see.
++-- twilight: this place keeps its own early evening sky. The sun stays just up, because after sunset the engine paints the sky black.
++-- Thick violet air does the rest. Its sun and moon are hidden, so the lights are the only thing in the sky. The ground light stays high, so paths and ducks are easy to see.
+ local function mood(t) return table.freeze(t) end
+ M.None=mood({tint="FFFFFF",air="FFFFFF",mix=0,haze=0,sat=0,con=0,exp=0})
+ M.Places=table.freeze({
+@@ -12,8 +13,8 @@ M.Places=table.freeze({
+     outer=mood({tint="F2FFF8",air="A9EBDD",mix=.4,haze=.15,sat=.06,con=.02,exp=.02}),
+     stormglass=mood({tint="EAF0FF",air="9DB4F2",mix=.65,haze=.35,sat=.03,con=.05,exp=.03}),
+     embervault=mood({tint="FFF0E0",air="FFB98A",mix=.65,haze=.35,sat=.07,con=.04,exp=.03}),
+-    aurora=mood({tint="F3F6FF",air="7F8FE0",mix=.6,haze=.1,sat=.1,con=.04,exp=.04,
+-        twilight=table.freeze({clock=17.2,bright=1.9,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
++    aurora=mood({tint="EEEFFF",air="6F78D8",mix=.9,haze=1.5,sat=.1,con=.04,exp=.04,
++        twilight=table.freeze({clock=17.7,bright=1.9,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
+ })
+ -- Added on top of the place.
+ M.Moments=table.freeze({
+diff --git a/src/shared/RareDucks.luau b/src/shared/RareDucks.luau
+new file mode 100644
+index 0000000..d21ba2d
+--- /dev/null
++++ b/src/shared/RareDucks.luau
+@@ -0,0 +1,72 @@
++-- Ten rare ducks. Each one lives in a single world and moves to another quiet spot every few minutes.
++-- Everyone sees them in the same place, so friends can search together. Pure rules; the unit test checks every spot.
++--!nolint UnknownGlobal
++local scriptRef=getfenv().script
++local function islands(zone) return (if scriptRef then require(scriptRef.Parent.MapExpansionPolicy) else require("./MapExpansionPolicy")).Zones[zone].islands end
++local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
++local R={}
++R.Stay=240           -- seconds in one place
++R.Reach=8            -- how close counts as meeting
++R.Each=5             -- pet tokens, once per duck
++R.AllBonus=25        -- for meeting all ten
++R.Worlds=table.freeze({starter="Home harbor",outer="Outer Harbor",stormglass="Stormglass",embervault="Embervault",aurora="Aurora"})
++local function d(zone,name,color,hello,spots)
++    for _,s in ipairs(spots) do table.freeze(s) end
++    return table.freeze({zone=zone,name=name,color=color,hello=hello,spots=table.freeze(spots)})
++end
++R.List=table.freeze({
++    d("starter","Captain Quack","FFD84D","Permission to come aboard? Granted!",{{124,-160},{232,-94},{244,2},{310,68},{142,14}}),
++    d("starter","Pearl","FFF4F0","Shh. I am practicing my wave dance.",{{-302,92},{-146,62},{-314,2},{-224,-4},{-32,-34}}),
++    d("outer","Glimmer","7BE08A","The fireflies follow me. I have no idea why.",{{36,296},{516,368},{714,1076},{696,722},{600,1622}}),
++    d("outer","Mooney","B9CCFF","I only nap when the moon is looking.",{{-600,338},{-36,578},{-552,902},{-762,1124},{-636,620}}),
++    d("stormglass","Volt","8C7BFF","Careful, my feathers tickle!",{{1878,1160},{1836,1250},{1758,1154},{1692,1118},{1734,1250}}),
++    d("stormglass","Prism","9CF3EE","Hold still. You look lovely in every color.",{{1458,1208},{1518,1178},{1554,1232},{1608,1148},{1638,980}}),
++    d("embervault","Toasty","FFB067","Marshmallow? I made too many.",{{5032,1246},{4864,1168},{4990,1162},{4852,976},{4816,1276}}),
++    d("embervault","Cinder","6B4A57","I am warm all the way through.",{{4738,994},{4738,1138},{4600,1144},{4558,1216},{4732,1258}}),
++    d("aurora","Flurry","E6F6FF","Catch a snowflake with me!",{{8138,1233},{8006,1191},{8126,1131},{7964,975},{7892,1275}}),
++    d("aurora","Nova","B58CFF","I fell from up there. Soft landing!",{{7640,1227},{7766,1185},{7658,1143},{7856,939},{7868,1161}}),
++})
++-- Where duck i is now. The next stop is never the same one.
++function R.at(i,t)
++    local duck=R.List[i]
++    local n=math.floor(t/R.Stay)+i
++    local stop=(n*2+n//5)%#duck.spots+1
++    return duck.spots[stop][1],duck.spots[stop][2],stop
++end
++-- A name for that place: the closest island or stretch of coast.
++function R.area(i,t)
++    local x,z=R.at(i,t)
++    local zone=R.List[i].zone
++    if zone=="starter" and Cells.onVista(x,z) then return "Grand Rescue Coast" end
++    local best,name=math.huge,""
++    for _,place in ipairs(if zone=="starter" then Cells.StarterCells else islands(zone)) do
++        local far=(place.x-x)^2+(place.z-z)^2
++        if far<best then best,name=far,place.title end
++    end
++    if zone=="starter" and x*x+z*z<best then return "the lighthouse" end
++    return name
++end
++function R.source(i) return "rare:"..i end
++function R.new() return {met={},count=0} end
++-- Which duck someone standing at x,z in this world could meet for the first time.
++function R.near(s,zone,x,z,t)
++    for i,duck in ipairs(R.List) do
++        if duck.zone==zone and not s.met[i] then
++            local a,b=R.at(i,t)
++            if (a-x)^2+(b-z)^2<=R.Reach^2 then return i end
++        end
++    end
++    return nil
++end
++function R.meet(s,i)
++    if not R.List[i] or s.met[i] then return false end
++    s.met[i]=true
++    s.count+=1
++    return true
++end
++function R.pack(s)
++    local t={}
++    for i=1,#R.List do t[i]=if s.met[i] then "1" else "0" end
++    return table.concat(t)
++end
++return table.freeze(R)
+diff --git a/src/shared/Secrets.luau b/src/shared/Secrets.luau
+index 639e6f9..c3cfb78 100644
+--- a/src/shared/Secrets.luau
++++ b/src/shared/Secrets.luau
+@@ -20,8 +20,14 @@ S.List=table.freeze({
+     b("outer",-600,1662,"The last island on the left, as far as you can go.","Nobody believed the harbor went on this long. Now you know."),
+     b("outer",600,1662,"The last island on the right, as far as you can go.","I buried my best compass here. I still get lost on purpose."),
+     b("stormglass",1680,965,"Behind the Thunder Observatory.","Lightning made the glass, and the glass kept the light."),
++    b("stormglass",1476,1166,"Eclipse Bastion, as far from the Citadel as you can walk.","The sun hid here once, just to see who would look for it."),
++    b("stormglass",1878,1238,"Glass Reef, between the crystals at the far side.","Tap the glass softly. Some days it taps back."),
+     b("embervault",4548,1190,"The outer rim of the Molten Monolith side.","Warm stones, warm ducks. They nap here when no one is watching."),
+-    b("aurora",8174,1210,"The quiet edge of the Glacier Grove side.","You found my last note. The harbor is yours to look after now, Captain."),
++    b("embervault",4774,952,"The back rim of Crimson Crucible.","I boiled my tea on this rock for a whole winter. Best tea I ever had."),
++    b("embervault",5032,1174,"Cinder Crown, past the last warm stones.","The embers drift up at night and pretend to be stars."),
++    b("aurora",7922,927,"Behind Northlight Garden, where the snow is deepest.","Nothing grows here but light, and that was always enough."),
++    b("aurora",7628,1173,"The far rim of Glacier Grove.","The ice sings when you are quiet. It knows one song, and it is a good one."),
++    b("aurora",8174,1210,"Starfall Spire, at the very last edge.","You found my last note. The harbor is yours to look after now, Captain."),
+ })
+ S.Zones=table.freeze({starter="the Harbor",outer="the Outer Harbor",stormglass="Stormglass",embervault="Embervault",aurora="Aurora"})
+ function S.size(zone)
+diff --git a/tests/pet_gallery.luau b/tests/pet_gallery.luau
+index e1cd698..eb21a8b 100644
+--- a/tests/pet_gallery.luau
++++ b/tests/pet_gallery.luau
+@@ -2,12 +2,17 @@ local G=require("../src/shared/PetGallery")
+ local M=require("../src/shared/MapExpansionPolicy")
+ -- Things already on the plaza: x, z, radius (columns, planters, sign posts, bridge mouths, first steps).
+ local taken={{0,-222,8},{31,-222,3.2},{-31,-222,3.2},{31,-203,1},{-31,-203,1},{46,-192,10},{-46,-192,10},{0,-192,14}}
++do local a,r=G.Mine,3.7*G.Mine.wide
++    for k=0,7 do assert(M.hubDistrict(a.x+r*math.cos(k*math.pi/4),a.z+r*math.sin(k*math.pi/4)),"your stand hangs over the water") end
++    for _,t in {{28,-157,3.2},{0,-192,14},{31,-181,1},{22,-154,2}} do assert((a.x-t[1])^2+(a.z-t[2])^2>=(t[3]+r)^2,`your stand touches {t[1]},{t[2]}`) end
++    assert(a.x-r>8 and a.z>-192,"keeps the way ahead free and stands in view")
++end
+ for i,a in G.Spots do
+     for k=0,7 do assert(M.hubDistrict(a.x+3.7*math.cos(k*math.pi/4),a.z+3.7*math.sin(k*math.pi/4))=="spawn","stand "..i.." hangs off the plaza") end
+     for _,t in taken do assert((a.x-t[1])^2+(a.z-t[2])^2>=(t[3]+3.7)^2,`stand {i} touches {t[1]},{t[2]}`) end
+     for j=i+1,#G.Spots do local b=G.Spots[j] assert((a.x-b.x)^2+(a.z-b.z)^2>=8^2,"stands touch") end
+ end
+-assert(table.concat(G.order(7,{9,3,7,1}),",")=="7,1,3,9","you first, then steady")
++assert(table.concat(G.order(7,{9,3,7,1}),",")=="1,3,9","friends, always in the same order")
+ assert(#G.order(99,{1,2,3,4,5,6,7,8,99})==#G.Spots,"never more than the stands")
+ assert(G.label("Ann","Moon Gull","Gold",false)=="Ann's pet\nGold Moon Gull" and G.label("Ann","Moon Gull","Normal",true)=="Your pet\nMoon Gull")
+ print("PASS pet gallery rules")
+diff --git a/tests/pier_dash.luau b/tests/pier_dash.luau
+index 6d999a3..ecd0f3e 100644
+--- a/tests/pier_dash.luau
++++ b/tests/pier_dash.luau
+@@ -5,6 +5,7 @@ local ok=true
+ for i,g in ipairs(P.Gates) do local lane,along,side=C.locate(g.x,g.z) ok=ok and lane==i and math.abs(along-P.Along)<1e-6 and math.abs(side)<1e-6 end
+ check("one flag on every pier",ok and #P.Gates==4)
+ check("the pad is on the deck, clear of the eggs",math.sqrt(P.Pad.x^2+P.Pad.z^2)+P.Pad.r<23.5 and math.sqrt((P.Pad.x+8)^2+(P.Pad.z-8)^2)>P.Pad.r+2.8)
++check("standing on the painted edge counts, a step away does not",P.onPad(P.Pad.x+P.Pad.r+.6,P.Pad.z) and not P.onPad(P.Pad.x+P.Pad.r+1.4,P.Pad.z))
+ -- Accepted positions are never far apart, so walk in small steps.
+ local function go(run,x,z,walking) while true do local dx,dz=x-run.x,z-run.z local d=math.sqrt(dx*dx+dz*dz) if d<1e-6 then return end local s=math.min(1,1/d) if P.step(run,run.x+dx*s,run.z+dz*s,walking~=false)=="done" then return "done" end end end
+ local run=P.new(0) go(run,0,0) go(run,P.Gates[2].x,P.Gates[2].z) check("flags only count in order",run.leg==1)
+diff --git a/tests/rare_ducks.luau b/tests/rare_ducks.luau
+new file mode 100644
+index 0000000..672bf44
+--- /dev/null
++++ b/tests/rare_ducks.luau
+@@ -0,0 +1,35 @@
++local R=require("../src/shared/RareDucks")
++local M=require("../src/shared/MapExpansionPolicy")
++local S=require("../src/shared/Secrets")
++local Storm=require("../src/shared/StormglassRescueRoute")
++local sites=table.clone(Storm.All.Spots)
++for _,e in Storm.Extras do for _,s in e.Spots do table.insert(sites,s) end end
++assert(#R.List==10)
++local perWorld={}
++for i,duck in R.List do
++    assert(R.Worlds[duck.zone] and #duck.hello>5 and #duck.spots>=4)
++    perWorld[duck.zone]=(perWorld[duck.zone] or 0)+1
++    for n,at in duck.spots do
++        -- Room for the duck's little walk and for people around it.
++        for k=0,7 do assert(M.onWalkable(duck.zone,at[1]+4.5*math.cos(k*math.pi/4),at[2]+4.5*math.sin(k*math.pi/4)),`{duck.name} {n} hangs over the water`) end
++        for _,s in sites do assert((s.x-at[1])^2+(s.z-at[2])^2>7^2,`{duck.name} {n} stands on a rescue duck`) end
++        for _,b in S.List do assert(b.zone~=duck.zone or (b.x-at[1])^2+(b.z-at[2])^2>13^2,`{duck.name} {n} stands on a bottle`) end
++        if duck.zone~="starter" then local a=M.arrival(duck.zone) assert((a.x-at[1])^2+(a.z-at[2])^2>30^2,`{duck.name} {n} waits at the door`) end
++    end
++    -- Visits every stop, never the same one twice in a row, and changes exactly when the time is up.
++    local seen,before={},nil
++    for n=0,39 do
++        local x,z,stop=R.at(i,n*R.Stay+1)
++        assert(stop~=before,"stayed twice") before=stop seen[stop]=true
++        assert(select(3,R.at(i,(n+1)*R.Stay-.01))==stop)
++        assert(#R.area(i,n*R.Stay)>3)
++        local s=R.new()
++        assert(R.near(s,duck.zone,x+R.Reach-.1,z,n*R.Stay+1)==i and R.near(s,"nowhere",x,z,n*R.Stay+1)==nil)
++        assert(R.near(s,duck.zone,x+R.Reach+30,z+30,n*R.Stay+1)~=i)
++        assert(R.meet(s,i) and not R.meet(s,i) and R.near(s,duck.zone,x,z,n*R.Stay+1)~=i)
++    end
++    for n in duck.spots do assert(seen[n],"never visits stop "..n) end
++end
++for zone,n in perWorld do assert(n==2,zone) end
++local s=R.new() R.meet(s,2) assert(R.pack(s)=="0100000000" and not R.meet(s,11))
++print("PASS rare ducks",R.area(1,0),R.area(2,0),R.area(3,0))
+diff --git a/tests/secrets.luau b/tests/secrets.luau
+index c4cff13..aaf716c 100644
+--- a/tests/secrets.luau
++++ b/tests/secrets.luau
+@@ -20,7 +20,7 @@ for i,b in ipairs(S.List) do
+     assert(S.next(S.pack(s))==i)
+     assert(S.take(s,i) and not S.take(s,i) and S.at(s,b.zone,b.x,b.z)==nil,"found twice") total+=S.Each
+ end
+-local sets=S.sets(s) assert(#sets==3) for _,x in ipairs(sets) do total+=x.amount assert(x.amount<=K.MaxBonus) end
++local sets=S.sets(s) assert(#sets==6) for _,x in ipairs(sets) do total+=x.amount assert(x.amount<=K.MaxBonus) end
+ assert(S.next(S.pack(s))==nil and not S.take(s,99) and not S.take(s,0) and #S.sets(S.new())==0)
+ print("PASS secrets, tokens in all",total)
+ -- Mini games pay for beating yourself, then stop.
+diff --git a/tools/check.py b/tools/check.py
+index b5d10f9..369997e 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -10,11 +10,12 @@ def check(*cmd):
+     run(list(map(str,cmd)),check=True)
+ 
+ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
+-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/game_rewards.luau')
++check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/rare_ducks.luau','tests/game_rewards.luau')
+ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
+ check('luau','tests/giants.luau')
+ check('luau','tests/pet_gallery.luau')
++check('luau','tests/rare_ducks.luau')
+ check('luau','tests/game_rewards.luau')
+ check('luau','tests/pets.luau')
+ check('luau','tests/carry_capacity.luau')
+diff --git a/tools/sim/aurora_sky.luau b/tools/sim/aurora_sky.luau
+index afa3f2d..9633e8a 100644
+--- a/tools/sim/aurora_sky.luau
++++ b/tools/sim/aurora_sky.luau
+@@ -8,17 +8,17 @@ for _,n in ipairs({{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","
+ local function wait(s) for _=1,s*30 do step(1/30) end end
+ p:SetAttribute("MapZone","starter")
+ runScript("Sky",{player=p}) runScript("AuroraSky",{player=p}) wait(4)
+-assert(L.ClockTime<17.5,"the harbor stays in daylight")
++assert(L.ClockTime<17.5 and not L:FindFirstChildOfClass("Sky"),"the harbor stays in daylight")
+ local function sky() return workspace:FindFirstChild("Aurora sky") end
+ assert(not sky())
+ p:SetAttribute("MapZone","aurora") r.CFrame=CFrame.new(7900,9,1200) wait(3)
+-assert(L.ClockTime==17.2 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
++assert(L.ClockTime==17.7 and p:GetAttribute("Dusk")==1,"evening sky on arrival")
+ assert(L.OutdoorAmbient.R>.65,"the ground must stay bright")
+ local a=sky() assert(a)
+ local panels,up=0,nil
+ for _,x in ipairs(a:GetChildren()) do panels+=1 up=up or x
+  assert(not x.CanCollide and not x.CanQuery and x.Anchored,"curtain in the way")
+- assert(x.Transparency>=.4 and x.Transparency<=.9,"curtain solid or invisible")
++ assert(x.Transparency>=.25 and x.Transparency<=.9,"curtain solid or invisible")
+  local d=Vector3.new(x.Position.X-7900,0,x.Position.Z-1200).Magnitude
+  assert(d>480 and d<650,"curtain too near or far "..d)
+  assert(x.Position.Y-x.Size.Y/2>15,"curtain touches the ground") end
+@@ -26,5 +26,5 @@ assert(panels==132,panels.." panels")
+ local before=up.Position wait(3) assert((up.Position-before).Magnitude>.05,"curtains drift")
+ p:SetAttribute("LowFX",true) wait(.2) before=up.Position wait(3) assert((up.Position-before).Magnitude==0,"still under Light effects")
+ p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","stormglass") r.CFrame=CFrame.new(1680,9,1200) wait(3)
+-assert(not sky() and L.ClockTime~=17.2,"day comes back after leaving")
++assert(not sky() and L.ClockTime~=17.7 and not L:FindFirstChildOfClass("Sky"),"day comes back after leaving")
+ print("PASS aurora sky")
+diff --git a/tools/sim/giant_ducks.luau b/tools/sim/giant_ducks.luau
+index 5e764a2..3a7cc86 100644
+--- a/tools/sim/giant_ducks.luau
++++ b/tools/sim/giant_ducks.luau
+@@ -8,6 +8,10 @@ local function wait(s) for _=1,s*30 do step(1/30) end end
+ local function out() local list={} for _,m in ipairs(workspace:GetChildren()) do if m.Name=="Giant duck" then table.insert(list,m) end end return list end
+ wait(.5) assert(#out()==0,"no giant at the first harbor")
+ local G,M=loadstring(SRC.Giants)(),loadstring(SRC.MapExpansionPolicy)()
++-- With Light effects on from the start, the duck must still stand in its place.
++p:SetAttribute("LowFX",true) p:SetAttribute("MapZone","embervault") wait(.5)
++do local q=out()[1]:GetChildren()[1].Position local g=G.embervault assert((q.X-g.x)^2+(q.Z-g.z)^2<g.size^2,"never put in place: "..q.X..","..q.Z) end
++p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","starter") wait(.5)
+ local parts={}
+ for _,id in ipairs({"outer","stormglass","embervault","aurora","stormglass"}) do
+  p:SetAttribute("MapZone",id) wait(.5)
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 26c86f4..5483354 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -147,7 +147,7 @@ function methods.GetPropertyChangedSignal(s,k) local d=data[s] d.sig["prop"..k]=
+ function methods.PivotTo(s,to) local d=data[s] assert(tyof(to)=="CFrame") assert(to.X==to.X and to.Y==to.Y,"NaN pivot") 
+  d.rel=d.rel or {} local n=0 for _,p in ipairs(s:GetDescendants()) do if API[p.ClassName].is.BasePart then n+=1 if not d.rel[p] then d.rel[p]=p.CFrame end p.CFrame=to*d.rel[p] end end pivots=(pivots or 0)+n end
+ function methods.ScaleTo(s,k) for _,p in ipairs(s:GetDescendants()) do if API[p.ClassName].is.BasePart then local c=p.CFrame p.CFrame=cf(c.X*k,c.Y*k,c.Z*k,c.r) p.Size=p.Size*k end end end
+-function methods.BulkMoveTo(_,p,c,m) assert(#p==#c and m) for i,x in ipairs(p) do x.CFrame=c[i] end bulk=(bulk or 0)+1 end function methods.Play() end function methods.Emit(_,n) assert(n%1==0) end function methods.Stop() end
++function methods.BulkMoveTo(_,p,c,m) assert(#p==#c and m) for i,x in ipairs(p) do if x:IsDescendantOf(workspace) then x.CFrame=c[i] end end bulk=(bulk or 0)+1 end function methods.Play() end function methods.Emit(_,n) assert(n%1==0) end function methods.Stop() end
+ function methods.Create(_,obj,info,goal) for k,v in pairs(goal) do check(data[obj].cls,k,v) end return {Play=function() for k,v in pairs(goal) do obj[k]=v end end} end
+ function methods.AddItem(_,o,t) local ctx=context resume(coroutine.create(function() task.wait(t) if not data[o].dead then o:Destroy() end end),ctx) end
+ function methods.GetServerTimeNow() return 1000+clock end
+@@ -183,7 +183,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
+ function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
+ function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
+ local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
+-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+ local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
+  warn=function(...) print("WARN",...) end,
+  require=function(h)
+diff --git a/tools/sim/rare_ducks.luau b/tools/sim/rare_ducks.luau
+new file mode 100644
+index 0000000..7c76c74
+--- /dev/null
++++ b/tools/sim/rare_ducks.luau
+@@ -0,0 +1,151 @@
++-- Rare ducks on the real harbor: met on foot, paid once, never by warping; drawn nearby, alive, and never in the way.
++if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SKIPPED") return end
++-- Actual authority regression for server-observed hitches; not native network/physics.
++assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
++VERBOSE=false
++for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","FirstTrail","RareDucks","RescueCellLayout"}) do
++    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
++end
++local C=assert(loadstring(SRC.Config))()
++local M=assert(loadstring(SRC.MapExpansionPolicy))()
++-- Actual generated outer geometry, accurate analytic cylinder/bridge support.
++-- Starter fixture is the authored support envelope, not a native physics engine.
++local harbor=Instance.new("Model");harbor.Name="Harbor";harbor.Parent=workspace
++local base=Instance.new("Part");base.Name="Mock Harbor deck";base.Size=Vector3.new(1,1,1);base.Anchored=true;base.CanQuery=true;base.CanCollide=true;base.Parent=harbor
++RaycastParams={new=function() return {} end}
++function methods.Raycast(_,from,ray,params)
++    local root=params.FilterDescendantsInstances[1]
++    if root==harbor then
++        if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
++            return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
++        end
++        return nil
++    end
++    local best=nil
++    for _,p in ipairs(root:GetDescendants()) do
++        if p:IsA("BasePart") and p.CanCollide and p.CanQuery then
++            local x,z=from.X-p.Position.X,from.Z-p.Position.Z
++            local top,inside
++            if p.Name=="Walkable island" or p.Name=="Walkable arrival plaza" then
++                top=p.Position.Y+p.Size.X/2;inside=x*x+z*z<=(p.Size.Y/2)^2
++            else
++                top=p.Position.Y+p.Size.Y/2;inside=math.abs(x)<=p.Size.X/2 and math.abs(z)<=p.Size.Z/2
++            end
++            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
++                best={Instance=p,Position=Vector3.new(from.X,top,from.Z)}
++            end
++        end
++    end
++    return best
++end
++local server,parent={},{}
++for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","Rewards"}) do parent[n]={__mod=n,Parent=parent} end
++parent.WaitForChild=function(_,n) return parent[n] end
++local function serve(n)
++    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
++end
++local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
++local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
++-- Count every time the server refuses a movement, with its own reason.
++SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
++serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse");serve("RareDucksServer")
++local function new(n)
++    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
++    return {p=p,r=r,h=h}
++end
++local A,B=new("A"),new("B")
++raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(.6)
++for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
++local Transit=server.cache.MapExpansionSession
++local Jump=server.cache.JumpProgressionService
++local Pet=server.cache.PetService
++local O=server.cache.OuterRescueRoute
++check(Transit.ready() and Jump.ready(),"actual Dock bindings")
++local geometry=workspace.MapExpansionPreview
++check(geometry:GetAttribute("HazardsWired")==true,"actual live wave flag")
++local function prompt(id)
++    local m=geometry:FindFirstChild(id)
++    for _,d in ipairs(m:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end
++end
++local ferry=prompt("main1_ferry")
++local back=prompt("outer_ferry_back")
++local main2=prompt("main2_gate")
++check(ferry.Enabled and back.Enabled,"both ferry prompts")
++local function gateStatus(id)
++ for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
++end
++check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
++check(gateStatus("main1_ferry")=="Free / takes your ducks home" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++
++local function trigger(b,pr)
++    context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
++end
++local function walk(b,x,z,feet)
++    feet=feet or 6
++    for _=1,1500 do
++        local p=b.r.Position
++        local dx,dz=x-p.X,z-p.Z
++        local d=math.sqrt(dx*dx+dz*dz)
++        -- Move <=18 studs/sec on the analytic deck.
++        local nx=if d>18/30 then p.X+dx/d*18/30 else x
++        local nz=if d>18/30 then p.Z+dz/d*18/30 else z
++        b.r.CFrame=CFrame.new(nx,feet+3,nz)
++        b.r.AssemblyLinearVelocity=Vector3.new((nx-p.X)*30,0,(nz-p.Z)*30)
++        step(1/30)
++        if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
++    end
++    error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
++end
++local function eventCount(b,n)
++    local count=0
++    for _,e in ipairs(events) do if e.to==b.p.Name and e[1]==n then count+=1 end end
++    return count
++end
++
++
++
++
++local p,r=A.p,A.r
++local bad={}
++local function expect(ok,why) if not ok then table.insert(bad,why) print("PROBLEM: "..why) end end
++local function near(x,z,d) local q=r.Position return (q.X-x)^2+(q.Z-z)^2<=(d or 3)^2 end
++local function at() local q=r.Position return string.format("%.1f,%.1f,%.1f",q.X,q.Y,q.Z) end
++local function flock() local v=p:GetAttribute("Flock") or "" return v end
++local function hold(x,y,z,s) for _=1,math.ceil(s*30) do r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if not near(x,z,1.5) then return false end end return true end
++local function fresh(x,y,z) local m=make("Model") m.Name="New" local q=make("Part") q.Name="HumanoidRootPart" q.Size=Vector3.new(2,2,1) q.CFrame=CFrame.new(x,y,z) q.Parent=m local h=make("Humanoid") h.Name="Humanoid" raw[h].p.Health=100 raw[h].p.MaxHealth=100 raw[h].p.HipHeight=2 raw[h].p.RigType=Enum.HumanoidRigType.R15 h.Parent=m m.Parent=workspace p.Character=m r=q A.r,A.h=q,h end
++-- A calm moment on a pier: no crest near this spot for a while.
++local C=server.cache.Config or assert(loadstring(SRC.Config))()
++local function calm(x,z,secs) for _=1,3000 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local lane,along=C.locate(x,z) local ok=true for s=-1,secs,.2 do local d=C.wave(t+s,lane) if d and math.abs(d-along)<14 then ok=false break end end if ok then return end r.CFrame=CFrame.new(0,9,0) step(1/30) end error("no calm moment") end
++
++local R=loadstring(SRC.RareDucks)()
++local function tokens() return p:GetAttribute("PetTokens") or 0 end
++local function mask() return p:GetAttribute("RareDucks") or "" end
++local function now() return workspace:GetServerTimeNow() end
++fresh(0,9,-192) wait(1) check(mask()==string.rep("0",#R.List),"no list "..mask())
++runScript("RareDucksClient",{player=p})
++-- Let the clock run to just after Captain Quack reaches the coast by the plaza.
++while not (R.at(1,now())==124 and now()%R.Stay<20) do clock+=10 end
++fresh(0,9,-192) wait(1.5)
++local function drawn(n) return workspace.RareDucks:FindFirstChild(n) end
++local cap=drawn("Captain Quack") check(cap,"not drawn from the plaza")
++local count=0 for _,x in ipairs(cap:GetChildren()) do count+=1 check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"duck in the way") check((x.Position-Vector3.new(124,8,-160)).Magnitude<9,"part far from the duck "..x.Name) end
++check(count>=20 and count<=45,"parts "..count)
++local one=cap:GetChildren()[1] local was=one.Position wait(1) check((one.Position-was).Magnitude>.2,"does not walk")
++-- Warping next to it is not meeting it.
++for _=1,3 do r.CFrame=CFrame.new(124,9,-160) step(1/30) end wait(.5) check(mask()==string.rep("0",#R.List),"met by warping")
++fresh(0,9,-192) wait(1.2) local had=tokens() walk(A,20,-164) walk(A,118,-164) wait(.8)
++check(mask():sub(1,1)=="1" and tokens()==had+R.Each,"Captain Quack: "..mask().." tokens "..tokens()-had)
++check(p.PlayerGui.RareDuckCard.Enabled and string.find(p.PlayerGui.RareDuckCard:FindFirstChildOfClass("TextButton").Text,"Captain Quack",1,true),"no card")
++wait(2) check(tokens()==had+R.Each,"paid twice")
++-- Gone when its time is up.
++clock+=R.Stay wait(1) check(not drawn("Captain Quack") or R.at(1,now())~=124,"stayed too long")
++-- Every duck can be built, still or moving.
++local zone=p:GetAttribute("MapZone")
++for i,d in ipairs(R.List) do
++ p:SetAttribute("MapZone",d.zone) local x,z=R.at(i,now()) r.CFrame=CFrame.new(x+20,9,z)
++ for _=1,90 do if drawn(d.name) then break end r.CFrame=CFrame.new(x+20,9,z) p:SetAttribute("MapZone",d.zone) step(1/30) end
++ check(drawn(d.name),d.name.." not drawn") print("OK",d.name,#drawn(d.name):GetChildren(),"parts")
++end
++print("PASS rare ducks")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index a0b7892..3c439c4 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else
+ d=json.load(open(api))
+ cls={c['Name']:c for c in d['Classes']}
+ def q(s): return json.dumps(s)
+-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
++need="Part Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+ out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
+ for n in need:
+     props,ev,fn={}, [], []
+@@ -50,6 +50,8 @@ script_aliases = {
+     "SkyLanterns.client.luau": "SkyLanternsClient",
+     "Secrets.server.luau": "SecretsServer",
+     "Secrets.client.luau": "SecretsClient",
++    "RareDucks.server.luau": "RareDucksServer",
++    "RareDucks.client.luau": "RareDucksClient",
+ }
+ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     name=script_aliases.get(p.name,p.name.split(".")[0])
+diff --git a/tools/sim/secrets.luau b/tools/sim/secrets.luau
+index f6a2d74..99d95c5 100644
+--- a/tools/sim/secrets.luau
++++ b/tools/sim/secrets.luau
+@@ -129,7 +129,7 @@ check(art()>=1 and art()<=6,"bottles near: "..art()) for _,x in ipairs(workspace
+ local b1=S.List[1] for _,b in ipairs(S.List) do if b.zone=="starter" and b~=b1 then for _=1,3 do r.CFrame=CFrame.new(b.x,9,b.z) step(1/30) end end end wait(.8)
+ check(select(2,mask():gsub("1",""))==0,"warping found a secret "..mask())
+ fresh(0,9,-192) wait(1.2) local had=tokens() walk(A,b1.x-3,b1.z+3) wait(.6) check(mask():sub(1,1)=="1" and tokens()==had+S.Each,"bottle 1: "..mask().." tokens "..tokens()-had)
+-check(p.PlayerGui.SecretNote.Enabled,"no note shown") local card=p.PlayerGui.SecretNote:FindFirstChildOfClass("TextButton") check(string.find(card.Text,"Next clue") and string.find(card.Text,"1 of 15"),card.Text)
++check(p.PlayerGui.SecretNote.Enabled,"no note shown") local card=p.PlayerGui.SecretNote:FindFirstChildOfClass("TextButton") check(string.find(card.Text,"Next clue") and string.find(card.Text,"1 of 21"),card.Text)
+ wait(1) walk(A,0,-192) walk(A,b1.x-3,b1.z+3) wait(.6) check(tokens()==had+S.Each,"paid twice")
+ for i=2,4 do local b=S.List[i] walk(A,0,-192) if i==2 then walk(A,100,-192) elseif i==3 then walk(A,-100,-192) else walk(A,0,-164) end walk(A,b.x+(if b.x>0 then -2 else 2),b.z+(if i==2 then 2 else 0)) wait(.6) check(mask():sub(i,i)=="1","bottle "..i.." not found at "..at()) end
+ -- While the tokens cannot be paid, the bottle stays. It pays as soon as they can.
