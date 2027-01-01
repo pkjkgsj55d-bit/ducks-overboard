@@ -56,7 +56,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
 out.append('}')
 # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
-if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
+if a.scene in ('scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','hazard_stream_mirror'):
     def walk(node,owner):
         for name,child in node.items():
             if name.startswith('$') or not isinstance(child,dict): continue
@@ -92,7 +92,7 @@ SRC.PetCatalog=b""")
 out.append(open(here/'mock.luau').read())
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
-if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards'):
+if a.scene in ('main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','hazard_stream_mirror'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 out.append(open(driver).read())

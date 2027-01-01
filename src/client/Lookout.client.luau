@@ -768,8 +768,7 @@ local function render()
             title="Outer rescue causeway"
             tip=if count>0 then "Bank at the next island's golden ring" else "Follow the bridge to the next rescue island"
         end
-        local g=workspace:FindFirstChild("MapExpansionPreview")
-        if hasHazard and g and g:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
+        if hasHazard and Net:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
             local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)
             title=if count>0 then "South challenge: bank your flock" else "South challenge: six ducklings"
             tip="North / east / west are calm"

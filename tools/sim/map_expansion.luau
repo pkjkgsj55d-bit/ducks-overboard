@@ -145,7 +145,7 @@ camera.CameraType=Enum.CameraType.Scriptable
 step(.05)
 check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"cinematic cleanup")
 -- Live one-lane essential shape remains visible under LowFX.
-root:SetAttribute("HazardsWired",true)
+Rep.Dock:SetAttribute("HazardsWired",true)
 player:SetAttribute("MapZone","outer")
 player:SetAttribute("LowFX",true)
 camera.CameraType=Enum.CameraType.Custom
