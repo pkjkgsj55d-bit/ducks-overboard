@@ -223,11 +223,7 @@ function M.render(c)
  elseif c.mode=="Routes" and Route.present(s) then
   focus=Route.render(c,card,label,action) or focus
  elseif c.mode=="Shop" and shop then
-  if Route.present(s) then
-   local route=card(76,mint); route.Name="RouteEntry"
-   label(route,12,4,width-24,22,"Stormglass / "..e.permitChainCount.." of 3 certificates",15,mint,true)
-   action(route,12,28,width-24,44,"MAP PASS / EARNED CERTIFICATES","RouteOpen",true,function() c.select("Routes") end)
-  end
+  c.routeAvailable=Route.present(s)
   focus=Shop.render(c,card,label,action) or focus
  else
   local v=e.voyage

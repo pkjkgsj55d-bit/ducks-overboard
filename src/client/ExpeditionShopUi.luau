@@ -76,39 +76,51 @@ function M.layout(w)
  local narrow=w<420
  return {narrow=narrow,action=if narrow then w-24 else 126,info=if narrow then w-80 else w-220,confirm=math.floor((w-30)/2)}
 end
+-- Static art preview uses the actual wardrobe renderer palette and
+-- geometric silhouettes. No avatar, attachment, asset, or equip is created.
+local function styleArt(T,box,id)
+ local function shape(x,y,w,h,col,rad,rot) return T.outlined(box,x,y,w,h,col,rad,rot,T.Palette.ink) end
+ local function paint(x,y,w,h,col,rad,rot) return T.shape(box,x,y,w,h,col,rad,rot) end
+ if id=="copper_trail" or id=="solar_trail" then
+  local hot=id=="solar_trail"
+  local tone=if hot then "F1B35B" else "C98050"
+  local light=if hot then "FFF1CF" else "F1B35B"
+  shape(.13,.33,.76,.19,tone,.36,-22)
+  shape(.21,.56,.61,.13,light,.36,-22)
+  paint(.25,.35,.37,.04,"FFF1CF",.5,-22)
+ elseif id=="cobalt_badge" then
+  shape(.26,.18,.48,.55,"5AA9E5",.12,45)
+  shape(.37,.30,.26,.30,"FFF1CF",.08,45)
+  paint(.30,.25,.18,.04,"E7F5FF",.4,45)
+ elseif id=="prism_crest" then
+  shape(.18,.73,.64,.11,"17364D",.08)
+  shape(.19,.34,.19,.38,"B1A5F0",.07,-12)
+  shape(.41,.12,.22,.59,"63E5D1",.07,0)
+  shape(.65,.34,.19,.38,"F1B35B",.07,12)
+  paint(.47,.20,.07,.30,"FFF1CF",.3)
+ elseif id=="beacon_charm" then
+  shape(.32,.27,.36,.46,"FFF1CF",.12)
+  shape(.31,.46,.38,.08,"F1B35B",.12)
+  shape(.28,.18,.44,.15,"F1B35B",.12)
+  shape(.23,.09,.54,.08,"17364D",.12)
+  shape(.18,.73,.64,.10,"17364D",.12)
+ else
+  shape(.26,.17,.48,.55,"F1B35B",.12,45)
+  shape(.47,.29,.075,.35,"17364D",.08,-34)
+ end
+end
 local function icon(c,p,x,y,id)
  local item=supported[id]; local color=c.hex(item.color)
  local box=c.frame(p,x,y,49,48,c.ink,8)
- -- The owned PetClient render path supplies the shared theme. Legacy direct
- -- route fixtures may use the original lightweight graphic below.
  local T=c.harborTheme
  if T then
   box.BackgroundColor3=Color3.fromHex("FFFFFF")
   T.gradient(box,"405E76","1C3046",90);T.rim(box,T.Palette.ink,2)
-  local function shape(x,y,w,h,col,rad,rot) return T.outlined(box,x,y,w,h,col,rad,rot,T.Palette.ink) end
-  local function paint(x,y,w,h,col,rad,rot) return T.shape(box,x,y,w,h,col,rad,rot) end
-  local tint=item.color
-  if item.slot=="trail" then
-   shape(.19,.32,.66,.15,tint,.36,-24);shape(.27,.60,.58,.13,tint,.36,-24)
-   paint(.29,.34,.35,.035,"FFFDF1",.5,-24)
-  elseif item.slot=="charm" then
-   shape(.37,.25,.27,.57,tint,.12);shape(.29,.13,.43,.22,"FFF3B0",.12)
-   paint(.39,.38,.23,.08,"FFFFFF",.4);shape(.27,.76,.47,.12,tint,.3)
-  elseif item.slot=="crest" then
-   shape(.14,.40,.32,.32,tint,.08,45);shape(.43,.20,.36,.50,"B3A0FF",.08,45)
-   paint(.48,.25,.14,.10,"FFFDF1",.3,45)
-  elseif item.slot=="badge" then
-   shape(.20,.18,.60,.60,tint,.19);shape(.32,.30,.36,.36,"265A9D",.15)
-   paint(.26,.24,.34,.06,"E7F5FF",.4)
-  else
-   shape(.23,.17,.54,.50,tint,.30);shape(.43,.58,.14,.20,tint,.10)
-   paint(.32,.24,.26,.06,"FFFDF1",.4)
-  end
-  paint(.15,.89,.70,.035,T.Palette.foam,.5)
+  styleArt(T,box,id)
   return
  end
  c.stripe(box,5,42,39,2,color)
- -- Graphic category glyph, not a claim this is the actual 3D item.
+ -- Lightweight legacy direct test fixture renderer.
  if item.slot=="trail" then
   c.stripe(box,9,12,32,5,color).Rotation=-22
   c.stripe(box,13,24,25,4,color).Rotation=-22
@@ -122,31 +134,63 @@ local function icon(c,p,x,y,id)
   c.frame(box,14,9,21,22,color,10); c.stripe(box,22,28,5,10,color)
  end
 end
-function M.render(c,card,label,action)
- local s=c.state; if not M.available(s) then return nil end
- local e=s.expedition; local w=c.width; local g=M.layout(w)
- local items=M.items(s)
- local hasAction=items[1] and (M.owned(s,items[1].id) or M.buy(s,items[1].id))
- if not hasAction then
-  local intro=card(78,c.gold)
-  local tx=12
-  if c.harborTheme and w>=420 then local i=c.harborTheme.icon(intro,"shop");i.Position=UDim2.fromOffset(10,9);i.Size=UDim2.fromOffset(54,54);tx=72 end
-  label(intro,tx,5,w-tx-12,26,"Harbor shop / wardrobe",19,c.gold,true)
-  label(intro,tx,31,w-tx-12,43,"Spend earned Credits or Gems. Buy once, then choose what to wear. One per slot; visible on your avatar.",12,c.cream,false)
+-- First fold: honest, noninteractive style examples of available catalog
+-- rows, regardless of ownership, before travel tabs or locked buy rows.
+local function preview(c,card,label)
+ local T=c.harborTheme
+ if not T then return end
+ local ids={}
+ for _,id in ipairs({"copper_trail","cobalt_badge","prism_crest"}) do
+  if M.catalogItem(c.state,id) then table.insert(ids,id) end
  end
- -- Fast Travel is a separate optional platform pass, never an earned-item grant.
- local travel=card(154,c.mint); travel.Name="FastTravelStoreCard"
- local tx=12
- if c.harborTheme and w>=420 then local i=c.harborTheme.icon(travel,"travel");i.Position=UDim2.fromOffset(10,10);i.Size=UDim2.fromOffset(54,54);tx=72 end
- label(travel,tx,5,w-tx-12,26,"Fast Travel Pass",18,c.gold,true)
- label(travel,tx,32,w-tx-12,64,"Optional game pass. Travel only to areas already earned through their portals. Review availability and actual price separately.",12,c.cream,false)
- action(travel,12,103,w-24,44,"OPEN FAST TRAVEL PASS","FastTravelStoreOpen",true,function()
+ if #ids==0 then return end
+ local w=c.width
+ local p=card(74,c.gold);p.Name="ShopStylePreview"
+ -- Nav occupies the first 68 unscaled list pixels. Compact the row
+ -- for the shortest actual landscape viewport without hiding captions.
+ local h=math.clamp(p.Parent.Size.Y.Offset-68,58,74)
+ p.Size=UDim2.new(1,-5,0,h)
+ local compact=h<70
+ label(p,8,3,w-16,if compact then 14 else 17,"EARNED WEARABLE STYLE PREVIEWS",if w<250 then 10 else 12,c.gold,true)
+ local cell=math.floor((w-16)/#ids)
+ for i,id in ipairs(ids) do
+  local x=8+(i-1)*cell
+  local side=math.min(if compact then 34 else 42,cell-10)
+  local box=c.frame(p,x+math.floor((cell-side)/2),if compact then 17 else 20,side,if compact then 23 else 33,c.ink,6)
+  box.Name="ShopStyle_"..id;box.Active=false;box.Selectable=false
+  box.BackgroundColor3=Color3.fromHex("FFFFFF")
+  T.gradient(box,"405E76","1C3046",90);T.rim(box,T.Palette.ink,2)
+  styleArt(T,box,id)
+  local name=label(p,x,if compact then 40 else 53,cell-3,if compact then 16 else 18,supported[id].label,math.max(8,math.min(12,math.floor((cell-3)/6))),c.cream,true)
+  name.Name="ShopStyleLabel_"..id;name.TextXAlignment=Enum.TextXAlignment.Center;name.TextWrapped=false
+ end
+end
+local function travelOptions(c,card,label,action)
+ local w=c.width
+ local routes=c.routeAvailable==true
+ local p=card(if w<350 then 116 else 94,c.mint);p.Name="FastTravelStoreCard"
+ label(p,12,4,w-24,22,"TRAVEL / MAP ACCESS",15,c.mint,true)
+ label(p,12,27,w-24,if w<350 then 40 else 22,
+  (if routes then "Map certificates "..tostring(c.state.expedition.permitChainCount).."/3. " else "")..
+  "Fast Travel: optional pass, earned areas only.",11,c.cream,false)
+ local y=if w<350 then 70 else 48
+ local bw=if routes then math.floor((w-30)/2) else w-24
+ if routes then
+  action(p,12,y,bw,44,"MAP PASSES","RouteOpen",true,function() c.select("Routes") end)
+ end
+ action(p,if routes then 18+bw else 12,y,bw,44,"FAST TRAVEL PASS","FastTravelStoreOpen",true,function()
   local players=game:GetService("Players")
   local pg=players.LocalPlayer and players.LocalPlayer:FindFirstChild("PlayerGui")
   local travelGui=pg and pg:FindFirstChild("FastTravelGui")
   if travelGui then travelGui:SetAttribute("OpenStoreRequest",(travelGui:GetAttribute("OpenStoreRequest") or 0)+1) end
  end)
-
+end
+function M.render(c,card,label,action)
+ local s=c.state; if not M.available(s) then return nil end
+ local e=s.expedition; local w=c.width; local g=M.layout(w)
+ local items=M.items(s)
+ preview(c,card,label)
+ travelOptions(c,card,label,action)
  local focus=nil
  for _,r in ipairs(items) do
   local id=r.id; local item=supported[id]; local owned=M.owned(s,id); local equipped=M.equipped(s,id)

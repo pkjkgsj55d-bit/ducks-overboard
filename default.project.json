@@ -5,7 +5,7 @@
     "Workspace": {"$className": "Workspace", "$properties": {"StreamingEnabled":false,"Gravity":196.2,"FallenPartsDestroyHeight":-60}, "Harbor":{"$path":"Harbor.project.json"}},
     "Lighting": {"$className":"Lighting","$properties":{
       "ClockTime":16.15,"Brightness":2.0,"Ambient":[0.29,0.34,0.44],"OutdoorAmbient":[0.44,0.51,0.60],
-      "LightingStyle":"Realistic","PrioritizeLightingQuality":true,"EnvironmentDiffuseScale":0.52,"EnvironmentSpecularScale":0.8,
+      "Technology":"Future","LightingStyle":"Realistic","PrioritizeLightingQuality":true,"EnvironmentDiffuseScale":0.52,"EnvironmentSpecularScale":0.8,
       "GlobalShadows":true,"ShadowSoftness":0.34,"GeographicLatitude":25,"ExposureCompensation":-0.14,
       "FogColor":[0.68,0.92,1],"FogStart":150,"FogEnd":570},
       "CoastalAtmosphere":{"$className":"Atmosphere","$properties":{"Density":0.285,"Offset":0.09,"Haze":1.15,"Glare":0.08,"Color":[0.77,0.86,0.93],"Decay":[0.58,0.72,0.82]}},

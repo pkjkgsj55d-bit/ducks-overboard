@@ -56,6 +56,74 @@ local function showRail() wait(.25);for _,b in ipairs(buttons) do assert(b.Visib
 local function click(b) context=ctx;b.Activated:Fire();context=nil;wait(.25) end
 local function key(code) context=ctx;UIS.InputBegan:Fire({KeyCode=code},false);context=nil;wait(.25) end
 local function closePets() for _,b in ipairs(pgui:GetDescendants()) do if b:IsA("TextButton") and b.Text=="CLOSE" then click(b);return end end error("missing real close") end
+-- Fresh player at zero Credits: first-fold wearable preview, then real
+-- travel affordances and existing locked item rows (no synthetic purchases).
+for _,dims in ipairs({{280,500},{320,568},{390,844},{620,304},{644,304},{750,330},{844,390},{940,410},{1024,768},{1366,768},{1920,1080}}) do
+ size(dims[1],dims[2]);click(shop)
+ local preview=find(pgui,"ShopStylePreview")
+ local travelCard=find(pgui,"FastTravelStoreCard")
+ local pin=find(pgui,"WearBuy_signal_pin")
+ local scroller=preview.Parent
+ local rows={}
+ for _,o in ipairs(scroller:GetChildren()) do if o:IsA("Frame") and o.LayoutOrder then table.insert(rows,o) end end
+ table.sort(rows,function(a,b)return a.LayoutOrder<b.LayoutOrder end)
+ local y=4;local previewY,travelY,pinY
+ for _,o in ipairs(rows) do
+  if o==preview then previewY=y elseif o==travelCard then travelY=y elseif o==pin.Parent then pinY=y end
+  y+=o.Size.Y.Offset+10
+ end
+ print("SHOP_FIRST_FOLD",dims[1],dims[2],scroller.Size.Y.Offset,previewY,preview.Size.Y.Offset,travelY,pinY)
+ assert(previewY and previewY+preview.Size.Y.Offset<=scroller.Size.Y.Offset,"wearable previews clipped first fold")
+ assert(travelY and pinY and travelY>previewY and pinY>travelY,"actual shop order")
+ assert(p:GetAttribute("CreditedDucks")==0 and pin.Text=="LOCKED" and not pin.Active and not pin.Selectable,"fresh lock/credits changed")
+ for _,id in ipairs({"copper_trail","cobalt_badge","prism_crest"}) do
+  local art=find(preview,"ShopStyle_"..id);local label=find(preview,"ShopStyleLabel_"..id)
+  assert(art:IsA("Frame") and not art.Active and not art.Selectable and #art:GetDescendants()>4 and label.Text~="","real style art/text missing")
+  local colors=if id=="copper_trail" then {"C98050","F1B35B"} elseif id=="cobalt_badge" then {"5AA9E5","FFF1CF"} else {"17364D","B1A5F0","63E5D1","F1B35B"}
+  for _,hex in ipairs(colors) do
+   local target=Color3.fromHex(hex);local has=false
+   for _,piece in ipairs(art:GetDescendants()) do if piece:IsA("Frame") then
+    assert(not piece.Active and not piece.Selectable,"decorative preview stole input")
+    local col=piece.BackgroundColor3
+    if col and col.R==target.R and col.G==target.G and col.B==target.B then has=true end
+   end end
+   assert(has,"preview lost actual wearable palette "..id.." "..hex)
+  end
+  assert(art.Position.X.Offset>=0 and label.Position.X.Offset>=0 and label.Position.X.Offset+label.Size.X.Offset<=preview.Parent.Size.X.Offset,"style label outside row")
+  assert(art.Position.Y.Offset+art.Size.Y.Offset<=label.Position.Y.Offset and label.Position.Y.Offset+label.Size.Y.Offset<=preview.Size.Y.Offset,"style art or caption overlaps")
+ end
+ local route=find(travelCard,"RouteOpen");local travelButton=find(travelCard,"FastTravelStoreOpen")
+ assert(route.Active and route.Selectable and route.Size.Y.Offset>=44 and travelButton.Active and travelButton.Selectable and travelButton.Size.Y.Offset>=44,"travel affordance lost")
+ assert(route.Position.X.Offset+route.Size.X.Offset<=travelButton.Position.X.Offset and travelButton.Position.X.Offset+travelButton.Size.X.Offset<=travelCard.Parent.Size.X.Offset,"travel controls overlap")
+ closePets();showRail()
+end
+-- Resize while open, use actual new compact route and Fast Travel
+-- controls, and reject disabled item clicks without any purchase.
+size(390,844);click(shop);size(620,304)
+local preview=find(pgui,"ShopStylePreview")
+assert(preview.Size.Y.Offset==58,"open Shop resize did not compact style row")
+local pin=find(pgui,"WearBuy_signal_pin")
+local oldCredits=p:GetAttribute("CreditedDucks");local oldTokens=petState.Rail.tokens
+click(pin);assert(p:GetAttribute("CreditedDucks")==oldCredits and petState.Rail.tokens==oldTokens and not pgui:FindFirstChild("ShopConfirm",true),"locked item click spent or opened quote")
+click(find(pgui,"RouteOpen"));assert(find(pgui,"RoutePassHeader"),"actual compact map pass did not navigate")
+click(find(pgui,"ExpeditionShop"));assert(find(pgui,"ShopStylePreview"),"Shop route return lost previews")
+click(find(pgui,"FastTravelStoreOpen"));assert(tg.FastTravelModal.Visible,"new compact fast travel action did not open existing modal")
+click(find(tg,"FastTravelClose"))
+if p:GetAttribute("LocalPetPanelOpen") then closePets() end
+showRail()
+-- Explicit local presentation projection: never advertise removed rows,
+-- and the existing unavailable Shop gate cannot be bypassed.
+local live=petState.Rail
+local off=table.clone(live);off.expedition=table.clone(live.expedition);off.expedition.purchasesEnabled=false
+Rep.Dock.PetState:FireClient(p,off);wait(.2)
+assert(not shop.Active and not shop.Selectable,"unavailable Shop launcher enabled")
+click(shop);assert(not p:GetAttribute("LocalPetPanelOpen"),"unavailable Shop opened")
+Rep.Dock.PetState:FireClient(p,live);wait(.2);click(shop)
+local partial=table.clone(live);partial.expedition=table.clone(live.expedition);partial.expedition.catalog={}
+for _,item in ipairs(live.expedition.catalog) do if item.id~="cobalt_badge" then table.insert(partial.expedition.catalog,item) end end
+Rep.Dock.PetState:FireClient(p,partial);wait(.2)
+assert(find(pgui,"ShopStyle_copper_trail") and not pgui:FindFirstChild("ShopStyle_cobalt_badge",true) and not pgui:FindFirstChild("WearBuy_cobalt_badge",true),"missing catalog row was advertised")
+Rep.Dock.PetState:FireClient(p,live);wait(.2);closePets();showRail()
 size(750,330);LASTINPUT=Enum.UserInputType.Touch
 click(shop);assert(p:GetAttribute("LocalPetPanelOpen")==true,"shop did not open actual PetClient");assert(text(pgui,"PRACTICE / Earned shop / one item per slot"),"did not select real shop tab");hideRail();assert(petState.Rail.tokens==before,"shop opening spent tokens");closePets();showRail()
 -- Closed shop must never be the destination of the PETS launcher or its shortcuts.
