@@ -84,7 +84,7 @@ if a.scene in ('camera_sign','beacon_lifecycle'):
 # coordinate assumption only here, never in shipped source. Actual moved
 # catalog, physical route, hatching and artwork are checked unmodified by
 # main_spawn_hub and egg_map_art with the generated real static geometry.
-if a.scene in ('eggs','pet_inventory','expedition','two_players'):
+if a.scene in ('eggs','pet_inventory','expedition','two_players','first_trail'):
     out.append("""local a,b,n
 a,n=SRC.PetCatalog:gsub("Vector3%.new%(106,9,%-182%)","Vector3.new(8,9,8)");assert(n==1)
 b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
