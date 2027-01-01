@@ -11,7 +11,8 @@ local FollowerPolicy=require(script.Parent:WaitForChild("PetFollowerPolicy"))
 local Framing=require(script.Parent:WaitForChild("PetPreviewFraming"))
 local releaseRibbons=require(script.Parent:WaitForChild("SkillRibbons"))
 local sculpt=require(script.Parent:WaitForChild("SkillSculpt"))
-local PetNames=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog")).Pets
+local Catalog=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PetCatalog"))
+local PetNames=Catalog.Pets
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local hex=Color3.fromHex
 local PI=math.pi
@@ -861,9 +862,11 @@ local function playSkill(owner,mode)
 end
 local function rootFor(plr)
     local char=plr.Character
-    local human=char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not char:IsDescendantOf(workspace) then return nil end
+    local human=char:FindFirstChildOfClass("Humanoid")
     if not human or human.Health<=0 then return nil end
-    return char:FindFirstChild("HumanoidRootPart")
+    local root=char:FindFirstChild("HumanoidRootPart")
+    return if root and root:IsA("BasePart") and root:IsDescendantOf(workspace) then root else nil
 end
 local candidates={}
 local function choose(eye)
@@ -934,6 +937,8 @@ Run.RenderStepped:Connect(function(dt)
         local hrp=rootFor(plr)
         local me=plr==player
         if hrp~=state.root then
+            -- A detached character is not a live owner of world-space effects.
+            if state.root then clearOwner(plr);if me then visuals.skip() end end
             state.root=hrp
             for _,x in ipairs(state.slots) do x.last=nil; x.action=nil end
             layoutDirty=true
@@ -1140,22 +1145,72 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     local conn,scene
     local oldType,oldCF,oldFOV
     local grade
-    local hiddenEgg,oldTransparency,hiddenLabel,hiddenPrompt,oldPrompt
-    if localOwner then
-        -- The animated shell replaces the static station shell only on the hatching client.
-        local stations=workspace:FindFirstChild("PetEggs")
-        if stations then
-            for _,candidate in stations:GetChildren() do
-                if candidate:IsA("Part") and candidate.Shape==Enum.PartType.Ball and (candidate.Position-origin).Magnitude<2.5 then
-                    hiddenEgg,oldTransparency=candidate,candidate.LocalTransparencyModifier
-                    candidate.LocalTransparencyModifier=1
-                    hiddenLabel=candidate:FindFirstChildOfClass("BillboardGui")
-                    if hiddenLabel then hiddenLabel:SetAttribute("LocalHatching",true); hiddenLabel.Enabled=false end
-                    hiddenPrompt=candidate:FindFirstChild("InspectEggClient")
-                    if hiddenPrompt and hiddenPrompt:IsA("ProximityPrompt") then oldPrompt=hiddenPrompt.Enabled; hiddenPrompt.Enabled=false end
-                    break
-                end
+    local hiddenEgg,oldTransparency,hiddenLabel,hiddenPrompt,oldPrompt,oldLabelEnabled
+    local stationName
+    local function restoreStation(finishing)
+        if hiddenEgg then pcall(function()
+            hiddenEgg.LocalTransparencyModifier=oldTransparency
+            hiddenEgg:SetAttribute("LocalEggHatching",false)
+        end) end
+        if hiddenPrompt then pcall(function()
+            if hiddenPrompt.Parent and hiddenPrompt:IsA("ProximityPrompt") then
+                local saved=player:GetAttribute("Saved")
+                hiddenPrompt.Enabled=finishing and oldPrompt==true and
+                    ((type(saved)=="number" and saved>0) or player:GetAttribute("HasPet")==true)
             end
+        end) end
+        if hiddenLabel then pcall(function()
+            hiddenLabel:SetAttribute("LocalHatching",false)
+            hiddenLabel:SetAttribute("LocalHatchBaselineEnabled",nil)
+            hiddenLabel.Enabled=oldLabelEnabled==true and hiddenLabel:GetAttribute("LocalPromptShown")~=true
+        end) end
+        hiddenEgg,oldTransparency,hiddenLabel,hiddenPrompt,oldPrompt,oldLabelEnabled=nil,nil,nil,nil,nil,nil
+    end
+    local function matching(candidate)
+        return candidate and candidate:IsA("Part") and candidate.Shape==Enum.PartType.Ball
+            and (candidate.Position-origin).Magnitude<2.5
+    end
+    local function refreshStation()
+        if not stationName then return end
+        local stations=workspace:FindFirstChild("PetEggs")
+        local candidate=stations and stations:FindFirstChild(stationName)
+        if not matching(candidate) then candidate=nil end
+        if candidate==hiddenEgg then return end
+        -- Identity can change during streaming. Keep the animation alive at
+        -- the same station and release each replaced wrapper's authored pose.
+        restoreStation(false)
+        if not candidate then return end
+        hiddenEgg,oldTransparency=candidate,candidate.LocalTransparencyModifier
+        candidate.LocalTransparencyModifier=1
+        candidate:SetAttribute("LocalEggHatching",true)
+        hiddenLabel=candidate:FindFirstChildOfClass("BillboardGui")
+        if hiddenLabel then
+            local baseline=hiddenLabel:GetAttribute("LocalPromptBaselineEnabled")
+            local suppressed=hiddenLabel:GetAttribute("LocalPromptShown")==true or player:GetAttribute("LocalEggHatchStation")==stationName
+            oldLabelEnabled=if suppressed and type(baseline)=="boolean" then baseline else hiddenLabel.Enabled
+            hiddenLabel:SetAttribute("LocalHatchBaselineEnabled",oldLabelEnabled)
+            hiddenLabel:SetAttribute("LocalHatching",true);hiddenLabel.Enabled=false
+        end
+        hiddenPrompt=candidate:FindFirstChild("InspectEggClient")
+        if hiddenPrompt and hiddenPrompt:IsA("ProximityPrompt") then oldPrompt=hiddenPrompt.Enabled;hiddenPrompt.Enabled=false end
+    end
+    if localOwner then
+        -- Resolve an actual station, not a preview effect elsewhere on the map.
+        local stations=workspace:FindFirstChild("PetEggs")
+        for _,candidate in ipairs(if stations then stations:GetChildren() else {}) do
+            if matching(candidate) then stationName=candidate.Name;break end
+        end
+        if not stationName then
+            -- The station may be absent on the first frame as well.
+            for _,egg in ipairs(Catalog.Eggs) do
+                if (egg.position-origin).Magnitude<2.5 then stationName=egg.name;break end
+            end
+        end
+        if stationName then
+            refreshStation()
+            -- Prompt binding checks this local station identity even before
+            -- a fresh streamed shell has been seen by the render step.
+            player:SetAttribute("LocalEggHatchStation",stationName)
         end
     end
     if localOwner and not reduced and rare and cam then
@@ -1176,9 +1231,10 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         if conn then conn:Disconnect() end
         if scene then pcall(scene.stop); scene=nil end
         if grade then grade:Destroy() end
-        if hiddenEgg and hiddenEgg.Parent then hiddenEgg.LocalTransparencyModifier=oldTransparency end
-        if hiddenPrompt and hiddenPrompt.Parent and hiddenPrompt:IsA("ProximityPrompt") then hiddenPrompt.Enabled=oldPrompt end
-        if hiddenLabel and hiddenLabel.Parent then hiddenLabel:SetAttribute("LocalHatching",false); hiddenLabel.Enabled=hiddenLabel:GetAttribute("LocalPromptShown")~=true end
+        restoreStation(true)
+        if stationName and player:GetAttribute("LocalEggHatchStation")==stationName then
+            player:SetAttribute("LocalEggHatchStation",nil)
+        end
         if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
             cam.CameraType=oldType
             cam.FieldOfView=oldFOV or 70
@@ -1240,6 +1296,7 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     conn=Run.RenderStepped:Connect(function()
         if cancelled or not f.Parent then cancel() return end
         if localOwner and not (player.Character and player.Character:FindFirstChild("HumanoidRootPart")) then cancel() return end
+        if localOwner then refreshStation() end
         local elapsed=os.clock()-start
         if scene then
             local ok,problem=pcall(scene.update,elapsed)
