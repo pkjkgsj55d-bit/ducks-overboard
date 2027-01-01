@@ -1,20 +1,22 @@
 {
     "status":  "test-only",
-    "provenance":  "Grand Rescue Coast scoped portal visibility correction after teammate Studio report of invisible Stormglass arrival. Exact isolated independently reviewed source, no native fix claim.",
-    "source_branch":  "draft/grand-rescue-coast-portal-visibility",
-    "source_sha":  "8a1fa4f3d41eb00874e200e121898051976a5946",
-    "canonical_base":  "e17e8fb03b24008701f5e093dd965d2d11997138",
-    "practice_parent":  "e0071a30b07211dca1685a7d175eb2d60dd21448",
-    "previous_candidate":  "769ec00465cfe4074d6dc06c81e13c2d53a981c0",
-    "filename":  "DucksOverboard-Grand-Rescue-Coast-Portal-Visibility-test-candidate.rbxl",
-    "sha256":  "76f2f12e5c09f255f98804a1a0a3aadd1d5280a26b9149c46094178b5f4c9007",
-    "bytes":  2863417,
-    "practice_features":  "Strong original local draw baselines restored on arrival; detached live wrappers restored even after deferred nil Parent; stale queued additions cannot hide detached objects. Existing earned gates, bank and wave authority, 702 Main1 sites, four maps, prior deck-edge, camera and nearby rescue pool fixes retained.",
+    "provenance":  "Selected best independently reviewed Codex, Claude and Dot changes on verified Grand Rescue Coast. Normal source PR97 merged on main with identical tested tree; this separately named place artifact remains test-only.",
+    "source_branch":  "draft/best-of-all-consolidated-1b03162",
+    "source_sha":  "1b031624ad561b0daa26f3e6c27fb470f5790914",
+    "canonical_base":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
+    "main_sha":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
+    "source_parent":  "e17e8fb03b24008701f5e093dd965d2d11997138",
+    "practice_parent":  "6108468c02f8b4ca9ae8cb21e0f2cb12b351defd",
+    "previous_candidate":  "dccde190061e64a267d20eb0c2628c5b552d6d41",
+    "filename":  "DucksOverboard-Best-of-All-Consolidated-test-candidate.rbxl",
+    "sha256":  "343c410b3206b860986cc1d849bc9e9a8be9d875b2716e623f2590e1e0c2caa5",
+    "bytes":  2910193,
+    "practice_features":  "Retained 702 Main1 rescue sites, four sequential worlds, actual earned gates/50 carry upgrades up to120, event variants and weather. Selected deck-edge support, portal visibility/lifecycle, camera/beacon lifecycle, bounded nearest-site pool, genuine dry original ferry approach and accurate first guidance, later-world shoreline contrast/offshore guardians/Aurora art, six-slot companion gallery, 12 local skill sculpt signatures, truthful Slime Rain alert, earned per-slot indexed passive captures (Normal10s/Gold5s actually exercised), bounded confirmed minigame/discovery tokens and physical Firefly Glade with accepted contributing-person-only reward. No broad unreviewed patch.",
     "validation":  {
-                       "author":  "Full checker and nine actual strict scenes: actual four generated map group draw lifecycle, portal loading/art, camera, actual integrated four-world network with local culler, sequential gate chain, outer pool, supply, Harbor all93 supports and weather/wave visual coexistence. Deterministic repeat build.",
-                       "independent":  "Exact source review, actual route/lifecycle/churn regressions and matching deterministic build hash. Controlled weak-cache eviction made old arrival invisible; strong-only reproduced deferred-detach baseline loss. Final actual four-map arrivals restored and outgoing areas concealed. No native weak-key GC reproduction or confirmed Studio retest.",
-                       "visual":  "Controlled strict simulation and actual authored geometry; native Roblox Studio rendering, FPS, streaming and memory impact unverified. StreamingEnabled unchanged."
+                       "author":  "Exact final full checker and ten actual scenes, deterministic repeat build: real Firefly reward+no-adapter original, actual 50 upgrades/120 distinct bank once, passive+equipped ferry with no pickup/receipt, bottle support/warp/peer, deterministic Echo, real four-world network and renderer lifecycle, ferry and Beacon. Prior same-runtime-minus-Firefly-hook broad29 actual scene executions all pass.",
+                       "independent":  "Independent scope reviews and exact combined checker, actual 702 support/route/old wave/jump/hitch, both gallery modes, all12 skill sculpt signatures, Slime alert/edition, portal and map art, supply, true carry, passive and Firefly hook. Independent actual prior contributing peer departed before later real level completion: zero tokens; idle peer zero, solo4 earned12, active team6 earned18 each. Exact main merge tree identical.",
+                       "visual":  "Actual authored geometry and strict engine simulation/visual proxy, not native Roblox pixels, native FPS or actual streaming. Engine StreamingEnabled unchanged. Native Studio Play acceptance and live service verification pending."
                    },
-    "exclusions":  "Test only; no canonical/latest artifact replacement, no live release, paid product, main merge, or unrelated broad patch. Earlier builds and teammate All-In-One retained.",
-    "date_utc":  "2027-01-01T00:08:10Z"
+    "exclusions":  "Test-only place, no live Roblox release, real paid gamepass or live saves, no LATEST-PREVIEW replacement. Previous artifacts and newest teammate All-In-One preserved.",
+    "date_utc":  "2027-01-01T01:09:26Z"
 }
