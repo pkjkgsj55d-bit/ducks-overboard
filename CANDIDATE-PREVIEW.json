@@ -1,22 +1,22 @@
 {
     "status":  "test-only",
-    "provenance":  "Selected best independently reviewed Codex, Claude and Dot changes on verified Grand Rescue Coast. Normal source PR97 merged on main with identical tested tree; this separately named place artifact remains test-only.",
-    "source_branch":  "draft/best-of-all-consolidated-1b03162",
-    "source_sha":  "1b031624ad561b0daa26f3e6c27fb470f5790914",
+    "provenance":  "Independently reviewed, selected native-reported playtest repairs and scoped stream lifecycle hardening on verified Best-of-All Consolidated main. Source remains isolated draft PR104; no main or live release.",
+    "source_branch":  "draft/best-of-all-playtest-repairs",
+    "source_sha":  "590e30a216357736a3e8844f8204ca2b2832255b",
+    "source_tree":  "92ba8dee8defebf37d51c4231aa7caaf9a3cc7e3",
     "canonical_base":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
     "main_sha":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-    "source_parent":  "e17e8fb03b24008701f5e093dd965d2d11997138",
-    "practice_parent":  "6108468c02f8b4ca9ae8cb21e0f2cb12b351defd",
-    "previous_candidate":  "dccde190061e64a267d20eb0c2628c5b552d6d41",
-    "filename":  "DucksOverboard-Best-of-All-Consolidated-test-candidate.rbxl",
-    "sha256":  "343c410b3206b860986cc1d849bc9e9a8be9d875b2716e623f2590e1e0c2caa5",
-    "bytes":  2910193,
-    "practice_features":  "Retained 702 Main1 rescue sites, four sequential worlds, actual earned gates/50 carry upgrades up to120, event variants and weather. Selected deck-edge support, portal visibility/lifecycle, camera/beacon lifecycle, bounded nearest-site pool, genuine dry original ferry approach and accurate first guidance, later-world shoreline contrast/offshore guardians/Aurora art, six-slot companion gallery, 12 local skill sculpt signatures, truthful Slime Rain alert, earned per-slot indexed passive captures (Normal10s/Gold5s actually exercised), bounded confirmed minigame/discovery tokens and physical Firefly Glade with accepted contributing-person-only reward. No broad unreviewed patch.",
+    "source_parent":  "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
+    "previous_candidate":  "4d5392cd776228277d6536796887c1a7eb5a77c8",
+    "filename":  "DucksOverboard-Best-of-All-Playtest-Repairs-test-candidate.rbxl",
+    "sha256":  "178ce94b9dce465611853b96e945dc04513c4a6076baaceea750f0e39d67a7ac",
+    "bytes":  2919805,
+    "practice_features":  "Retained 702 Main1 sites, four sequential worlds, earned gate progression, carry upgrades to 120, events and variants, all consolidated gameplay. Fixed high-epoch Secret Obby timing (three repeat 350-duck laps); actual dry inner corners and long-edge shallow seabed return; local hazard readiness and ambience, Cozy, Ocean, portal visibility, egg prompt/hatch/follower instance lifecycles. No new gameplay economy or paid pass.",
     "validation":  {
-                       "author":  "Exact final full checker and ten actual scenes, deterministic repeat build: real Firefly reward+no-adapter original, actual 50 upgrades/120 distinct bank once, passive+equipped ferry with no pickup/receipt, bottle support/warp/peer, deterministic Echo, real four-world network and renderer lifecycle, ferry and Beacon. Prior same-runtime-minus-Firefly-hook broad29 actual scene executions all pass.",
-                       "independent":  "Independent scope reviews and exact combined checker, actual 702 support/route/old wave/jump/hitch, both gallery modes, all12 skill sculpt signatures, Slime alert/edition, portal and map art, supply, true carry, passive and Firefly hook. Independent actual prior contributing peer departed before later real level completion: zero tokens; idle peer zero, solo4 earned12, active team6 earned18 each. Exact main merge tree identical.",
-                       "visual":  "Actual authored geometry and strict engine simulation/visual proxy, not native Roblox pixels, native FPS or actual streaming. Engine StreamingEnabled unchanged. Native Studio Play acceptance and live service verification pending."
+                       "author":  "Exact full checker and 30 strict actual source scene executions pass, including obby epoch seeds 1/2/7, physical corners and edge return, six lifecycle/visual scopes, 120 distinct physical pickups/all50 upgrades, four-map earned gates, lag/giant/breakers, accepted movement, real peer/water/weather, earned rewards and passive, original repeat obby/ferry. Deterministic repeat matched hash.",
+                       "independent":  "Independent exact full checker and matching deterministic build; all reviewed scoped runtime blobs match, exact generated old groups preserved except six additive corner rows and two seabed transforms. Independent actual high epoch1/2/7, corner/seabed/hazard, portal culler, pet lifecycle seeds1-4, genuine120 and all50, ferry/passive, actual Stormglass certificates/sites and four-map route passed.",
+                       "visual":  "Generated authored geometry and strict engine simulation, not native Roblox pixels, real-world FPS, actual instance streaming or live service. Native Studio Play acceptance is still pending. Engine StreamingEnabled unchanged."
                    },
-    "exclusions":  "Test-only place, no live Roblox release, real paid gamepass or live saves, no LATEST-PREVIEW replacement. Previous artifacts and newest teammate All-In-One preserved.",
-    "date_utc":  "2027-01-01T01:09:26Z"
+    "exclusions":  "Test-only local place candidate; no Roblox release, real paid gamepass or live saves, no LATEST-PREVIEW replacement. Earlier builds and latest teammate All-In-One remain unchanged.",
+    "date_utc":  "2027-01-01T04:03:46Z"
 }
