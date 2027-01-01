@@ -82,6 +82,7 @@ local function publishCrew()
     Net:SetAttribute("Bright",crew.untilTime)
 end
 publishCrew()
+Net:SetAttribute("HazardsWired",false)
 Net:SetAttribute("Epoch",epoch)
 local function signal(player,p,key)
     if p.logged[key] then return end
@@ -546,7 +547,10 @@ if hasMap then
                 if not prompt or not prompt:IsA("ProximityPrompt") then built=false;break end
             end
         end
-        if built and g:GetAttribute("HazardsWired")~=true then g:SetAttribute("HazardsWired",true) end
+        -- Nonspatial presentation mirror: only this existing server readiness
+        -- proof sets it; streamed client Models cannot hide live warnings.
+        if g and g:GetAttribute("HazardsWired")~=built then g:SetAttribute("HazardsWired",built) end
+        if Net:GetAttribute("HazardsWired")~=built then Net:SetAttribute("HazardsWired",built) end
         return built
     end
     local function inspect(player)
