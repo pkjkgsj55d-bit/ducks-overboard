@@ -1,0 +1,566 @@
+diff --git a/src/client/ContextualHud.luau b/src/client/ContextualHud.luau
+index 80a9132..4fc19e6 100644
+--- a/src/client/ContextualHud.luau
++++ b/src/client/ContextualHud.luau
+@@ -63,6 +63,18 @@ function C.layout(w,h,touch,width,height,note)
+     end
+     if note then
+         height=math.min(height,math.max(76,h-y-104))
++        if touch and w>=940 and h>=410 then
++            -- Wide touch windows retain actual Sprint controls. Keep a
++            -- readable transient note to their left instead of clipping it
++            -- over RUN/LOCK (short landscape vs tablet in Sprint.layout).
++            local right,bottom=if math.min(w,h)>500 then 190 else 106,if math.min(w,h)>500 then 100 else 22
++            local lockX,lockY=w-right-16-50,h-bottom-76-50
++            local runX,runY=w-right-66,h-bottom-66
++            if (x<lockX+50 and x+width>lockX and y<lockY+50 and y+height>lockY)
++                or (x<runX+66 and x+width>runX and y<runY+66 and y+height>runY) then
++                x=math.max(8,math.min(x,math.min(lockX,runX)-8-width))
++            end
++        end
+         if touch and w<h and h<740 then
+             local room=h-y-210
+             if room>=76 then height=math.min(height,room) else x=8;width=math.min(width,w-166) end
+diff --git a/src/client/HarborRail.luau b/src/client/HarborRail.luau
+index 022a6d2..5d608d4 100644
+--- a/src/client/HarborRail.luau
++++ b/src/client/HarborRail.luau
+@@ -16,9 +16,12 @@ function R.layout(w,h,touch)
+         local gap,bw,ww,wh=math.floor(7*s),math.floor(96*s),math.floor(180*s),math.floor(138*s)
+         grid(12,y,bw,bh,1,gap);out.wallet=if touch then rect(w-ww-12,8,ww,wh) else rect(12,math.max(y+4*(bh+gap)+12,h-wh-20),ww,wh)
+     elseif w>=940 and h>=410 then
+-        -- A short, wide window: the desktop column, only flatter. The middle of the screen stays free.
+-        local wh=96;local bh=math.clamp(math.floor((h-56-wh-20)/4)-5,44,66)
+-        grid(12,56,96,bh,1,5);out.wallet=if touch then rect(w-162,8,150,wh) else rect(12,56+4*(bh+5)+7,150,wh)
++        -- Wide but short safe-area: keep launchers and wallet on the fringe
++        -- instead of the compact centered row. Preserve 44px controls.
++        local wh=96
++        local bh=math.clamp(math.floor((h-56-wh-20)/4)-5,44,66)
++        grid(12,56,96,bh,1,5)
++        out.wallet=if touch then rect(w-162,8,150,wh) else rect(12,56+4*(bh+5)+7,150,wh)
+     elseif w<h and h>=740 and w>=372 then
+         local y=202;grid(8,y,82,58,1,5);out.wallet=rect(8,y+4*63+13,146,108)
+     elseif h<410 and w>=h and side>=99 then
+@@ -152,11 +155,14 @@ function R.place(v,w,h,kind)
+     local tall=q.h>=58
+     local large=q.h>=95
+     local side=if tall then math.min(if large then 61 else 42,math.floor(q.h*.87-(if large then 35 else 24))) else 18
+-    if tall or q.w<86 then
++    local stacked=tall or q.w<86
++    v.caption.TextWrapped=false
++    if stacked then
+         local captionH=if large then 31 elseif q.h>=70 then 24 elseif tall then 18 else 14
+         v.icon.Size=UDim2.fromOffset(side,side);v.icon.Position=UDim2.new(.5,-side/2,0,if q.h>=70 then 7 elseif tall then 4 else 3)
+         v.caption.Position=UDim2.new(0,2,1,-captionH);v.caption.Size=UDim2.new(1,-4,0,captionH)
+-        v.caption.TextSize=if large then 22 elseif q.h>=70 then 17 elseif tall then 14 else 10
++        local size=if large then 22 elseif q.h>=70 then 17 elseif tall then 14 else 10
++        v.caption.TextSize=if q.w<86 then math.max(8,math.min(size,math.floor((q.w-6)/5))) else size
+     else
+         v.icon.Size=UDim2.fromOffset(25,25);v.icon.Position=UDim2.fromOffset(5,8)
+         v.caption.Position=UDim2.fromOffset(31,8);v.caption.Size=UDim2.new(1,-32,1,-10);v.caption.TextSize=11
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index bbd9a63..69be2be 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -261,8 +261,9 @@ local selectionBorders={}
+ 
+ local cardWidth=215
+ local shortCardHeight=150
++-- One table for the small hatch states: this script is at the limit of 200 local variables.
++local hatchNotice={serial=0,message=nil,shown=false,lastEffect=nil,latestId=0,phase=nil,revealUntil=0,skipUntil=0,messageUntil=0,lastSend=0}
+ local revealCleanup=nil
+-local revealUntil=0
+ local pendingReveal=nil
+ local hatchSequence=0
+ local panelTarget=1
+@@ -271,12 +272,9 @@ skip.AnchorPoint=Vector2.new(.5,1)
+ skip.Position=UDim2.new(.5,0,1,-18)
+ skip.Visible=false
+ local skipScale=make(skip,"UIScale",{Scale=1})
+-local skipUntil=0
+-local messageUntil=0
+ local tab="Eggs"
+ local state={tokens=0,owned={},equipped="",cooldownUntil=0,phase="",expiresAt=0,marks={},preview=""}
+ local received=false
+-local lastSend=0
+ local eggButtons={}
+ local collectionButtons={}
+ local petIds={}
+@@ -297,14 +295,29 @@ local function announce(str)
+     if str and str~="" then
+         noticeText.Text=str
+         notice.Visible=true
+-        messageUntil=os.clock()+3.4
++        hatchNotice.messageUntil=os.clock()+3.4
+     end
+ end
++-- Correlate state/FX independent of order. Delayed unrelated state is not
++-- confirmation of a hatch reveal; preserve the earned result until shown.
++function hatchNotice.validId(n)
++    return type(n)=="number" and n>0 and n%1==0 and n<1e12
++end
++function hatchNotice.deliver(seq,message)
++    if stopped or seq~=hatchNotice.serial or hatchNotice.message~=message then return end
++    if pendingReveal or reveal.Visible or notice.Visible then
++        task.delay(.2,function() hatchNotice.deliver(seq,message) end)
++        return
++    end
++    hatchNotice.shown=true
++    hatchNotice.phase="shown"
++    announce(message)
++end
+ local function send(action,...)
+     if stopped then return false end
+     local t=os.clock()
+-    if t-lastSend<.16 then return false end
+-    lastSend=t
++    if t-hatchNotice.lastSend<.16 then return false end
++    hatchNotice.lastSend=t
+     Action:FireServer(action,...)
+     return true
+ end
+@@ -992,7 +1005,7 @@ local function showReveal(id,preview,award)
+     local target=if revealPersistent then revealTarget else revealTarget*.7
+     revealScale.Scale=target*.91
+     ease(revealScale,.22,{Scale=target},Enum.EasingStyle.Back)
+-    revealUntil=if revealPersistent then math.huge else os.clock()+(if (pet.rarity=="Mythic" or pet.rarity=="Secret") then 5 else 3)
++    hatchNotice.revealUntil=if revealPersistent then math.huge else os.clock()+(if (pet.rarity=="Mythic" or pet.rarity=="Secret") then 5 else 3)
+     if revealPersistent and Inputs:GetLastInputType().Name:find("Gamepad") then GuiService.SelectedObject=laterReveal end
+ end
+ local function showPendingReveal()
+@@ -1187,7 +1200,7 @@ listen(player:GetAttributeChangedSignal("LowFX"),function()
+     if panel.Visible and tab=="Collection" then refreshHero() end
+     for _,plr in Players:GetPlayers() do follow(plr) end
+ end)
+-listen(player.CharacterRemoving,function() pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
++listen(player.CharacterRemoving,function() hatchNotice.serial+=1;hatchNotice.message=nil;hatchNotice.shown=false;hatchNotice.lastEffect=nil;hatchNotice.phase="fx"; pendingReveal=nil; clearReveal(); finishHatch(); toggle(false) end)
+ local function updateState(new)
+     if type(new)~="table" then return end
+     local old=state
+@@ -1233,12 +1246,35 @@ local function updateState(new)
+             scroller.CanvasPosition=scroll
+         end
+     end
+-    -- Who hatched is the surprise of the pet card, so no message gives it away while the egg is still closed.
+     -- What a bank earned goes through the one small message line, not a second card on top of it.
+     local earned=new.message and new.message~=old.message and new.message:match("^%+%d+ pet tokens")
+     if earned then player:SetAttribute("Tip",(new.message:gsub("pet tokens","tokens"):gsub("duck credits","credits"))) end
+-    if new.message and new.message~=old.message and not earned and new.message~="Fusion complete"
+-        and not new.message:find("^Hatched ") then announce(new.message) end
++    if new.message and new.message:match("^Hatched ") then
++        local id=new.hatchPresentationId
++        local seen=hatchNotice.validId(id)
++        local fresh=if seen then id>hatchNotice.latestId else
++            new.message~=old.message or (type(new.tokens)=="number" and type(old.tokens)=="number" and new.tokens<old.tokens)
++        if fresh then
++            if notice.Visible and noticeText.Text:match("^Hatched ") then notice.Visible=false end
++            hatchNotice.serial+=1
++            hatchNotice.message=new.message
++            hatchNotice.shown=false
++            hatchNotice.phase="waiting"
++            if seen then hatchNotice.latestId=id end
++            if not seen and hatchNotice.lastEffect==new.message then
++                -- Legacy test/older packet: match the next corresponding
++                -- state, without a short wall-clock cutoff.
++                hatchNotice.message=nil
++                hatchNotice.lastEffect=nil
++                hatchNotice.phase="fx"
++            else
++                local seq,message=hatchNotice.serial,new.message
++                task.delay(8,function() hatchNotice.deliver(seq,message) end)
++            end
++        end
++    elseif new.message and new.message~=old.message and not earned and new.message~="Fusion complete" then
++        announce(new.message)
++    end
+     if new.equipped~=old.equipped and new.equipped=="" then finishHatch() end
+     if new.equipped~="" and new.equipped~=nil then
+         learnedEquip=true
+@@ -1266,19 +1302,54 @@ listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
+     local r=root()
+     if not mine and (not r or (position-r.Position).Magnitude>140) then return end
+     if event=="Hatch" then
++        local alreadyNamed=false
+         if mine then
++            local preview=type(extra)=="table" and extra.preview==true
++            if not preview then
++                local presentation=type(extra)=="table" and extra.hatchPresentationId
++                local variant=type(extra)=="table" and type(extra.award)=="table" and extra.award.variant
++                local message="Hatched "..Catalog.Pets[id].name..(if variant and variant~="Normal" then " ["..variant.."]" else "")
++                if hatchNotice.validId(presentation) then
++                    if presentation<hatchNotice.latestId or (presentation==hatchNotice.latestId and hatchNotice.phase=="fx") then return end
++                    alreadyNamed=presentation==hatchNotice.latestId and hatchNotice.shown
++                    hatchNotice.latestId=presentation
++                    hatchNotice.phase="fx"
++                    hatchNotice.serial+=1
++                    hatchNotice.message=nil
++                    hatchNotice.shown=false
++                    hatchNotice.lastEffect=nil
++                elseif hatchNotice.message==message then
++                    alreadyNamed=hatchNotice.shown
++                    hatchNotice.serial+=1
++                    hatchNotice.message=nil
++                    hatchNotice.shown=false
++                    hatchNotice.phase="fx"
++                else
++                    hatchNotice.lastEffect=message
++                end
++            end
++            if notice.Visible and noticeText.Text:match("^Hatched ") then notice.Visible=false end
+             closePanel()
+             clearReveal()
+-            local preview=type(extra)=="table" and extra.preview==true
+             hatchSequence+=1
+             hatchSafeAt=os.clock()+1.3
+             pendingReveal={id=id,preview=preview,award=if type(extra)=="table" then extra.award else nil}
+         end
+-        local _,duration=Visuals.hatch(id,position,reduced,mine,owner)
++        if alreadyNamed then
++            -- A missing FX packet already showed the saved result; a late
++            -- effect may present its final actionable card, not a closed egg.
++            finishHatch()
++            return
++        end
++        local ok,_,duration=pcall(Visuals.hatch,id,position,reduced,mine,owner)
++        if not ok then
++            if mine then finishHatch() end
++            return
++        end
+         if mine then
+             local seconds=if type(duration)=="number" then duration else (if reduced or Catalog.Pets[id].rarity~="Mythic" then .75 else 3.6)
+             skip.Visible=seconds>.3
+-            skipUntil=os.clock()+seconds+.15
++            hatchNotice.skipUntil=os.clock()+seconds+.15
+             local seq=hatchSequence
+             task.delay(math.max(0,seconds*.72),function()
+                 if not stopped and seq==hatchSequence and not skip.Visible then showPendingReveal() end
+@@ -1299,8 +1370,8 @@ local detail={
+ local function render()
+     local t=os.clock()
+     local server=workspace:GetServerTimeNow()
+-    if t>=messageUntil then notice.Visible=false end
+-    if reveal.Visible and t>=revealUntil then clearReveal() end
++    if t>=hatchNotice.messageUntil then notice.Visible=false end
++    if reveal.Visible and t>=hatchNotice.revealUntil then clearReveal() end
+     if reveal.Visible and equipReveal.Visible then
+         local slots,reason=Inventory.add(state,revealStackKey)
+         local isV2=Inventory.v2(state)
+@@ -1315,7 +1386,7 @@ local function render()
+         equipProgress.Visible=not ready and t<equipReadyAt
+         equipProgress.Size=UDim2.new(math.clamp(1-(equipReadyAt-t)/1.3,0,1),0,0,3)
+     end
+-    if skip.Visible and t>=skipUntil then finishHatch() end
++    if skip.Visible and t>=hatchNotice.skipUntil then finishHatch() end
+     if heroEquip and heroEquip.Parent and selectedPet and ((state.owned or {})[selectedPet] or 0)>0 then
+         if Inventory.v2(state) then
+             local slots,reason=Inventory.add(state,selectedStack)
+diff --git a/src/server/PetService.luau b/src/server/PetService.luau
+index 95243bc..ee915b0 100644
+--- a/src/server/PetService.luau
++++ b/src/server/PetService.luau
+@@ -109,7 +109,7 @@ local function refreshPulses(s,t)
+  end
+  for i=#s.pulses,#inv.slots+1,-1 do s.pulses[i]=nil end
+ end
+-local function send(pl,s,msg)
++local function send(pl,s,msg,hatchPresentationId)
+  if not pl.Parent then return end
+  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
+  pl:SetAttribute("PetTokens",s.data.tokens)
+@@ -135,10 +135,10 @@ local function send(pl,s,msg)
+  carryLevel=s.data.carryLevel,carryCapacity=K.capacity(s.data.carryLevel),carryUpgradeCost=K.cost(s.data.carryLevel),carryUpgradeMax=K.MaxLevel,
+  carryNextCapacity=if s.data.carryLevel<K.MaxLevel then K.capacity(s.data.carryLevel+1) else 0,carryUpgradeAvailable=not s.failed and s.data.carryLevel<K.MaxLevel,
+  duckMultiplier=stats.duckMultiplier,eventMultiplier=stats.eventMultiplier,speciesMultiplier=stats.speciesMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
+- cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or ""})
++ cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or "",hatchPresentationId=hatchPresentationId})
+ end
+-local function effect(event,pl,id,pos,aim,points,preview,award)
+- Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true,award=award})
++local function effect(event,pl,id,pos,aim,points,preview,award,hatchPresentationId)
++ Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true,award=award,hatchPresentationId=hatchPresentationId})
+ end
+ local function fresh() return Rules.read(nil,P.StarterTokens) end
+ local function cancelEffect(pl,s,id)
+@@ -653,8 +653,10 @@ function Pet.install(roster,sync,sharedCrew)
+      local id,award=op(pl,s,"hatch",{cost=egg.cost,eggId=egg.id,roll=rng:NextInteger(1,10000),variantRoll=rng:NextInteger(1,10000),
+        eventTime=clock(),pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
+      if not id then send(pl,s,"Hatch not saved"); return end
+-     send(pl,s,"Hatched "..P.Pets[id].name..(if award and award.variant~="Normal" then " ["..award.variant.."]" else ""))
+-     effect("Hatch",pl,id,egg.position,nil,nil,false,award)
++     -- Presentation-only session correlation; no persisted receipt or grant.
++     s.hatchPresentationSerial=(s.hatchPresentationSerial or 0)+1
++     send(pl,s,"Hatched "..P.Pets[id].name..(if award and award.variant~="Normal" then " ["..award.variant.."]" else ""),s.hatchPresentationSerial)
++     effect("Hatch",pl,id,egg.position,nil,nil,false,award,s.hatchPresentationSerial)
+      s.nextAction=clock()+1.2
+    elseif action=="Equip" or action=="EquipSlots" then
+      local kind,data
+diff --git a/tools/sim/contextual_hud.luau b/tools/sim/contextual_hud.luau
+index 4d0b3af..b20e073 100644
+--- a/tools/sim/contextual_hud.luau
++++ b/tools/sim/contextual_hud.luau
+@@ -22,7 +22,7 @@ local H=ctx.cache.HudLayout
+ local function hits(a,b) return a.x<a.x+a.w and a.x<b.x+b.w and b.x<a.x+a.w and a.y<b.y+b.h and b.y<a.y+a.h end
+ local function rect(o) return {x=o.Position.X.Offset,y=o.Position.Y.Offset,w=o.Size.X.Offset,h=o.Size.Y.Offset} end
+ local Input=svcget("UserInputService")
+-for _,d in ipairs({{750,330},{844,390},{844,410},{1561,545},{960,420},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
++for _,d in ipairs({{750,330},{844,390},{844,410},{940,410},{1561,545},{960,420},{1024,445},{1200,545},{1100,545},{939,545},{1100,549},{1100,550},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
+  local w,h=d[1],d[2]
+  for _,touch in ipairs({false,true}) do
+   raw[Input].p.TouchEnabled=touch
+@@ -41,6 +41,10 @@ for _,d in ipairs({{750,330},{844,390},{844,410},{1561,545},{960,420},{390,844},
+    for _,b in pairs(rail.nav) do assert(not hits(q,b),"activity overlaps rail") end
+    assert(not hits(q,rail.wallet),"activity overlaps wallet "..w.."x"..h.." touch "..tostring(touch))
+   end
++  if w>=940 and h>=410 then
++   assert(rail.wallet.x+rail.wallet.w<=w*.30 or rail.wallet.x>=w*.70,"wallet obscures central desktop play")
++   assert(weather.x>=w*.70,"weather obscures central desktop play")
++  end
+   local note=U.layout(w,h,touch,math.min(350,w-16),118,true)
+   assert(note.visible and note.w>=44 and note.h>=44,"note outside accessible region")
+   assert(not hits(note,objective) and not hits(note,toast),"note overlaps primary")
+@@ -61,4 +65,4 @@ local cinema=Instance.new("ScreenGui");cinema.Name="HatchCinema";cinema.Parent=p
+ wait(.2);assert(not card.Visible,"cinema not blocked");cinema:Destroy();wait(.2);assert(card.Visible)
+ p:SetAttribute("SecretObbyActive",false);wait(4.2);assert(not card.Visible,"notice expiry")
+ ob.Destroying:Fire();wait(.1);assert(not p.PlayerGui:FindFirstChild("SecretObbyStatus"))
+-print("PASS actual contextual checkpoint/status, 9 viewports x desktop/touch, no primary/rail/wallet overlap, modal/cinema and teardown")
+\ No newline at end of file
++print("PASS actual contextual checkpoint/status, 16 viewports x desktop/touch, no primary/rail/wallet overlap, modal/cinema and teardown")
+\ No newline at end of file
+diff --git a/tools/sim/earned_rewards.luau b/tools/sim/earned_rewards.luau
+index 8851590..7e6d41d 100644
+--- a/tools/sim/earned_rewards.luau
++++ b/tools/sim/earned_rewards.luau
+@@ -65,6 +65,17 @@ check(note and note.Text:find("+5 pet tokens",1,true) and note.Text:find("Secret
+ check(not note:FindFirstChildOfClass("UIGradient"),"direct text color must remain legible")
+ local edge=note:FindFirstChildOfClass("UIStroke")
+ check(edge and edge.ApplyStrokeMode==Enum.ApplyStrokeMode.Border and note.TextStrokeTransparency<1,"earned note distinct card/text outline")
++local UIS=svcget("UserInputService");raw[UIS].p.TouchEnabled=true;raw[UIS].p.KeyboardEnabled=false;raw[UIS].p.MouseBehavior=Enum.MouseBehavior.Default;raw[svcget("GuiService")].p.MenuIsOpen=false
++raw[A.h].p.MoveDirection=Vector3.zero;raw[A.h].p.WalkSpeed=20;raw[A.h].p.CameraOffset=Vector3.zero
++local cam=Instance.new("Camera");cam.CFrame=CFrame.lookAt(Vector3.new(0,14,12),Vector3.new(10,9,0));cam.CameraType=Enum.CameraType.Custom;cam.FieldOfView=70;raw[workspace].p.CurrentCamera=cam
++runScript("Sprint",{player=A.p})
++local sprint=A.p.PlayerGui.Sprint
++local function rr(b,w,h) local x=b.Position.X.Scale*w+b.Position.X.Offset-b.AnchorPoint.X*b.Size.X.Offset;local y=b.Position.Y.Scale*h+b.Position.Y.Offset-b.AnchorPoint.Y*b.Size.Y.Offset;return {x=x,y=y,w=b.Size.X.Offset,h=b.Size.Y.Offset} end
++local function intersects(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
++for _,d in ipairs({{940,410},{1024,445},{1100,545},{1100,550},{844,390},{750,330},{390,844},{320,568},{1024,768},{1920,1080}}) do
++ local w,h=d[1],d[2];setSize(gui,w,h);setSize(sprint,w,h);wait(.2);local q=rr(note,w,h);check(note.Visible and q.w>=44 and q.h>=76,"earned note unavailable in wide touch")
++ for _,b in ipairs(sprint:GetChildren()) do if b:IsA("TextButton") then local t=rr(b,w,h);if b.Visible then check(not intersects(q,t),("earned note overlaps %s at %dx%d"):format(b.Text,w,h)) end end end
++end
+ for _,d in ipairs({{750,330},{844,390},{390,844},{320,568},{1024,768},{1920,1080}}) do
+  setSize(gui,d[1],d[2]);wait(.1)
+  check(note.Visible and note.Size.X.Offset>=44 and note.Size.Y.Offset>=44,"earned note accessible")
+diff --git a/tools/sim/harbor_rail.luau b/tools/sim/harbor_rail.luau
+index 667fa24..5dd5cf1 100644
+--- a/tools/sim/harbor_rail.luau
++++ b/tools/sim/harbor_rail.luau
+@@ -31,16 +31,26 @@ size(844,390);wait(.4)
+ assert(shop.Active,"actual earned shop projection not ready")
+ assert(amount("Rebirths")=="0" and amount("Credits")=="0" and amount("Gems")=="0","initial actual currency projection")
+ local before=petState.Rail.tokens
+-for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{1024,768},{1561,545},{960,420},{1920,1080},{3840,2160}}) do
++for _,s in ipairs({{280,500},{320,568},{390,500},{400,480},{430,520},{430,521},{390,844},{750,330},{844,332},{844,390},{940,410},{1561,545},{960,420},{1024,445},{1200,545},{1100,545},{1100,549},{1100,550},{1024,768},{1920,1080},{3840,2160}}) do
+  local w,h=s[1],s[2];size(w,h)
+  local boxes={rect(wallet,w,h)};for _,b in ipairs(buttons) do assert(b.Visible and b.Selectable and b.Size.X.Offset>=44 and b.Size.Y.Offset>=44);local q=rect(b,w,h);assert(q.x>=0 and q.y>=0 and q.x+q.w<=w and q.y+q.h<=h);table.insert(boxes,q)
+-  local a=find(b,"HarborLabel");assert(a.TextStrokeTransparency==0 and a.TextColor3~=nil and a.BackgroundTransparency==1)
++  local a=find(b,"HarborLabel");if b==upgrades and q.w<86 then assert(a.Position.Y.Scale==1 and a.TextWrapped==false,"narrow Upgrades must fit a single centered caption") end;assert(a.TextStrokeTransparency==0 and a.TextColor3~=nil and a.BackgroundTransparency==1)
+  end
+  for i,a in ipairs(boxes) do for j=i+1,#boxes do assert(not hit(a,boxes[j]),"actual rail overlaps") end end
+  for _,b in ipairs(pg.Sprint:GetChildren()) do if b:IsA("TextButton") and b.Visible then
+   for i,a in ipairs(boxes) do assert(not hit(a,rect(b,w,h)),("actual Sprint overlap %dx%d rail %d %s"):format(w,h,i,b.Text)) end
+  end end
+ end
++-- Wide short desktop and touch use the new peripheral column, not the compact row.
++for _,dims in ipairs({{940,410},{1024,445},{1200,545},{1100,549},{1100,550},{1920,1080}}) do
++ local w,h=dims[1],dims[2]
++ raw[UIS].p.TouchEnabled=false;size(w,h)
++ local q=rect(wallet,w,h);assert(wallet.Visible and q.x+q.w<=w*.30,"desktop wallet crosses the play area")
++ for _,b in ipairs(buttons) do local bq=rect(b,w,h);assert(b.Visible and b.Selectable and bq.x+bq.w<=w*.30 and not hit(bq,q),("desktop rail overlaps %dx%d %s vis %s active %s x %.1f w %.1f wallet %.1f/%.1f"):format(w,h,b.Name,tostring(b.Visible),tostring(b.Active),bq.x,bq.w,q.x,q.w))
++ end
++ raw[UIS].p.TouchEnabled=true;size(w,h)
++ q=rect(wallet,w,h);assert(wallet.Visible and q.x>=w*.70,"touch wallet crosses the play area")
++end
+ local function hideRail() wait(.25);for _,b in ipairs(buttons) do assert(not b.Visible,"launcher survived modal") end;assert(not wallet.Visible,"wallet survived modal") end
+ local function showRail() wait(.25);for _,b in ipairs(buttons) do assert(b.Visible,"launcher failed to return "..b.Name) end;assert(wallet.Visible,"wallet failed to return") end
+ local function click(b) context=ctx;b.Activated:Fire();context=nil;wait(.25) end
+@@ -128,4 +138,4 @@ assert(not ctx.cache.HarborRail.characterReady(p));context=ctx;for _,b in ipairs
+ assert(not p:GetAttribute("LocalPetPanelOpen") and not ug.UpgradeModal.Visible and not tg.FastTravelModal.Visible);fake:Destroy()
+ r=Instance.new("Part");r.Name="HumanoidRootPart";r.Size=Vector3.new(2,2,1);r.CFrame=CFrame.new(0,9,0);r.AssemblyLinearVelocity=Vector3.zero;r.Parent=char;showRail()
+ p:SetAttribute("SecretObbyActive",true);hideRail();p:SetAttribute("SecretObbyActive",false);showRail()
+-print("PASS actual HarborRail: 13 viewport Sprint clearance, four real panels, credits/gems, touch/controller/keyboard, LowFX, hazard/loading, invalid wrapper/dead/replaced root")
++print("PASS actual HarborRail: 19 viewport Sprint clearance, four real panels, credits/gems, touch/controller/keyboard, LowFX, hazard/loading, invalid wrapper/dead/replaced root")
+diff --git a/tools/sim/main_spawn_hub.luau b/tools/sim/main_spawn_hub.luau
+index feef8bf..e8aa3f2 100644
+--- a/tools/sim/main_spawn_hub.luau
++++ b/tools/sim/main_spawn_hub.luau
+@@ -171,8 +171,39 @@ check(intersections==0 and clearance>=.025,"all sampled arrow footprints clear a
+ wait(.12) objective("3/3   Hatch your first pet")
+ objective("Open the Harbor Egg in front of you")
+ local before=petState[a.Name].tokens
++-- Actual saved hatch and actual client projection (optional renderer boundary
++-- remains the existing petContext test adapter). No fake receipt/award.
++local hatchCtx=petContext(a);local hatchClient=runScript("PetClient",hatchCtx)
++local hatchGui=a.PlayerGui.PetLookout
++for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("GuiObject") and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end end
++setSize(hatchGui,844,390);wait(.3)
++local function visible(o)
++ local v=o
++ while v and v~=hatchGui do if v:IsA("GuiObject") and not v.Visible then return false end;v=v.Parent end
++ return v==hatchGui
++end
++local function assertNoPremature()
++ for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextLabel") and visible(o) then check(not o.Text:match("^Hatched "),"real hatch state spoiled the cinematic") end end
++end
+ context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
++assertNoPremature();wait(.1);assertNoPremature()
++-- The strict mock records FireAllClients rather than delivering to listeners;
++-- forward the exact real server-owned effect payload to this actual client.
++local fx=effects[#effects]
++check(fx and fx[1]=="Hatch" and fx[2]==a,"actual server did not issue hatch FX")
++check(type(petState[a.Name].hatchPresentationId)=="number" and petState[a.Name].hatchPresentationId==fx[5].hatchPresentationId,
++    "real earned state and effect presentation correlation differs")
++check(petState[B.p.Name].hatchPresentationId==nil,"peer leaked hatch correlation")
++Rep.Dock.PetEffect:FireClient(a,table.unpack(fx));wait(.1);assertNoPremature()
++for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextButton") and o.Text=="SKIP REVEAL" and visible(o) then context=hatchCtx;o.Activated:Fire();context=nil;break end end
+ wait(.8)
++local won=petState[a.Name]
++local result=won.message:match("^Hatched (.+)")
++local found=false
++for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextLabel") and visible(o) and result and result:find(o.Text,1,true) and #o.Text>=3 then found=true end end
++check(found,"actual saved result visible after skip")
++for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextButton") and o.Text=="Later" and visible(o) then context=hatchCtx;o.Activated:Fire();context=nil;break end end
++hatchClient.Destroying:Fire()
+ check(a:GetAttribute("HasPet")==true and petState[a.Name].tokens==before-40,"actual relocated hatch debits exactly40")
+ check(not workspace:FindFirstChild("FirstTrail"),"guide cleans after real hatch")
+ walk(A,106,-192);walk(A,0,-192);walk(A,-110,-192)
+diff --git a/tools/sim/modal_theme.luau b/tools/sim/modal_theme.luau
+index 77d4972..cd629bc 100644
+--- a/tools/sim/modal_theme.luau
++++ b/tools/sim/modal_theme.luau
+@@ -65,8 +65,15 @@ end
+ -- Initial discovery reveal styling from actual client effect path with a
+ -- synthetic signed-shape projection only. No server wallet or hatch grant.
+ size(390,844);project(projection);p:SetAttribute("LowFX",true);wait(.15)
++-- Simulate actual success state packet before FX, per PetService send order.
++local awarded=table.clone(projection);awarded.message="Hatched Sproutling"
++project(awarded)
++local function noSpoiler()
++ for _,o in ipairs(pgui:GetDescendants()) do if o:IsA("TextLabel") and visible(o) then assert(not o.Text:find("^Hatched Sproutling"),"premature hatch announcement") end end
++end
++noSpoiler()
+ Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"sproutling",Vector3.new(0,9,0),{award={species="sproutling",key=a,variant="Normal",tier="Normal"}});wait(.15)
+-local skip=button(pgui,"SKIP REVEAL");action(skip);click(skip);wait(1.5)
++noSpoiler();local skip=button(pgui,"SKIP REVEAL");action(skip);click(skip);wait(1.5)
+ local later=button(pgui,"Later");local reveal=later.Parent;chrome(reveal);action(later);label(reveal,"Sproutling");local add=button(reveal,"ADD TO TEAM");action(add)
+ -- The actual header is a scaled sibling. Its bottom must sit above the
+ -- rarity/name labels in both responsive orientations and leave actions 44px.
+@@ -80,7 +87,80 @@ for _,dims in ipairs({{390,844},{320,568},{844,390},{1366,768}}) do
+  assert(later.Size.Y.Offset*sc>=44 and add.Size.Y.Offset*sc>=44,"effective reveal action below 44px")
+ end
+ click(later);assert(not reveal.Visible)
++-- The normal reveal consumed its success packet; never re-announce it.
++wait(8);noSpoiler()
++-- Missing visual effect still exposes the saved outcome after a bounded wait.
++local missed=table.clone(projection);missed.message="Hatched Lantern Wisp"
++project(missed)
++local function hasNotice(message)
++ for _,o in ipairs(pgui:GetDescendants()) do if o:IsA("TextLabel") and visible(o) and o.Text==message then return true end end
++ return false
++end
++assert(not hasNotice(missed.message),"missing FX prematurely announced")
++wait(8);assert(hasNotice(missed.message),"missing FX lost saved hatch outcome")
++-- Late FX after fallback displays the actionable final result immediately.
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"lantern",Vector3.new(0,9,0),{award={species="lantern",key=b,variant="Normal",tier="Normal"}});wait(.15)
++assert(reveal.Visible and label(reveal,"Lantern"),"late FX restarted a spoiled closed egg")
++assert(not hasNotice(missed.message),"late FX duplicated fallback notice")
++click(button(reveal,"Later"))
++local denied=table.clone(projection);denied.message="Hatch not saved";project(denied)
++assert(hasNotice(denied.message),"hatch error feedback suppressed")
++-- Renderer fault is a presentation boundary: retain the discovered result.
++local visual=ctx.cache.PetVisuals;local oldHatch=visual.hatch
++visual.hatch=function() error("fixture presentation failure") end
++local failFX=table.clone(projection);failFX.message="Hatched Sproutling";project(failFX)
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"sproutling",Vector3.new(0,9,0),{award={species="sproutling",key=a,variant="Normal",tier="Normal"}});wait(.15)
++assert(reveal.Visible and label(reveal,"Sproutling"),"renderer failure lost hatch result")
++click(button(reveal,"Later"));visual.hatch=oldHatch
++wait(8);assert(not hasNotice(failFX.message),"renderer fallback repeated result")
++-- FX arriving before state must not create a delayed duplicate result.
++p:SetAttribute("LowFX",false);project(denied);wait(.2)
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"sproutling",Vector3.new(0,9,0),{award={species="sproutling",key=a,variant="Normal",tier="Normal"}});wait(.15)
++local reordered=table.clone(projection);reordered.message="Hatched Sproutling";project(reordered)
++click(button(pgui,"SKIP REVEAL"));click(button(reveal,"Later"));wait(8)
++assert(not hasNotice(reordered.message),"late success duplicated reveal")
++-- New state receipt supersedes the old fallback; errors and respawn cancel old notices.
++local oldMissing=table.clone(projection);oldMissing.message="Hatched Lantern Wisp";project(oldMissing)
++wait(4)
++local newMissing=table.clone(projection);newMissing.message="Hatched Sproutling";project(newMissing)
++wait(4.2);assert(not hasNotice(oldMissing.message) and not hasNotice(newMissing.message),"stale pending result escaped")
++p.CharacterRemoving:Fire();wait(4.2)
++assert(not hasNotice(newMissing.message),"respawn let old hatch notice escape")
++-- Two consecutive identical species awards remain distinct by actual token
++-- debit; only the newest unresolved notice may surface.
++local same1=table.clone(projection);same1.message="Hatched Lantern Wisp";same1.tokens=80;project(same1)
++wait(4)
++local same2=table.clone(same1);same2.tokens=40;project(same2)
++wait(4.2);assert(not hasNotice(same1.message),"first identical award leaked stale timer")
++wait(4);assert(hasNotice(same2.message),"second identical award lost fallback")
++project(denied)
+ p:SetAttribute("LowFX",false);wait(.2)
++-- Independent delayed/reordered effect stress: successful result was fully visible and dismissed before delayed state.
++local delayed=table.clone(projection);delayed.message="Hatched Moon Gull";delayed.tokens=0;delayed.hatchPresentationId=11
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=11,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.15)
++click(button(pgui,"SKIP REVEAL"));assert(reveal.Visible);click(button(reveal,"Later"));wait(3)
++project(delayed);wait(8.1);assert(not hasNotice(delayed.message),"delayed matching state duplicated fully dismissed result")
++project(denied);wait(.2)
++-- Missing FX plus an unrelated authoritative state projection: no final hatch result was ever shown.
++local interrupted=table.clone(projection);interrupted.message="Hatched Moon Gull";interrupted.tokens=0;interrupted.hatchPresentationId=12
++project(interrupted);wait(1)
++local fresh=table.clone(interrupted);fresh.message="+8 pet tokens";fresh.tokens=8;fresh.hatchPresentationId=nil;project(fresh);wait(7.1)
++assert(hasNotice(interrupted.message),"unrelated state lost pending saved hatch result")
++project(denied)
++
++-- Same species / newer session correlation supersedes old delayed packets.
++local next=table.clone(projection);next.message="Hatched Moon Gull";next.tokens=0;next.hatchPresentationId=13;project(next)
++-- Stale prior FX and state must not pop a reveal or cancel newer fallback.
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=12,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.2)
++assert(not reveal.Visible,"stale old FX popped a newer hatch")
++project(interrupted);wait(8.1);assert(hasNotice(next.message),"stale numbered state canceled newer hatch fallback")
++-- Late newest FX presents final card directly; an exact duplicate does nothing.
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=13,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.15)
++assert(reveal.Visible and label(reveal,"Moon Gull"),"numbered late FX did not reveal directly")
++click(button(reveal,"Later"))
++Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=13,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.2)
++assert(not reveal.Visible,"duplicate numbered FX replayed reveal")
++project(denied)
+ -- Nonempty team is an independent local projection; no equip action submitted.
+ local equipped=table.clone(projection);equipped.equippedSlots={a};equipped.equipped="sproutling";project(equipped)
+ click(pets);click(button(panel,"TEAM"));local first=named(panel,"TeamSlot1");assert(named(first,"HarborPortraitRim"));action(named(first,"RemoveSlot1"));click(button(panel,"CLOSE"));assert(#outbound==0,"styling/navigation emitted gameplay action "..table.concat(outbound,","))
+diff --git a/tools/sim/pet_inventory.luau b/tools/sim/pet_inventory.luau
+index c6d567d..52342bb 100644
+--- a/tools/sim/pet_inventory.luau
++++ b/tools/sim/pet_inventory.luau
+@@ -44,7 +44,12 @@ equal(p:GetAttribute("Saved"),1); equal(state().creditedDucks,1); equal(state().
+ -- Server bank API supplies the remainder of earned-token test funds. No client grant route.
+ for _=1,3 do Pet.bank(p,6); advance(.05) end
+ local initial=state().tokens; equal(initial,192)
+-for _=1,4 do action("Hatch","harbor",1.25) end
++for i=1,4 do
++ action("Hatch","harbor",1.25)
++ equal(state().hatchPresentationId,i)
++ local fx=effects[#effects]
++ assert(fx and fx[1]=="Hatch" and fx[2]==p and fx[5].hatchPresentationId==i,"genuine same-species correlated hatch")
++end
+ equal(randomCalls,8); equal(state().tokens,initial-160)
+ local key,stack=next(state().inventory)
+ assert(key and stack and stack.variant~="Normal","expected active event variant")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index df96be9..e3c70bd 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -105,7 +105,7 @@ if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
+-if a.scene in ('egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme'):
++if a.scene in ('egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme','main_spawn_hub'):
+     out.append(open(here/'pet_ui_setup.luau').read())
+ out.append(open(driver).read())
+ open(root/'build'/'sim.luau','w').write('\n'.join(out))
