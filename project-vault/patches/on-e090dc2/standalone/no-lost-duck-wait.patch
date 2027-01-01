@@ -1,0 +1,22 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 5e7359e..5b2d9bc 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -537,7 +537,7 @@ end
+ -- Too long in cold water: the ducks swim off, but you climb out where you fell in.
+ local function soaked(player,p,root,human,t,current)
+     if not settle(player,p,root,human,t,current,t) then return remoteFail(player,p,root,human,t,current,"Splash") end
+-    local lost=R.release(p,All,t,false,R.SwimBack)
++    local lost=R.release(p,All,t,false)
+     sync(player,p)
+     Net.Feedback:FireClient(player,"Splash",lost)
+ end
+@@ -1034,7 +1034,7 @@ local function update(player,p,t,frameDt)
+             else
+                 human.Health=human.MaxHealth
+                 if settle(player,p,root,human,t,"starter",t) then
+-                    value=R.release(p,All,t,false,R.SwimBack)
++                    value=R.release(p,All,t,false)
+                     signal(player,p,"Splash")
+                     sync(player,p)
+                     Net.Feedback:FireClient(player,"Splash",value)
