@@ -40,6 +40,12 @@ for _,d in ipairs({{750,330},{844,390},{390,844},{320,568},{1024,768},{1366,768}
    for _,b in pairs(rail.nav) do assert(not hits(q,b),"activity overlaps rail") end
    assert(not hits(q,rail.wallet),"activity overlaps wallet "..w.."x"..h.." touch "..tostring(touch))
   end
+  local note=U.layout(w,h,touch,math.min(350,w-16),118,true)
+  assert(note.visible and note.w>=44 and note.h>=44,"note outside accessible region")
+  assert(not hits(note,objective) and not hits(note,toast),"note overlaps primary")
+  for _,b in pairs(rail.nav) do assert(not hits(note,b),"note overlaps rail") end
+  assert(not hits(note,rail.wallet),"note overlaps wallet")
+  if w>=372 then assert(not hits(note,activity),"note overlaps activity") end
   local actual=rect(card)
   assert(actual.x==activity.x and actual.y==activity.y and actual.w==activity.w and actual.h==activity.h,"actual obby layout differs")
  end

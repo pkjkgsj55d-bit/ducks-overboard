@@ -39,8 +39,7 @@ local function touchButton(label,size,right,bottom)
     local b=make(gui,"TextButton",{AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-right,1,-bottom),Size=UDim2.fromOffset(size,size),BackgroundColor3=ink,BackgroundTransparency=.35,
         Text=label,TextSize=13,TextColor3=cream,Font=Enum.Font.GothamBold,AutoButtonColor=false,Visible=false})
     make(b,"UICorner",{CornerRadius=UDim.new(1,0)})
-    b.BackgroundTransparency=0;b.BackgroundColor3=hex("FFFFFF")
-    R.gradient(b,"30566C","152B43")
+    b.BackgroundTransparency=0;b.BackgroundColor3=hex("203F56")
     UI.label(b,true)
     return b,make(b,"UIStroke",{Color=mint,Thickness=2,Transparency=.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 end
@@ -212,7 +211,7 @@ player:GetAttributeChangedSignal("Saved"):Connect(function()
     local kind=lastInput()
     task.delay(2.5,function()
         tip.Text=if kind==Enum.UserInputType.Touch then "Tap RUN to sprint. Ducks tire you out!"
-            elseif kind==Enum.UserInputType.Gamepad1 then "Click the left stick to sprint" else "Shift to sprint  Ã¢â‚¬Â¢  Ctrl for shift lock"
+            elseif kind==Enum.UserInputType.Gamepad1 then "Click the left stick to sprint" else "Shift to sprint  ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢  Ctrl for shift lock"
         tip.Visible=not UI.blocked(player,gui,false) and not UI.activity(gui)
         task.wait(6)
         tip.Visible=false

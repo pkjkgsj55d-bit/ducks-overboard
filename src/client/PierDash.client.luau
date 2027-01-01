@@ -91,7 +91,7 @@ holder.BackgroundTransparency=1
 holder.Parent=gui
 local fits=true
 local function resize() fits=UI.place(gui,holder,238,58).visible end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+local resizing=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
 local raceCard=card(holder)
 local timer=text(raceCard,5,26,22,Enum.Font.GothamBold,cream)
@@ -118,7 +118,7 @@ local function changed()
     end
     shownLeg=now
 end
-player:GetAttributeChangedSignal("DashLeg"):Connect(changed)
+local tracking=player:GetAttributeChangedSignal("DashLeg"):Connect(changed)
 changed()
 local places={"1st","2nd","3rd"}
 local wrote={}
@@ -141,7 +141,7 @@ local function signWords(t)
         write(detail,if record>0 then "Best here: "..P.clock(record).." by "..board:GetAttribute("RecordName") else "Stand here to race all four piers")
     end
 end
-Run.RenderStepped:Connect(function(dt)
+local drawing=Run.RenderStepped:Connect(function(dt)
     local t=workspace:GetServerTimeNow()
     local clock=os.clock()
     local low=player:GetAttribute("LowFX")==true
@@ -183,4 +183,8 @@ Run.RenderStepped:Connect(function(dt)
             c.part.CFrame=c.rest*C(c.hinge*.85,0,0)*A(0,turn,0)*C(-c.hinge*.85,0,0)
         end
     end
+end)
+
+script.Destroying:Connect(function()
+    resizing:Disconnect();tracking:Disconnect();drawing:Disconnect();gui:Destroy();folder:Destroy()
 end)

@@ -62,6 +62,7 @@ local gui=assert(A.p.PlayerGui:FindFirstChild("SecretNote"))
 check(gui.Enabled,"local note not shown")
 local note=gui:FindFirstChildOfClass("TextButton")
 check(note and note.Text:find("+5 pet tokens",1,true) and note.Text:find("Secret 1 of 15",1,true),"actual earned note semantics")
+check(not note:FindFirstChildOfClass("UIGradient"),"direct text color must remain legible")
 for _,d in ipairs({{750,330},{844,390},{390,844},{320,568},{1024,768},{1920,1080}}) do
  setSize(gui,d[1],d[2]);wait(.1)
  check(note.Visible and note.Size.X.Offset>=44 and note.Size.Y.Offset>=44,"earned note accessible")

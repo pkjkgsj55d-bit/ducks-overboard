@@ -92,10 +92,9 @@ local function layout()
     fits=q.visible
     card.TextSize=if q.w and q.w<200 then 12 else 15
 end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout);layout()
+local resizing=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout);layout()
 local inset=pad:Clone()
 inset.Parent=card
-local shown=0
 local noticeClock=0
 local live=true
 local drawer=Run.RenderStepped:Connect(function(dt)
@@ -123,7 +122,7 @@ local function refresh(m)
 end
 local before=mask()
 refresh(before)
-player:GetAttributeChangedSignal("Secrets"):Connect(function()
+local discovery=player:GetAttributeChangedSignal("Secrets"):Connect(function()
     local m=mask()
     refresh(m)
     for i,at in ipairs(S.List) do
@@ -131,7 +130,6 @@ player:GetAttributeChangedSignal("Secrets"):Connect(function()
             local nextOne=S.next(m)
             card.Text="\u{201C}"..at.note.."\u{201D}\n\nSecret "..found(m).." of "..#S.List.."   +"..S.Each.." pet tokens"
                 ..(if nextOne then "\nNext clue: "..S.List[nextOne].hint else "")
-            shown+=1
             noticeClock=0
             gui.Enabled=true
             card.BackgroundTransparency=0
@@ -143,7 +141,7 @@ player:GetAttributeChangedSignal("Secrets"):Connect(function()
 end)
 -- Only bottles close by exist at all, so fifteen secrets cost next to nothing.
 local built={}
-script.Destroying:Connect(function() live=false;drawer:Disconnect();gui:Destroy();art:Destroy();log:Destroy() end)
+script.Destroying:Connect(function() live=false;drawer:Disconnect();discovery:Disconnect();resizing:Disconnect();gui:Destroy();art:Destroy();log:Destroy() end)
 while live do
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     local m=mask()

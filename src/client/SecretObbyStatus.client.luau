@@ -27,15 +27,15 @@ local function resize()
     fits=UI.place(gui,card,246,54).visible
     heading.Size=UDim2.new(1,-16,0,18);detail.Size=UDim2.new(1,-16,0,27)
 end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+local resizing=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 resize()
 local expires=0
 local function notice()
     detail.Text=Player:GetAttribute("SecretObbyMessage") or ""
     expires=os.clock()+4
 end
-Player:GetAttributeChangedSignal("SecretObbyNotice"):Connect(notice)
-Player:GetAttributeChangedSignal("SecretObbyMessage"):Connect(notice)
+local noticed=Player:GetAttributeChangedSignal("SecretObbyNotice"):Connect(notice)
+local messaged=Player:GetAttributeChangedSignal("SecretObbyMessage"):Connect(notice)
 local connection=Run.Heartbeat:Connect(function()
     local active=Player:GetAttribute("SecretObbyActive")==true
     local stage=Player:GetAttribute("SecretObbyCheckpoint") or 1
@@ -48,4 +48,4 @@ local connection=Run.Heartbeat:Connect(function()
         detail.Text="Land on each checkpoint. Reset to exit."
     end
 end)
-script.Destroying:Connect(function() connection:Disconnect(); gui:Destroy() end)
+script.Destroying:Connect(function() connection:Disconnect();resizing:Disconnect();noticed:Disconnect();messaged:Disconnect();gui:Destroy() end)

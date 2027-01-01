@@ -102,16 +102,17 @@ local function words()
         title.Text,detail.Text="Lantern Echo",if best>0 then "Your best: "..best..". Stand in the middle" else "Stand in the middle to play"
     end
 end
-for _,name in ipairs({"Phase","Round","Player"}) do board:GetAttributeChangedSignal(name):Connect(words) end
-player:GetAttributeChangedSignal("EchoBest"):Connect(words)
+local connections={}
+for _,name in ipairs({"Phase","Round","Player"}) do table.insert(connections,board:GetAttributeChangedSignal(name):Connect(words)) end
+table.insert(connections,player:GetAttributeChangedSignal("EchoBest"):Connect(words))
 words()
-board:GetAttributeChangedSignal("Flash"):Connect(function()
+local flashing=board:GetAttributeChangedSignal("Flash"):Connect(function()
     local lamp=lamps[board:GetAttribute("Lit")]
     if not lamp then return end
     lamp.heat=1
     if player:GetAttribute("SoundOff")~=true then lamp.chime:Play() end
 end)
-Run.RenderStepped:Connect(function(dt)
+local drawing=Run.RenderStepped:Connect(function(dt)
     local t=os.clock()
     local lit=board:GetAttribute("Lit")
     local low=player:GetAttribute("LowFX")==true
@@ -132,4 +133,9 @@ Run.RenderStepped:Connect(function(dt)
         end
         if not low then l.paper.CFrame=l.rest*A(.05*math.sin(t*1.3+i),0,.07*math.sin(t*1.1+i*2)) end
     end
+end)
+
+script.Destroying:Connect(function()
+    for _,conn in ipairs(connections) do conn:Disconnect() end
+    flashing:Disconnect();drawing:Disconnect();folder:Destroy()
 end)

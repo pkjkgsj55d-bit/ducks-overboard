@@ -13,7 +13,9 @@ function C.card(o,accent)
         if v:IsA("UICorner") then v:Destroy() end
     end
     local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,11);c.Parent=o
-    R.gradient(o,"30566C","152B43",90)
+    -- A gradient directly on a TextLabel/TextButton can tint its glyphs.
+    if o:IsA("TextLabel") or o:IsA("TextButton") then o.BackgroundColor3=hex("203F56")
+    else R.gradient(o,"30566C","152B43",90) end
     local edge=R.rim(o,R.Palette.ink,3)
     local lip=R.shape(o,.035,.04,.93,.075,accent or R.Palette.spray,.5)
     lip.Name="ActivityHighlight"
