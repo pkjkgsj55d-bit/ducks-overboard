@@ -39,6 +39,9 @@ check(count(folder(p,"trail"),"Trail")==1 and count(folder(b,"trail"),"Trail")==
 local gui=folder(p,"signal"):FindFirstChild("PersonalHarborCompass")
 check(gui and gui.Enabled and gui:FindFirstChildOfClass("TextLabel").Text=="HARBOR  \u{2191}","Signal Pin direction wrong")
 check(folder(b,"signal"):FindFirstChild("PersonalHarborCompass")==nil,"personal compass exposed to other players")
+local compassLabel=gui:FindFirstChildOfClass("TextLabel")
+local compassRim=assert(compassLabel:FindFirstChild("HarborLabelRim"))
+check(compassLabel.Font==Enum.Font.FredokaOne and compassLabel.TextStrokeTransparency==.12 and compassRim.Thickness==2 and compassRim.ApplyStrokeMode==Enum.ApplyStrokeMode.Border,"actual compass style")
 local before=created
 steps(60)
 check(created==before,"per-frame new instances")

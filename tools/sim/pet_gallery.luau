@@ -107,7 +107,7 @@ wait(.6)
 local function gallery() return workspace:FindFirstChild("Pet gallery") end
 local function at(i) return assert(gallery():FindFirstChild("Companion stand "..i)) end
 local function label(i)
-    for _,d in ipairs(at(i):GetDescendants()) do if d.Name=="Who" then return d.Text end end
+    for _,d in ipairs(at(i):GetDescendants()) do if d.Name=="Who" then local rim=assert(d:FindFirstChild("HarborLabelRim"));assert(d.Font==Enum.Font.FredokaOne and d.TextStrokeTransparency==.12 and d.TextWrapped and rim.Thickness==2 and d.Parent.MaxDistance==65,"actual companion label");return d.Text end end
 end
 assert(#gallery():GetChildren()==6 and label(1)=="Your companion here\nEquip one to display it")
 assert(label(2):find("Peer1",1,true))

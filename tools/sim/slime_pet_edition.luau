@@ -64,6 +64,14 @@ local localSlime=assert(names().Slot1_sproutling_Normal_slime)
 local regular=assert(names().Slot2_sproutling_Normal_Normal)
 equal(marked(localSlime,"JellyCrown"),1);equal(marked(localSlime,"JellyDrip"),2);equal(marked(localSlime,"JellyPearl"),2)
 equal(marked(regular,"JellyCrown"),0)
+local function edition(model)
+    for _,d in ipairs(model:GetDescendants()) do
+        if d.Name=="CompanionEdition" then return d:FindFirstChildOfClass("TextLabel") end
+    end
+end
+local badge=assert(edition(localSlime))
+assert(badge.Text=="SLIME" and badge.Font==Enum.Font.FredokaOne and badge.TextStrokeTransparency==.12 and badge.BackgroundTransparency==1,"actual edition label style and text")
+assert(not edition(regular),"base pet has no extra badge")
 local function colors(m)
  local t={}
  for _,o in ipairs(m:GetDescendants()) do if o:IsA("BasePart") and not o.Name:match("^Jelly") then table.insert(t,o.Color) end end

@@ -47,6 +47,12 @@ local function validate(zone,low,complete,prefix)
     local route=if zone=="outer" then O else S
     local ids,f=active(zone)
     check(f~=nil,"actual visible zone root")
+    local gui=f["Bank sign anchor"]:FindFirstChildOfClass("BillboardGui")
+    local label=gui:FindFirstChildOfClass("TextLabel")
+    local rim=label:FindFirstChild("HarborLabelRim")
+    check(gui.Name==(if zone=="outer" then "Outer Bank" else "Stormglass Bank") and gui.MaxDistance==110 and not gui.AlwaysOnTop,"existing bank visibility")
+    check(label.Text==(if zone=="outer" then "BANK FLOCK HERE" else "CITADEL BANK") and label.Font==Enum.Font.FredokaOne and label.TextScaled and label.TextStrokeTransparency==.12,"bank label actual text and bold halo")
+    check(rim and rim.Thickness==2 and rim.ApplyStrokeMode==Enum.ApplyStrokeMode.Border,"bank label exactly one rim")
     local wanted=expected(zone,low)
     local set={}
     for i,id in ipairs(wanted) do set[id]=i end
@@ -132,3 +138,20 @@ obj.Destroying:Fire();wait(.1)
 check(not workspace:FindFirstChild("LocalOuterRescue") and not next(modelObjects()),"script destruction cleans whole pool")
 local count=created;wait(.6);check(created==count,"no allocation after destruction")
 print("PASS exact nearest cold prefix, mode settlement, zero LowFX writes, moving/reused species, private taken, full pool cleanup; reused",reused)
+local later=runScript("LaterRescue",{player=p})
+for _,id in ipairs({"embervault","aurora"}) do
+    p:SetAttribute("MapZone",id);position(M.Zones[id].x,M.Zones[id].z);wait(.2)
+    local f=assert(workspace:FindFirstChild("LocalLaterRescue"))
+    local gui=f["Bank sign anchor"]["Later District Bank"]
+    local label=gui:FindFirstChildOfClass("TextLabel")
+    local rim=assert(label:FindFirstChild("HarborLabelRim"))
+    local tint=Color3.fromHex(if id=="embervault" then "FFBB66" else "9CE8F8")
+    check(gui.MaxDistance==120 and not gui.AlwaysOnTop and label.Text=="BANK FLOCK HERE","actual later bank visibility and text")
+    check(label.Font==Enum.Font.FredokaOne and label.TextStrokeTransparency==.12 and label.TextScaled and rim.Thickness==2 and rim.ApplyStrokeMode==Enum.ApplyStrokeMode.Border,"actual later bank style")
+    check(label.TextColor3.R==tint.R and label.TextColor3.G==tint.G and label.TextColor3.B==tint.B and rim.Color.R==tint.R and rim.Color.G==tint.G and rim.Color.B==tint.B,"actual distinct zone colors")
+    p:SetAttribute("LowFX",true);wait(.2)
+    check(workspace.LocalLaterRescue==f and label.Parent==gui,"LowFX exact same later bank label")
+    p:SetAttribute("MapZone","starter");wait(.2);check(not workspace:FindFirstChild("LocalLaterRescue"),"later label removed on exit")
+end
+later.Destroying:Fire();wait(.1)
+print("PASS actual two later district label styles, unchanged semantic hues and visibility, LowFX/reentry/exit")

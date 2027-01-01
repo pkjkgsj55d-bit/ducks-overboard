@@ -87,9 +87,10 @@ local function build(current,route)
     billboard.AlwaysOnTop=false;billboard.Parent=post
     local label=Instance.new("TextLabel")
     label.Size=UDim2.fromScale(1,1);label.TextScaled=true;label.Text=if storm then "CITADEL BANK" else "BANK FLOCK HERE"
-    label.Font=Enum.Font.GothamBold;label.TextColor3=Color3.fromHex("FFF8E4");label.BackgroundColor3=Color3.fromHex(if storm then "32365E" else "16374A")
+    label.Font=Enum.Font.FredokaOne;label.TextStrokeColor3=Color3.fromHex("291B24");label.TextStrokeTransparency=.12;label.TextColor3=Color3.fromHex("FFF8E4");label.BackgroundColor3=Color3.fromHex(if storm then "32365E" else "16374A")
     label.BackgroundTransparency=.15;label.Parent=billboard
     local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,12);corner.Parent=label
+    local rim=Instance.new("UIStroke");rim.Name="HarborLabelRim";rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;rim.Color=ringColor;rim.Thickness=2;rim.Parent=label
     if storm then
         -- Three static, non-interfering local indicators north/east/west of bank.
         -- No expensive lighting/particles; no attachment to movement or reward.

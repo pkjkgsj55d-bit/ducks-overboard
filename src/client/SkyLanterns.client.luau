@@ -37,8 +37,8 @@ local function lantern(color,name,mine)
         board.Size,board.StudsOffset,board.MaxDistance,board.AlwaysOnTop=UDim2.fromOffset(170,28),V(0,2.1,0),130,false
         label=Instance.new("TextLabel")
         label.BackgroundTransparency,label.Size=1,UDim2.fromScale(1,1)
-        label.Font,label.TextSize,label.Text=Enum.Font.GothamBold,if mine then 20 else 17,name
-        label.TextColor3,label.TextStrokeColor3,label.TextStrokeTransparency=if mine then gold else hex("FFF8EE"),hex("162C48"),.25
+        label.Font,label.TextSize,label.Text=Enum.Font.FredokaOne,if mine then 20 else 17,name
+        label.TextColor3,label.TextStrokeColor3,label.TextStrokeTransparency=if mine then gold else hex("FFF8EE"),hex("291B24"),.25
         label.TextTruncate=Enum.TextTruncate.AtEnd
         label.Parent=board
         board.Parent=body
