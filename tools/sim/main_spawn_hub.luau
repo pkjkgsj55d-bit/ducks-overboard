@@ -191,6 +191,9 @@ assertNoPremature();wait(.1);assertNoPremature()
 -- forward the exact real server-owned effect payload to this actual client.
 local fx=effects[#effects]
 check(fx and fx[1]=="Hatch" and fx[2]==a,"actual server did not issue hatch FX")
+check(type(petState[a.Name].hatchPresentationId)=="number" and petState[a.Name].hatchPresentationId==fx[5].hatchPresentationId,
+    "real earned state and effect presentation correlation differs")
+check(petState[B.p.Name].hatchPresentationId==nil,"peer leaked hatch correlation")
 Rep.Dock.PetEffect:FireClient(a,table.unpack(fx));wait(.1);assertNoPremature()
 for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextButton") and o.Text=="SKIP REVEAL" and visible(o) then context=hatchCtx;o.Activated:Fire();context=nil;break end end
 wait(.8)

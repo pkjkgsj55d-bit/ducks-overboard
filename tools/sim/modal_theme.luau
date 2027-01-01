@@ -135,6 +135,32 @@ wait(4.2);assert(not hasNotice(same1.message),"first identical award leaked stal
 wait(4);assert(hasNotice(same2.message),"second identical award lost fallback")
 project(denied)
 p:SetAttribute("LowFX",false);wait(.2)
+-- Independent delayed/reordered effect stress: successful result was fully visible and dismissed before delayed state.
+local delayed=table.clone(projection);delayed.message="Hatched Moon Gull";delayed.tokens=0;delayed.hatchPresentationId=11
+Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=11,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.15)
+click(button(pgui,"SKIP REVEAL"));assert(reveal.Visible);click(button(reveal,"Later"));wait(3)
+project(delayed);wait(8.1);assert(not hasNotice(delayed.message),"delayed matching state duplicated fully dismissed result")
+project(denied);wait(.2)
+-- Missing FX plus an unrelated authoritative state projection: no final hatch result was ever shown.
+local interrupted=table.clone(projection);interrupted.message="Hatched Moon Gull";interrupted.tokens=0;interrupted.hatchPresentationId=12
+project(interrupted);wait(1)
+local fresh=table.clone(interrupted);fresh.message="+8 pet tokens";fresh.tokens=8;fresh.hatchPresentationId=nil;project(fresh);wait(7.1)
+assert(hasNotice(interrupted.message),"unrelated state lost pending saved hatch result")
+project(denied)
+
+-- Same species / newer session correlation supersedes old delayed packets.
+local next=table.clone(projection);next.message="Hatched Moon Gull";next.tokens=0;next.hatchPresentationId=13;project(next)
+-- Stale prior FX and state must not pop a reveal or cancel newer fallback.
+Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=12,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.2)
+assert(not reveal.Visible,"stale old FX popped a newer hatch")
+project(interrupted);wait(8.1);assert(hasNotice(next.message),"stale numbered state canceled newer hatch fallback")
+-- Late newest FX presents final card directly; an exact duplicate does nothing.
+Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=13,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.15)
+assert(reveal.Visible and label(reveal,"Moon Gull"),"numbered late FX did not reveal directly")
+click(button(reveal,"Later"))
+Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"gull",Vector3.new(0,9,0),{hatchPresentationId=13,award={species="gull",key="gull|Normal|Normal",variant="Normal",tier="Normal"}});wait(.2)
+assert(not reveal.Visible,"duplicate numbered FX replayed reveal")
+project(denied)
 -- Nonempty team is an independent local projection; no equip action submitted.
 local equipped=table.clone(projection);equipped.equippedSlots={a};equipped.equipped="sproutling";project(equipped)
 click(pets);click(button(panel,"TEAM"));local first=named(panel,"TeamSlot1");assert(named(first,"HarborPortraitRim"));action(named(first,"RemoveSlot1"));click(button(panel,"CLOSE"));assert(#outbound==0,"styling/navigation emitted gameplay action "..table.concat(outbound,","))

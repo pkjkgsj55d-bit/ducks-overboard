@@ -44,7 +44,12 @@ equal(p:GetAttribute("Saved"),1); equal(state().creditedDucks,1); equal(state().
 -- Server bank API supplies the remainder of earned-token test funds. No client grant route.
 for _=1,3 do Pet.bank(p,6); advance(.05) end
 local initial=state().tokens; equal(initial,192)
-for _=1,4 do action("Hatch","harbor",1.25) end
+for i=1,4 do
+ action("Hatch","harbor",1.25)
+ equal(state().hatchPresentationId,i)
+ local fx=effects[#effects]
+ assert(fx and fx[1]=="Hatch" and fx[2]==p and fx[5].hatchPresentationId==i,"genuine same-species correlated hatch")
+end
 equal(randomCalls,8); equal(state().tokens,initial-160)
 local key,stack=next(state().inventory)
 assert(key and stack and stack.variant~="Normal","expected active event variant")

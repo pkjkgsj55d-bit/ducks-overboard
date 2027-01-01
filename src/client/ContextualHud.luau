@@ -63,6 +63,18 @@ function C.layout(w,h,touch,width,height,note)
     end
     if note then
         height=math.min(height,math.max(76,h-y-104))
+        if touch and w>=940 and h>=410 then
+            -- Wide touch windows retain actual Sprint controls. Keep a
+            -- readable transient note to their left instead of clipping it
+            -- over RUN/LOCK (short landscape vs tablet in Sprint.layout).
+            local right,bottom=if math.min(w,h)>500 then 190 else 106,if math.min(w,h)>500 then 100 else 22
+            local lockX,lockY=w-right-16-50,h-bottom-76-50
+            local runX,runY=w-right-66,h-bottom-66
+            if (x<lockX+50 and x+width>lockX and y<lockY+50 and y+height>lockY)
+                or (x<runX+66 and x+width>runX and y<runY+66 and y+height>runY) then
+                x=math.max(8,math.min(x,math.min(lockX,runX)-8-width))
+            end
+        end
         if touch and w<h and h<740 then
             local room=h-y-210
             if room>=76 then height=math.min(height,room) else x=8;width=math.min(width,w-166) end

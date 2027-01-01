@@ -65,6 +65,17 @@ check(note and note.Text:find("+5 pet tokens",1,true) and note.Text:find("Secret
 check(not note:FindFirstChildOfClass("UIGradient"),"direct text color must remain legible")
 local edge=note:FindFirstChildOfClass("UIStroke")
 check(edge and edge.ApplyStrokeMode==Enum.ApplyStrokeMode.Border and note.TextStrokeTransparency<1,"earned note distinct card/text outline")
+local UIS=svcget("UserInputService");raw[UIS].p.TouchEnabled=true;raw[UIS].p.KeyboardEnabled=false;raw[UIS].p.MouseBehavior=Enum.MouseBehavior.Default;raw[svcget("GuiService")].p.MenuIsOpen=false
+raw[A.h].p.MoveDirection=Vector3.zero;raw[A.h].p.WalkSpeed=20;raw[A.h].p.CameraOffset=Vector3.zero
+local cam=Instance.new("Camera");cam.CFrame=CFrame.lookAt(Vector3.new(0,14,12),Vector3.new(10,9,0));cam.CameraType=Enum.CameraType.Custom;cam.FieldOfView=70;raw[workspace].p.CurrentCamera=cam
+runScript("Sprint",{player=A.p})
+local sprint=A.p.PlayerGui.Sprint
+local function rr(b,w,h) local x=b.Position.X.Scale*w+b.Position.X.Offset-b.AnchorPoint.X*b.Size.X.Offset;local y=b.Position.Y.Scale*h+b.Position.Y.Offset-b.AnchorPoint.Y*b.Size.Y.Offset;return {x=x,y=y,w=b.Size.X.Offset,h=b.Size.Y.Offset} end
+local function intersects(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
+for _,d in ipairs({{940,410},{1024,445},{1100,545},{1100,550},{844,390},{750,330},{390,844},{320,568},{1024,768},{1920,1080}}) do
+ local w,h=d[1],d[2];setSize(gui,w,h);setSize(sprint,w,h);wait(.2);local q=rr(note,w,h);check(note.Visible and q.w>=44 and q.h>=76,"earned note unavailable in wide touch")
+ for _,b in ipairs(sprint:GetChildren()) do if b:IsA("TextButton") then local t=rr(b,w,h);if b.Visible then check(not intersects(q,t),("earned note overlaps %s at %dx%d"):format(b.Text,w,h)) end end end
+end
 for _,d in ipairs({{750,330},{844,390},{390,844},{320,568},{1024,768},{1920,1080}}) do
  setSize(gui,d[1],d[2]);wait(.1)
  check(note.Visible and note.Size.X.Offset>=44 and note.Size.Y.Offset>=44,"earned note accessible")
