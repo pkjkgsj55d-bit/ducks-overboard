@@ -1,0 +1,184 @@
+diff --git a/src/client/FirstFinds.client.luau b/src/client/FirstFinds.client.luau
+index dec4902..270be6f 100644
+--- a/src/client/FirstFinds.client.luau
++++ b/src/client/FirstFinds.client.luau
+@@ -4,8 +4,10 @@ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Run=game:GetService("RunService")
+ local Tween=game:GetService("TweenService")
++local UserInputService=game:GetService("UserInputService")
+ local player=Players.LocalPlayer
+ local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
++local Rail=require(script.Parent:WaitForChild("HarborRail"))
+ local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
+ local hex=Color3.fromHex
+ local ink,cream,orange=hex("22304A"),hex("FFF6E0"),hex("FF9A3D")
+@@ -69,7 +71,14 @@ local function place()
+     end
+     -- Short landscape phones: below the top panel and the weather card. Otherwise at the left, or low in the middle.
+     card.AnchorPoint=if wide then Vector2.zero else Vector2.new(.5,1)
+-    card.Position=if wide then UDim2.fromOffset(16,if h<410 then math.min(192,h-120) else math.floor(h*.45-56)) else UDim2.new(.5,0,1,-34)
++    local right,bottom=0,0
++    for _,b in pairs(Rail.layout(w,h,UserInputService.TouchEnabled).nav) do right,bottom=math.max(right,b.x+b.w),math.max(bottom,b.y+b.h) end
++    local y=if h<410 then math.min(192,h-120) else math.floor(h*.45-56)
++    local x=16
++    if y<bottom+8 then -- beside the menu buttons, or under them where the top panel needs the room
++        if h<550 then y=math.min(bottom+8,h-120) else x=right+14 end
++    end
++    card.Position=if wide then UDim2.fromOffset(x,y) else UDim2.new(.5,0,1,-34)
+ end
+ place()
+ local links={} -- everything to let go of when this script is removed
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 5e53d5b..1e4ece2 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -999,6 +999,9 @@ local function render()
+             local near=(v-egg).Magnitude<=(Catalog.EggDistance or 18)
+             title="3/3   Hatch your first pet"
+             tip=if near then "Open the "..FirstEgg.name.." in front of you" else "Follow the gold arrows to the eggs"
++        elseif trail and count>0 and total>0 and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
++            -- Picking up more ducks on the way must not make the last step disappear.
++            title,tip="3/3   Hatch your first pet","Drop your ducks at a gold ring on the way"
+         end
+     end
+     if danger then
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index 707e6c8..398ff45 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -159,6 +159,7 @@ Art.corner(panel,9,9,gold,false)
+ -- The right rim is drawn by the responsive panel stroke; no fixed-width ornament.
+ local eyebrow=text(panel,22,25,376,19,"CAPTAIN’S CABINET   /   COMPANIONS",11,mint,true,Enum.Font.GothamMedium)
+ local headline=text(panel,22,42,385,36,"Companions",29,cream,true,Enum.Font.FredokaOne)
++headline.Name="PanelTitle"
+ local close=button(panel,431,21,49,52,"CLOSE",cream);close.Modal=true
+ local balancePlate=frame(panel,22,86,456,39,hex("081622"),9)
+ Art.bearing(balancePlate,8,7,24,gold)
+@@ -498,6 +499,12 @@ end
+ local refreshHero
+ -- Nobody's first hatch should start with a table of numbers: one egg, one button, and the odds one tap away.
+ local First={odds=false} -- the simple card for a first hatch
++-- Pets always opens on pets or eggs, never on the shop or voyage page that was open before.
++function First.pets()
++    if panel.Visible then return end
++    if ownedCount()>0 and ((state.equipped or "")=="" or tab=="Expedition") then setTab("Collection")
++    elseif tab=="Expedition" then setTab("Eggs") end
++end
+ function First.hatch() return tab=="Eggs" and ownedCount()==0 and not First.odds end
+ local refreshRows
+ function First.card()
+@@ -510,8 +517,10 @@ function First.card()
+     local distance=text(card,g.left,33,g.room,17,"",12,cream,true,Enum.Font.GothamMedium)
+     local b=button(card,g.hatch.x,g.hatch.y,g.hatch.w,g.hatch.h,"HATCH  /  "..egg.cost,gold)
+     b.Name="FirstHatch"
++    b.TextSize=18
+     local odds=button(card,g.odds.x,g.odds.y,g.odds.w,g.odds.h,"SEE ODDS",cream)
+     odds.Name="SeeOdds"
++    odds.TextSize=16
+     eggButtons[1]={button=b,distance=distance,egg=egg,accent=gold}
+     b.Activated:Connect(function() requestHatch(egg) end)
+     odds.Activated:Connect(function() First.odds=true; refreshRows() end)
+@@ -520,6 +529,7 @@ refreshRows=function()
+     local wasGamepad=Inputs:GetLastInputType().Name:find("Gamepad")~=nil
+     local expSelection=if wasGamepad and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(scroller) then GuiService.SelectedObject.Name else nil
+     clearRows()
++    headline.Text=if tab~="Expedition" then "Companions" elseif expeditionMode=="Shop" then "Shop" else "Voyage"
+     collectionRoot.Visible=tab=="Collection" or tab=="Team"
+     scroller.Visible=tab~="Collection" and tab~="Team"
+     if grid then grid.Parent=nil end
+@@ -889,7 +899,7 @@ listen(player:GetAttributeChangedSignal("LocalRescueJournalOpen"),function()
+ end)
+ openBtn.Activated:Connect(function()
+     if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible then return end
+-    if not panel.Visible and ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
++    First.pets()
+     toggle()
+ end)
+ if Run:IsStudio() then
+@@ -900,7 +910,9 @@ if Run:IsStudio() then
+         if input.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+         local p,at,size=input.Position,openBtn.AbsolutePosition,openBtn.AbsoluteSize
+         if p.X<at.X or p.Y<at.Y or p.X>at.X+size.X or p.Y>at.Y+size.Y then return end
++        local shown=openBtn.Visible
+         task.delay(.2,function()
++            if not shown and os.clock()-arrived>=1 then return end -- the button was not on screen
+             if os.clock()-arrived<1 then print("[Ducks] PETS click arrived, menu open:",panel.Visible); return end
+             local names={}
+             for _,o in player.PlayerGui:GetGuiObjectsAtPosition(p.X,p.Y) do table.insert(names,o:GetFullName()..(if o.Active then "*" else "")) end
+@@ -1023,7 +1035,7 @@ listen(Inputs.InputBegan,function(input,processed)
+     if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
+         if panel.Visible then toggle(false)
+         elseif not Rail.blocked(player,gui.Parent) and not skip.Visible and not reveal.Visible then
+-            if ownedCount()>0 and (state.equipped or "")=="" then setTab("Collection") end
++            First.pets()
+             toggle(true)
+         end
+     end
+@@ -1138,8 +1150,8 @@ local function resize()
+         reveal.Size=U(520,250)
+         revealStripe.Size=U(3,218)
+         revealWell.Position=U(20,16)
+-        revealRarity.Position=U(250,20); revealRarity.Size=U(251,24)
+-        revealName.Position=U(250,47); revealName.Size=U(251,63)
++        revealRarity.Position=U(250,35); revealRarity.Size=U(251,20) -- under the red header band
++        revealName.Position=U(250,57); revealName.Size=U(251,54)
+         revealStatus.Position=U(250,114); revealStatus.Size=U(251,39)
+         equipReveal.Position=U(250,153); equipReveal.Size=U(250,44)
+         laterReveal.Position=U(250,202); laterReveal.Size=U(250,44)
+diff --git a/tools/sim/first_finds.luau b/tools/sim/first_finds.luau
+index 37c4aa1..274be18 100644
+--- a/tools/sim/first_finds.luau
++++ b/tools/sim/first_finds.luau
+@@ -2,10 +2,10 @@
+ VERBOSE=false math.randomseed(SEED)
+ local C=assert(loadstring(SRC.Config))()
+ for _,b in ipairs(C.Birds) do assert(SRC.FirstFinds:find(b.name.."=\"",1,true),"no line for "..b.name) end
+-for _,size in ipairs({{1920,1022},{844,332},{750,330},{390,700},{320,480},{280,500}}) do
++for _,size in ipairs({{1920,1022},{844,332},{932,430},{1024,768},{1366,768},{600,900},{750,330},{390,700},{320,480},{280,500}}) do
+     local p,r=addPlayer("P"..size[1],size[1],size[2],2)
+     p:SetAttribute("Storage","Loading") p:SetAttribute("Album","00000000") p:SetAttribute("GoldAlbum","00000000")
+-    local gone=signal() local f=assert(loadstring(SRC.FirstFinds)) setfenv(f,envFor({player=p},"FirstFinds",{Parent=make("Folder"),Destroying=gone})) context={player=p} f() context=nil
++    local gone=runScript("FirstFinds",{player=p}).Destroying
+     local g=p.PlayerGui.FirstFinds setSize(g,size[1],size[2])
+     local function go(n) for _=1,n do step(1/30) end end
+     p:SetAttribute("Album","11000000") p:SetAttribute("Storage","Ready") go(20) assert(not g.Enabled,"an old save was announced")
+@@ -15,6 +15,8 @@ for _,size in ipairs({{1920,1022},{844,332},{750,330},{390,700},{320,480},{280,5
+     local c=g.Card local wide=size[1]>=600
+     local y=if wide then c.Position.Y.Offset else size[2]-34-112 assert(y>=0 and y+112<=size[2],"card off screen")
+     if size[2]<410 then assert(y>=188,"card covers the top panel or the weather card") end
++    -- Never under the menu buttons.
++    if wide then for k,v in pairs(assert(loadstring(SRC.HarborRail))().layout(size[1],size[2],false).nav) do local X=c.Position.X.Offset assert(not(X<v.x+v.w and v.x<X+c.Size.X.Offset and y<v.y+v.h and v.y<y+112),"card on the "..k.." button at "..size[1]) end end
+     for _,l in ipairs({c.New,c.Duck,c.About,c.Count}) do assert(l.Position.X.Offset>=c.Picture.Position.X.Offset+c.Picture.Size.X.Offset and l.Position.X.Offset+l.Size.X.Offset<=c.Size.X.Offset-6 and l.Size.X.Offset>=150,"words do not fit at "..size[1]) end
+     go(150) assert(not g.Enabled,"card never leaves")
+     -- Two at once take turns. The same duck again is not news.
+diff --git a/tools/sim/first_trail_objective.luau b/tools/sim/first_trail_objective.luau
+index a3e67ab..fcb70be 100644
+--- a/tools/sim/first_trail_objective.luau
++++ b/tools/sim/first_trail_objective.luau
+@@ -55,6 +55,8 @@ set("Taken",string.rep("1",#C.Spots));objective(nil);set("Taken",string.rep("0",
+ at(100,9,-100);set("Flock","1");objective(nil);assert(not find("2/3   Bring it home"))
+ at(118,9,-100);objective("bank");hud("2/3   Bring it home")
+ p:SetAttribute("Flock","");p:SetAttribute("Saved",1);wait(.3);objective("egg");hud("3/3   Hatch your first pet")
++-- More ducks on the way keep the last step on screen, unless the egg cannot be paid for.
++set("Flock","1");objective(nil);hud("3/3   Hatch your first pet");p:SetAttribute("PetTokens",39);wait(.3);assert(not find("3/3   Hatch your first pet"));p:SetAttribute("PetTokens",40);set("Flock","");objective("egg")
+ at(124.25,9,-182);objective("egg");hud("Follow the gold arrows to the eggs")
+ at(124,9,-182);objective("egg");hud("Open the Harbor Egg in front of you")
+ at(106,9,-182);objective("egg");hud("Open the Harbor Egg in front of you")
+diff --git a/tools/sim/harbor_rail.luau b/tools/sim/harbor_rail.luau
+index de69879..b3d809c 100644
+--- a/tools/sim/harbor_rail.luau
++++ b/tools/sim/harbor_rail.luau
+@@ -82,6 +82,12 @@ for _,b in ipairs(buttons) do click(b) end;assert(not p:GetAttribute("LocalPetPa
+ loading:Destroy();showRail()
+ -- Normal keyboard and controller opening and closing use the same real action.
+ for _,k in ipairs({Enum.KeyCode.P,Enum.KeyCode.ButtonL1}) do key(k);assert(p:GetAttribute("LocalPetPanelOpen"));key(k);assert(not p:GetAttribute("LocalPetPanelOpen"));showRail() end
++-- Pets never lands on the shop page left open before, by button or key, and each page has its own title.
++local function titled(t) return find(pgui,"PanelTitle").Text==t end
++for _,open in ipairs({function() click(pets) end,function() key(Enum.KeyCode.P) end}) do
++    click(shop);assert(p:GetAttribute("LocalPetPanelOpen") and titled("Shop") and not titled("Companions"),"shop title");key(Enum.KeyCode.P);assert(not p:GetAttribute("LocalPetPanelOpen"))
++    open();assert(p:GetAttribute("LocalPetPanelOpen") and titled("Companions") and not titled("Shop"),"pets opened the shop page");key(Enum.KeyCode.P);showRail()
++end
+ -- A mounted modal is cleared on genuine wrapper detachment; stale signals
+ -- may not reopen it even though the old HRP still exists as a child.
+ click(shop);assert(p:GetAttribute("LocalPetPanelOpen"));local char=r.Parent;char.Parent=nil;hideRail();assert(not p:GetAttribute("LocalPetPanelOpen"),"detached pet menu retained")
