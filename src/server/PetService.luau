@@ -31,7 +31,9 @@ for id,pet in pairs(P.Pets) do rarityMap[id]=pet.rarity end
 table.freeze(rarityMap)
 function Pet.zoneEvidence(pl)
  local s=states[pl]
- if not s or not s.ready or s.failed or s.leaving or s.busy then return nil end
+ -- failed only ever means live pet storage was blocked at join, so s.data is then a fresh baseline: nothing unearned to prove.
+ -- Without this proof Dock cannot judge any step and sends the player back for the whole session.
+ if not s or not s.ready or s.leaving or s.busy then return nil end
  local inv=s.data.inventory
  -- Cache an immutable validated expedition copy keyed to the private profile
  -- table. Every accepted transition copies the profile; no client data enters.
@@ -158,7 +160,14 @@ local function op(pl,s,kind,data,serverReceipt)
  local ok,d,why=pcall(Rules.apply,s.data,P.StarterTokens,data)
  if ok then s.data=d end
  s.busy=false
- if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
+ -- Rules.apply works on a copy, so the last valid profile is untouched: refuse this one change, keep the session.
+ if not ok then warn("[Ducks] Refused "..kind..": "..tostring(d)); send(pl,s,"That did not work. Nothing was changed."); return false end
+ if kind=="equip" or kind=="equipSlots" then
+  -- Choosing pets states a wish and grants nothing, and its id is made here, never by a client: no receipt to keep.
+  local done=d.receipts[data.id]~=nil
+  d.receipts[data.id],d.signatures[data.id],d.inventory.receipts[data.id]=nil,nil,nil
+  return done
+ end
  if kind=="carryUpgrade" then return d.receipts[data.id]~=nil,why end
  if kind=="expedition" then return d.receipts[data.id]~=nil,d.expedition.receipts[data.id],why,data.id end
  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]

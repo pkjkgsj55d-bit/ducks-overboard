@@ -148,3 +148,32 @@ for i,seconds in ipairs({7,9,10,12}) do
  if i<4 then advance(seconds+.1) end
 end
 print("All four new species genuinely hatched and equipped together through actual server remotes")
+do
+ -- One change that goes wrong is refused; the next one works and the player keeps their movement proof.
+ local R=server.cache.PetRules
+ local apply=R.apply
+ action("Equip","")
+ R.apply=function() error("broken rule") end
+ action("EquipSlots",keys) equal(#state().equippedSlots,0)
+ assert(Pet.zoneEvidence(p),"one refused change took the movement proof away")
+ R.apply=apply
+ action("EquipSlots",keys) equal(#state().equippedSlots,4)
+ print("A refused change does not end the session")
+end
+do
+ -- Choosing pets over and over must leave nothing behind, and must not touch copies, slot order, tokens or other receipts.
+ local R=server.cache.PetRules
+ local apply,last=R.apply,nil
+ R.apply=function(...) local d,why=apply(...) last=d return d,why end
+ local function size() local n=0 for _,t in ipairs({last.receipts,last.signatures,last.inventory.receipts}) do for _ in pairs(t) do n+=1 end end return n end
+ local function copies() local o={} for k,q in pairs(last.inventory.stacks) do table.insert(o,k.."="..q.count) end table.sort(o) return table.concat(o,",") end
+ action("Equip","") local first,held,tokens=size(),copies(),state().tokens
+ assert(first>0 and held~="","nothing to compare")
+ for _=1,20 do
+  action("EquipSlots",keys) for i,key in ipairs(keys) do equal(last.inventory.slots[i],key) end
+  action("Equip","")
+ end
+ equal(size(),first) equal(copies(),held) equal(state().tokens,tokens)
+ R.apply=apply
+ print("Equip spam leaves no receipts, and keeps copies, order and tokens")
+end
