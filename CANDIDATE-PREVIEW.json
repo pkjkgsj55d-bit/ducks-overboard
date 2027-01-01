@@ -1,20 +1,21 @@
 {
   "status": "test-only",
-  "provenance": "Scoped UI navigation repairs on full owner-requested Harbor Simulator UI and 170-case audited parent; no canonical/live release.",
-  "source_branch": "draft/harbor-ui-navigation-repairs",
-  "source_sha": "5c60df81067b5b678f829dae66325efcf69d6f3e",
-  "source_tree": "250e152f3de2da92d052fe16abd669a0deafed94",
-  "source_parent": "aa207f379a2ef1f278bc702f16605b1b6fd1d7cb",
+  "provenance": "Independently verified bounded shoreline recovery on exact 170-case-audited navigation candidate; no live release.",
+  "source_branch": "draft/harbor-shoreline-recovery",
+  "source_sha": "a8eff453d53ce7394add164352c3988f20c89008",
+  "source_tree": "2bfa0965c5681c62144c9c7865524f0758efcba0",
+  "source_parent": "31787c3d51f407777a8e0ea75b08804ac2b5dc3b",
   "main_sha": "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-  "previous_candidate": "d567b1d6be071179f86007d6c7c099f714c30a86",
-  "filename": "DucksOverboard-Harbor-UI-Navigation-Repairs-test-candidate.rbxl",
-  "sha256": "d03658b6c95fdc00d59f25ab47ef1e13c09ddfa09ba94918991b8ae38db4365f",
-  "bytes": 2947410,
-  "practice_features": "Pets mouse/P/L1 opens real eggs/collection after Shop/Voyage; correct panel titles; hatch heading clearance with 44px controls; affordable first-egg guidance remains while carrying extra ducks. All previous theme and gameplay preserved.",
+  "previous_candidate": "754fc7dba6bc52ba4f730130ddbc97885b6e6c60",
+  "filename": "DucksOverboard-Harbor-Shoreline-Recovery-test-candidate.rbxl",
+  "sha256": "8aca54b521d73d31aeb97c0263fd07aa127ac14262594bf670bb2cecc0356124",
+  "bytes": 2949559,
+  "practice_features": "Conservative verified local recovery after missed baseline deck contact; preserves actual carried flock, no new flight or reward authority, confirms real ground before position-gated actions resume.",
   "validation": {
-    "independent": "Full checker and 17 combined actual simulator scenes passed; two original failures reproduced and new tests pass. Deterministic double build hash. Parent exact build had 170-case audit.",
-    "native": "Parent UI exact hash confirmed native startup/pickup/bank/leap; new repair candidate still requires exact native input, reveal, visual/mobile/FPS testing. StreamingEnabled unchanged false."
+    "author": "Full checker, 12 focused actual scenes and six strict cases PASS.",
+    "independent": "Full checker, matching rebuild SHA, 8 focused actual seeds and 8 strict scenarios PASS, including giant wave, actual 120 bank, pet/obby and peer.",
+    "native": "Exact new revision native movement, correction feel, replication, visual/mobile/FPS testing pending. Prior native report came from alternate version; simulator reproduction differs in reason."
   },
-  "exclusions": "No production release, main merge, paid/live saves, reward policy or geometry changes; prior LATEST-PREVIEW and alternate artifacts preserved.",
-  "date_utc": "2027-01-01T14:03:07Z"
+  "exclusions": "No production release, main merge, paid/live saves, unapproved economy or map geometry changes; prior LATEST-PREVIEW/alternate artifacts preserved.",
+  "date_utc": "2027-01-01T17:00:20Z"
 }
