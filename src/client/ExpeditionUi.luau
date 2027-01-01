@@ -95,7 +95,11 @@ local function styledAction(b,id,enabled,selected)
  local light,dark=actionColors(id,selected)
  if id:match("Cancel$") then light,dark="718CA3","3A506A" end
  if not enabled then light,dark="718697","3C5265" end
- tintGradient(b,light,dark)
+ -- Keep direct action text independent of a UIGradient. The shared button
+ -- already owns one noninteractive gloss; tint that highlight, not its parent.
+ b.BackgroundColor3=hex(dark)
+ local gloss=b:FindFirstChild("HarborGloss")
+ if gloss then gloss.BackgroundColor3=hex(light) end
  -- Reuse the bevel; leave the original second stroke and its hover/gamepad
  -- focus callbacks untouched. Selected navigation has a distinct light rim.
  darkRim(b,2)

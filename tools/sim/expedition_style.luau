@@ -67,7 +67,28 @@ local function styleAndBounds(w,h)
     local q=b.Position;local z=b.Size
     local edge=b:FindFirstChildOfClass("UIStroke")
     check(z.Y.Offset>=44 and q.X.Offset>=0 and q.Y.Offset>=0 and q.X.Offset+z.X.Offset<=width and q.Y.Offset+z.Y.Offset<=o.Size.Y.Offset,"actual action bounds "..b.Name)
-    check(b:FindFirstChildOfClass("UIGradient") and edge and edge.Thickness>=2 and b.TextStrokeTransparency<=.12 and b.Text~="","actual bold usable action "..b.Name)
+    local gloss=b:FindFirstChild("HarborGloss")
+    local gradients,rims,glosses=0,0,0
+    for _,child in ipairs(b:GetChildren()) do
+     if child:IsA("UIGradient") then gradients+=1
+     elseif child.Name=="HarborButtonRim" then rims+=1
+     elseif child.Name=="HarborGloss" then glosses+=1 end
+    end
+    check(gradients==0 and rims==1 and glosses==1 and gloss and gloss.Active==false and gloss.Selectable==false and gloss:FindFirstChildOfClass("UIGradient"),"action text untinted; one noninteractive gloss/rim "..b.Name)
+    check(edge and edge.Thickness>=2 and b.TextStrokeTransparency<=.12 and b.Text~="","actual bold usable action "..b.Name)
+    local id=b.Name
+    local body=if not b.Active then "3C5265"
+      elseif id:match("Cancel$") then "3A506A"
+      elseif id=="ExpeditionClaims" or id:match("^Claim_") then "1779BB"
+      elseif id=="ExpeditionWheel" or id:match("^Spin_") or id=="WearWheel" then "6841BA"
+      elseif id=="ExpeditionVoyage" or id:match("^Rechart") then "379944"
+      elseif id=="ExpeditionShop" then "D7334C"
+      elseif id:match("^Route") or id:match("^FastTravel") then "2273A5"
+      elseif id:match("Unequip") or id:match("Cancel") then "3A506A"
+      else "D48A25"
+    local want=Color3.fromHex(body)
+    local title=Color3.fromHex(if b.Active then "FFFDF1" else "E3ECF1")
+    check(b.BackgroundColor3.R==want.R and b.BackgroundColor3.G==want.G and b.BackgroundColor3.B==want.B and b.TextColor3.R==title.R and b.TextColor3.G==title.G and b.TextColor3.B==title.B,"solid semantic body and untouched readable title "..id)
     check(b.Active==b.Selectable,"focus and disabled state differ "..b.Name)
    end end
   end
