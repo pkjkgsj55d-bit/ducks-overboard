@@ -136,6 +136,8 @@ Native reported PETS mouse click lost on broader teammate build with P key worki
 
 19:24 ET PR38 exact44191a3 patch11 fixes shadowed race milliseconds/receipt signature and adds actual reward-service readiness/failed-retry checks. Remaining source gate: atomic PetRules NOT_FASTER currently only new>=old; G.race requires >=1s so atomic `new<=old-1000` for existing best needed, plus serialized profile rejoin, not just reload service against same Pet state. Ferry position check improved but separate bank/wake/wave policy unresolved. Comment8268991050. Broad patch held, no CANDIDATE update.
 
+19:34 ET PR38 exact74c75f6 patch12 includes requested `RaceStep=1000` atomic existing-best threshold and plain-data profile reload, old/999ms/replay denied; source-level correction confirmed, not integrated or independently full-tested. Historical base and prior movement/wave/ferry/wake changes still hold. Optional PetGallery/giant/aurora/badge design scope requires separate actual geometry, mesh lifecycle, cleanup and native acceptance; no current candidate changes.
+
 ## Review rule
 Every new owner request: append a new stable ID or clearly update the matching item; capture actual owner intent and latest correction; assign exact files/branch, prevent conflicting edits; record exact test result and artifact link; mark only the completed scope, list remaining dependencies; keep GitHub PRs/issues and both collaborator preview candidates in sync. Keep last verified preview untouched until actual runtime gate. Never equate a simulation, static test, draft PR, or a third-party statement with visually verified gameplay.
 
