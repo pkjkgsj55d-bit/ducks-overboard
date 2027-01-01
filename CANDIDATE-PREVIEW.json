@@ -1,21 +1,21 @@
 {
   "status": "test-only",
-  "provenance": "Independently verified bounded shoreline recovery on exact 170-case-audited navigation candidate; no live release.",
-  "source_branch": "draft/harbor-shoreline-recovery",
-  "source_sha": "a8eff453d53ce7394add164352c3988f20c89008",
-  "source_tree": "2bfa0965c5681c62144c9c7865524f0758efcba0",
-  "source_parent": "31787c3d51f407777a8e0ea75b08804ac2b5dc3b",
+  "provenance": "Independently verified responsive HUD and hatch presentation on previous shoreline recovery source; no live release.",
+  "source_branch": "draft/harbor-responsive-hatch",
+  "source_sha": "c196c9ab1f5fd6de5939d7a62ef4aaff5292ef22",
+  "source_tree": "b1c4cebf3ecb857aa61ba0d58d2aeb35bc496af8",
+  "source_parent": "2a0e52f4dd44ec6f657da0fbac11a76ce2d885e3",
   "main_sha": "e090dc2c13072a1ab95aa80e1aaddf3e2d0ef915",
-  "previous_candidate": "754fc7dba6bc52ba4f730130ddbc97885b6e6c60",
-  "filename": "DucksOverboard-Harbor-Shoreline-Recovery-test-candidate.rbxl",
-  "sha256": "8aca54b521d73d31aeb97c0263fd07aa127ac14262594bf670bb2cecc0356124",
-  "bytes": 2949559,
-  "practice_features": "Conservative verified local recovery after missed baseline deck contact; preserves actual carried flock, no new flight or reward authority, confirms real ground before position-gated actions resume.",
+  "previous_candidate": "60b4a446252a7a51c531f1dcccc4527bc558f528",
+  "filename": "DucksOverboard-Harbor-Responsive-Hatch-test-candidate.rbxl",
+  "sha256": "2467b86e7427fc3be65dd77fb83b957965bfc1d9f58beae5609056b970238c00",
+  "bytes": 2951938,
+  "practice_features": "Peripheral launcher/wallet/context on wide short windows; readable narrow labels; actual note vs touch controls clearance; successful hatch presentation correlation and duplicate/late/missing FX handling, existing shoreline fix retained.",
   "validation": {
-    "author": "Full checker, 12 focused actual scenes and six strict cases PASS.",
-    "independent": "Full checker, matching rebuild SHA, 8 focused actual seeds and 8 strict scenarios PASS, including giant wave, actual 120 bank, pet/obby and peer.",
-    "native": "Exact new revision native movement, correction feel, replication, visual/mobile/FPS testing pending. Prior native report came from alternate version; simulator reproduction differs in reason."
+    "author": "Full checker and 17 actual targeted scenarios PASS.",
+    "independent": "Full checker, matching artifact hash, 11 actual strict scenarios PASS including actual 40-token earned hatch, four repeated hatches and peer, 10 real touch viewport note controls, delayed/reordered/skip/errors.",
+    "native": "Actual native font/render/FPS/interaction and shoreline correction replication pending. Separate dry held-jump modeled reset remains native-evidence blocker; no broad movement change."
   },
-  "exclusions": "No production release, main merge, paid/live saves, unapproved economy or map geometry changes; prior LATEST-PREVIEW/alternate artifacts preserved.",
-  "date_utc": "2027-01-01T17:00:20Z"
+  "exclusions": "No production release, main merge, paid/live saves, reward authority or geometry changes; prior LATEST-PREVIEW and alternate artifacts preserved.",
+  "date_utc": "2027-01-01T17:23:39Z"
 }
