@@ -1,0 +1,218 @@
+diff --git a/src/client/NightLamps.client.luau b/src/client/NightLamps.client.luau
+new file mode 100644
+index 0000000..e99fbaa
+--- /dev/null
++++ b/src/client/NightLamps.client.luau
+@@ -0,0 +1,96 @@
++-- Warm lanterns along the shores of Stormglass and Embervault, and glowing cracks in Embervault's rock. They come on at dusk.
++-- Looks only, never in the way. Light effects keeps the glowing heads and cracks and leaves out the real lights.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local player=Players.LocalPlayer
++local M=require(Rep:WaitForChild("Shared"):WaitForChild("MapExpansionPolicy"))
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local styles={
++    stormglass={post=hex("4A4F8C"),glow=hex("FFD48A")},
++    embervault={post=hex("4A2A28"),glow=hex("FFA24E"),cracks=hex("FF7A32")},
++}
++local Most=14 -- real lights at once
++local folder,shown=nil,nil
++local heads,lights,cracks={},{},{}
++local function piece(name,color,size,at,shape,material)
++    local p=Instance.new("Part")
++    p.Name,p.Color,p.Size,p.CFrame,p.Shape,p.Material=name,color,size,at,shape or Enum.PartType.Block,material or Enum.Material.SmoothPlastic
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Parent=folder
++    return p
++end
++-- Bridges and portals stay clear.
++local function free(zone,x,z)
++    for _,b in ipairs(zone.bridges or {}) do
++        if math.abs(x-b.x)<b.w/2+4 and math.abs(z-b.z)<b.d/2+4 then return false end
++    end
++    for _,g in ipairs(M.Gates) do
++        if math.abs(x-g.x)<(g.width or 24)/2+4 and math.abs(z-g.z)<12 then return false end
++    end
++    return true
++end
++local function clear()
++    if folder then folder:Destroy() folder=nil end
++    table.clear(heads) table.clear(lights) table.clear(cracks)
++end
++local function build(id)
++    local zone,style=M.Zones[id],styles[id]
++    folder=Instance.new("Folder")
++    folder.Name="Night lamps"
++    for i,island in ipairs(zone.islands) do
++        local count=if i==1 then 8 else 6
++        for k=1,count do
++            local a=k*2*pi/count+i*.7
++            local x,z=island.x+cos(a)*(island.r-3.2),island.z+sin(a)*(island.r-3.2)
++            if free(zone,x,z) then
++                piece("Lantern post",style.post,V(.35,4.4,.35),C(x,8.2,z))
++                piece("Lantern cap",style.post,V(1.5,.3,1.5),C(x,11.55,z))
++                local head=piece("Lantern",style.glow,V(1.05,1.05,1.05),C(x,10.85,z),Enum.PartType.Ball,Enum.Material.Neon)
++                table.insert(heads,head)
++                if k%2==1 and #lights<Most then
++                    local l=Instance.new("PointLight")
++                    l.Color,l.Range,l.Brightness,l.Shadows=style.glow,38,0,false
++                    l.Parent=head
++                    table.insert(lights,l)
++                end
++            end
++        end
++        if style.cracks then
++            for k=1,7 do
++                local a=k*2.399963+i
++                local far=island.r*(.3+.5*((k*.618)%1))
++                local at=C(island.x+cos(a)*far,6.19,island.z+sin(a)*far)*A(0,a*1.7,0)
++                for s=0,2 do
++                    at*=A(0,(if s%2==0 then .55 else -.7),0)*C(0,0,-1.7)
++                    table.insert(cracks,piece("Glowing crack",style.cracks,V(.34-.08*s,.03,3.5),at,nil,Enum.Material.Neon))
++                    at*=C(0,0,-1.7)
++                end
++            end
++        end
++    end
++end
++local was=nil
++while script.Parent do
++    local zone=player:GetAttribute("MapZone")
++    local id=if styles[zone or ""] then zone else nil
++    if id~=shown then clear() shown,was=id,nil if id then build(id) folder.Parent=workspace end end
++    if folder then
++        local dusk=math.clamp(((player:GetAttribute("Dusk") or 0)-.45)/.4,0,1)
++        local low=player:GetAttribute("LowFX")==true
++        local key=dusk+(if low then 10 else 0)
++        local changed=key~=was
++        if changed then
++            was=key
++            for _,h in ipairs(heads) do h.Transparency=.5-.45*dusk end
++            for _,l in ipairs(lights) do l.Enabled=dusk>0 and not low l.Brightness=1.5*dusk end
++        end
++        if not low or changed then
++            local t=workspace:GetServerTimeNow()%100000
++            for i,c in ipairs(cracks) do c.Transparency=.62-dusk*(.3+.16*sin(t*1.1+math.floor((i-1)/3)*1.9)) end
++        end
++    end
++    task.wait(.2)
++end
++clear()
+diff --git a/src/client/Sky.client.luau b/src/client/Sky.client.luau
+index f75f144..1152e53 100644
+--- a/src/client/Sky.client.luau
++++ b/src/client/Sky.client.luau
+@@ -31,7 +31,8 @@ local black=Color3.new(0,0,0)
+ local plainFog=Lighting.FogColor
+ -- Studio only: TestTime picks a moment in the day (0 to 1440), TestClock the hour of the Aurora evening.
+ local function trial(name) return if Run:IsStudio() then workspace:GetAttribute(name) else nil end
+-local function blend(second,twilight)
++local function blend(second,twilight,own)
++    local moon=Day.moonlight(second)
+     local a,b,k=Day.between(second)
+     local function n(key) return a[key]+(b[key]-a[key])*k end
+     local function c(key) return hex(a[key]):Lerp(hex(b[key]),k) end
+@@ -43,15 +44,17 @@ local function blend(second,twilight)
+     else
+         Lighting.ClockTime,Lighting.Brightness=n("clock")%24,trial("TestBright") or n("bright")*(1-.3*sky.k*sky.look.cloud)
+         Lighting.GeographicLatitude=trial("TestLat") or n("lat")
+-        Lighting.Ambient=c("ambient")
++        Lighting.Ambient=if own then c("ambient"):Lerp(hex(own.ambient),moon) else c("ambient")
++        if own then outdoor=outdoor:Lerp(hex(own.outdoor),moon) end
+     end
+-    Lighting.ExposureCompensation=if twilight then .08 else trial("TestExposure") or n("exp")
++    Lighting.ExposureCompensation=if twilight then .08 else trial("TestExposure") or n("exp")+(if own then own.exp*moon else 0)
+     if event.look and event.k>0 then
+         outdoor=outdoor:Lerp(hex(event.look.outdoor),event.k*.6)
+         Lighting.ColorShift_Top=black:Lerp(hex(event.look.shift),event.k)
+     else Lighting.ColorShift_Top=black end
+     Lighting.OutdoorAmbient=trial("TestOutdoor") or outdoor
+     local fog=if twilight then plainFog else trial("TestFog") or c("fog")
++    if own and not twilight then fog=fog:Lerp(hex(own.fog),moon) end
+     if event.look and event.k>0 then
+         local e=hex(event.look.air)
+         local depth=if event.look.night then .4 else .9
+@@ -181,13 +184,15 @@ local function mood(t,dt)
+     end
+ end
+ local nextSun=0
+-local evening=nil
++local evening,lastZone=nil,nil
+ while true do
+     local server=workspace:GetServerTimeNow()
+     local t=server-epoch
+     local low=player:GetAttribute("LowFX")==true
+     -- A world with its own evening sky switches as you arrive, while the portal still covers the view.
+-    local own=Mood.Places[player:GetAttribute("MapZone") or ""]
++    local zone=player:GetAttribute("MapZone")
++    if zone~=lastZone then lastZone,nextSun=zone,0 end
++    local own=Mood.Places[zone or ""]
+     own=own and own.twilight
+     if own~=evening then evening,nextSun=own,0 end
+     local second,racing=Clock.at(server)
+@@ -196,7 +201,7 @@ while true do
+     if t>=nextSun or nextSun-t>20 or trial("TestTime")~=nil then
+         moonlight=if evening then 0 else Day.moonlight(second)
+         if evening then event.look,event.k=nil,0 tell("") else readEvent(server) end
+-        local dusk=blend(second,evening)
++        local dusk=blend(second,evening,Mood.Nights[zone or ""])
+         readDay()
+         player:SetAttribute("Dusk",math.floor(dusk*100+.5)/100)
+         player:SetAttribute("Moonlight",math.floor(moonlight*50+.5)/50)
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
+index 0457133..4023181 100644
+--- a/src/shared/PlaceMood.luau
++++ b/src/shared/PlaceMood.luau
+@@ -16,6 +16,11 @@ M.Places=table.freeze({
+     aurora=mood({tint="EEEFFF",air="6F78D8",mix=.9,haze=1.5,sat=.1,con=.04,exp=.04,
+         twilight=table.freeze({clock=17.7,bright=1.9,ambient="8F9FC6",outdoor="B9C6E8",cloud=.12})}),
+ })
++-- Night in a world whose ground is dark or all one color: its own light from the ground and its own horizon.
++M.Nights=table.freeze({
++    stormglass=table.freeze({ambient="7C80A8",outdoor="B4B0CE",fog="2A2C66",exp=.05}),
++    embervault=table.freeze({ambient="A2786C",outdoor="E0A890",fog="4A2020",exp=.16}),
++})
+ -- Added on top of the place.
+ M.Moments=table.freeze({
+     wave=mood({tint="DDF1FF",sat=-.04,con=.07,exp=0}),
+diff --git a/tools/sim/night_lamps.luau b/tools/sim/night_lamps.luau
+new file mode 100644
+index 0000000..c8c55a0
+--- /dev/null
++++ b/tools/sim/night_lamps.luau
+@@ -0,0 +1,33 @@
++-- Lanterns in Stormglass and Embervault: lit at dusk, never in the way, few real lights, gone elsewhere. Both worlds stay bright enough at midnight.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++runScript("Dock",{}) step(1/30)
++local M=require("./MapExpansionPolicy")
++local L=svcget("Lighting")
++for _,n in ipairs({{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandGrade"},{"SunRaysEffect","LateSun"}}) do if not L:FindFirstChild(n[2]) then local x=make(n[1]) x.Name=n[2] x.Parent=L end end
++local p=addPlayer("P",844,390,2) Players.PlayerAdded:Fire(p) step(1/30)
++p:SetAttribute("MapZone","starter") workspace:SetAttribute("TestTime",1080)
++runScript("Sky",{player=p}) runScript("NightLamps",{player=p})
++local function wait(s) for _=1,s*20 do step(.05) end end
++local function lum(c) return .3*c.R+.59*c.G+.11*c.B end
++wait(3) check(not workspace:FindFirstChild("Night lamps"),"lamps in the harbor") local plain=L.OutdoorAmbient
++for _,id in ipairs({"stormglass","embervault"}) do
++ p:SetAttribute("LowFX",false) p:SetAttribute("MapZone",id) wait(3)
++ local f=workspace:FindFirstChild("Night lamps") check(f,"no lamps in "..id)
++ local heads,lights,cracks=0,0,0
++ for _,x in ipairs(f:GetDescendants()) do
++  if x:IsA("BasePart") then
++   check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch and not x.CastShadow,"in the way")
++   local near=false for _,i in ipairs(M.Zones[id].islands) do if (Vector3.new(x.Position.X-i.x,0,x.Position.Z-i.z)).Magnitude<i.r then near=true end end check(near,"a lamp in the sea")
++   if x.Name=="Lantern" then heads+=1 check(x.Transparency<.1,"lantern off at night")
++    for _,b in ipairs(M.Zones[id].bridges) do check(math.abs(x.Position.X-b.x)>b.w/2+3 or math.abs(x.Position.Z-b.z)>b.d/2+3,"lantern on a bridge") end
++   elseif x.Name=="Glowing crack" then cracks+=1 end
++  elseif x:IsA("PointLight") then lights+=1 check(x.Enabled and x.Brightness>1 and x.Shadows==false) end end
++ check(heads>=10 and lights<=14 and lights>=5,id.." "..heads.." lanterns "..lights.." lights") check((cracks>0)==(id=="embervault"),"cracks")
++ check(lum(L.OutdoorAmbient)>.66 and L.OutdoorAmbient.R>plain.R+.1,id.." still dark")
++ p:SetAttribute("LowFX",true) wait(1) for _,x in ipairs(f:GetDescendants()) do if x:IsA("PointLight") then check(not x.Enabled,"lights on Light effects") end end
++ p:SetAttribute("LowFX",false) workspace:SetAttribute("TestTime",300) wait(2) for _,x in ipairs(f:GetDescendants()) do if x:IsA("PointLight") then check(not x.Enabled,"lit by day") end end workspace:SetAttribute("TestTime",1080)
++ print(id,heads,lights,cracks)
++end
++p:SetAttribute("MapZone","starter") wait(3) check(not workspace:FindFirstChild("Night lamps") and math.abs(L.OutdoorAmbient.R-plain.R)<.02,"left behind")
++print("PASS night lamps")
