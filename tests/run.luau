@@ -129,7 +129,12 @@ test("missed and timed jumps on the same outward line, each lane",function()
 end)
 
 test("phase sweep includes successful and failed unassisted full routes",function()
-    local baseline
+    -- Same shortest center-to-center route sampler and unchanged wave clock.
+    -- Only Lilac site18 was deliberately moved away from the ferry:
+    -- 19.0076618849 studs longer round trip (0.950383094s at C.Speed).
+    local oldLast=22+95
+    local newLast=math.sqrt(12^2+30^2)+math.sqrt(12^2+103^2)
+    near(newLast-oldLast,19.0076618849061)
     for lane=1,#C.Lanes do
         local success=0
         for phase=0,47 do
@@ -140,11 +145,10 @@ test("phase sweep includes successful and failed unassisted full routes",functio
                 success+=1
             end
         end
-        if baseline then equal(success,baseline) end
-        baseline=success
+        equal(success,if lane==3 then 15 else 18)
         assert(success>0 and success<48)
     end
-    print("  deterministic full-trip departure phases clear per lane",baseline,"of 48")
+    print("  deterministic full-trip departure phases clear: 18/18/15/18 of 48")
 end)
 
 test("breaker schedule, lane phase and cadence over repeated cycles",function()

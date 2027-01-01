@@ -11,7 +11,8 @@ local legacy={{29,0,1},{43,0,2},{55,-10,0},{55,10,7},{73,0,1},{95,0,8}}
 for lane,dir in ipairs(C.Lanes) do
     for i,sp in ipairs(legacy) do
         local s=C.Spots[(lane-1)*6+i]
-        assert(s.x==dir.x*sp[1]-dir.z*sp[2] and s.z==dir.z*sp[1]+dir.x*sp[2])
+        if lane==3 and i==6 then assert(s.x==12 and s.z==103 and s.lane==3) -- exact intentional site18 exception
+        else assert(s.x==dir.x*sp[1]-dir.z*sp[2] and s.z==dir.z*sp[1]+dir.x*sp[2]) end
         assert(s.kind== (if i==3 then lane+2 else sp[3]))
     end
 end
