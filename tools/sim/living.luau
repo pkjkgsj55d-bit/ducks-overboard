@@ -5,7 +5,7 @@ for _,n in {{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandG
 local harbor=Instance.new("Model") harbor.Name="Harbor" harbor.Parent=workspace local groups={}
 for _,h in HARBOR do local g=groups[h[1]] if not g then g=Instance.new("Model") g.Name=h[1] g.Parent=harbor groups[h[1]]=g end
  local p=Instance.new(h[3]) p.Name=h[2] p.Size=Vector3.new(unpack(h[4])) p.CFrame=CFrame.fromMatrix(Vector3.new(h[5][1],h[5][2],h[5][3]),Vector3.new(h[5][4],h[5][7],h[5][10]),Vector3.new(h[5][5],h[5][8],h[5][11]),Vector3.new(h[5][6],h[5][9],h[5][12]))
- p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.Parent=g end
+ p.Color=Color3.new(unpack(h[6])) p.Material=Enum.Material[h[7]] if h[3]=="Part" then p.Shape=Enum.PartType[h[8]] end p.Transparency=h[9] p.CanCollide=h[10] p.CanQuery=h[11] p.CanTouch=h[12] p.Anchored=h[13] p.Parent=g end
 local palm=Instance.new("Model") palm.Name="Bush" for i=1,3 do local q=Instance.new("Part") q.Name="Leafy" q.Size=Vector3.new(1,1,1) q.CFrame=CFrame.new(30,6+i,30) q.Parent=palm end palm:SetAttribute("Sway",1) palm.Parent=harbor
 -- Count bulk moves too, since animals are drawn that way.
 local bulkParts=0 local realBulk=methods.BulkMoveTo methods.BulkMoveTo=function(w,p,c,m) bulkParts+=#p for i=1,#p do local x=c[i] check(x.X==x.X and x.Y==x.Y and x.Z==x.Z,"broken pose") end return realBulk(w,p,c,m) end
@@ -30,7 +30,7 @@ stay(0,-75,2) check(eyes[1].Size.Y==open,"a far duck was left with shut eyes")
 -- Plants, on this map and any map that sets Sway.
 local frond=find(harbor.Poppy,"Frond_001")[1] or (function() for _,x in ipairs(harbor.Poppy:GetChildren()) do if x.Name:match("^Frond_") then return x end end end)()
 local bush=palm:GetChildren()[3] local range={} local function track(k,x) local v=x.Position.X+x.Position.Z local q=range[k] or {v,v} range[k]={math.min(q[1],v),math.max(q[2],v)} end
-local blade for _,x in ipairs(cozy.SmallThings:GetChildren()) do if x.Size.X<.121 and x.Size.X>.119 and x.Position.Z<-70 then blade=x end end
+local blade for _,x in ipairs(cozy.Poppy.SmallThings:GetChildren()) do if x.Size.X<.121 and x.Size.X>.119 and x.Position.Z<-70 then blade=x end end
 stay(0,-84,20,function() track("frond",frond) track("bush",bush) track("grass",blade) end)
 for _,k in {"frond","bush","grass"} do local d=range[k][2]-range[k][1] print(k,"moves",d) check(d>.03 and d<1.6,k.." moves "..d) end
 -- Wildlife stays where it belongs.
