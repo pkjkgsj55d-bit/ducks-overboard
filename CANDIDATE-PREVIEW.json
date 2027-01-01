@@ -1,20 +1,20 @@
 {
     "status":  "test-only",
-    "provenance":  "Grand Rescue Coast scoped deck-edge, camera lifecycle and nearby rescue renderer candidate. Exact independent source review and deterministic local build; no native engine/FPS claim.",
-    "source_branch":  "draft/grand-rescue-coast-edge-stream-pool",
-    "source_sha":  "e0071a30b07211dca1685a7d175eb2d60dd21448",
+    "provenance":  "Grand Rescue Coast scoped portal visibility correction after teammate Studio report of invisible Stormglass arrival. Exact isolated independently reviewed source, no native fix claim.",
+    "source_branch":  "draft/grand-rescue-coast-portal-visibility",
+    "source_sha":  "8a1fa4f3d41eb00874e200e121898051976a5946",
     "canonical_base":  "e17e8fb03b24008701f5e093dd965d2d11997138",
-    "practice_parent":  "e17e8fb03b24008701f5e093dd965d2d11997138",
-    "previous_candidate":  "4997e824cc0a9c69b5d8e0d07bdae5a033cd496f",
-    "filename":  "DucksOverboard-Grand-Rescue-Coast-Edge-Stream-Pool-test-candidate.rbxl",
-    "sha256":  "505f77882bf227a5ff1cd2de25c5c3199457e217f583a26e84572bdc61c5bc62",
-    "bytes":  2863123,
-    "practice_features":  "Bounded actual deck-edge foot support without inferred landings, retained full wave and bank authority; exact lighthouse plaque readability across partial/complete removal and rearrival; nearest-site rescue visual pool staged before visibility, correct LowFX floor and no stationary writes. Prior Grand Rescue Coast map, 702 Main1 sites, earned carry upgrades, four sequential worlds, weather and progression retained.",
+    "practice_parent":  "e0071a30b07211dca1685a7d175eb2d60dd21448",
+    "previous_candidate":  "769ec00465cfe4074d6dc06c81e13c2d53a981c0",
+    "filename":  "DucksOverboard-Grand-Rescue-Coast-Portal-Visibility-test-candidate.rbxl",
+    "sha256":  "76f2f12e5c09f255f98804a1a0a3aadd1d5280a26b9149c46094178b5f4c9007",
+    "bytes":  2863417,
+    "practice_features":  "Strong original local draw baselines restored on arrival; detached live wrappers restored even after deferred nil Parent; stale queued additions cannot hide detached objects. Existing earned gates, bank and wave authority, 702 Main1 sites, four maps, prior deck-edge, camera and nearby rescue pool fixes retained.",
     "validation":  {
-                       "author":  "Full checker and 15 actual-script scenes: deck edge, hitch, giant wave, jump, starter upgrade, current authored camera lifecycle, nearest pool, supply visual, multiplayer supply, portal art/loading, actual four-map network, real earned 120 bank, Harbor visuals and new spawn. Deterministic repeat build.",
-                       "independent":  "Exact source scopes and combined candidate independently reviewed; full checker, nine strict combined scenes and matching build hash, actual outer renderer 368 parent-time observations over three circuits. All 11 changed paths byte-identical to their independently reviewed scopes.",
-                       "visual":  "Strict simulated instance lifecycle and actual authored geometry only. No native Studio FPS, engine streaming or visual acceptance claim; StreamingEnabled unchanged."
+                       "author":  "Full checker and nine actual strict scenes: actual four generated map group draw lifecycle, portal loading/art, camera, actual integrated four-world network with local culler, sequential gate chain, outer pool, supply, Harbor all93 supports and weather/wave visual coexistence. Deterministic repeat build.",
+                       "independent":  "Exact source review, actual route/lifecycle/churn regressions and matching deterministic build hash. Controlled weak-cache eviction made old arrival invisible; strong-only reproduced deferred-detach baseline loss. Final actual four-map arrivals restored and outgoing areas concealed. No native weak-key GC reproduction or confirmed Studio retest.",
+                       "visual":  "Controlled strict simulation and actual authored geometry; native Roblox Studio rendering, FPS, streaming and memory impact unverified. StreamingEnabled unchanged."
                    },
-    "exclusions":  "Test only; no canonical/latest artifact replacement, no economic or live release or paid gamepass, no main merge. All previous artifacts and teammate All-In-One retained.",
-    "date_utc":  "2026-12-31T23:52:40Z"
+    "exclusions":  "Test only; no canonical/latest artifact replacement, no live release, paid product, main merge, or unrelated broad patch. Earlier builds and teammate All-In-One retained.",
+    "date_utc":  "2027-01-01T00:08:10Z"
 }
