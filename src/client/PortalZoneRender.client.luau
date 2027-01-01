@@ -7,6 +7,8 @@ local Run=game:GetService("RunService")
 local M=require(Rep.Shared.MapExpansionPolicy)
 local p=Players.LocalPlayer
 local entries={}
+local owners={}
+local recheck={}
 local activeRoot=nil
 local last=0
 local stopped=false
@@ -38,14 +40,27 @@ local function conceal(e,object)
     local key,value=property(object)
     if not key then return end
     local was=object[key]
-    if was==value then return end
+    local previous=owners[object]
+    local prior=previous and previous.original[object]
+    if prior then
+        -- Exactly one owner per rendered wrapper. When the new group gets
+        -- DescendantAdded before the old group's removal, transfer the
+        -- baseline instead of letting a stale release overwrite it.
+        previous.original[object]=nil
+        if was==value then was=prior.was end
+    elseif was==value then return end
     e.original[object]={key=key,was=was,hidden=value}
+    owners[object]=e
     object[key]=value
 end
 local function release(e,object)
     local v=e.original[object]
     if not v then return end
     e.original[object]=nil
+    owners[object]=nil
+    -- The object may now belong to a different hidden group when events
+    -- are deferred. Reassociate only this released wrapper next heartbeat.
+    if not stopped then recheck[object]=true end
     -- Do not overwrite a concurrent independent local effect.
     -- Deferred ancestry signals can arrive after Parent becomes nil. A
     -- streamed/detached live object still needs its original value on reentry.
@@ -80,6 +95,11 @@ local function hide(group)
         if entries[group]==e then
             for _,child in ipairs(object:GetDescendants()) do release(e,child) end
             release(e,object)
+            -- Immediate removal still needs restoration before it leaves.
+            -- A delayed removal, however, can arrive after an add already
+            -- reparented the same wrapper. Reconcile only affected subtrees
+            -- next heartbeat, not a full hidden-world scan every frame.
+            recheck[object]=true
         end
     end)
 end
@@ -99,13 +119,36 @@ local function refresh()
         if group:IsA("Model") and not visible(groupZone(group),current) and not entries[group] then hide(group) end
     end
 end
+local function concealReleased(e,object)
+    local v=e.original[object]
+    if v then
+        -- A different group's stale release may have restored the property
+        -- after this group captured it. Keep the latest visible baseline.
+        local current=object[v.key]
+        if current~=v.hidden then v.was=current;object[v.key]=v.hidden end
+    else conceal(e,object) end
+end
+local function reconcile()
+    for object in pairs(recheck) do
+        recheck[object]=nil
+        for group,e in pairs(entries) do
+            if group.Parent==activeRoot and object:IsDescendantOf(group) then
+                concealReleased(e,object)
+                for _,child in ipairs(object:GetDescendants()) do concealReleased(e,child) end
+                break
+            end
+        end
+    end
+end
 local a=p:GetAttributeChangedSignal("MapZone"):Connect(refresh)
 local b=Run.Heartbeat:Connect(function(dt)
     last+=dt
     if last>=.25 then last%=.25; refresh() end
+    reconcile()
 end)
 script.Destroying:Connect(function()
-    stopped=true; a:Disconnect(); b:Disconnect()
+    stopped=true; a:Disconnect(); b:Disconnect(); table.clear(recheck)
     for group,e in pairs(entries) do forget(group,e) end
+    table.clear(owners)
 end)
 refresh()
