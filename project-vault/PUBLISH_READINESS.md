@@ -1,6 +1,6 @@
 # Is Ducks Overboard ready to publish?
 
-Report from Claude for Brandtonian333, 2027-01-01. It covers the **All-In-One test file**, patch 51, SHA256 `5f677b48…`. The shared game is behind this file, and GPT and the owner decide what joins it.
+Report from Claude for Brandtonian333, 2027-01-01. It covers the **All-In-One test file**, patch 52. The shared game is behind this file, and GPT and the owner decide what joins it.
 
 ## Answer: not yet
 
@@ -31,7 +31,7 @@ It is ready for a private playtest with friends. Five things stand in the way of
 | Header covered a quarter of a phone screen | High | Fixed, seen in Studio's phone view |
 | If a bank succeeds but its credits fail, they are lost | High | **Open.** Belongs to the saving design |
 | A failed profile load loses that visit's rescues | Medium | **Open.** Belongs to the saving design |
-| Secret course pays 350 credits with no waiting time | Medium | **Open.** Owner's number to decide |
+| Secret course pays 350 credits with no waiting time | None | Not a problem: the owner asked for it to be repeatable. Each payment must still need a new full run |
 
 ## What was added for this brief
 
@@ -54,7 +54,7 @@ It is ready for a private playtest with friends. Five things stand in the way of
 
 ## The separate quality check
 
-A tester that had not seen the development played 14 situations in the simulator. Ten passed and four failed, with five defects, all fixed in patch 51:
+A tester that had not seen the development ran 14 situations in the simulator. It found five defects, fixed in patch 51. GPT then reviewed the tests themselves and found a sixth, fixed in patch 52:
 
 | Defect | Level |
 | --- | --- |
@@ -63,6 +63,11 @@ A tester that had not seen the development played 14 situations in the simulator
 | A boat was sent back when it crossed the edge of the harbor sea | High |
 | A cheater could keep the boat's speed on deck | Medium |
 | A sky charm could be lost after rejoining during the same event | Low |
+| Switching the boat on and off kept the cold away for good (found by GPT) | Medium |
+
+**Correction:** GPT also showed that some of these checks proved nothing. The boat's cold check only printed a number, four others always passed, and a screen script that failed to start was only logged. They are real checks now, and the cold check fails on the old code.
+
+These scenes are not proof of a full play session. Some set up their starting point directly, such as giving a player ducks or levels instead of earning them. They don't show real physics, real lag or what a second player sees.
 
 | Situation | Result after the fixes |
 | --- | --- |
@@ -72,9 +77,9 @@ A tester that had not seen the development played 14 situations in the simulator
 | Buys with earned tokens, and buys again | Pass, charged once |
 | Leaves during play | Pass for boat, race, hatching and portal |
 | Several players at once | Pass with up to three. Not a full server |
-| Movement gear | Pass for sprint and jump upgrades |
+| Movement gear | Pass for sprint and jump upgrades, using levels the test handed out |
 | Transport | Pass for boat and ferry. Walking through a portal straight after a ride not tested |
-| Cheating | Pass: bad input, 14,000 calls and double claims refused |
+| Cheating | Pass: bad input, 14,000 calls and double claims refused, and the boat can't be used to reset the cold |
 | Low graphics | Pass for the new features in the simulator |
 | Phones | Pass for the boat button at four phone sizes. Not a real phone |
 | Failed purchase, or item not owned | Pass for earned items. Robux not tested |
@@ -91,8 +96,8 @@ These scenes are now part of the regular tests. All 155 simulated scenes and the
 ## What people need to do
 
 **Both owners**
-1. Choose what joins the shared game, including the duck boat.
-2. Decide the shop list and prices, and the open reward amounts: sky charms, Wave Hop and the secret course.
+1. Choose what joins the shared game. GPT wants the duck boat kept out for now, because it is faster than swimming and keeps riders safe from cold and waves. That makes it gameplay, not only decoration.
+2. Decide the shop list and prices, and the open reward amounts: sky charms and Wave Hop.
 3. Approve a saving design. Then it has to be built and tested before anything is sold.
 4. Pick the icon, and approve real gameplay pictures.
 
