@@ -1,0 +1,827 @@
+diff --git a/src/client/FirstTrail.client.luau b/src/client/FirstTrail.client.luau
+index e4ec651..b5bdd1f 100644
+--- a/src/client/FirstTrail.client.luau
++++ b/src/client/FirstTrail.client.luau
+@@ -30,10 +30,24 @@ end
+ local arrows={}
+ for i=1,Count do arrows[i]={bar(V(.44,.07,1.75)),bar(V(.44,.07,1.75))} end
+ local pointer={bar(V(.34,1.5,.34)),bar(V(.34,1.5,.34))}
++-- A big hand over the duckling or egg, seen from far away and through things.
++local seat=bar(V(.2,.2,.2))
++seat.Name="Hand"
++local board=Instance.new("BillboardGui")
++board.Name,board.Size,board.AlwaysOnTop,board.LightInfluence,board.MaxDistance,board.Enabled="Hand",UDim2.fromOffset(64,64),true,0,400,false
++board.Parent=seat
++local hand=Instance.new("TextLabel")
++hand.Size,hand.BackgroundTransparency,hand.TextScaled,hand.Text=UDim2.fromScale(1,1),1,true,utf8.char(0x1F447)
++hand.Parent=board
++-- A tall soft light over it, so the first goal shows from across the harbor.
++local beam=bar(V(70,2.2,2.2))
++beam.Name,beam.Shape="Beacon light",Enum.PartType.Cylinder
+ local shown=false
+ local function hide()
+     if not shown then return end
+     shown=false
++    board.Enabled=false
++    beam.Transparency=1
+     for _,a in ipairs(arrows) do a[1].Transparency,a[2].Transparency=1,1 end
+     pointer[1].Transparency,pointer[2].Transparency=1,1
+ end
+@@ -154,6 +168,12 @@ connection=Run.RenderStepped:Connect(function()
+     end
+     -- A bouncing pointer over the duckling or egg itself.
+     local bob=if low then 0 else .35*math.sin(clock*4)
++    board.Enabled=point
++    -- It thins out as you come close, so the duckling itself stays easy to see.
++    local away=math.sqrt((tx-x)^2+(tz-z)^2)
++    beam.Transparency=if point then math.clamp(1-away/150,.62,1) else 1
++    if point then beam.Color=color; beam.CFrame=CF(tx,C.Floor+35,tz)*A(0,0,math.pi/2) end
++    if point then seat.CFrame=CF(tx,C.Floor+(if target then 7.2 else 9.6)+bob*2,tz) end
+     for side,part in ipairs(pointer) do
+         part.Transparency=if point then .1 else 1
+         if point then
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index bfd497c..18bbd80 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -17,12 +17,10 @@ function H.mini(w)
+     local width=math.clamp(math.floor(w-16),220,330)
+     return {width=width,height=44,countW=92,titleX=100,titleW=width-100-46,foldX=width-44,toastY=55}
+ end
+--- First-minute card. Sits low, clear of the top panel and the touch controls at the sides.
+-function H.welcome(w,h)
++-- First-minute line. Sits low in the middle, clear of the top panel and of the touch controls at the sides.
++function H.coach(w,h)
+     local short=h<430
+-    local width=math.min(if short then 380 else 400,w-16)
+-    return {width=width,height=if short then 172 else 214,rowH=if short then 24 else 32,rowY=if short then 34 else 46,
+-        bottom=if short then 10 else 104,textSize=if short then 13 else 15}
++    return {width=math.min(if short then 400 else 620,w-16),height=if short then 46 else 58,bottom=if short then 12 elseif w<600 then 150 else 84}
+ end
+ function H.journal(w,h,chatCompact)
+     -- Reflow instead of shrinking touch targets on phones. Chat coexistence
+diff --git a/src/client/JumpFlair.client.luau b/src/client/JumpFlair.client.luau
+new file mode 100644
+index 0000000..e99ed9e
+--- /dev/null
++++ b/src/client/JumpFlair.client.luau
+@@ -0,0 +1,72 @@
++-- Clearing a wave should feel great: a big CLEAN!, a splash where you crossed it, and a streak that climbs.
++-- Looks and sound only. The server decides what counts as a clean jump.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Tween=game:GetService("TweenService")
++local Sounds=game:GetService("SoundService")
++local player=Players.LocalPlayer
++local feedback=Rep:WaitForChild("Dock"):WaitForChild("Feedback")
++local hex=Color3.fromHex
++local gui=Instance.new("ScreenGui")
++gui.Name,gui.ResetOnSpawn,gui.IgnoreGuiInset,gui.DisplayOrder="JumpFlair",false,true,2
++gui.Parent=player:WaitForChild("PlayerGui")
++local word=Instance.new("TextLabel")
++word.Name,word.AnchorPoint,word.Position,word.Size="Clean",Vector2.new(.5,.5),UDim2.fromScale(.5,.34),UDim2.fromOffset(360,72)
++word.BackgroundTransparency,word.Font,word.TextScaled,word.Visible=1,Enum.Font.FredokaOne,true,false
++word.TextStrokeColor3=hex("0B2233")
++word.Parent=gui
++local grow=Instance.new("UIScale")
++grow.Parent=word
++local colors={hex("8CE8DA"),hex("FFE07A"),hex("FFB067"),hex("FF9AD5")}
++local jump=Instance.new("Sound")
++jump.Name,jump.SoundId,jump.Volume="CleanJump","rbxasset://sounds/action_jump.mp3",.34
++jump.Parent=Sounds
++local streak,turn=0,0
++local seat,drops
++local function splash(root)
++    if not seat then
++        seat=Instance.new("Part")
++        seat.Name="Jump splash"
++        seat.Anchored,seat.CanCollide,seat.CanTouch,seat.CanQuery,seat.CastShadow=true,false,false,false,false
++        seat.Transparency,seat.Size=1,Vector3.new(4,.2,4)
++        drops=Instance.new("ParticleEmitter")
++        drops.Texture="rbxasset://textures/particles/smoke_main.dds"
++        drops.Color=ColorSequence.new(hex("FFFFFF"),hex("BFF3EE"))
++        drops.Size,drops.Transparency=NumberSequence.new(.5,1.5),NumberSequence.new(.25,1)
++        drops.Lifetime,drops.Speed=NumberRange.new(.4,.8),NumberRange.new(9,17)
++        drops.SpreadAngle,drops.Acceleration=Vector2.new(55,55),Vector3.new(0,-34,0)
++        drops.Enabled=false
++        drops.Parent=seat
++        seat.Parent=workspace
++    end
++    seat.CFrame=CFrame.new(root.Position-Vector3.new(0,2.4,0))
++    drops:Emit(26)
++end
++local function clean()
++    streak+=1
++    turn+=1
++    local mine=turn
++    word.Text=if streak>1 then "CLEAN x"..streak.."!" else "CLEAN!"
++    word.TextColor3=colors[math.min(streak,#colors)]
++    word.TextTransparency,word.TextStrokeTransparency,word.Visible=0,.1,true
++    jump.PlaybackSpeed=1.4+.08*math.min(streak,6)
++    jump:Play()
++    local calm=player:GetAttribute("LowFX")==true
++    grow.Scale=if calm then 1 else .55
++    if not calm then
++        Tween:Create(grow,TweenInfo.new(.28,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
++        local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++        if root then splash(root) end
++    end
++    task.delay(.75,function()
++        if mine~=turn then return end
++        Tween:Create(word,TweenInfo.new(.35),{TextTransparency=1,TextStrokeTransparency=1}):Play()
++        task.wait(.4)
++        if mine==turn then word.Visible=false end
++    end)
++end
++feedback.OnClientEvent:Connect(function(event)
++    if event=="Leap" then clean()
++    -- A streak is for one outing: getting hit or falling in ends it.
++    elseif event=="Wave" or event=="Splash" then streak=0 end
++end)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index ec7df8e..360d270 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -186,24 +186,21 @@ local function shrunk() return player:GetAttribute("LocalHudMini")==true end
+ local function setShrunk(on) player:SetAttribute("LocalHudMini",on==true) end
+ fold.Activated:Connect(function() setShrunk(true) end)
+ unfold.Activated:Connect(function() setShrunk(false) end)
+--- What a new player needs to know, once, in four short lines. Never blocks play, and leaves by itself.
+-local welcome=glass(gui,0,0,400,214,14)
+-welcome.Name="Welcome"
+-welcome.AnchorPoint=Vector2.new(.5,1)
+-welcome.Visible=false
+-local welcomeTitle=txt(welcome,16,8,368,30,"Welcome to Ducks Overboard!",18,gold,true,Enum.Font.GothamBlack)
+-local welcomeRows={}
+-for i,line in ipairs({
+-    "1.  Follow the gold arrows to a lost duckling.",
+-    "2.  Waves cross the piers. Jump when you see JUMP NOW!",
+-    "3.  Bring your ducks to the lighthouse ring to earn pets.",
+-}) do welcomeRows[i]=txt(welcome,16,46+(i-1)*32,368,32,line,15,cream,true,Enum.Font.GothamMedium) end
+-local welcomeGo=button(welcome,270,160,114,44,"LET'S GO",gold)
+-welcomeGo.Name="WelcomeClose"
+-welcomeGo.TextColor3=ink
+-local welcomeHint=txt(welcome,16,160,246,44,"Press H or tap the top panel to shrink it.",12,mint,true,Enum.Font.GothamMedium)
+-local welcomeDone,welcomeUntil=false,nil
+-welcomeGo.Activated:Connect(function() welcomeDone=true welcome.Visible=false end)
++-- The first minute: one short line at a time, and it changes the moment you have done it. Never a card to close.
++local coach=make(gui,"Frame",{Name="Coach",AnchorPoint=Vector2.new(.5,1),BackgroundTransparency=1,Visible=false})
++local coachLine=make(coach,"TextLabel",{Name="Line",Size=UDim2.new(1,0,.64,0),BackgroundTransparency=1,Font=Enum.Font.FredokaOne,TextScaled=true,
++    TextColor3=cream,TextStrokeColor3=ink,TextStrokeTransparency=0,Text=""})
++local coachMore=make(coach,"TextLabel",{Name="More",Position=UDim2.fromScale(0,.64),Size=UDim2.fromScale(1,.36),BackgroundTransparency=1,Font=Enum.Font.GothamBold,
++    TextScaled=true,TextColor3=mint,TextStrokeColor3=ink,TextStrokeTransparency=.2,Text=""})
++for _,l in ipairs({coachLine,coachMore}) do make(l,"UITextSizeConstraint",{MaxTextSize=if l==coachLine then 30 else 17,MinTextSize=11}) end
++local coachStep,coachEnds=nil,nil
++local function coachFor(total,count)
++    local pet=player:GetAttribute("HasPet")
++    if total==0 and count==0 then return "find","Follow the gold arrows to a lost duckling!","Waves cross the piers. Jump when you see JUMP NOW!" end
++    if total==0 then return "home","You found one! Bring it to the glowing ring","Catch more on the way if you like" end
++    if pet==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then return "egg","Your first egg is on us! Follow the arrows","Pets help you carry and earn more" end
++    return "done","You know the way. Have fun out there!","Press H or tap the top panel to shrink it"
++end
+ local shade=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=hex("05101A"),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,Active=false})
+ local book=glass(gui,0,0,440,410,16)
+ book.AnchorPoint=Vector2.new(.5,.5)
+@@ -374,15 +371,9 @@ local function resize()
+     miniCount.Size=U(m.countW-8,44)
+     miniStep.Position=U(m.titleX,0); miniStep.Size=U(m.titleW,44)
+     miniMark.Position=U(m.foldX+8,11)
+-    local g=Layout.welcome(v.X,v.Y)
+-    welcome.Size=U(g.width,g.height)
+-    welcome.Position=UDim2.new(.5,0,1,-g.bottom)
+-    welcomeTitle.Size=U(g.width-32,28)
+-    for i,row in ipairs(welcomeRows) do
+-        row.Position=U(16,g.rowY+(i-1)*g.rowH); row.Size=U(g.width-32,g.rowH); row.TextSize=g.textSize
+-    end
+-    welcomeGo.Position=U(g.width-126,g.height-52)
+-    welcomeHint.Position=U(16,g.height-52); welcomeHint.Size=U(g.width-150,44)
++    local g=Layout.coach(v.X,v.Y)
++    coach.Size=U(g.width,g.height)
++    coach.Position=UDim2.new(.5,0,1,-g.bottom)
+     flockPlate.Position=U(8,a.slotY)
+     flockPlate.Size=U(w-16,22)
+     safe.Position=U(a.safeX-8,0)
+@@ -627,8 +618,8 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         pop("Sanctuary caught the wave! Flock safe",mint)
+         play("volume_slider.ogg",.92,.34,true)
+     elseif event=="Leap" then
+-        pop(if n>0 then string.format("Clean jump!  +%d XP if you get home",n) else "Clean jump!",mint)
+-        play("action_jump.mp3",1.5,.34,true)
++        -- JumpFlair shows the big CLEAN! Here is only what it is worth.
++        if n>0 then pop(string.format("+%d XP if you get home",n),mint) end
+     elseif event=="CitadelKeeper" then
+         pop("Citadel Keeper!  +"..n.." XP",gold)
+         chime({0,4,7,12,16,19,24},.12,.4,.6)
+@@ -953,12 +944,19 @@ local function render()
+     miniCount.Text=#kinds.."/"..carryLimit
+     miniCount.TextColor3=if overflow then red else cream
+     miniStep.Text=title
+-    -- The welcome card waits for the loading screen, steps aside for warnings and menus, and ends with the first duckling.
+-    if not welcomeDone then
+-        if total>0 or count>0 or (welcomeUntil and t>=welcomeUntil) then welcomeDone=true end
+-        local ready=player:GetAttribute("Storage")~="Loading" and not gui.Parent:FindFirstChild("HarborLoading")
+-        if ready and not welcomeUntil then welcomeUntil=t+40 end
+-        welcome.Visible=not welcomeDone and ready and not danger and not otherModal and not book.Visible and player:GetAttribute("MapTransitActive")~=true
++    -- Waits for the loading screen, steps aside for warnings and menus. Players who already know the way never see it.
++    if coachStep~="over" then
++        local ready=player:GetAttribute("Storage")~="Loading" and player:GetAttribute("Saved")~=nil and not gui.Parent:FindFirstChild("HarborLoading")
++        if ready then
++            local step,words,more=coachFor(total,count)
++            if step=="done" and not coachStep then step="over"
++            elseif step=="done" then coachEnds=coachEnds or t+6; if t>=coachEnds then step="over" end end
++            if step~=coachStep then
++                coachStep=step
++                coachLine.Text,coachMore.Text=words,more
++            end
++        end
++        coach.Visible=ready and coachStep~="over" and not danger and not inWater and not otherModal and not book.Visible and player:GetAttribute("MapTransitActive")~=true
+     end
+     pulse.BackgroundColor3=if danger then red else mint
+     topEdge.Color=if danger then red else hex("6F9CB1")
+diff --git a/src/client/MapExpansionWaves.client.luau b/src/client/MapExpansionWaves.client.luau
+index 203f9bc..0421e9a 100644
+--- a/src/client/MapExpansionWaves.client.luau
++++ b/src/client/MapExpansionWaves.client.luau
+@@ -8,15 +8,24 @@ local player=Players.LocalPlayer
+ local folder=nil
+ local shown=nil
+ local waves={}
+-local Streaks=9
++-- How many pieces one wave is drawn with.
++local Faces,Clumps,Lines,Foot=8,15,42,13
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
+ local function cleanup()
+     if folder then folder:Destroy(); folder=nil end
+     table.clear(waves)
+     shown=nil
+ end
+-local function block(name,round)
+-    local p=Instance.new("Part")
+-    if round then p.Shape=if round==true then Enum.PartType.Cylinder else round end
++local function block(name,shape)
++    local p=Instance.new(if shape=="ramp" then "WedgePart" else "Part")
++    if shape=="roll" then p.Shape=Enum.PartType.Cylinder elseif shape=="ball" then p.Shape=Enum.PartType.Ball
++    elseif shape=="drop" then
++        -- A stretched sphere, for foam that is never square.
++        local mesh=Instance.new("SpecialMesh")
++        mesh.MeshType=Enum.MeshType.Sphere
++        mesh.Parent=p
++    end
+     p.Name=name
+     p.Anchored=true
+     p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=false,false,false,false
+@@ -33,64 +42,137 @@ local function prepare(id,live)
+     folder.Parent=workspace
+     for i=1,#M.Zones[id].routes do
+         if not live or i==H.Lane then
+-            local parts={body=block("Swell body"),shoulder=block("Swell shoulder",true),foam=block("Foam crest",true),detail=block("Foam streak",true)}
+-            for s=1,2 do
+-                parts["end"..s]=block("Swell end",true)
+-                parts["cap"..s]=block("Swell cap",Enum.PartType.Ball)
++            local w={list={},rest={},froth={},frames={},key=nil}
++            local function add(name,shape,froth)
++                local p=block(name,shape)
++                table.insert(w.list,p)
++                if froth then w.froth[#w.list]=true end
++                return #w.list
+             end
+-            for s=1,Streaks do parts["streak"..s]=block("Water streak") end
+-            waves[i]=parts
++            w.body,w.shoulder,w.foam,w.glow=add("Swell body"),add("Swell shoulder","roll"),add("Foam crest","roll"),add("Crest glow","roll")
++            w.list[w.glow].Material=Enum.Material.Neon
++            w.back=add("Swell back","ramp")
++            w.ends={add("Swell end","roll"),add("Swell end","roll")}
++            w.caps={add("Swell cap","ball"),add("Swell cap","ball")}
++            w.faces,w.clumps,w.lines,w.feet={},{},{},{}
++            for _=1,Faces do table.insert(w.faces,add("Hollow face")) end
++            for _=1,Clumps do table.insert(w.clumps,add("Foam clump","drop",true)) end
++            for _=1,Lines do table.insert(w.lines,add("Foam line","drop",true)) end
++            for _=1,Foot do table.insert(w.feet,add("Foot foam","drop",true)) end
++            local mist=Instance.new("ParticleEmitter")
++            mist.Name="Crest spray"
++            mist.Texture="rbxasset://textures/particles/smoke_main.dds"
++            mist.Size,mist.Transparency=NumberSequence.new(1.4,4),NumberSequence.new(.6,1)
++            mist.Lifetime,mist.Speed=NumberRange.new(.6,1.3),NumberRange.new(3,8)
++            mist.Acceleration,mist.Rate,mist.Enabled=V(0,-7,0),60,false
++            mist.Parent=w.list[w.foam]
++            w.mist=mist
++            waves[i]=w
+         end
+     end
+ end
+-local function hide(parts)
+-    for _,p in pairs(parts) do p.Transparency=1 end
+-end
+--- A tall rounded swell. The rounded top reaches exactly the height the server checks, across the full collision
+--- width, and the round ends sit outside it. What looks clear is clear.
+-local white=Color3.fromRGB(240,251,255)
+-local function set(p,size,cf,color,alpha)
+-    if p.Size~=size then p.Size=size end
+-    p.CFrame=cf
+-    if p.Color~=color then p.Color=color end
+-    if p.Transparency~=alpha then p.Transparency=alpha end
++local function hide(w)
++    if w.key=="hidden" then return end
++    w.key="hidden"
++    w.mist.Enabled=false
++    for _,p in ipairs(w.list) do p.Transparency=1 end
+ end
+-local function pose(parts,w,live,low)
+-    local color=Color3.fromHex(w.color)
++-- A curling swell. The rolling lip is a full barrel whose top and depth are exactly what the server checks, across
++-- the full collision width, and the round ends sit outside it. Under the lip the face is hollow. What looks clear is clear.
++local white,glowing,navy=Color3.fromRGB(240,251,255),Color3.fromHex("7DF3E2"),Color3.fromHex("123F5C")
++-- Shapes one size of wave. Runs once per wave; after that the whole thing only moves.
++local function shape(w,spec,low)
++    -- Each size keeps a hint of its own color, but it is the sea first.
++    local color=Color3.fromHex(spec.color):Lerp(Color3.fromHex("1F7F9C"),.68)
+     local light=color:Lerp(Color3.fromRGB(210,241,255),.30)
+-    local origin=Vector3.new(w.x,0,w.z)
+-    local look=Vector3.new(w.dx,0,w.dz)
+-    -- side runs along the crest, front is toward the direction of travel
+-    local base=CFrame.lookAt(origin,origin+look)
+-    local function at(side,y,front) return base*CFrame.new(side,y,-front) end
+-    local top=6+w.height
+-    local round=w.width
+-    local wall=top-round/2
+-    -- The body stops just under the crest, so the wave's edges look nearly as tall as the server says they are.
++    local deep=color:Lerp(navy,.45)
++    local top,round,span=6+spec.height,spec.width,spec.span
++    local R=round/2
++    local wall=top-R
++    local function at(side,y,front) return C(side,y,-front) end
++    local function set(i,size,cf,tint,clear)
++        local p=w.list[i]
++        p.Size,p.Color,p.Transparency=size,tint,clear
++        w.rest[i]=cf
++    end
++    local function gone(i) w.list[i].Transparency=1; w.rest[i]=at(0,0,0) end
+     local face=top-1.2
+-    set(parts.body,Vector3.new(w.span,face-3,round),at(0,3+(face-3)/2,0),color,.06)
+-    set(parts.shoulder,Vector3.new(w.span,round,round),at(0,wall,0),light,.04)
+-    -- Foam rides on the front of the crest, level with the true top.
++    -- Light effects: a plain full-size silhouette. Otherwise the body steps back and leaves room for the hollow.
++    if low then set(w.body,V(span,face-3,round),at(0,3+(face-3)/2,0),color,.06)
++    else set(w.body,V(span,face-3,R),at(0,3+(face-3)/2,-R/2),deep,0) end
++    set(w.shoulder,V(span,round,round),at(0,wall,0),light,.04)
++    -- A long slope behind the crest gives it the weight of a hill of water. It trails behind, where nothing can be hit.
++    local behind=math.clamp(spec.height*.8,7,26)
++    if low then gone(w.back) else set(w.back,V(span,face-3,behind),at(0,3+(face-3)/2,-R-behind/2)*A(0,pi,0),color:Lerp(navy,.2),0) end
+     local lip=math.min(2.4,round*.34)
+-    set(parts.foam,Vector3.new(w.span,lip,lip),at(0,top-lip/2,round*.16),white,0)
+-    set(parts.detail,Vector3.new(w.span,1.7,1.7),at(0,6.2,round/2),white,.05)
++    set(w.foam,V(span,lip,lip),at(0,top-lip/2,round*.16),white,0)
++    -- Light shines through the thin water under the foam.
++    local thin=math.max(.5,lip*.3)
++    set(w.glow,V(span,thin,thin),at(0,wall+R*.42,R*.9),glowing,.15)
+     for i=1,2 do
+         local s=if i==1 then -1 else 1
+-        set(parts["end"..i],Vector3.new(face-3,round,round),at(s*w.span/2,3+(face-3)/2,0)*CFrame.Angles(0,0,math.pi/2),color,if low then 1 else .06)
+-        set(parts["cap"..i],Vector3.new(round,round,round),at(s*w.span/2,wall,0),light,if low then 1 else .04)
+-    end
+-    -- Water drawn up the face: slow streaks that keep a big wall from looking flat.
+-    for i=1,Streaks do
+-        local p=parts["streak"..i]
+-        if low then
+-            if p.Transparency~=1 then p.Transparency=1 end
++        if low then gone(w.ends[i]); gone(w.caps[i])
+         else
+-            local u=(i-.5)/Streaks
+-            local tall=(wall-6)*(.34+.42*(i*.618%1))
+-            local rise=6+tall/2+(wall-6-tall)*((workspace:GetServerTimeNow()*.16+i*.37)%1)
+-            set(p,Vector3.new(1.1+1.3*(i*.37%1),tall,.5),at((u-.5)*w.span,rise,round/2),light:Lerp(white,.35),.35)
++            set(w.ends[i],V(face-3,round,round),at(s*span/2,3+(face-3)/2,0)*A(0,0,pi/2),color,.06)
++            set(w.caps[i],V(round,round,round),at(s*span/2,wall,0),light,.04)
++        end
++    end
++    -- The hollow: tilted panels that follow the curve from the foot, back under the lip.
++    local y0,y1=4.6,wall-R*.55
++    local function curve(u) return y0+(y1-y0)*u,R*(.12+1.0*(1-u)^2+.35*u^3) end
++    for i,index in ipairs(w.faces) do
++        if low or y1<=y0+1 then gone(index) else
++            local ya,fa=curve((i-1)/Faces)
++            local yb,fb=curve(i/Faces)
++            local dy,df=yb-ya,fb-fa
++            local long=math.sqrt(dy*dy+df*df)
++            set(index,V(span,long+.12,.8),at(0,(ya+yb)/2,(fa+fb)/2)*A(math.atan2(-df,dy),0,0)*C(0,0,.4),deep:Lerp(color,(i-1)/(Faces-1)),0)
++        end
++    end
++    for i,index in ipairs(w.clumps) do
++        if low then gone(index) else
++            -- Uneven foam tumbling over the lip. It never rises above the true top.
++            local n,k=math.noise(i*.73,4.2),math.noise(i*1.91,8.6)
++            local a=.55+.9*math.abs(n)
++            local tall=1+1.3*math.abs(k)
++            local y=math.min(wall+R*sin(a),top-tall/2)
++            set(index,V(span/Clumps*(1.05+.7*math.abs(k)),tall,1.5+1.3*math.abs(n)),at((i-(Clumps+1)/2)*span/Clumps+2*k,y,R*cos(a)+.1),white,.02)
++        end
++    end
++    local rise=y1-y0
++    for i,index in ipairs(w.lines) do
++        if low then gone(index) else
++            -- Foam lace: some on the rolling lip, the rest long streaks running down the hollow, all leaning one way.
++            local n,k=math.noise(i*2.17,7.3),math.noise(i*1.13,3.9)
++            local x=(i-(Lines+1)/2)*span/Lines+2*n
++            if i%3==0 or rise<=3 then
++                local a=.22+.7*k
++                set(index,V(3.2+4*math.abs(k),.16+.3*math.abs(n),.34),at(x,wall+R*sin(a),R*cos(a)+.02)*A(-a,0,0)*A(0,0,.42+.4*n),white,if i%2==0 then .15 else .45)
++            else
++                local u=math.clamp(.52+1.1*k,.14,.86)
++                local y,front=curve(u)
++                local y2,front2=curve(u+.05)
++                local long=math.min(rise*(.36+.6*math.abs(n)),2*(y-y0)+1,2*(y1-y)+2)
++                set(index,V(.13+.009*rise+.22*math.abs(k),long,.4),at(x,y,front+.05)*A(math.atan2(front-front2,y2-y),0,0)*A(0,0,-.3+.3*n),white,.12+.6*math.abs(k))
++            end
+         end
+     end
++    for i,index in ipairs(w.feet) do
++        if low then gone(index) else
++            local n,k=math.noise(i*1.37,2.6),math.noise(i*.91,6.1)
++            set(index,V(span/Foot*(1.1+.8*math.abs(n)),.9+1.1*math.abs(k),2+1.6*math.abs(n)),at((i-(Foot+1)/2)*span/Foot+2.4*k,6.05,R*1.12+.7*n),white,.06)
++        end
++    end
++end
++local function pose(w,spec,low,t)
++    local key=table.concat({spec.color,spec.height,spec.width,spec.span,tostring(low)},"|")
++    if w.key~=key then w.key=key; shape(w,spec,low); w.mist.Enabled=not low end
++    local origin=V(spec.x,0,spec.z)
++    -- side runs along the crest, front is toward the direction of travel
++    local base=CFrame.lookAt(origin,origin+V(spec.dx,0,spec.dz))
++    local churn=if low then base else base*C(.35*sin(2.3*t),-.12-.12*cos(3.1*t),.14*sin(1.9*t))
++    for i,rest in ipairs(w.rest) do w.frames[i]=(if w.froth[i] then churn else base)*rest end
++    workspace:BulkMoveTo(w.list,w.frames,Enum.BulkMoveMode.FireCFrameChanged)
+ end
+ local last=0
+ local connection=Run.Heartbeat:Connect(function()
+@@ -110,9 +192,9 @@ local connection=Run.Heartbeat:Connect(function()
+         return
+     end
+     if id..(if live then ":live" else ":preview")~=shown then prepare(id,live) end
+-    for i,parts in pairs(waves) do
+-        local w=M.waveAt(id,i,time)
+-        if w then pose(parts,w,live,low) else hide(parts) end
++    for i,w in pairs(waves) do
++        local spec=M.waveAt(id,i,time)
++        if spec then pose(w,spec,low,time) else hide(w) end
+     end
+ end)
+ script.Destroying:Connect(function() connection:Disconnect(); cleanup() end)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 348d6e1..cdb4ebe 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -495,7 +495,7 @@ local function makeWave(lane)
+     -- taper away outside it, so the wave has no square edges and never looks lower than it is.
+     local foam, crest = Color3.fromHex("E4F1EC"), Color3.fromHex("FFFFFF")
+     local water = {}
+-    for i, h in {"1F6A84","2F8DA3","4DB1BC","8CD6D3","174F66"} do water[i] = Color3.fromHex(h) end
++    for i, h in {"17607F","2786A0","49B4BF","8FDCD6","114860"} do water[i] = Color3.fromHex(h) end
+     local rolls = {
+         -- wide, y, z, color, clear, how far the rounded end reaches past the edge
+         {6.2,-.25,0,water[1],0,13},
+@@ -510,12 +510,18 @@ local function makeWave(lane)
+             piece(body, q[4], V(q[6]*2,q[1],q[1]), C(side*19,q[2],q[3]), ball, nil, q[5]).Reflectance = barrel.Reflectance
+         end
+     end
+-    -- The shaded hollow under the lip, and water being drawn up the face into it.
++    -- The shaded hollow under the lip.
+     piece(body, water[5], V(38,1.5,1.5), C(0,.95,-2.02), disc)
+     for _, side in {-1,1} do piece(body, water[5], V(13,1.5,1.5), C(side*19,.95,-2.02), ball) end
+-    for i = -7,7 do
+-        local n = math.noise(i*1.37,2.6)
+-        piece(froth, if i%2 == 0 then water[3] else water[4], V(.34+.3*math.abs(n),2.0+n,.5), C(i*2.55+n,1.1+.25*n,-2.66)*A(.24,0,.16*n), ball, nil, .25)
++    -- The thin part of the lip lets the light through, so the edge glows.
++    local glow = piece(body, Color3.fromHex("7DF3E2"), V(38,.34,.34), C(0,2.33,-2.66), disc, Enum.Material.Neon, .15)
++    glow.Name = "Crest glow"
++    -- Long foam lines sweep up the dark face, all leaning the way the water is pulled, some bright and some faint.
++    for i = -13,13 do
++        local n, k = math.noise(i*2.17,7.3), math.noise(i*1.13,3.9)
++        local long = 2.5+2.6*math.abs(k)
++        piece(froth, if i%3 == 0 then crest else foam, V(long,.09+.12*math.abs(n),.2),
++            C(i*1.5+n,1.2+.55*k,-2.84)*A(.05,0,.5+.35*n), ball, nil, if i%3 == 0 then .1 else .45)
+     end
+     -- A clean white line along the lip. It stays on in Light effects, so the edge to jump is always clear.
+     piece(body, crest, V(38,.52,.52), C(0,2.72,-2.30), disc)
+diff --git a/src/server/RareDucks.server.luau b/src/server/RareDucks.server.luau
+index 2c2be8e..6d1633d 100644
+--- a/src/server/RareDucks.server.luau
++++ b/src/server/RareDucks.server.luau
+@@ -27,6 +27,11 @@ Run.Heartbeat:Connect(function()
+             if i and Rewards.discover(player,R.source(i),"meeting "..R.List[i].name) then
+                 R.meet(s,i)
+                 player:SetAttribute("RareDucks",R.pack(s))
++                -- Everyone hears about it, so friends can hurry over before the duck moves on.
++                local duck=R.List[i]
++                for _,other in ipairs(Players:GetPlayers()) do
++                    if other~=player then other:SetAttribute("Tip",player.DisplayName.." met "..duck.name.." in "..R.Worlds[duck.zone].."!") end
++                end
+             end
+         end
+         if s and s.count==#R.List and Rewards.earned(player,"rare:all")==0 then
+diff --git a/src/shared/GameRewards.luau b/src/shared/GameRewards.luau
+index d3e88cc..1a9af7d 100644
+--- a/src/shared/GameRewards.luau
++++ b/src/shared/GameRewards.luau
+@@ -7,15 +7,19 @@ local G={PerLevel=3,FirstRace=10,FasterRace=3,RaceStep=1000,Most=36,MaxRaceMilli
+ local levels=table.freeze({["game:echo"]=true,["game:glade"]=true})
+ local race="game:dash"
+ local sources={}
+-for i in ipairs(S.List) do sources["secret:"..i]={amount=S.Each} end
++for i in ipairs(S.List) do sources[S.source(i)]={amount=S.Each} end
+ for zone in pairs(S.Zones) do
+     local needs={}
+-    for i,b in ipairs(S.List) do if b.zone==zone then table.insert(needs,"secret:"..i) end end
++    for i,b in ipairs(S.List) do if b.zone==zone then table.insert(needs,S.source(i)) end end
+     if #needs>1 then sources["secrets:"..zone]={amount=S.WorldBonus,needs=needs} end
+ end
+-local all={}
+-for i in ipairs(S.List) do table.insert(all,"secret:"..i) end
+-sources["secrets:all"]={amount=S.AllBonus,needs=all}
++-- Earning a set takes every bottle there is now. Having earned it before only proves the bottles of that time.
++local all,first={},{}
++for i,b in ipairs(S.List) do
++    table.insert(all,S.source(i))
++    if b.id<=S.First then table.insert(first,S.source(i)) end
++end
++sources["secrets:all"]={amount=S.AllBonus,needs=all,proof=first}
+ -- Rare ducks: each pays once, and meeting every one of them pays once more.
+ local flock={}
+ for i in ipairs(Rare.List) do sources[Rare.source(i)]={amount=Rare.Each}; table.insert(flock,Rare.source(i)) end
+@@ -42,7 +46,7 @@ function G.read(paid,best)
+     for source,n in pairs(best) do assert(source==race and paid[source] and whole(n,1,G.MaxRaceMillis),"Invalid best time") end
+     for source in pairs(paid) do
+         local spec=sources[source]
+-        if spec and spec.needs then for _,id in ipairs(spec.needs) do assert(paid[id],"Missing discovery set proof") end end
++        if spec and spec.needs then for _,id in ipairs(spec.proof or spec.needs) do assert(paid[id],"Missing discovery set proof") end end
+     end
+     return paid,best
+ end
+diff --git a/src/shared/Secrets.luau b/src/shared/Secrets.luau
+index a26f9d7..ccc6498 100644
+--- a/src/shared/Secrets.luau
++++ b/src/shared/Secrets.luau
+@@ -5,29 +5,30 @@ S.Reach=6            -- how close the server lets you pick one up
+ S.Each=5             -- pet tokens for one bottle
+ S.WorldBonus=15      -- for finding every bottle in a world with more than one
+ S.AllBonus=40        -- for finding them all
+-local function b(zone,x,z,hint,note) return table.freeze({zone=zone,x=x,z=z,hint=hint,note=note}) end
++-- id: saved with the player, so never change, reuse or renumber one. New bottles take the next free number.
++local function b(id,zone,x,z,hint,note) return table.freeze({id=id,zone=zone,x=x,z=z,hint=hint,note=note}) end
+ S.List=table.freeze({
+-    b("starter",38,-222,"Behind the plaza where you arrive, where nobody looks back.","The lamp went out the night the ducks drifted off. I hid my notes so a friend would find them."),
+-    b("starter",126,-207,"Past the eggs, where the deck ends.","Every egg here was found floating. We kept them warm until someone kind came along."),
+-    b("starter",-127,-177,"Behind the world portals, by the water.","The portals hum louder after a big rescue. I think they are listening."),
+-    b("starter",-243,-177,"The far left end of the Grand Rescue Coast.","Bluebell ducks sing at low tide. Stand still and you may hear them."),
+-    b("starter",243,-151,"The far right end of the Grand Rescue Coast.","Honey ducks always race the last wave home. They mostly win."),
+-    b("starter",-344,102,"The outermost corner of the Bluebell side.","I counted one hundred ducks from here. Then they moved and I had to start again."),
+-    b("starter",344,102,"The outermost corner of the Honey side.","If you came this far, the lighthouse can surely see you too."),
+-    b("outer",38,447,"At the edge of Harbor Exchange, away from the paths.","The fireflies came the summer we planted the glade. They never left."),
+-    b("outer",-68,217,"Coral Watch, on the side facing away from the bridge.","Big waves sound like drums from here. Count three, then jump."),
+-    b("outer",-242,450,"Moon Bay, where the island ends.","On calm nights the moon has a twin in this bay."),
+-    b("outer",-600,1662,"The last island on the left, as far as you can go.","Nobody believed the harbor went on this long. Now you know."),
+-    b("outer",600,1662,"The last island on the right, as far as you can go.","I buried my best compass here. I still get lost on purpose."),
+-    b("stormglass",1680,965,"Behind the Thunder Observatory.","Lightning made the glass, and the glass kept the light."),
+-    b("stormglass",1476,1166,"Eclipse Bastion, as far from the Citadel as you can walk.","The sun hid here once, just to see who would look for it."),
+-    b("stormglass",1878,1238,"Glass Reef, between the crystals at the far side.","Tap the glass softly. Some days it taps back."),
+-    b("embervault",4548,1190,"The outer rim of the Molten Monolith side.","Warm stones, warm ducks. They nap here when no one is watching."),
+-    b("embervault",4774,952,"The back rim of Crimson Crucible.","I boiled my tea on this rock for a whole winter. Best tea I ever had."),
+-    b("embervault",5032,1174,"Cinder Crown, past the last warm stones.","The embers drift up at night and pretend to be stars."),
+-    b("aurora",7922,927,"Behind Northlight Garden, where the snow is deepest.","Nothing grows here but light, and that was always enough."),
+-    b("aurora",7628,1173,"The far rim of Glacier Grove.","The ice sings when you are quiet. It knows one song, and it is a good one."),
+-    b("aurora",8174,1210,"Starfall Spire, at the very last edge.","You found my last note. The harbor is yours to look after now, Captain."),
++    b(1,"starter",38,-222,"Behind the plaza where you arrive, where nobody looks back.","The lamp went out the night the ducks drifted off. I hid my notes so a friend would find them."),
++    b(2,"starter",126,-207,"Past the eggs, where the deck ends.","Every egg here was found floating. We kept them warm until someone kind came along."),
++    b(3,"starter",-127,-177,"Behind the world portals, by the water.","The portals hum louder after a big rescue. I think they are listening."),
++    b(4,"starter",-243,-177,"The far left end of the Grand Rescue Coast.","Bluebell ducks sing at low tide. Stand still and you may hear them."),
++    b(5,"starter",243,-151,"The far right end of the Grand Rescue Coast.","Honey ducks always race the last wave home. They mostly win."),
++    b(6,"starter",-344,102,"The outermost corner of the Bluebell side.","I counted one hundred ducks from here. Then they moved and I had to start again."),
++    b(7,"starter",344,102,"The outermost corner of the Honey side.","If you came this far, the lighthouse can surely see you too."),
++    b(8,"outer",38,447,"At the edge of Harbor Exchange, away from the paths.","The fireflies came the summer we planted the glade. They never left."),
++    b(9,"outer",-68,217,"Coral Watch, on the side facing away from the bridge.","Big waves sound like drums from here. Count three, then jump."),
++    b(10,"outer",-242,450,"Moon Bay, where the island ends.","On calm nights the moon has a twin in this bay."),
++    b(11,"outer",-600,1662,"The last island on the left, as far as you can go.","Nobody believed the harbor went on this long. Now you know."),
++    b(12,"outer",600,1662,"The last island on the right, as far as you can go.","I buried my best compass here. I still get lost on purpose."),
++    b(13,"stormglass",1680,965,"Behind the Thunder Observatory.","Lightning made the glass, and the glass kept the light."),
++    b(16,"stormglass",1476,1166,"Eclipse Bastion, as far from the Citadel as you can walk.","The sun hid here once, just to see who would look for it."),
++    b(17,"stormglass",1878,1238,"Glass Reef, between the crystals at the far side.","Tap the glass softly. Some days it taps back."),
++    b(14,"embervault",4548,1190,"The outer rim of the Molten Monolith side.","Warm stones, warm ducks. They nap here when no one is watching."),
++    b(18,"embervault",4774,952,"The back rim of Crimson Crucible.","I boiled my tea on this rock for a whole winter. Best tea I ever had."),
++    b(19,"embervault",5032,1174,"Cinder Crown, past the last warm stones.","The embers drift up at night and pretend to be stars."),
++    b(20,"aurora",7922,927,"Behind Northlight Garden, where the snow is deepest.","Nothing grows here but light, and that was always enough."),
++    b(21,"aurora",7628,1173,"The far rim of Glacier Grove.","The ice sings when you are quiet. It knows one song, and it is a good one."),
++    b(15,"aurora",8174,1210,"Starfall Spire, at the very last edge.","You found my last note. The harbor is yours to look after now, Captain."),
+ })
+ S.Zones=table.freeze({starter="the Harbor",outer="the Outer Harbor",stormglass="Stormglass",embervault="Embervault",aurora="Aurora"})
+ function S.size(zone)
+@@ -43,7 +44,8 @@ function S.at(s,zone,x,z)
+     end
+     return nil
+ end
+-function S.source(i) return "secret:"..i end
++S.First=15           -- bottles 1 to this were the first set, so a finished first set stays valid when bottles are added
++function S.source(i) return "secret:"..S.List[i].id end
+ function S.take(s,i)
+     if not S.List[i] or s.found[i] then return false end
+     s.found[i]=true
+diff --git a/tests/game_rewards.luau b/tests/game_rewards.luau
+index 6e434a7..885d2a8 100644
+--- a/tests/game_rewards.luau
++++ b/tests/game_rewards.luau
+@@ -64,6 +64,25 @@ local d0=d.tokens
+ for _,x in ipairs(sets) do d=award(d,x.source,1,if x.source=="secrets:all" then S.AllBonus else S.WorldBonus) end
+ d=award(rehydrate(d),"secrets:all",1,0)
+ assert(d0==40+36+36+#S.List*S.Each and d.tokens==d0+5*S.WorldBonus+S.AllBonus)
++-- Bottle numbers are saved for good: the first fifteen keep theirs, and a save that finished that first set still opens,
++-- keeps its finds and is not paid again for them, while the new bottles still pay.
++do
++    local first={{"starter",38,-222},{"starter",126,-207},{"starter",-127,-177},{"starter",-243,-177},{"starter",243,-151},{"starter",-344,102},{"starter",344,102},
++        {"outer",38,447},{"outer",-68,217},{"outer",-242,450},{"outer",-600,1662},{"outer",600,1662},{"stormglass",1680,965},{"embervault",4548,1190},{"aurora",8174,1210}}
++    local seen,saved={},copy(K.read(nil,40))
++    for i,b in ipairs(S.List) do
++        assert(not seen[b.id],"bottle number used twice") seen[b.id]=true
++        local was=first[b.id]
++        if was then assert(was[1]==b.zone and was[2]==b.x and was[3]==b.z,"bottle "..b.id.." moved") end
++    end
++    for id=1,#first do assert(seen[id]) saved.earnedOnce["secret:"..id]=S.Each end
++    saved.earnedOnce["secrets:starter"]=15 saved.earnedOnce["secrets:outer"]=15 saved.earnedOnce["secrets:all"]=S.AllBonus
++    local old=K.read(saved,40)
++    for i,b in ipairs(S.List) do old=award(old,S.source(i),1,if b.id<=#first then 0 else S.Each) end
++    old=award(old,"secrets:all",1,0)
++    saved.earnedOnce["secret:3"]=nil
++    assert(not pcall(K.read,saved,40),"a set without its bottles")
++end
+ -- Rare ducks: once each, then once for all ten, never before.
+ local Rare=require("../src/shared/RareDucks")
+ for i in ipairs(Rare.List) do
+diff --git a/tools/sim/calm_hud.luau b/tools/sim/calm_hud.luau
+index b907a27..79815ea 100644
+--- a/tools/sim/calm_hud.luau
++++ b/tools/sim/calm_hud.luau
+@@ -1,4 +1,4 @@
+--- The top panel can shrink and always opens for danger; a new player gets the welcome once; travel refusals and bank gains are shown.
++-- The top panel can shrink and always opens for danger; a new player is guided one step at a time; travel refusals and bank gains are shown.
+ VERBOSE=false math.randomseed(SEED)
+ local function check(ok,why) if not ok then error("SIM FAILED: "..why.." at "..clock,0) end end
+ runScript("Dock",{}) step(1/30)
+@@ -9,13 +9,19 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     local ctx={player=p} runScript("Lookout",ctx) local gui=p.PlayerGui.Lookout setSize(gui,size[1],size[2])
+     local W,H=size[1],size[2]
+     local function go(n,x,z,y) for _=1,n do r.CFrame=CFrame.new(x,y or 9,z) step(1/30) end end
+-    local welcome,mini,fold=gui.Welcome,gui.MiniHud,nil
++    local coach,mini,fold=gui.Coach,gui.MiniHud,nil
+     for _,d in ipairs(gui:GetDescendants()) do if d.Name=="ShrinkHud" then fold=d end end
+     local top=fold.Parent
+     go(10,0,0)
+-    check(welcome.Visible and top.Visible and not mini.Visible,"a new player gets the full panel and the welcome")
+-    check(welcome.Size.X.Offset<=W-8 and welcome.Size.Y.Offset-welcome.Position.Y.Offset<=H-100,"welcome fits below the top panel on "..W.."x"..H)
+-    welcome.WelcomeClose.Activated:Fire() go(4,0,0) check(not welcome.Visible,"welcome closes") go(60,0,0) check(not welcome.Visible,"welcome stays closed")
++    check(coach.Visible and top.Visible and not mini.Visible and string.find(coach.Line.Text,"gold arrows"),"a new player gets the full panel and the first step")
++    check(coach.Size.X.Offset<=W-8 and coach.Size.Y.Offset-coach.Position.Y.Offset<=H-100,"the line fits below the top panel on "..W.."x"..H)
++    -- Each step follows what the player just did, and the last one leaves by itself.
++    local was={Flock=p:GetAttribute("Flock"),Saved=p:GetAttribute("Saved")}
++    local function says(want) go(4,0,0) check(coach.Visible and string.find(coach.Line.Text,want,1,true),"guide says "..coach.Line.Text.." not "..want) end
++    p:SetAttribute("Flock","3") says("Bring it to the glowing ring")
++    p:SetAttribute("Flock","") p:SetAttribute("Saved",1) p:SetAttribute("HasPet",false) p:SetAttribute("PetTokens",500) says("first egg is on us")
++    p:SetAttribute("HasPet",true) says("You know the way") go(200,0,0) check(not coach.Visible,"the guide never leaves")
++    p:SetAttribute("Saved",was.Saved) p:SetAttribute("Flock",was.Flock) go(10,0,0) check(not coach.Visible,"the guide came back")
+     fold.Activated:Fire() go(4,0,0)
+     check(mini.Visible and not top.Visible,"panel did not shrink") check(mini.Size.X.Offset<=W and mini.Size.Y.Offset>=44,"small panel size")
+     -- Stand on a pier until a wave comes: the full warning must open by itself, then shrink again.
+@@ -28,4 +34,4 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     mini.OpenHud.Activated:Fire() go(4,0,0) check(top.Visible and not mini.Visible,"panel did not open again")
+     Players.PlayerRemoving:Fire(p) p.Character:Destroy()
+ end
+-print("PASS shrink and restore, warnings always open, welcome once, travel refusals shown on desktop, phone and portrait")
++print("PASS shrink and restore, warnings always open, guided first steps, travel refusals shown on desktop, phone and portrait")
+diff --git a/tools/sim/harbor_district_visual.luau b/tools/sim/harbor_district_visual.luau
+index 1f8ad48..ad8c9ad 100644
+--- a/tools/sim/harbor_district_visual.luau
++++ b/tools/sim/harbor_district_visual.luau
+@@ -55,7 +55,7 @@ local function visualWave(low)
+  local t=workspace:GetServerTimeNow();local w=M.waveAt("outer",3,t)
+  if not w then return nil end
+  local f=workspace:FindFirstChild("LocalLargeWaveScalePreview")
+- if not f or #f:GetChildren()~=17 then return nil end
++ if not f or #f:GetChildren()~=87 then return nil end
+  local foam=f:FindFirstChild("Foam crest");local body=f:FindFirstChild("Swell body")
+  if not foam or foam.Transparency>=1 then return nil end
+  -- Sample after actual update; client refresh can be at most one mock frame behind.
+@@ -71,7 +71,7 @@ local function visualWave(low)
+  end
+  if low then
+   check(n==4 and math.abs(body.Position.Y+body.Size.Y/2-(6+w.height-1.2))<.01 and math.abs(body.Size.Z-w.width)<.01,"LowFX essential full collision silhouette")
+- else check(n==17,"normal body, crest, foam, round ends and streaks") end
++ else check(n==87,"normal body, hollow face, crest, foam and back slope, drawing "..n) end
+  return w.id
+ end
+ 
+diff --git a/tools/sim/jump_flair.luau b/tools/sim/jump_flair.luau
+new file mode 100644
+index 0000000..114e9b9
+--- /dev/null
++++ b/tools/sim/jump_flair.luau
+@@ -0,0 +1,16 @@
++-- Clean jumps celebrate, climb as a streak, end when a wave hits, and stay plain with Light effects.
++VERBOSE=false
++local p,r=addPlayer("P",844,390,2)
++if not Rep:FindFirstChild("Dock") then local d=make("Folder") d.Name="Dock" d.Parent=Rep end
++if not Rep.Dock:FindFirstChild("Feedback") then local f=make("RemoteEvent") f.Name="Feedback" f.Parent=Rep.Dock end
++runScript("JumpFlair",{player=p}) step(1/30)
++local word=p.PlayerGui.JumpFlair.Clean
++local function say(...) Rep.Dock.Feedback.OnClientEvent:Fire(...) step(1/30) end
++assert(not word.Visible)
++say("Leap",3,3) assert(word.Visible and word.Text=="CLEAN!",word.Text)
++say("Leap",3,3) assert(word.Text=="CLEAN x2!",word.Text)
++local seats=0 for _,x in ipairs(workspace:GetChildren()) do if x.Name=="Jump splash" then seats+=1 assert(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch) end end assert(seats==1,"one splash, reused")
++for _=1,60 do step(1/30) end assert(not word.Visible,"the word never leaves")
++say("Wave",2) say("Leap",0,0) assert(word.Text=="CLEAN!","a hit ends the streak")
++p:SetAttribute("LowFX",true) say("Leap",0,0) assert(word.Visible and word.UIScale.Scale==1)
++print("PASS clean jump streak, reuse, leaving and Light effects")
+diff --git a/tools/sim/larger_wave_clearance.luau b/tools/sim/larger_wave_clearance.luau
+index 65c86f8..8798ab0 100644
+--- a/tools/sim/larger_wave_clearance.luau
++++ b/tools/sim/larger_wave_clearance.luau
+@@ -326,7 +326,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
+     eq(prediction.canClear,wantClear,"truthful current power/speed forecast")
+     if wantClear then check(prediction.jumpNow,"actual predicted launch window") end
+     local visual=workspace:FindFirstChild("LocalLargeWaveScalePreview")
+-    check(visual and #visual:GetChildren()==17,"one essential live lane")
++    check(visual and #visual:GetChildren()==87,"one essential live lane")
+     local count=0
+     for _,part in ipairs(visual:GetChildren()) do
+         check(not part.CanCollide and not part.CanQuery and not part.CanTouch,"presentation only")
+@@ -340,7 +340,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
+             end
+         end
+     end
+-    eq(count,4,"essential LowFX body, crest and foam")
++    eq(count,4,"essential LowFX body, crest, glow and foam")
+     local at=A.r.Position.Z
+     local frames=math.ceil(2*power/196.2*30)+2
+     local peak=0
+diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
+index 0c68fd6..fbb96c4 100644
+--- a/tools/sim/map_expansion.luau
++++ b/tools/sim/map_expansion.luau
+@@ -123,7 +123,7 @@ camera.CFrame=CFrame.new(0,20,420)
+ clock=24 -- mocked server UTC 1024 = exact 64s cycle start
+ step(.05)
+ local folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
+-check(folder and #folder:GetChildren()==68,"outer local wave budget")
++check(folder and #folder:GetChildren()==4*87,"outer local wave budget")
+ local visible=0
+ for _,p in ipairs(folder:GetChildren()) do
+     check(not p.CanCollide and not p.CanTouch and not p.CanQuery,"non-interactive local wave")
+@@ -140,7 +140,7 @@ player:SetAttribute("LowFX",false)
+ camera.CFrame=CFrame.new(1680,20,1200)
+ step(.05)
+ folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
+-check(folder and #folder:GetChildren()==51,"second zone wave budget")
++check(folder and #folder:GetChildren()==3*87,"second zone wave budget")
+ camera.CameraType=Enum.CameraType.Scriptable
+ step(.05)
+ check(not workspace:FindFirstChild("LocalLargeWaveScalePreview"),"cinematic cleanup")
+@@ -153,7 +153,7 @@ camera.CFrame=CFrame.new(0,20,560)
+ clock=42
+ step(.05)
+ folder=workspace:FindFirstChild("LocalLargeWaveScalePreview")
+-check(folder and #folder:GetChildren()==17,"one live south lane only")
++check(folder and #folder:GetChildren()==87,"one live south lane only")
+ local seen=0
+ for _,part in ipairs(folder:GetChildren()) do
+     check(not part.CanQuery and not part.CanCollide,"local only")
+diff --git a/tools/sim/rare_ducks.luau b/tools/sim/rare_ducks.luau
+index 2d24601..fe11c54 100644
+--- a/tools/sim/rare_ducks.luau
++++ b/tools/sim/rare_ducks.luau
+@@ -53,7 +53,7 @@ local function new(n)
+     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+     return {p=p,r=r,h=h}
+ end
+-local A,B=new("A"),new("B")
++local A,B=new("A"),new("B") raw[A.p].p.DisplayName="Ann" raw[B.p].p.DisplayName="Ben"
+ raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
+ local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
+ wait(.6)
+@@ -138,6 +138,7 @@ for _=1,3 do r.CFrame=CFrame.new(124,9,-160) step(1/30) end wait(.5) check(mask(
+ fresh(0,9,-192) wait(1.2) local had=tokens() walk(A,20,-164) walk(A,118,-164) wait(.8)
+ check(mask():sub(1,1)=="1" and tokens()==had+R.Each,"Captain Quack: "..mask().." tokens "..tokens()-had)
+ check(p.PlayerGui.RareDuckCard.Enabled and string.find(p.PlayerGui.RareDuckCard:FindFirstChildOfClass("TextButton").Text,"Captain Quack",1,true),"no card")
++check(string.find(B.p:GetAttribute("Tip") or "","met Captain Quack in Home harbor!",1,true),"friends never hear: "..tostring(B.p:GetAttribute("Tip"))) check(p:GetAttribute("Tip")==nil or not string.find(p:GetAttribute("Tip"),"met Captain"),"told yourself")
+ wait(2) check(tokens()==had+R.Each,"paid twice")
+ -- Gone when its time is up.
+ clock+=R.Stay wait(1) check(not drawn("Captain Quack") or R.at(1,now())~=124,"stayed too long")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index 2afe44b..cb772c8 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else
+ d=json.load(open(api))
+ cls={c['Name']:c for c in d['Classes']}
+ def q(s): return json.dumps(s)
+-need="Part Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
++need="Part Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+ out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
+ for n in need:
+     props,ev,fn={}, [], []
