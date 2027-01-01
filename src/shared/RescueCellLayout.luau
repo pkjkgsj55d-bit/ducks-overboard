@@ -11,6 +11,8 @@ local outerTitles={"Coral Anchorage","Coral Gardens","Coral Keys","Coral Shoals"
 local starterAt={{-200,-100},{-300,58},{-100,-100},{-180,58},
     {100,-100},{180,58},{200,-100},{300,58}}
 L.Vista=table.freeze({x=0,z=-164,w=500,d=36})
+-- Inside corners where the vista meets the coasts, filled so a shortcut with ducks stays dry.
+L.Corners=table.freeze({table.freeze({x=41,z=-139,w=18,d=16}),table.freeze({x=-46,z=-139,w=8,d=16})})
 -- Pickup-free dry ferry approach outside the old Lilac rescue line.
 -- Gate remains at (-5,101); no new bank, reward, or transit permission.
 L.FerryWalks=table.freeze({
@@ -57,7 +59,11 @@ end
 local function disk(cell,x,z,r)
     return (x-cell.x)^2+(z-cell.z)^2<=r*r
 end
-function L.onVista(x,z) return rect(L.Vista,x,z) end
+function L.onVista(x,z)
+    if rect(L.Vista,x,z) then return true end
+    for _,c in ipairs(L.Corners) do if rect(c,x,z) then return true end end
+    return false
+end
 function L.onFerryWalk(x,z)
     for _,d in ipairs(L.FerryWalks) do if rect(d,x,z) then return true end end
     return false

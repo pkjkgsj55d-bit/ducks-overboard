@@ -49,7 +49,7 @@ function M.starterEnvelope(x,z)
     return (math.abs(x)<=125 and z>=-125 and z<=125)
         or (math.abs(x)<=150 and z>=-265 and z<=-125)
         or (math.abs(x)<=365 and math.abs(z)<=120)
-        or (math.abs(x)<=260 and z>=-190 and z<=-45)
+        or (math.abs(x)<=266 and z>=-198 and z<=-45) -- leaves room to fall off the long north edge and wade
 end
 local function disk(p,x,z) return (x-p.x)^2+(z-p.z)^2<=p.r*p.r end
 function M.hubDistrict(x,z)

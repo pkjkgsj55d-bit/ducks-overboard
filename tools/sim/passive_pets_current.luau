@@ -32,7 +32,7 @@ local cachedHarborSupport={}
 for _,p in ipairs(haul:GetDescendants()) do
     if p:IsA("BasePart") and p.CanCollide and p.CanQuery then table.insert(cachedHarborSupport,p) end
 end
-assert(#cachedHarborSupport==45) -- exact union: old39 + six physical ferry decks
+assert(#cachedHarborSupport==47) -- exact union: old39 + six physical ferry decks
 local ferrySolids=0
 for _,part in ipairs(haul.FerryBypass:GetDescendants()) do
  if part:IsA("BasePart") and part.CanCollide and part.CanQuery then ferrySolids+=1 end

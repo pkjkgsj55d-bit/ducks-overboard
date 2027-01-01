@@ -4,6 +4,7 @@ local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local M=require(Rep.Shared.MapExpansionPolicy)
 local H=require(Rep.Shared.Main1HazardRules)
+local Dock=Rep:WaitForChild("Dock")
 local player=Players.LocalPlayer
 local folder=nil
 local shown=nil
@@ -87,11 +88,11 @@ local connection=Run.Heartbeat:Connect(function()
     local cam=workspace.CurrentCamera
     local p=cam and cam.CFrame.Position
     local low=player:GetAttribute("LowFX")==true
-    local root=workspace:FindFirstChild("MapExpansionPreview")
+    local wired=Dock:GetAttribute("HazardsWired")==true
     local inOuter=player:GetAttribute("MapZone")=="outer"
     local inStorm=player:GetAttribute("MapZone")=="stormglass"
-    local live=inOuter and root and root:GetAttribute("HazardsWired")==true
-    local id=if live and cam then "outer" elseif not inOuter and not inStorm and p and cam.CameraType~=Enum.CameraType.Scriptable and not low and not (root and root:GetAttribute("HazardsWired")==true) then M.visualZone(p.X,p.Z) else nil
+    local live=inOuter and wired
+    local id=if live and cam then "outer" elseif not inOuter and not inStorm and p and cam.CameraType~=Enum.CameraType.Scriptable and not low and not wired then M.visualZone(p.X,p.Z) else nil
     if not id then
         if folder then cleanup() end
         return

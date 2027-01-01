@@ -256,8 +256,7 @@ local function danger(now,hrp)
     if zone=="outer" then
         -- Match Lookout's live giant-wave warning; never apply starter wave
         -- coordinates or the starter epoch to the remote harbor.
-        local map=workspace:FindFirstChild("MapExpansionPreview")
-        if hasHazard and map and map:GetAttribute("HazardsWired")==true and Hazard.inRoute(at.X,at.Z) then
+        if hasHazard and Dock:GetAttribute("HazardsWired")==true and Hazard.inRoute(at.X,at.Z) then
             local f=Hazard.forecast(now,at.X,at.Z,player:GetAttribute("JumpAppliedPower") or 58,hrp.AssemblyLinearVelocity.Z)
             return f~=nil and f.active and f.seconds<=1.8
         end
