@@ -287,7 +287,11 @@ local connection=Run.RenderStepped:Connect(function(dt)
         player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
         gui.Parent:FindFirstChild("HatchCinema")~=nil,player:GetAttribute("SecretObbyActive")==true,
         danger(now,hrp),fits,player:GetAttribute("LowFX")==true)
-    showCard=showCard and not UI.activity(gui) and not UI.blocked(player,gui,false)
+    local blocked=UI.blocked(player,gui,false)
+    showCard=showCard and not UI.activity(gui) and not blocked
+    -- Keep pooled weather detached under portal/initial loading and other
+    -- contextual blockers; the canonical hazard UI remains independent.
+    showFX=showFX and not blocked
     slimeOverlay(mode,showCard,showFX,now)
     if title.Text~=mode.title then title.Text=mode.title end
     if caption.Text~=mode.caption then caption.Text=mode.caption end

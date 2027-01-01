@@ -57,6 +57,14 @@ local views={{750,330},{844,390},{844,410},{390,844},{320,568},{1024,768},{1366,
 jumpTo(1800)
 assert(state:GetAttribute("EventId")~="slime_rain" and state:GetAttribute("ActiveCycle")==1)
 for _,d in ipairs(views) do eventSize(d[1],d[2]);checkCard(normal,d[1],d[2]);assert(not slime.Visible) end
+local ordinary=assert(workspace:FindFirstChild("LocalHarborPhenomena"))
+for _,name in ipairs({"PortalTravel","HarborLoading"}) do
+    local overlay=Instance.new("ScreenGui");overlay.Name=name;overlay.Parent=pg
+    wait(.2)
+    assert(not normal.Visible and ordinary.Parent==nil,"ordinary weather remains active during "..name)
+    overlay:Destroy();wait(.2)
+    assert(normal.Visible and workspace:FindFirstChild("LocalHarborPhenomena")==ordinary,"ordinary pooled weather failed resume")
+end
 jumpTo(9000)
 assert(state:GetAttribute("EventId")=="slime_rain" and state:GetAttribute("ActiveCycle")==5)
 assert(state:GetAttribute("VariantOddsBps")==2000 and state:GetAttribute("VariantsWired")==true)
@@ -70,6 +78,18 @@ for _,d in ipairs(views) do
         local l=slime[name];local q=rect(l,base.w,base.h)
         assert(q.x>=0 and q.y>=0 and q.x+q.w<=base.w and q.y+q.h<=base.h,"Slime text outside card")
     end
+end
+-- Existing weather must yield to each actual mount, not run screen spray and
+-- pooled 3D weather during a portal/initial-loader transition.
+local geometry=assert(workspace:FindFirstChild("LocalHarborPhenomena"))
+for _,name in ipairs({"PortalTravel","HarborLoading"}) do
+    local overlay=Instance.new("ScreenGui");overlay.Name=name;overlay.Parent=pg
+    wait(.2)
+    assert(not slime.Visible and not normal.Visible,"weather card survives overlay")
+    print("overlay",name,"spray",wg.SlimeSpray.Visible,"geometry still attached",geometry.Parent~=nil)
+    assert(not wg.SlimeSpray.Visible and geometry.Parent==nil,"weather FX remains visibly active during "..name)
+    overlay:Destroy();wait(.2)
+    assert(slime.Visible and wg.SlimeSpray.Visible and workspace:FindFirstChild("LocalHarborPhenomena")==geometry,"pooled weather failed resume")
 end
 p:SetAttribute("LowFX",true);wait(.2);assert(slime.Visible and not wg.SlimeSpray.Visible)
 p:SetAttribute("LocalUpgradeOpen",true);wait(.2);assert(not slime.Visible)
