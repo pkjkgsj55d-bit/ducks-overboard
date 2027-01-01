@@ -67,13 +67,39 @@ assert(not get(),"idle overlay")
 P:SetAttribute("PortalTransition","1|loading|outer")
 advance(.08)
 assert(get() and status():find("Portal accepted"),"accepted loading missing")
+local function color(v,hex)
+ local want=Color3.fromHex(hex)
+ return v and math.abs(v.R-want.R)<.0001 and math.abs(v.G-want.G)<.0001 and math.abs(v.B-want.B)<.0001
+end
+local viewports={{320,180},{390,844},{750,330},{844,390},{1024,768},{1366,768},{1920,1080},{3840,2160}}
+local function inBounds(obj,w,h)
+ local x,y=obj.Position.X.Offset,obj.Position.Y.Offset
+ local a,b=obj.Size.X.Offset,obj.Size.Y.Offset
+ assert(a>0 and b>0 and x>=0 and y>=0 and x+a<=w and y+b<=h,obj.Name.." outside viewport")
+end
 local initial=get()
+local pCard=card()
+assert(pCard.CollectibleRim.Thickness==3 and color(pCard.CollectibleRim.Color,"152338"))
+assert(pCard.FoamCap and pCard.StatusCard.LowerLip and color(pCard.StatusCard.CompassSpinner.BackgroundColor3,"3EC7DD"))
+assert(pCard.Destination.Font==Enum.Font.GothamBlack and color(pCard.Destination.TextStrokeColor3,"152338"))
+assert(pCard.PortalArt.ArtRim.Thickness==3 and pCard.PortalArt.PortalArch.PortalInterior)
+assert(pCard.HideWaiting.ActionRim.ApplyStrokeMode==Enum.ApplyStrokeMode.Border and color(pCard.HideWaiting.BackgroundColor3,"3EC7DD") and pCard.HideWaiting.Selectable)
+for _,v in ipairs(viewports) do
+ setSize(initial,v[1],v[2]); inBounds(pCard,v[1],v[2])
+ local w,h=pCard.Size.X.Offset,pCard.Size.Y.Offset
+ for _,child in ipairs({pCard.Destination,pCard.Eyebrow,pCard.PortalArt,pCard.StatusCard,pCard.Stage1,pCard.Stage2,pCard.Stage3,pCard.HideWaiting}) do
+  if child.Visible or child==pCard.HideWaiting then inBounds(child,w,h) end
+ end
+ assert(pCard.HideWaiting.Size.Y.Offset==44 and pCard.Stage1.Position.Y.Offset+pCard.Stage1.Size.Y.Offset<=pCard.HideWaiting.Position.Y.Offset)
+end
+assert(color(pCard.Stage1.BackgroundColor3,"FFC348") and color(pCard.Stage2.BackgroundColor3,"83D5F6"))
 setSize(initial,320,180)
 assert(card().HideWaiting.Size.Y.Offset==44,"touch target size")
 advance(.3); assert(card().StatusCard.CompassSpinner.Rotation>0,"spinner not animated")
 P:SetAttribute("LowFX",true);advance(.2);assert(card().StatusCard.CompassSpinner.Rotation==0,"LowFX spinner")
 P:SetAttribute("PortalTransition","1|arrived|outer");advance(.12)
 assert(get()==initial and status():find("Arriving"),"flicker or false ready")
+assert(color(card().Stage2.BackgroundColor3,"FFC348") and color(card().Stage3.BackgroundColor3,"83D5F6"))
 P:SetAttribute("PortalTransition","1|loading|outer");advance(.12)
 assert(get()==initial and status():find("Arriving"),"phase regressed")
 P:SetAttribute("MapZone","outer");advance(.15);assert(get(),"old root incorrectly ready")
@@ -86,6 +112,7 @@ P:SetAttribute("PortalTransition","1|loading|outer");advance(.15);assert(not get
 P:SetAttribute("PortalTransition","2|loading|stormglass");advance(.1);assert(get())
 P:SetAttribute("PortalTransition","2|failed|stormglass");advance(.15)
 assert(not get() and P.PlayerGui:FindFirstChild("PortalTravelNotice"),"failure not shown")
+assert(color(P.PlayerGui.PortalTravelNotice.MessageCard.WarningStripe.BackgroundColor3,"FF686C"))
 P:SetAttribute("PortalTransition","2|arrived|stormglass");advance(.15);assert(not get(),"failed reopened")
 P:SetAttribute("PortalTransition","3|arrived|outer");advance(.15);assert(not get(),"already available arrival has fake delay")
 P:SetAttribute("PortalTransition","4|loading|stormglass");advance(8.2);assert(card().HideWaiting.Visible)

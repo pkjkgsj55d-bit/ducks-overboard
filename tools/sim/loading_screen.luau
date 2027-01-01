@@ -47,11 +47,36 @@ end
 -- Initial replication, actual harbor and actual rescue profile transitions.
 local p,gui,scriptObj,r=begin("P",1404,918)
 assert(gui and removeCalls==1,"loader missing")
+local function color(v,hex)
+ local want=Color3.fromHex(hex)
+ return v and math.abs(v.R-want.R)<.0001 and math.abs(v.G-want.G)<.0001 and math.abs(v.B-want.B)<.0001
+end
+local viewports={{320,180},{390,844},{750,330},{844,390},{1024,768},{1366,768},{1920,1080},{3840,2160}}
+local function inBounds(obj,w,h)
+ local x,y=obj.Position.X.Offset,obj.Position.Y.Offset
+ local a,b=obj.Size.X.Offset,obj.Size.Y.Offset
+ assert(a>0 and b>0 and x>=0 and y>=0 and x+a<=w and y+b<=h,obj.Name.." outside viewport")
+end
 local c,status,spinner,skip=get(gui)
+assert(c.StatusCard.CollectibleRim.Thickness==3 and color(c.StatusCard.CollectibleRim.Color,"152338"))
+assert(c.StatusCard.FoamCap and c.StatusCard.LowerLip and color(spinner.BackgroundColor3,"3EC7DD"))
+assert(c.GameTitle.Font==Enum.Font.GothamBlack and color(c.GameTitle.TextStrokeColor3,"152338"))
+assert(gui.MidnightSea.HarborArt.ArtRim.Thickness==3)
+assert(skip.ActionRim.ApplyStrokeMode==Enum.ApplyStrokeMode.Border and color(skip.BackgroundColor3,"3EC7DD") and skip.Selectable)
+for _,v in ipairs(viewports) do
+ setSize(gui,v[1],v[2]); inBounds(c,v[1],v[2])
+ for _,child in ipairs({c.GameTitle,c.Subtitle,c.Tip,c.StatusCard,skip}) do
+  if child.Visible or child==skip then inBounds(child,c.Size.X.Offset,c.Size.Y.Offset) end
+ end
+ assert(skip.Size.Y.Offset==44 and c.StatusCard.Position.Y.Offset+c.StatusCard.Size.Y.Offset<=skip.Position.Y.Offset)
+ if gui.MidnightSea.HarborArt.Visible then inBounds(gui.MidnightSea.HarborArt,v[1],v[2]) end
+end
+assert(color(c.StatusCard.Stage1.BackgroundColor3,"83D5F6") and color(c.StatusCard.Stage2.BackgroundColor3,"83D5F6"))
 assert(status.Text:find("Connecting") and not skip.Visible)
 advance(.2); assert(spinner.Rotation>0,"spinner not animated")
 p:SetAttribute("LowFX",true); advance(.2); assert(spinner.Rotation==0,"reduced motion not respected")
 loaded=true; advance(.2); assert(status.Text:find("Charting"),"missing Harbor not reflected")
+assert(color(c.StatusCard.Stage1.BackgroundColor3,"FFC348") and color(c.StatusCard.Stage2.BackgroundColor3,"83D5F6"))
 local harbor=Instance.new("Model"); harbor.Name="Harbor"; harbor.Parent=workspace
 local hub=Instance.new("Model");hub.Name="MainSpawnHub";hub.Parent=harbor
 local seabedGroup=Instance.new("Model");seabedGroup.Name="HubShallows";seabedGroup.Parent=harbor
