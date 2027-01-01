@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
 local E=require(Rep:WaitForChild("Shared"):WaitForChild("LanternEcho"))
 local Config=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local board=Rep:WaitForChild("LanternEcho")
@@ -73,11 +74,13 @@ frame.Parent=sign
 local corner=Instance.new("UICorner")
 corner.CornerRadius=UDim.new(0,12)
 corner.Parent=frame
+UI.card(frame,"FFD847")
 local function label(y,height,size,font,color)
     local l=Instance.new("TextLabel")
     l.BackgroundTransparency=1
     l.Position,l.Size=UDim2.new(0,8,0,y),UDim2.new(1,-16,0,height)
     l.TextSize,l.Font,l.TextColor3,l.TextWrapped=size,font,color,true
+    UI.label(l,size>=18)
     l.Text=""
     l.Parent=frame
     return l

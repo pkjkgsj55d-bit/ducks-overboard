@@ -5,6 +5,8 @@ local Run=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
 local Menu=game:GetService("GuiService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
+local R=require(script.Parent:WaitForChild("HarborRail"))
 local S=require(Rep:WaitForChild("Shared"):WaitForChild("Stamina"))
 local C=require(Rep.Shared:WaitForChild("Config"))
 local mapPolicy=Rep.Shared:FindFirstChild("MapExpansionPolicy")
@@ -23,6 +25,7 @@ local gui=make(player:WaitForChild("PlayerGui"),"ScreenGui",{Name="Sprint",Reset
 local board=make(player.PlayerGui,"BillboardGui",{Name="Stamina",ResetOnSpawn=false,Size=UDim2.fromOffset(9,58),StudsOffset=Vector3.new(2.5,.3,0),AlwaysOnTop=true,Enabled=false})
 local back=make(board,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=ink,BackgroundTransparency=.25,BorderSizePixel=0})
 make(back,"UICorner",{CornerRadius=UDim.new(0,5)})
+R.rim(back,R.Palette.ink,2)
 local fill=make(back,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.fromScale(1,1),BackgroundColor3=mint,BorderSizePixel=0})
 make(fill,"UICorner",{CornerRadius=UDim.new(0,5)})
 local dot=make(gui,"Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(7,7),BackgroundColor3=cream,BorderSizePixel=0,Visible=false})
@@ -30,11 +33,15 @@ make(dot,"UICorner",{CornerRadius=UDim.new(1,0)})
 make(dot,"UIStroke",{Color=ink,Thickness=1.5})
 local tip=make(gui,"TextLabel",{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-150),Size=UDim2.fromOffset(330,34),BackgroundColor3=ink,BackgroundTransparency=.15,
     Text="",TextSize=14,TextColor3=cream,Font=Enum.Font.GothamBold,Visible=false})
-make(tip,"UICorner",{CornerRadius=UDim.new(0,9)})
+UI.card(tip,"86DFF1")
+UI.label(tip,true)
 local function touchButton(label,size,right,bottom)
     local b=make(gui,"TextButton",{AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-right,1,-bottom),Size=UDim2.fromOffset(size,size),BackgroundColor3=ink,BackgroundTransparency=.35,
         Text=label,TextSize=13,TextColor3=cream,Font=Enum.Font.GothamBold,AutoButtonColor=false,Visible=false})
     make(b,"UICorner",{CornerRadius=UDim.new(1,0)})
+    b.BackgroundTransparency=0;b.BackgroundColor3=hex("FFFFFF")
+    R.gradient(b,"30566C","152B43")
+    UI.label(b,true)
     return b,make(b,"UIStroke",{Color=mint,Thickness=2,Transparency=.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 end
 local runButton,runRing=touchButton("RUN",66,26,102)
@@ -47,7 +54,7 @@ local function layout()
     elseif v.X<v.Y then x,y=26,142 end                  -- portrait, above the skill panel
     runButton.Position=UDim2.new(1,-x,1,-y)
     lockButton.Position=if v.X<v.Y and v.X<=500 then UDim2.new(1,-x-78,1,-y-8) else UDim2.new(1,-x-16,1,-y-76)
-    tip.Size=UDim2.fromOffset(math.min(330,math.max(120,v.X-24)),34)
+    UI.place(gui,tip,math.min(280,math.max(170,v.X-24)),34,true)
 end
 layout()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -205,8 +212,8 @@ player:GetAttributeChangedSignal("Saved"):Connect(function()
     local kind=lastInput()
     task.delay(2.5,function()
         tip.Text=if kind==Enum.UserInputType.Touch then "Tap RUN to sprint. Ducks tire you out!"
-            elseif kind==Enum.UserInputType.Gamepad1 then "Click the left stick to sprint" else "Shift to sprint  •  Ctrl for shift lock"
-        tip.Visible=true
+            elseif kind==Enum.UserInputType.Gamepad1 then "Click the left stick to sprint" else "Shift to sprint  Ã¢â‚¬Â¢  Ctrl for shift lock"
+        tip.Visible=not UI.blocked(player,gui,false) and not UI.activity(gui)
         task.wait(6)
         tip.Visible=false
     end)

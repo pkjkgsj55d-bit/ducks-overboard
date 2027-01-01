@@ -60,6 +60,12 @@ check(mask(A):sub(1,1)=="1" and tokens(A)==base+5 and Pet.earned(A.p,"secret:1")
 check(mask(B):sub(1,1)=="0" and Pet.earned(B.p,"secret:1")==0,"peer discovery leaked")
 local gui=assert(A.p.PlayerGui:FindFirstChild("SecretNote"))
 check(gui.Enabled,"local note not shown")
+local note=gui:FindFirstChildOfClass("TextButton")
+check(note and note.Text:find("+5 pet tokens",1,true) and note.Text:find("Secret 1 of 15",1,true),"actual earned note semantics")
+for _,d in ipairs({{750,330},{844,390},{390,844},{320,568},{1024,768},{1920,1080}}) do
+ setSize(gui,d[1],d[2]);wait(.1)
+ check(note.Visible and note.Size.X.Offset>=44 and note.Size.Y.Offset>=44,"earned note accessible")
+end
 walk(A,0,-192); walk(A,a.x-2,a.z+2)
 check(tokens(A)==base+5,"claimed bottle repeated")
 local before=petState[A.p.Name]

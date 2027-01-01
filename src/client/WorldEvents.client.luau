@@ -4,6 +4,7 @@ local Players=game:GetService("Players")
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
+local UI=require(script.Parent:WaitForChild("ContextualHud"))
 local Layout=require(script.Parent:WaitForChild("HudLayout"))
 local Presentation=require(script.Parent:WaitForChild("WeatherPresentation"))
 local Shared=Rep:WaitForChild("Shared")
@@ -31,7 +32,7 @@ local card=make(gui,"Frame",{
 })
 make(card,"UICorner",{CornerRadius=UDim.new(0,10)})
 local scale=make(card,"UIScale",{Scale=1})
-local edge=make(card,"UIStroke",{Color=Color3.fromHex("6B91B2"),Thickness=1,Transparency=.3})
+local edge=UI.card(card,"86DFF1")
 local emblem=make(card,"Frame",{
     Position=UDim2.fromOffset(13,10),Size=UDim2.fromOffset(16,16),
     BorderSizePixel=0,Rotation=45,BackgroundColor3=Color3.fromHex("B8B8FF"),
@@ -47,6 +48,7 @@ local caption=make(card,"TextLabel",{
     BackgroundTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,
     Font=Enum.Font.Gotham,TextSize=11,TextColor3=Color3.fromHex("B8C8D5"),Text="",
 })
+UI.label(title,true);UI.label(caption,false)
 local fits=true
 -- A dedicated alert laid out inside the game's safe area. On desktop keep the
 -- left chat lane and the middle mission card free. Phones reuse the HUD slot.
@@ -94,23 +96,16 @@ local compact=false
 local function resize()
     local v=gui.AbsoluteSize
     if v.X<24 or v.Y<24 then return end
-    local placement=Layout.eventCard(v.X,v.Y)
+    local placement=UI.layout(v.X,v.Y,game:GetService("UserInputService").TouchEnabled,238,36)
     fits=placement.visible
-    scale.Scale=placement.scale
-    card.AnchorPoint=Vector2.new(placement.anchor,0)
-    card.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
-    compact=v.X<940 or v.Y<330
-    if compact then
-        banner.Position=UDim2.new(placement.anchor,placement.offset,0,placement.y)
-        banner.AnchorPoint=Vector2.new(placement.anchor,0)
-        banner.Size=U(400,60)
-        bannerScale.Scale=placement.width/400
-    else
-        banner.AnchorPoint=Vector2.new(1,0)
-        banner.Position=UDim2.new(1,-12,0,9)
-        banner.Size=U(400,86)
-        bannerScale.Scale=math.min(1.35,(v.X/2-236)/400)
-    end
+    scale.Scale=placement.w/238
+    card.AnchorPoint=Vector2.zero
+    card.Position=U(placement.x,placement.y)
+    compact=true
+    banner.AnchorPoint=Vector2.zero
+    banner.Position=card.Position
+    banner.Size=U(400,60)
+    bannerScale.Scale=placement.w/400
     mascot.Position=U(14,if compact then 10 else 21)
     headline.Position=U(73,if compact then 1 else 6)
     headline.Size=U(204,if compact then 34 else 46)
@@ -285,6 +280,7 @@ local connection=Run.RenderStepped:Connect(function(dt)
         player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true,player:GetAttribute("LocalRescueJournalOpen")==true,
         gui.Parent:FindFirstChild("HatchCinema")~=nil,player:GetAttribute("SecretObbyActive")==true,
         danger(now,hrp),fits,player:GetAttribute("LowFX")==true)
+    showCard=showCard and not UI.activity(gui) and not UI.blocked(player,gui,false)
     slimeOverlay(mode,showCard,showFX,now)
     if title.Text~=mode.title then title.Text=mode.title end
     if caption.Text~=mode.caption then caption.Text=mode.caption end
