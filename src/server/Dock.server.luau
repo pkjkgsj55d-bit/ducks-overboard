@@ -33,7 +33,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and (not hasMap or p.character==player.Character) and not p.spawnLanding and not p.edgeAwaitDeck and not p.gapFlight and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
+        return p~=nil and p.ready==true and (not hasMap or p.character==player.Character) and not p.spawnLanding and not p.plazaHitchAwait and not p.edgeAwaitDeck and not p.gapFlight and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -48,7 +48,7 @@ if hasMap and hasEvidence then
     evidenceWriter=Evidence.bind(function(player)
         local p=roster[player]
         local char=player.Character
-        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.spawnLanding or p.edgeAwaitDeck or p.gapFlight
+        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.spawnLanding or p.plazaHitchAwait or p.edgeAwaitDeck or p.gapFlight
             or not char or p.character~=char or now()<p.waitUntil
             or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isPending(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
@@ -520,7 +520,8 @@ local function discardStationarySpawnHitch(player,p,root,human,t,current,frameDt
         and math.abs(safe.x-m.x)<=.02 and math.abs(safe.z-m.z)<=.02
         and previous.credit>=0 and previous.credit<=11) then return false end
     local jump=Jump.snapshot(player)
-    if jump.flightActive or (not repeated and jump.zone~=current)
+    local pet=Pet.zoneEvidence(player)
+    if not pet or not pet.skillIdle or jump.flightActive or (not repeated and jump.zone~=current)
         or (repeated and jump.zone~=nil) then return false end
     local at=root.Position
     local feet=C.feet(root,human)
@@ -816,7 +817,7 @@ if hasMap then
         local freshDeck=not p.gapFlight and m~=nil and m.character==player.Character and m.zone==current
             and m.supported==true and m.supportKind=="deck" and Map.onWalkable(current,m.x,m.z) and j.zone==current
             and not j.flightActive and math.abs(workspace:GetServerTimeNow()-m.t)<=.16
-        return {ready=true,movementReady=p.last~=nil and now()>=p.waitUntil,zone=current,
+        return {ready=true,movementReady=p.last~=nil and not p.plazaHitchAwait and now()>=p.waitUntil,zone=current,
             emptyFlock=#p.flock==0,activeObby=hasObby and Obby.shouldSuspendHarbor(player) or false,
             skillIdle=e.skillIdle,physical=p.total,xp=p.points,lifetimeCreditedDucks=e.lifetimeCreditedDucks,
             inventory=e.inventory,rarities=e.rarities,unlockedJumpStage=j.unlockedStage,
@@ -839,7 +840,7 @@ if hasMap then
     Transit.bind({ready=ready,inspect=inspect,
         acceptPosition=function(player,source,e)
             local p=roster[player]
-            if not p or not p.ready or not p.last or p.gapFlight or now()<p.waitUntil or not e.grounded
+            if not p or not p.ready or not p.last or p.plazaHitchAwait or p.gapFlight or now()<p.waitUntil or not e.grounded
                 or zone(player)~=source or now()-p.last.time>.16 then return false end
             local char=player.Character
             local r=char and char:FindFirstChild("HumanoidRootPart")
@@ -856,7 +857,7 @@ if hasMap then
         end,
         prepare=function(player,receipt)
             local p=roster[player]
-            if not p or #p.flock~=0 or (receipt.to~="starter" and not remoteRoute(receipt.to)) then return false end
+            if not p or p.plazaHitchAwait or #p.flock~=0 or (receipt.to~="starter" and not remoteRoute(receipt.to)) then return false end
             if receipt.mode~="fast_travel" then
                 local known=false
                 for _,gate in ipairs(Map.Gates) do
@@ -1424,13 +1425,13 @@ local function update(player,p,t,frameDt)
 end
 Net.Trim.OnServerEvent:Connect(function(player,index)
     local p=roster[player]
-    if not p or not p.ready or (hasMap and p.character~=player.Character) or p.spawnLanding or p.dryAwaitDeck or p.gapFlight or now()<p.nextTrim then return end
+    if not p or not p.ready or (hasMap and p.character~=player.Character) or p.spawnLanding or p.plazaHitchAwait or p.dryAwaitDeck or p.gapFlight or now()<p.nextTrim then return end
     p.nextTrim=now()+.4
     if typeof(index)=="number" and R.setTrim(p,index) then player:SetAttribute("Trim",p.trim) end
 end)
 Net.Swap.OnServerEvent:Connect(function(player)
     local p=roster[player]
-    if not p or not p.ready or (hasMap and p.character~=player.Character) or p.spawnLanding or p.dryAwaitDeck or p.gapFlight or now()<p.nextSwap then return end
+    if not p or not p.ready or (hasMap and p.character~=player.Character) or p.spawnLanding or p.plazaHitchAwait or p.dryAwaitDeck or p.gapFlight or now()<p.nextSwap then return end
     p.nextSwap=now()+.6
     R.skip(p)
     sync(player,p)

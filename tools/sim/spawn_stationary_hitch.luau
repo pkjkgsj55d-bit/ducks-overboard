@@ -23,26 +23,52 @@ local function noGrant(v,reason)
  check((v.p:GetAttribute("Flock") or "")=="" and v.p:GetAttribute("Saved")==0
    and v.p:GetAttribute("Score")==0 and petState[v.p.Name].tokens==40,reason.." gave reward")
 end
+local function noActions(v)
+ local order,trim=v.p:GetAttribute("Order"),v.p:GetAttribute("Trim")
+ local Obby=server.cache.SecretObbySession
+ local Transit=server.cache.MapExpansionSession
+ check(not Obby.canEnter(v.p),"quarantined sample enabled Obby")
+ context={player=v.p};Rep.Dock.Swap:FireServer();Rep.Dock.Trim:FireServer(2)
+ Rep.Dock.PetAction:FireServer("Skill",Vector3.new(x,9,z))
+ context=nil
+ check(v.p:GetAttribute("Order")==order and v.p:GetAttribute("Trim")==trim,"quarantined actions changed order/trim")
+ local moved=false
+ local result=Transit.tryTransit(v.p,"main1_ferry",{x=x,z=z,feetY=fy,grounded=true},function()moved=true;return true end)
+ check(not result and not moved and Transit.zone(v.p)=="starter","quarantined sample enabled transit")
+ noGrant(v,"pending direct actions")
+end
 local function fresh(v,old)
  wait(4)
  local e=E.read(v.p)
  check(e and e.supported and e.supportKind=="deck" and at(v.r,x,z),"normal fresh supported evidence")
  check(not E.continues(old,e),"stale published segment bridged hitch")
+ check(server.cache.SecretObbySession.canEnter(v.p),"fresh sample did not restore normal action readiness")
 end
 for i,gap in ipairs({1.55,1.96,4,5.79943}) do
  local v=start("Measured"..i,x,z)
  step(gap)
  check(at(v.r,x,z),"stationary server freeze relocated spawn "..gap)
- noGrant(v,"discard "..gap);fresh(v,v.e)
+ noGrant(v,"discard "..gap);noActions(v);fresh(v,v.e)
 end
 local v=start("Repeated",x,z)
 step(5.79943)
 check(at(v.r,x,z),"first freeze relocated");noGrant(v,"first")
 step(1.96)
-check(at(v.r,x,z),"second stationary freeze relocated");noGrant(v,"second")
+check(at(v.r,x,z),"second stationary freeze relocated");noGrant(v,"second");noActions(v)
 fresh(v,v.e)
 v.e=E.read(v.p);step(1.55);noGrant(v,"fresh then freeze");fresh(v,v.e)
-print("PASS exact measured stationary 5.79943s and 1.55/1.96/4, consecutive bounded discard, independent evidence and zero reward/flight")
+-- Spend horizontal travel credit in a genuine accepted protected pose, then
+-- freeze stationary. A fresh packet cannot spend credit that the stall
+-- would have refilled had it been counted as elapsed movement time.
+local budget=start("Budget",x,z)
+budget.r.CFrame=CFrame.new(x+7,fy+offset,z);step(1/30)
+check(at(budget.r,x+7,z) and E.read(budget.p) and E.read(budget.p).supported,"accepted bounded pre-freeze spend")
+step(5.79943)
+check(at(budget.r,x+7,z),"budget freeze relocated");noGrant(budget,"budget discard")
+budget.r.CFrame=CFrame.new(x-2,fy+offset,z);step(1/30)
+check(at(budget.r,0,0),"discard refilled horizontal credit")
+noGrant(budget,"budget rejected")
+print("PASS exact measured stationary 5.79943s and 1.55/1.96/4, consecutive bounded discard, independent evidence and zero reward/flight; no credit refill or stale actions")
 local function denied(n,mutate,gap,advance)
  local d=start(n,x,z)
  if mutate then mutate(d) end
