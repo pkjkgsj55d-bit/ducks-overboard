@@ -1,0 +1,81 @@
+diff --git a/tools/check_main1_expanse.py b/tools/check_main1_expanse.py
+index 11b75fb..5cb35aa 100644
+--- a/tools/check_main1_expanse.py
++++ b/tools/check_main1_expanse.py
+@@ -64,6 +64,12 @@ def main():
+         a,b=[next(o for k,o in rows if k.startswith('RescueCell%d%s_'%(i,name))) for name in ('BankRim','BankCore')]
+         assert a['$properties']['CFrame'][:3]==[x,6.16,z] and a['$properties']['Size'][1:]==[36,36]
+         assert b['$properties']['CFrame'][0::2][:2]==[x,z]
++    # A floor you can stand on must never be painted like the water beside it.
++    for group,names in (('RescueStation',('Bank','Lagoon','Inlay')),('GrandRescueCoast',('VistaCrossRibbon',)),
++                        ('StarterRescueExpanse',['RescueCell%dBankCore'%i for i in range(1,9)])):
++        for name in names:
++            tint=next(o for k,o in parts(w[group]) if k.startswith(name+'_'))['$properties']['Color']
++            assert tint[0]-tint[2]>.1,(name,tint)
+     # Both moved signs have no visible part intersecting the new trunk's
+     # human body/head corridor, while keeping each sign intact.
+     for lane,sign in (('Honey',1),('Bluebell',-1)):
+diff --git a/tools/world.py b/tools/world.py
+index 448f438..38223c8 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -128,17 +128,18 @@ def home(root):
+     disc(g,'Footing',(0,3,0),23,4.6,DEEP)
+     disc(g,'Whitewall',(0,5.13,0),24.1,.6,WHITE)
+     disc(g,'Apron',(0,5.68,0),24,.64,'E2B67C',solid=True,material='Wood')
+-    disc(g,'BankLine',(0,6.02,0),18,.045,WHITE)
+-    disc(g,'Bank',(0,6.055,0),17.35,.035,'20B3B0')
+-    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'159FBA')
+-    disc(g,'Inlay',(0,6.1,0),9,.022,'58DACA')
++    # Warm floor: a teal one looked like the sea, so players took the sea for deck and walked in.
++    disc(g,'BankLine',(0,6.02,0),18,.045,DEEP)
++    disc(g,'Bank',(0,6.055,0),17.35,.035,'F2B84B')
++    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'FBE6BC')
++    disc(g,'Inlay',(0,6.1,0),9,.022,'F7CF7E')
+     for i in range(12):
+         a = i*tau/12
+         part(g,'Band',pos(a,16.38,6.1),(3.35,.04,1.79),WHITE,yaw(a))
+     for i in range(4):
+         a = i*pi/2
+         for side in (-1,1):
+-            rod(g,'ReturnArrow',pos(a,11,6.13),pos(a,13.5,6.13,side*3.1),.06,WHITE,.98)
++            rod(g,'ReturnArrow',pos(a,11,6.13),pos(a,13.5,6.13,side*3.1),.06,DEEP,.98)
+     g = group(root, 'Lighthouse')
+     # Keep the whole floor accessible, even at the four diagonal legs.
+     for i in range(4):
+@@ -408,18 +409,18 @@ def near_vista(root):
+     part(g,'VistaFoundation',(0,5.19,-164),(500,.60,36),'9B603E',material='Wood')
+     part(g,'VistaDeck',(0,6.237,-164),(500,.07,36),'E8C28A',material='WoodPlanks')
+     # Visually broad cross promenade and forward access from the Grand Plaza.
+-    part(g,'VistaCrossRibbon',(0,6.285,-164),(496,.025,8),'22AFAE',material='Marble')
++    part(g,'VistaCrossRibbon',(0,6.285,-164),(496,.025,8),'F6DDA4',material='Marble')
+     part(g,'VistaForwardRibbon',(0,6.31,-164),(12,.023,36),'FFCC55',material='Marble')
+     for side in (-1,1):
+         tint='38A9EC' if side<0 else 'FFC743'
+-        part(g,'CoastRibbon',(side*150,6.312,-164),(198,.022,3),tint,material='Marble')
++        part(g,'CoastRibbon',(side*150,6.312,-164),(198,.022,3),'B9B4F2' if side<0 else tint,material='Marble')
+         for x in (side*65,side*135,side*205):
+             # Clear raised lettering facing the actual arrival, not a tiny sign.
+             plaque(g,'BLUEBELL RESCUE' if side<0 else 'HONEY RESCUE',(x,19,-157),0,
+                    DEEP if side<0 else 'B97D29',26,both=True,posts=True)
+         for x in (side*100,side*200):
+             # Orange/blue entry bands continue to the genuine local bank.
+-            part(g,'CoastEntryRibbon',(x,6.31,-151),(12,.025,10),tint,material='Marble')
++            part(g,'CoastEntryRibbon',(x,6.31,-151),(12,.025,10),'D3D3C4' if side<0 else tint,material='Marble')
+         # Two low rail segments at the seaward central gap; no obstruction to
+         # branch wings or the old safe lighthouse route.
+         part(g,'VistaWaterTrim',(side*26,6.38,-146.7),(35,.16,1.1),tint)
+@@ -525,11 +526,11 @@ def rescue_expanse(root):
+             part(g,label+'CrossZ',(x,6.115,z),(11,.045,100 if z<0 else 96),'E1B777' if z<0 else 'E8C18A',material='WoodPlanks')
+             disc(g,label+'BankRim',(x,6.16,z),18,.045,'FFF4DF')
+             disc(g,label+'BankGold',(x,6.193,z),17.3,.022,'FFCC55')
+-            disc(g,label+'BankCore',(x,6.217,z),15.8,.024,'21B7B0')
++            disc(g,label+'BankCore',(x,6.217,z),15.8,.024,'FBE6BC') # warm: teal read as a pond at night
+             for n in range(8):
+                 a=n*tau/8
+                 rod(g,label+'BankMark',(x+sin(a)*8,6.25,z-cos(a)*8),
+-                    (x+sin(a)*12,6.25,z-cos(a)*12),.045,'FFF4DF',.6)
++                    (x+sin(a)*12,6.25,z-cos(a)*12),.045,DEEP,.6)
+             # Raised landmark title, never a head-height barrier. Side axis is
+             # intentionally free of sites (pickup lattice requires both axes >=14).
+             az=1 if z<0 else -1
