@@ -33,7 +33,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and not p.edgeAwaitDeck and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
+        return p~=nil and p.ready==true and not p.edgeAwaitDeck and not p.gapFlight and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -48,7 +48,7 @@ if hasMap and hasEvidence then
     evidenceWriter=Evidence.bind(function(player)
         local p=roster[player]
         local char=player.Character
-        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.edgeAwaitDeck
+        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.edgeAwaitDeck or p.gapFlight
             or not char or p.character~=char or now()<p.waitUntil
             or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isPending(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
@@ -65,7 +65,7 @@ local function invalidateEvidence(player)
     if evidenceWriter then evidenceWriter.invalidate(player) end
 end
 local function publishEvidence(player,p,root,human)
-    if not evidenceWriter or not p.motion then return end
+    if not evidenceWriter or not p.motion or p.gapFlight then return end
     local m=p.motion
     local at=root.Position
     -- Must run only AFTER Jump/hazard and recovery logic accepted this pose;
@@ -207,7 +207,7 @@ local function tellNews(player,p)
 end
 local function dock(player,p,root,human,t)
     p.waveTraversals=nil
-    p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
+    p.edgeAwaitDeck,p.dryAwaitDeck,p.gapFlight=nil,nil,nil
     invalidateEvidence(player)
     root.AssemblyLinearVelocity=Vector3.zero
     root.AssemblyAngularVelocity=Vector3.zero
@@ -235,7 +235,7 @@ local function prepare(player,p,model)
         invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
-        p.lastEdgeCorrection,p.edgeAwaitDeck,p.dryAwaitDeck,p.lastDryCorrection=nil,nil,nil,nil
+        p.lastEdgeCorrection,p.edgeAwaitDeck,p.dryAwaitDeck,p.lastDryCorrection,p.gapFlight=nil,nil,nil,nil,nil
         if p.onPart then p.onPart:Disconnect() end
         if p.evidenceDeath then p.evidenceDeath:Disconnect();p.evidenceDeath=nil end
         if evidenceWriter then
@@ -483,7 +483,7 @@ local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower,gener
 end
 local function recoverHitch(player,p,root,human,t,current,frameDt)
     local previous,safe,motion=p.last,p.safeDeck,p.motion
-    if type(frameDt)~="number" or frameDt<=.25 or frameDt>.65 or not previous or not safe or not motion
+    if p.gapFlight or type(frameDt)~="number" or frameDt<=.25 or frameDt>.65 or not previous or not safe or not motion
         or safe.zone~=current or safe.character~=player.Character or motion.zone~=current or motion.character~=player.Character
         or motion.supportKind=="water" or motion.feetY<5.5
         or p.challengeContact~=nil or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
@@ -526,7 +526,7 @@ local function recoverHitch(player,p,root,human,t,current,frameDt)
     return true
 end
 local function seedRemote(player,p,root,human,t,current)
-    p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
+    p.edgeAwaitDeck,p.dryAwaitDeck,p.gapFlight=nil,nil,nil
     invalidateEvidence(player)
     local arrival=if remoteRoute(current) then Map.arrival(current) else nil
     if not arrival then return false end
@@ -742,7 +742,7 @@ if hasMap then
         local current=zone(player)
         local j=Jump.snapshot(player)
         local m=p.motion
-        local freshDeck=m~=nil and m.character==player.Character and m.zone==current
+        local freshDeck=not p.gapFlight and m~=nil and m.character==player.Character and m.zone==current
             and m.supported==true and m.supportKind=="deck" and Map.onWalkable(current,m.x,m.z) and j.zone==current
             and not j.flightActive and math.abs(workspace:GetServerTimeNow()-m.t)<=.16
         return {ready=true,movementReady=p.last~=nil and now()>=p.waitUntil,zone=current,
@@ -768,7 +768,7 @@ if hasMap then
     Transit.bind({ready=ready,inspect=inspect,
         acceptPosition=function(player,source,e)
             local p=roster[player]
-            if not p or not p.ready or not p.last or now()<p.waitUntil or not e.grounded
+            if not p or not p.ready or not p.last or p.gapFlight or now()<p.waitUntil or not e.grounded
                 or zone(player)~=source or now()-p.last.time>.16 then return false end
             local char=player.Character
             local r=char and char:FindFirstChild("HumanoidRootPart")
@@ -844,7 +844,7 @@ if hasMap then
     })
 end
 local function starterFail(player,p,root,human,t)
-    p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
+    p.edgeAwaitDeck,p.dryAwaitDeck,p.gapFlight=nil,nil,nil
     Pet.cancel(player)
     local lost=R.release(p,All,t,false)
     dock(player,p,root,human,t)
@@ -855,7 +855,7 @@ end
 -- horizontal credit. Two adjacent halves never authorize a free remote warp.
 -- Keep the existing bank-first/empty-flock contract for both directions.
 local function linkedCross(player,p,root,human,t,current)
-    if current~="starter" and current~="outer" then return false end
+    if p.gapFlight or (current~="starter" and current~="outer") then return false end
     local previous,m=p.last,p.motion
     local at=root.Position
     local to=Map.linkSide(at.X,at.Z)
@@ -1232,6 +1232,14 @@ local function update(player,p,t,frameDt)
             if Run:IsStudio() then warn("[Ducks] Jump rejected",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
             starterFail(player,p,root,human,t);return
         end
+        p.gapFlight=out and out.gapFlight==true or nil
+        if p.gapFlight then
+            -- Keep the internal body sample for the next physical sweep,
+            -- but it is not a grantable accepted movement/skill/portal pose.
+            p.motion.accepted=false
+            p.waveTraversals=nil
+            invalidateEvidence(player)
+        end
         if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
         if boundaryShield then publishEvidence(player,p,root,human);return end
     end
@@ -1245,32 +1253,38 @@ local function update(player,p,t,frameDt)
             if t-p.inAirSince>.95 then starterFail(player,p,root,human,t);return end
         else p.inAirSince=nil end
     end
-    Pet.tick(player,p,sync)
+    if not p.gapFlight then Pet.tick(player,p,sync) end
     local shield=function() return Pet.shield(player,p) end
     local _,along,side=C.locate(x,z)
     local event,value,score
     -- A player on the exact new safe deck (or valid jump directly above it)
     -- is only traversing to another district. Never run capture, bank or
     -- breaker receipts there. Older overlap remains original rescue logic.
-    if hasMap and feet>=C.WaterLine and Map.onHubSafe(x,z) then
-        publishEvidence(player,p,root,human);return
-    end
-    if feet<C.WaterLine or not C.onPath(along,side,x,z) then
-        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield,starterHits)
-        if event=="Soak" then
-            -- A fifth of full health each time. The fifth soak ends the trip like a wave would.
-            local left=human.Health-human.MaxHealth*C.SoakShare
-            if left>human.MaxHealth*.12 then
-                human.Health=left
-                value=math.floor(100*left/human.MaxHealth+.5)
-            else
-                human.Health=human.MaxHealth
-                event,value="Splash",R.release(p,All,t,false)
-            end
+    if p.gapFlight then
+        -- Genuine solid contact is still authoritative. No Leap, capture,
+        -- bank, passive action, or other grant on the widened physical arc.
+        event,value=R.waveContact(p,C,t,starterHits or {},shield)
+        if not event and feet<C.WaterLine then
+            event,value,score=R.swim(p,C,t,x,z,true,jump,previous,nil,{})
         end
+    elseif hasMap and feet>=C.WaterLine and Map.onHubSafe(x,z) then
+        publishEvidence(player,p,root,human);return
+    elseif feet<C.WaterLine or not C.onPath(along,side,x,z) then
+        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield,starterHits)
     else
         event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield,starterHits)
         if hasMap and (event==nil or event=="Found") then Pet.passiveTick(player,p,sync,nil,"starter",supportAt) end
+    end
+    if event=="Soak" then
+        -- A fifth of full health each time. The fifth soak ends the trip like a wave would.
+        local left=human.Health-human.MaxHealth*C.SoakShare
+        if left>human.MaxHealth*.12 then
+            human.Health=left
+            value=math.floor(100*left/human.MaxHealth+.5)
+        else
+            human.Health=human.MaxHealth
+            event,value="Splash",R.release(p,All,t,false)
+        end
     end
     if not event then publishEvidence(player,p,root,human);return end
     if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(player,p,root,human,t) end
@@ -1291,13 +1305,13 @@ local function update(player,p,t,frameDt)
 end
 Net.Trim.OnServerEvent:Connect(function(player,index)
     local p=roster[player]
-    if not p or not p.ready or p.dryAwaitDeck or now()<p.nextTrim then return end
+    if not p or not p.ready or p.dryAwaitDeck or p.gapFlight or now()<p.nextTrim then return end
     p.nextTrim=now()+.4
     if typeof(index)=="number" and R.setTrim(p,index) then player:SetAttribute("Trim",p.trim) end
 end)
 Net.Swap.OnServerEvent:Connect(function(player)
     local p=roster[player]
-    if not p or not p.ready or p.dryAwaitDeck or now()<p.nextSwap then return end
+    if not p or not p.ready or p.dryAwaitDeck or p.gapFlight or now()<p.nextSwap then return end
     p.nextSwap=now()+.6
     R.skip(p)
     sync(player,p)

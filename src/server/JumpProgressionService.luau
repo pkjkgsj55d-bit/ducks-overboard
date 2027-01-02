@@ -273,6 +273,7 @@ function S.step(pl,frameDt)
         return true,"OBBY_BASELINE",{contacts={},receipts={}}
     end
     local contacts,receipts={},{}
+    local gapFlight=false
     if m.supported and not s.flight then
         if m.supportKind=="deck" then
             local ent,reason=desired(s,e)
@@ -314,23 +315,31 @@ function S.step(pl,frameDt)
             return false,"MISSED_DECK_CONTACT",{contacts={},receipts={},impact=impact,prior=prior}
         end
         if f.physics then
-            -- Calibration is for physically dry motion only. Any unsupported
-            -- projection or gap along the already-budgeted path revokes it
-            -- for the remainder of this flight; original authority resumes.
+            -- A genuine calibrated launch remains an airborne flight even
+            -- when its XY projection crosses an actual gap. Such a gap is
+            -- NOT dry ground: discard the local dry-correction trace and
+            -- every progression tracker; Dock grants no movement evidence,
+            -- capture, clearance, or portal authority until fresh support.
             local a=s.last
             local dx,dz=m.x-a.x,m.z-a.z
             local n=math.max(1,math.ceil(math.sqrt(dx*dx+dz*dz)/.5))
-            if n>8 then f.physics=nil
+            if n>8 then f.physics=nil;f.dryTrace=nil
             else
                 for i=1,n do
                     local p={x=a.x+dx*i/n,z=a.z+dz*i/n}
                     if not M.onWalkable("starter",p.x,p.z) or call(binding.probeDeck,pl,p)~=true then
-                        f.physics=nil
+                        f.crossedGap=true
+                        f.dryTrace=nil
+                        f.tracker=nil
                         break
                     end
                 end
             end
+            -- Real water contact ends the dry-launch calibration. Do not
+            -- promote a water-origin or submerged body into a dry flight.
+            if m.supportKind=="water" or m.feetY<=C.WaterLine then f.physics=nil end
         end
+        gapFlight=f.crossedGap==true
         local observedVy=if f.physics then m.character:FindFirstChild("HumanoidRootPart").AssemblyLinearVelocity.Y else nil
         local ok,reason=flightSample(f,s.last,m,observedVy)
         if not ok then
@@ -426,6 +435,6 @@ function S.step(pl,frameDt)
     end
     s.last=copySample(m)
     mirror(pl,s)
-    return true,"OK",{contacts=contacts,receipts=receipts}
+    return true,"OK",{contacts=contacts,receipts=receipts,gapFlight=gapFlight}
 end
 return table.freeze(S)

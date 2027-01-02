@@ -263,7 +263,7 @@ function Pet.shield(pl,p)
 end
 local function pos(p,pl)
  -- A server downward correction is not independently accepted footing.
- if p.edgeAwaitDeck then return end
+ if p.edgeAwaitDeck or p.gapFlight then return end
  local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
  local hum=pl.Character and pl.Character:FindFirstChildOfClass("Humanoid")
  if not root or not hum or hum.Health<=0 or not p.last then return end
