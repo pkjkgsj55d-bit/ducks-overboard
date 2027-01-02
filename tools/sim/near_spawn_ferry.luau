@@ -66,7 +66,9 @@ end
 local route=T.path(C,0,M.Hub.spawn.z,F.PlazaX,F.PlazaZ,M)
 check(#route==2,"new first route straight on plaza")
 local d=math.sqrt((F.PlazaX)^2+(F.PlazaZ-M.Hub.spawn.z)^2)
-check(d<32 and d>30,"primary ferry distance only ~31 studs")
+check(d>26 and d<27,"primary foreground ferry distance only ~27 studs")
+check(F.PlazaZ>M.Hub.spawn.z and math.deg(math.atan2(math.abs(F.PlazaX),F.PlazaZ-M.Hub.spawn.z))<14,
+    "foreground gate lies within fourteen degrees of normal south-facing spawn, no camera override")
 for j=0,math.ceil(d*4) do
     local f=j/math.ceil(d*4);local x,z=F.PlazaX*f,M.Hub.spawn.z+(F.PlazaZ-M.Hub.spawn.z)*f
     for _,offset in ipairs({-2,0,2}) do support(x+offset,z,"starter");support(x,z+offset,"starter") end
@@ -79,9 +81,76 @@ for _,q in ipairs(gate:GetDescendants()) do
     if q:IsA("BasePart") then
         check(not q.CanCollide and not q.CanTouch and not q.CanQuery,"ferry art cannot alter support or authority")
         if q.Transparency<1 then check((q.Position.X)^2+(q.Position.Z-M.Hub.spawn.z)^2>12^2,"spawn envelope visually clear") end
-        if q.Position.Y<14 and q.Transparency<1 then check(q.Position.Z+q.Size.Z/2<M.Hub.spawn.z-3,"egg approach unobstructed") end
+        if q.Position.Y<14 and q.Transparency<1 then check(q.Position.Z-q.Size.Z/2>M.Hub.spawn.z+3,"egg approach unobstructed") end
     end
 end
+-- Instantiate the exact real B local garden in the same generated geometry.
+-- All full arch parts and the approach body corridor are checked against
+-- current static and dynamically posed visible parts, not just gate center.
+local gardenScript=runScript("ArrivalGarden",{player=A.p});wait(.6)
+local garden=assert(workspace:FindFirstChild("ArrivalGarden"))
+local function bounds(q)
+    local cf,size=q.CFrame,q.Size
+    local r=cf.r
+    local hx=(math.abs(r[1])*size.X+math.abs(r[2])*size.Y+math.abs(r[3])*size.Z)/2
+    local hy=(math.abs(r[4])*size.X+math.abs(r[5])*size.Y+math.abs(r[6])*size.Z)/2
+    local hz=(math.abs(r[7])*size.X+math.abs(r[8])*size.Y+math.abs(r[9])*size.Z)/2
+    return {name=q.Name,x=cf.X,y=cf.Y,z=cf.Z,hx=hx,hy=hy,hz=hz,r=r,size=size}
+end
+local function visible(root,exclude)
+    local out={}
+    for _,q in ipairs(root:GetDescendants()) do
+        if q:IsA("BasePart") and q.Transparency<1 and (not exclude or not q:IsDescendantOf(exclude)) then
+            local b=bounds(q)
+            if b.y+b.hy>6.45 and b.y-b.hy<23 and math.abs(b.x)<75 and b.z<-130 and b.z>-245 then table.insert(out,b) end
+        end
+    end
+    return out
+end
+local arch=visible(gate)
+local definition
+for _,g in ipairs(M.Gates) do if g.id==F.PlazaGateId then definition=g;break end end
+check(definition and math.abs(definition.nx-F.PlazaX/d)<.001 and math.abs(definition.nz-(F.PlazaZ-M.Hub.spawn.z)/d)<.001,
+    "actual arch faces the straight approach, no viewpoint override")
+check(#arch>=20,"actual full visible arch, feet, columns and accents")
+local static=visible(haul)
+for _,b in ipairs(visible(geometry,gate)) do table.insert(static,b) end
+local function clearArt()
+    local other=table.clone(static)
+    for _,b in ipairs(visible(garden)) do table.insert(other,b) end
+    for _,a in ipairs(arch) do
+        for _,b in ipairs(other) do
+            check(math.abs(a.x-b.x)>a.hx+b.hx+.05 or math.abs(a.y-b.y)>a.hy+b.hy+.05 or math.abs(a.z-b.z)>a.hz+b.hz+.05,
+                "full foreground arch visually intersects "..a.name.." / "..b.name)
+        end
+    end
+    for _,a in ipairs(arch) do a.gate=true;table.insert(other,a) end
+    for _,b in ipairs(other) do
+        if b.y+b.hy>7.6 and b.y-b.hy<13.2 then
+            if b.gate then
+                -- Exact oriented-box footprint projected perpendicular to the
+                -- actual approach. A rotated world AABB can falsely claim an
+                -- inner column/foot overlaps the player's straight corridor.
+                local wx,wz=definition.nz,-definition.nx
+                local r,size=b.r,b.size
+                local extent=(math.abs(wx*r[1]+wz*r[7])*size.X+math.abs(wx*r[2]+wz*r[8])*size.Y+math.abs(wx*r[3]+wz*r[9])*size.Z)/2
+                local lateral=math.abs((b.x-F.PlazaX)*wx+(b.z-F.PlazaZ)*wz)
+                if lateral>extent+1.5 then continue end
+            end
+            for j=0,math.ceil(d*4) do
+                local f=j/math.ceil(d*4)
+                local x,z=F.PlazaX*f,M.Hub.spawn.z+(F.PlazaZ-M.Hub.spawn.z)*f
+                check(math.abs(b.x-x)>b.hx+1.5 or math.abs(b.z-z)>b.hz+1.5,"actual foreground approach visually blocked by "..b.name)
+            end
+        end
+    end
+end
+for _=1,5 do clearArt();wait(.25) end
+-- The authored family animation center x28 +/-5.5 with small bodies cannot
+-- reach this arch (max x~12.3); also verify the actual LowFX settled pose.
+check(F.PlazaX+7<28-5.5-2,"family's full horizontal swing remains separate")
+A.p:SetAttribute("LowFX",true);wait(.25);clearArt()
+A.p:SetAttribute("LowFX",false);wait(.25);clearArt()
 local guide=runScript("FirstTrailClient",{player=A.p})
 local look=runScript("Lookout",{player=A.p})
 local gui=assert(A.p.PlayerGui:FindFirstChild("Lookout"))

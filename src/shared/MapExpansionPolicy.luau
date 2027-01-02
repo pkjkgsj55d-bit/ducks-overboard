@@ -187,16 +187,18 @@ M.Zones=table.freeze({outer=outer,stormglass=storm,embervault=ember,aurora=auror
 -- physical boardwalk stay optional. Only the return ferry receipt lands near
 -- the eggs; all unrelated arrival/recovery points stay unchanged.
 M.Ferry=table.freeze({
-    PlazaGateId="main1_ferry_plaza",PlazaX=24,PlazaZ=-212,
+    PlazaGateId="main1_ferry_plaza",PlazaX=6,PlazaZ=-166,
     SouthGateId="main1_ferry",SouthX=-5,SouthZ=101,
     ReturnGateId="outer_ferry_back",ReturnX=-22,ReturnZ=outer.z,
     PlazaArrival=table.freeze({x=10,z=-192}),
 })
+local ferryDX,ferryDZ=M.Ferry.PlazaX-M.Hub.spawn.x,M.Ferry.PlazaZ-M.Hub.spawn.z
+local ferryDistance=math.sqrt(ferryDX^2+ferryDZ^2)
 M.Gates=table.freeze({
     table.freeze({id="main2_gate",from="starter",to="stormglass",x=-110,z=-192,nx=1,nz=0,
         width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
-    table.freeze({id=M.Ferry.PlazaGateId,from="starter",to="outer",x=M.Ferry.PlazaX,z=M.Ferry.PlazaZ,nx=0,nz=1,
-        width=12,height=12,requiresEarnedUnlock=false,title="FREE FERRY TO OUTER"}),
+    table.freeze({id=M.Ferry.PlazaGateId,from="starter",to="outer",x=M.Ferry.PlazaX,z=M.Ferry.PlazaZ,nx=ferryDX/ferryDistance,nz=ferryDZ/ferryDistance,
+        width=12,height=14,requiresEarnedUnlock=false,title="FREE FERRY TO OUTER"}),
     table.freeze({id=M.Ferry.SouthGateId,from="starter",to="outer",x=M.Ferry.SouthX,z=M.Ferry.SouthZ,nx=0,nz=1,
         width=12,height=12,requiresEarnedUnlock=false,title="SOUTH FERRY / OPTIONAL"}),
     table.freeze({id=M.Ferry.ReturnGateId,from="outer",to="starter",x=M.Ferry.ReturnX,z=M.Ferry.ReturnZ,nx=-1,nz=0,

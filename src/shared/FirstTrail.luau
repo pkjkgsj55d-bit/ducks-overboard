@@ -85,6 +85,9 @@ function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{numb
             return (a-p.x)^2+(b-p.z)^2<=p.r*p.r
         end
         local spawnFrom,spawnTo=disk(hub.spawn,x,z),disk(hub.spawn,tx,tz)
+        -- Both endpoints are on the actual convex spawn pad. Its southern
+        -- Vista overlap must not introduce a detour to the visible ferry.
+        if spawnFrom and spawnTo then return {{x,z},{tx,tz}} end
         local wingFrom=disk(hub.eggs,x,z) or disk(hub.portals,x,z)
         local wingTo=disk(hub.eggs,tx,tz) or disk(hub.portals,tx,tz)
         if (spawnFrom and wingTo) or (wingFrom and spawnTo) then

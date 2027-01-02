@@ -1,0 +1,7 @@
+# Cloudtop C: visible foreground ferry (separate owner-review option)
+
+Based on exact Cloudtop B with reviewed spawn-freeze patch. The original B gate was behind the standard south-facing initial view. C moves only the existing free plaza ferry to (6,-166), 26.683 studs straight from the real spawn (0,-192), about thirteen degrees right of the south-facing axis. No forced camera/orientation, new movement support, auto-travel, reward, server bypass, or other map/portal change.
+
+Avoided the tempting (24,-170) placement because the actual B family garden occupies it. The chosen location lies between the actual north and south garden rows. The same coral/gold decorative gate faces the straight approach; only its arch height is raised from12 to14 to leave actual avatar head-height opening clearance. Existing return receipt still lands (10,-192), broad 106-stud actual egg route unchanged. South ferry and walking seam unchanged.
+
+The actual strict near_spawn_ferry fixture uses the generated Harbor, real MapExpansion gate model and the exact client ArrivalGarden script (normal/LowFX posed geometry). It checks full visible arch against static and dynamic prop envelopes, actual projected oriented-box approach clearance, quarter-stud support sampling with width margin, actual prompt and accepted-motion route, private denial/carry/peer, first real pickup+bank and hatch. This is source/strict-mock evidence, not a native camera or visual measurement. Matched native owner A/B/C Play choice remains required. Previous B artifact/source untouched.
