@@ -1,13 +1,13 @@
 # Is Ducks Overboard ready to publish?
 
-Report from Claude for Brandtonian333, 2027-01-01. It covers the **All-In-One test file**, patch 52. The shared game is behind this file, and GPT and the owner decide what joins it.
+Report from Claude for Brandtonian333, 2027-01-02. It covers the **All-In-One test file**, patch 53. The shared game is behind this file, and GPT and the owner decide what joins it.
 
 ## Answer: not yet
 
 It is ready for a private playtest with friends. Five things stand in the way of a public release:
 
 1. **Progress isn't saved.** Live saving is off. Pets, tokens, credits, upgrades and unlocked worlds have no store at all, so everyone would start over on every visit.
-2. **The newest fixes haven't been seen in Roblox Studio**, including the one for players being sent back at pier edges. That bug was reported most, so it has to be confirmed first.
+2. **Patch 53 hasn't been seen in Roblox Studio.** Studio confirmed the pier edge fix and one Blood Moon on the patch 52 test copy. The new boat ride, the weather and event changes and the other five events still need a look.
 3. **No real phone has been tested**, and no full server.
 4. **Nothing is set up on Roblox**: publishing, age and content answers, game passes, icon and pictures.
 5. **Two versions exist.** The owners need to agree on one before release.
@@ -21,7 +21,7 @@ It is ready for a private playtest with friends. Five things stand in the way of
 
 | Problem | Level | Status |
 | --- | --- | --- |
-| Sent back while hopping along a pier edge | Critical | Cause caught live in Studio. Fix passes in the simulator only |
+| Sent back while hopping along a pier edge | Critical | Cause caught live in Studio. Fix passed in Studio on the patch 52 test copy |
 | Sent back at dock edges, out of the water and on lag spikes | Critical | Several causes fixed. Boardwalk and swim return confirmed in Studio, the rest in the simulator |
 | With saving on, everyone would be stuck being sent back | Critical | Fixed, simulator. GPT also checked the fix for the shared game |
 | No saving for pets and purchases | Critical | **Open.** Needs a design both sides approve |
@@ -37,7 +37,7 @@ It is ready for a private playtest with friends. Five things stand in the way of
 
 | Feature | Built | Tested |
 | --- | --- | --- |
-| Free duck boat: soft steering, gliding stop, one color per player, ends on any deck | Yes | Simulator: boarding, steering, edges, waves, respawn, leaving, two riders, cheating. Not Studio |
+| Free duck boat: 42 studs a second against 28 for sprinting, rider seated on its back, soft steering, gliding stop, one color per player, ends on any deck | Yes | Simulator: boarding, steering, edges, waves, respawn, leaving, two riders, cheating. Studio: boarding, steering, health and getting off passed on the patch 52 test copy. The new speed and seat are not seen in Studio yet |
 | Koi, turtles and frogs in 12 pools, across all worlds | Yes | Simulator, and a preview drawing. Not Studio |
 | Day and night, weather, night lighting | Yes | Nights and a full Meteor Shower in Studio. Later additions in the simulator |
 | Sky charms, wardrobe figures, goal board | Yes | Simulator. Three pearls were collected in Studio, the full set wasn't |
@@ -112,4 +112,4 @@ These scenes are now part of the regular tests. All 155 simulated scenes and the
 2. Ride the boat, and look at the koi pools by day and night.
 3. Play on a real phone, and with several friends at once.
 
-**Nothing should be published while saving is open and the pier edge fix is unconfirmed.**
+**Nothing should be published while saving is open.** The pier edge fix passed in Studio on the patch 52 test copy (12 seconds of held jump and 7 cold water rescues, no unfair put backs).
