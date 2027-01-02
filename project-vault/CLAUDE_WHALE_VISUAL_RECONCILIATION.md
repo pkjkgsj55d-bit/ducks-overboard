@@ -1,0 +1,7 @@
+# Claude whale reconciliation - practice visual only
+
+Base 3c967e2d4fdef9bad9163dab84e65ee79f8c8111. Original Claude PR38 b45102d9e1b7a8409e4d1c4e03fb72fcc2f9bfaf, patch project-vault/patches/on-e090dc2/15-whale.patch, new blob f68c302. Preserve actual mother and calf, original geometry, little sailor duck, tail stroke, spout, splash spray, wake, full leap and synchronized pass. No interaction, Tap module, splash audio, chatter, reward, boat, movement or remote added.
+
+Current map safe pass: starter x[-145,145], z=-292, alternating direction; Outer x=315 north-to-south z635..1060, alternating x=-315 south-to-north. Same 75-second clock and 56-second pass, no reposition authority. Local 85 reusable parts, anchored and collision/query/touch/shadow off. Hidden folder is unparented with no animation writes if excluded by zone, time, range, LowFX, death, actual loading UI or obby; destruction disconnects and destroys. No external assets.
+
+Strict real-source mock py -3 tools/sim/run.py claude_whale_visual (after build) samples both complete periods in each supported zone, 915 observed poses, 85 part peak and actual spout/leap apex 36. Tests all sampled part projected bounds against generated playable support, map policy, procedural terrain height, and independently reconciled pool clearance, plus lifecycle and teardown. Full checker and Rojo build passed. These tests cannot establish native camera framing, water, visuals or FPS; compare on Studio private test build before promotion. No production, save, paid or artifact release.
