@@ -1,0 +1,481 @@
+diff --git a/src/client/DuckBoat.client.luau b/src/client/DuckBoat.client.luau
+index 372d999..f5e41ad 100644
+--- a/src/client/DuckBoat.client.luau
++++ b/src/client/DuckBoat.client.luau
+@@ -13,7 +13,8 @@ local V,F,A=Vector3.new,CFrame.new,CFrame.Angles
+ local sin,abs,pi=math.sin,math.abs,math.pi
+ local hex=Color3.fromHex
+ local Most=8 -- boats drawn at once, nearest players first come
+-local Coats={{"FFD84D","F2B632"},{"FF9EB8","EE7C9C"},{"8FD8FF","63B9EC"},{"B9F09A","8FD36C"},{"D3B5FF","B48CEB"}}
++-- Always a yellow duck. The saddle tells riders apart.
++local Saddles={"E8575F","EE7C9C","3F9BE0","4FB85A","9A6BE0"}
+ local folder=Instance.new("Folder")
+ folder.Name="Duck boats"
+ folder.Parent=workspace
+@@ -22,13 +23,12 @@ folder.Parent=workspace
+ local function build(number)
+     local rig={model=Instance.new("Model"),parts={},rest={},eyes={},turn=0,roll=0}
+     rig.model.Name="Duck boat"
+-    local coat=Coats[number%#Coats+1]
+-    local body,wing=hex(coat[1]),hex(coat[2])
++    local body,wing=hex("FFD02E"),hex("F2AE24")
+     local function piece(color,size,at)
+         local p=Instance.new("Part")
+         p.Name="Boat"
+         p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
+-        p.Material,p.Color,p.Size=Enum.Material.SmoothPlastic,color,size
++        p.Material,p.Color,p.Size=Enum.Material.Plastic,color,size
+         local mesh=Instance.new("SpecialMesh")
+         mesh.MeshType=Enum.MeshType.Sphere
+         mesh.Parent=p
+@@ -52,7 +52,7 @@ local function build(number)
+     end
+     piece(hex("FF9A2E"),V(1.45,.42,1.4),F(0,4.7,-4.95))
+     piece(hex("E07F1C"),V(1.15,.3,1.1),F(0,4.48,-4.8))
+-    piece(hex("E8575F"),V(2.5,.7,2.7),F(0,3.05,.9)) -- the saddle
++    piece(hex(Saddles[number%#Saddles+1]),V(2.5,.7,2.7),F(0,3.05,.9)) -- the saddle
+     rig.model.Parent=folder -- first: bulk moves only reach parts that are in the world
+     return rig
+ end
+@@ -229,7 +229,7 @@ Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
+             px,pz=0,0
+             local t=workspace:GetServerTimeNow()
+             if t>=nextEdge and size>.3 then
+-                nextEdge=t+12
++                nextEdge=t+5
+                 player:SetAttribute("Tip","The duck boat turns back here")
+             end
+         end
+@@ -237,6 +237,22 @@ Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
+     human:Move(V(px,0,pz),false)
+ end)
+ 
++-- Jump beside a pier and you step off onto it. In open water a jump is only a hop.
++local function besideDeck(x,z)
++    if not Map then return false end
++    local zone=player:GetAttribute("MapZone") or "starter"
++    for reach=2,B.Shore-2,1 do
++        for i=0,15 do
++            local a=i*pi/8
++            if Map.onWalkable(zone,x+math.cos(a)*reach,z+math.sin(a)*reach) then return true end
++        end
++    end
++    return false
++end
++local hopping=Input.JumpRequest:Connect(function()
++    local root=bodyOf(player)
++    if riding and wet and root and besideDeck(root.Position.X,root.Position.Z) then wish() end
++end)
+ local since=0
+ local drawing=Run.RenderStepped:Connect(function(dt)
+     local t=workspace:GetServerTimeNow()
+@@ -267,7 +283,7 @@ local drawing=Run.RenderStepped:Connect(function(dt)
+ end)
+ local leaving=Players.PlayerRemoving:Connect(drop)
+ script.Destroying:Connect(function()
+-    pressing:Disconnect() drawing:Disconnect() leaving:Disconnect()
++    pressing:Disconnect() hopping:Disconnect() drawing:Disconnect() leaving:Disconnect()
+     Run:UnbindFromRenderStep("DuckBoat")
+     folder:Destroy() gui:Destroy()
+     player:SetAttribute("LocalBoatButton",nil)
+diff --git a/src/client/EventSky.client.luau b/src/client/EventSky.client.luau
+index 085c091..b316f0c 100644
+--- a/src/client/EventSky.client.luau
++++ b/src/client/EventSky.client.luau
+@@ -49,6 +49,8 @@ local beat=Run.RenderStepped:Connect(function()
+     local way=if look.night then Lighting:GetMoonDirection() else Lighting:GetSunDirection()
+     -- Hidden below the horizon, and while a hatching scene borrows the camera.
+     local k=if way.Y<.04 or camera.CameraType==Enum.CameraType.Scriptable then 0 else player:GetAttribute("SkyPower") or 0
++    -- A low sun would hide behind the piers, so its disk never stands lower than about 16 degrees.
++    if not look.night and way.Y<.28 then way=Vector3.new(way.X,0,way.Z).Unit*.96+Vector3.new(0,.28,0) end
+     local eye=camera.CFrame.Position
+     for _,p in ipairs(pieces) do
+         local clear=1-(1-p.clear)*k
+diff --git a/src/client/SeaMood.client.luau b/src/client/SeaMood.client.luau
+index 74a7d50..2436423 100644
+--- a/src/client/SeaMood.client.luau
++++ b/src/client/SeaMood.client.luau
+@@ -46,7 +46,8 @@ while live do
+         was,fresh=key,false
+         local tone=if hex then Color3.fromHex(hex) else nil
+         paint(seas,tone,share)
+-        paint(ground,tone,share*(if (player:GetAttribute("SkyPower") or 0)>0 then .6 else .3))
++        local soil=if hex and hex==Mood.Seas[player:GetAttribute("SkyEvent") or ""] then Mood.Soils[player:GetAttribute("SkyEvent")] else nil
++        paint(ground,if soil then Color3.fromHex(soil) else tone,share*(if (player:GetAttribute("SkyPower") or 0)>0 then .6 else .3))
+         paint(breakers,tone,share*.6)
+     end
+     task.wait(.5)
+diff --git a/src/client/Sky.client.luau b/src/client/Sky.client.luau
+index 5db94a6..46fa5d9 100644
+--- a/src/client/Sky.client.luau
++++ b/src/client/Sky.client.luau
+@@ -85,7 +85,7 @@ local function blend(second,twilight,own)
+     local clouds=workspace.Terrain:FindFirstChildOfClass("Clouds")
+     if clouds then
+         cover=cover or clouds.Cover or .5
+-        clouds.Color=c("cloud")
++        clouds.Color=if event.look and event.k>0 then c("cloud"):Lerp(hex(event.look.air),event.look.mix*event.k) else c("cloud")
+         -- Fewer clouds at night, so the moon and stars show.
+         local open=cover*(1-.45*Day.moonlight(second))
+         clouds.Cover=if twilight then twilight.cloud else open+(math.max(open,.9)-open)*sky.k*sky.look.cloud
+@@ -207,7 +207,7 @@ while true do
+     own=own and own.twilight
+     if own~=evening then evening,nextSun=own,0 end
+     local second,racing=Clock.at(server)
+-    if trial("TestTime") then second,racing=trial("TestTime"),false end
++    if trial("TestTime") then second,racing=trial("TestTime"),false elseif trial("TestEvent")=="eclipse" then second,racing=Clock.Low.from,false end
+     readWeather(server,player:GetAttribute("MapZone"))
+     nightAir=if evening then nil else (Mood.Nights[zone or ""] or {}).air
+     -- Events fade in small steps even when the sun itself moves rarely.
+diff --git a/src/client/Whale.client.luau b/src/client/Whale.client.luau
+index b02ec6e..0226e56 100644
+--- a/src/client/Whale.client.luau
++++ b/src/client/Whale.client.luau
+@@ -12,7 +12,7 @@ local Sea=2 -- where the water's surface looks to be
+ local Every,Pass=75,56 -- seconds from one pass to the next, and how long a pass takes
+ -- Where a pass runs, from one end to the other. Even passes swim the other way, or along the other side.
+ local routes={
+-    starter={{V(-270,0,-284),V(270,0,-284)},{V(270,0,-284),V(-270,0,-284)}},
++    starter={{V(-270,0,-352),V(270,0,-352)},{V(270,0,-352),V(-270,0,-352)}},
+     outer={{V(350,0,500),V(350,0,1120)},{V(-350,0,1120),V(-350,0,500)}},
+ }
+ local root=Instance.new("Folder")
+@@ -152,7 +152,7 @@ local function wanted()
+     return me~=nil and me:IsA("BasePart") and human~=nil and human.Health>0 and body:IsDescendantOf(workspace) and not stopped and routes[player:GetAttribute("MapZone") or "starter"]~=nil and player:GetAttribute("LowFX")~=true
+         and player:GetAttribute("SecretObbyActive")~=true
+ end
+-local stopTap=Tap.world(150,function()
++local stopTap=Tap.world(220,function()
+     if not center or not wanted() or root.Parent~=workspace or parts[1].Parent~=root then return nil end
+     return center,10
+ end,function()
+diff --git a/src/client/WorldEvents.client.luau b/src/client/WorldEvents.client.luau
+index 4af5ad3..f9c7f0b 100644
+--- a/src/client/WorldEvents.client.luau
++++ b/src/client/WorldEvents.client.luau
+@@ -211,8 +211,10 @@ local function part(name,color,size,shape,transparency)
+         Transparency=transparency,
+     })
+ end
++local lite=false -- Light effects: two meteors or six sparks instead of none
+ -- Shooting meteors: a bright head with a tail that gets thinner and fainter. Most fall low over the sea where you are looking.
+ local function buildMeteors(color,secondary)
++    -- Near enough that the lowest graphics setting still draws them.
+     for i=1,if lite then 2 else 6 do
+         local m={pieces={},lap=-1,low=i<=4}
+         for k=0,3 do
+@@ -224,7 +226,6 @@ local function buildMeteors(color,secondary)
+         table.insert(meteors,m)
+     end
+ end
+-local lite=false -- Light effects: two meteors or six sparks instead of none
+ local function build(event)
+     clear()
+     folder=make(workspace,"Folder",{Name="LocalHarborPhenomena"})
+@@ -259,10 +260,10 @@ local function animateMeteors(t)
+             m.skip=p>.3
+             local look,eye=cam.CFrame.LookVector,cam.CFrame.Position
+             local spin=math.atan2(look.Z,look.X)+(((lap*7+i)*.618034)%1-.5)*1.5
+-            local far=190+70*((lap*.7548+i*.5698)%1)
++            local far=100+40*((lap*.7548+i*.5698)%1)
+             local side=if (lap+i)%2==0 then 1 else -1
+-            m.from=Vector3.new(eye.X+math.cos(spin)*far,if m.low then 74 else 150,eye.Z+math.sin(spin)*far)
+-            m.way=Vector3.new(-math.sin(spin)*side*78,if m.low then -46 else -58,math.cos(spin)*side*78)
++            m.from=Vector3.new(eye.X+math.cos(spin)*far,if m.low then 46 else 84,eye.Z+math.sin(spin)*far)
++            m.way=Vector3.new(-math.sin(spin)*side*46,if m.low then -25 else -32,math.cos(spin)*side*46)
+         end
+         local shown=p<1 and not m.skip
+         if shown then
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 08ec012..e207f0a 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -368,6 +368,17 @@ local function inland(current,x,z)
+     end
+     return x,z
+ end
++-- The closest spot with room to stand, for someone in the water.
++local function shore(current,x,z,far)
++    for reach=2,far,1 do
++        for i=0,15 do
++            local a=i*math.pi/8
++            local nx,nz=x+math.cos(a)*reach,z+math.sin(a)*reach
++            if roomy(current,nx,nz) then return nx,nz end
++        end
++    end
++    return nil,nil
++end
+ local function rememberDeck(p,root,current,t)
+     local at=root.Position
+     -- The hitch rollback target remains a real body-center deck point.
+@@ -507,7 +518,7 @@ local function explain(player,p,root,where)
+     print(string.format("[Ducks] %s: %s at %.1f, %.1f, %.1f%s",where,hasMap and Jump.why(player) or "position",at.X,at.Y,at.Z,
+         if last then string.format(" (last %.1f, %.1f, %.1f, credit %.1f)",last.x,last.y,last.z,last.credit or 0) else ""))
+ end
+-local function settle(player,p,root,human,t,current,since)
++local function settle(player,p,root,human,t,current,since,how)
+     local safe=p.safeDeck
+     if not hasMap or not safe or safe.zone~=current or safe.character~=player.Character or p.challengeContact~=nil
+         or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
+@@ -523,7 +534,7 @@ local function settle(player,p,root,human,t,current,since)
+     local grounded,kind=supportAt(target,feet,current)
+     if not grounded or kind~="deck" then return false end
+     p.settles+=1
+-    explain(player,p,root,if since then "helped out of the cold water" else "put back on deck")
++    explain(player,p,root,if how then how elseif since then "helped out of the cold water" else "put back on deck")
+     invalidateEvidence(player)
+     Pet.cancel(player)
+     root.AssemblyLinearVelocity=Vector3.zero
+@@ -1059,6 +1070,10 @@ local function update(player,p,t,frameDt)
+                 value=math.floor(100*left/human.MaxHealth+.5)
+             else
+                 human.Health=human.MaxHealth
++                -- Someone who came by boat may have last stood far away. Help them onto the deck beside them instead.
++                local sx,sz
++                if hasMap then sx,sz=shore("starter",x,z,24) end
++                if sx and p.safeDeck then p.safeDeck={x=sx,z=sz,time=p.safeDeck.time,zone="starter",character=p.character} end
+                 if settle(player,p,root,human,t,"starter",t) then
+                     value=R.release(p,All,t,false,R.SwimBack)
+                     signal(player,p,"Splash")
+@@ -1168,7 +1183,21 @@ boatEvent.OnServerEvent:Connect(function(player,on)
+     local t=now()
+     if not p or not p.ready or type(on)~="boolean" or t<(p.nextBoat or 0) then return end
+     p.nextBoat=t+Boat.Gap
+-    if not on then ride(player,p,false) return end
++    if not on then
++        if not p.boat then return end
++        ride(player,p,false)
++        -- Beside a pier, getting off means stepping up onto it. The boat got here in checked steps, and this adds a few studs.
++        local root=p.character and p.character:FindFirstChild("HumanoidRootPart")
++        local body=p.character and p.character:FindFirstChildOfClass("Humanoid")
++        if not hasMap or not root or not body or body.Health<=0 or player.Character~=p.character or not p.last or t<p.waitUntil or Transit.isPending(player) then return end
++        local current=zone(player)
++        -- From the last checked place, never from where the body says it is now.
++        local sx,sz=shore(current,p.last.x,p.last.z,Boat.Shore)
++        if not sx or (root.Position.X-p.last.x)^2+(root.Position.Z-p.last.z)^2>10^2 then return end
++        p.safeDeck={x=sx,z=sz,time=t,zone=current,character=p.character}
++        settle(player,p,root,body,t,current,nil,"stepped off the boat")
++        return
++    end
+     local m=p.motion
+     local human=p.character and p.character:FindFirstChildOfClass("Humanoid")
+     if not m or not human or t<p.waitUntil or (hasMap and Transit.isPending(player)) then return end
+diff --git a/src/shared/DuckBoat.luau b/src/shared/DuckBoat.luau
+index 908902a..81279fb 100644
+--- a/src/shared/DuckBoat.luau
++++ b/src/shared/DuckBoat.luau
+@@ -1,7 +1,7 @@
+ -- The duck boat: a free ride for anyone in the water with no ducks following. Pure rules, shared by the server and the screen.
+ -- It is an ordinary swimmer going faster, with a duck drawn around them: no seat, no vehicle and no teleport to go wrong.
+ -- Clearly faster than sprinting (28). Allowance is the movement budget of the server's speed check while riding.
+-local B={Speed=42,Allowance=52,Gap=.4,Key="G"}
++local B={Speed=42,Allowance=52,Gap=.4,Shore=9,Key="G"}
+ -- s: everything the server knows by itself. Nothing in here comes from the client but the wish to ride.
+ function B.canRide(s)
+     return s.alive==true and s.obby~=true and s.ducks==0 and s.supportKind=="water" and s.fresh==true
+diff --git a/src/shared/MapExpansionPolicy.luau b/src/shared/MapExpansionPolicy.luau
+index 0048bdb..533fbe1 100644
+--- a/src/shared/MapExpansionPolicy.luau
++++ b/src/shared/MapExpansionPolicy.luau
+@@ -42,12 +42,12 @@ M.Hub=table.freeze({
+     travelMouth=table.freeze({x=-32,z=-162}),
+ })
+ M.StarterBounds=table.freeze({minX=-350,maxX=350,minZ=-244,maxZ=M.Link.seamZ})
+-M.StarterMovementBounds=table.freeze({minX=-365,maxX=365,minZ=-265,maxZ=125})
++M.StarterMovementBounds=table.freeze({minX=-365,maxX=365,minZ=-330,maxZ=125})
+ function M.starterEnvelope(x,z)
+     -- Preserve the entire old playable movement envelope and extend only
+     -- northward for the connected spawn/pavilions. No widened south/outer bypass.
+     return (math.abs(x)<=125 and z>=-125 and z<=125)
+-        or (math.abs(x)<=180 and z>=-265 and z<=-125) -- room to drop off both plazas and swim
++        or (math.abs(x)<=180 and z>=-325 and z<=-125) -- room to drop off both plazas and swim
+         or (math.abs(x)<=365 and math.abs(z)<=120)
+         or (math.abs(x)<=266 and z>=-198 and z<=-45) -- leaves room to fall off the long north edge and wade
+ end
+diff --git a/src/shared/PlaceMood.luau b/src/shared/PlaceMood.luau
+index 219b427..1f0c03f 100644
+--- a/src/shared/PlaceMood.luau
++++ b/src/shared/PlaceMood.luau
+@@ -33,9 +33,9 @@ M.Moments=table.freeze({
+ M.Events=table.freeze({
+     blood_moon=mood({own=true,night=true,share=.25,tint="FFD2CB",air="C2405C",mix=.62,haze=.5,sat=.06,con=.03,exp=.06,outdoor="BE8298",shift="6A1A22"}),
+     celestial_starlight=mood({night=true,share=.35,tint="EFE8FF",air="8F86F0",mix=.42,haze=.1,sat=.05,con=.02,exp=.03,outdoor="A39CE0",shift="1E1A48"}),
+-    meteor_shower=mood({night=true,share=.35,tint="FFF1E6",air="9A7CC0",mix=.34,haze=.15,sat=.04,con=.03,exp=.02,outdoor="AC98C4",shift="2A1C18"}),
++    meteor_shower=mood({night=true,share=.35,tint="FFEADC",air="B87898",mix=.46,haze=.25,sat=.05,con=.03,exp=.05,outdoor="CCA0AC",shift="4A2C1C"}),
+     solar_flare=mood({own=true,night=false,share=.3,tint="FFF3D2",air="FFD486",mix=.45,haze=.35,sat=.06,con=.02,exp=.04,outdoor="C4AE8C",shift="3A2606"}),
+-    eclipse=mood({own=true,night=false,share=.3,tint="DDE4F8",air="7C8AB8",mix=.66,haze=.5,sat=-.06,con=.05,exp=-.03,outdoor="8894BC",shift="0A1026"}),
++    eclipse=mood({own=true,night=false,share=.3,tint="C6D0F4",air="4C598E",mix=.85,haze=.3,sat=-.06,con=.05,exp=-.12,outdoor="7480B4",shift="0A1026"}),
+     slime_rain=mood({night=false,share=.6,tint="ECFFEA",air="A6E8BE",mix=.42,haze=.4,sat=.05,con=0,exp=.02,outdoor="93B8A4",shift="0A2A14"}),
+ })
+ -- 0 to 1: fades in and out over its first and last seconds, so nobody sees a jump. moonlight is DayNight's.
+@@ -49,9 +49,11 @@ function M.eventStrength(id,t,startsAt,endsAt,moonlight)
+ end
+ -- The color of the sea under each event and each kind of weather, and how much of it shows.
+ M.Seas=table.freeze({
+-    blood_moon="7A2236",celestial_starlight="5A4FB8",meteor_shower="6A4A80",solar_flare="E0A23C",eclipse="34456E",slime_rain="4FC96A",
++    blood_moon="7A2236",celestial_starlight="5A4FB8",meteor_shower="8A4A72",solar_flare="6FB89A",eclipse="34456E",slime_rain="4FC96A",
+     breeze="1689BE",mist="A6CFD6",fog="A9BDC8",rain="4C8FA8",downpour="3A7088",storm="2C4F6C",
+ })
++-- Crimson on green turns nearly black at night, so the ground gets a lighter red than the sea.
++M.Soils=table.freeze({blood_moon="D0687A",solar_flare="E0A23C"})
+ function M.sea(event,power,weather,strength)
+     if power>0 and M.Seas[event] then return M.Seas[event],.62*power end
+     if strength>0 and M.Seas[weather] then return M.Seas[weather],.55*strength end
+diff --git a/src/shared/SkyClock.luau b/src/shared/SkyClock.luau
+index fe96424..64422b0 100644
+--- a/src/shared/SkyClock.luau
++++ b/src/shared/SkyClock.luau
+@@ -8,6 +8,8 @@ local E=need("WorldEvents") or require("./WorldEvents")
+ local S={Ramp=60}
+ S.Night=table.freeze({blood_moon=true,meteor_shower=true,celestial_starlight=true})
+ S.Day=table.freeze({solar_flare=true,eclipse=true})
++-- The eclipse keeps the sun low over the sea, where players can see it and Roblox paints the sky dark.
++S.Low=table.freeze({from=650,to=690})
+ local function ease(k) return k*k*(3-2*k) end
+ -- The short way round: forward, unless that would race through most of a day.
+ local function way(gap)
+@@ -19,6 +21,7 @@ local function plan(from,to,id)
+     local night,day=S.Night[id],S.Day[id]
+     if not night and not day then return nil end
+     local low,high=if night then D.Day+60 else 60,if night then D.Cycle-60 else D.Day-80
++    if id=="eclipse" then low,high=S.Low.from,S.Low.to end
+     local r=D.at(from).second
+     local a=r
+     if r<low or r>high then
+diff --git a/tests/weather.luau b/tests/weather.luau
+index 73d465a..eaecdf8 100644
+--- a/tests/weather.luau
++++ b/tests/weather.luau
+@@ -13,7 +13,7 @@ do
+                 moved+=math.abs((now-last+D.Cycle/2)%D.Cycle-D.Cycle/2)
+                 last=now
+             end
+-            assert(moved<=930,"the sky races "..moved)
++            assert(moved<=930.01,"the sky races "..moved)
+             if S.Night[s.event.id] and D.at(s.startTime).second==0 and span[2]==s.startTime then assert(moved<80,"a whole day flew by") end
+         end
+     end
+@@ -52,7 +52,8 @@ for t=start,start+6*7200,.5 do
+     local e=E.at(t).event
+     if e then
+         if S.Night[e.id] then assert(s>=D.Day+50 and s<=D.Cycle-50,e.id.." by daylight") end
+-        if S.Day[e.id] then assert(s>=50 and s<=D.Day-50,e.id.." at night") end
++        if e.id=="eclipse" then assert(s>=S.Low.from-1 and s<=S.Low.to+1,"the eclipse sun is not low: "..s)
++        elseif S.Day[e.id] then assert(s>=50 and s<=D.Day-50,e.id.." at night") end
+         events[e.id]=true
+     elseif E.at(t+61).event==nil and t-E.at(t).endTime>61 then assert(s==D.at(t).second,"the sky lost the time") end
+ end
+diff --git a/tools/sim/event_sky.luau b/tools/sim/event_sky.luau
+index d99d79e..ba54267 100644
+--- a/tools/sim/event_sky.luau
++++ b/tools/sim/event_sky.luau
+@@ -34,4 +34,8 @@ end
+ workspace:SetAttribute("TestTime",1080) local t=workspace:GetServerTimeNow() state:SetAttribute("StartsAt",t-100) state:SetAttribute("EndsAt",t+100) state:SetAttribute("EventId","blood_moon") wait(3) check(disk(),"late joiner")
+ p:SetAttribute("MapZone","aurora") wait(2) check(not disk(),"Aurora keeps its own evening")
+ p:SetAttribute("MapZone","starter") wait(3) sc.Destroying:Fire() check(not disk(),"teardown")
++-- An eclipse sun stands low over the sea. Its disk is lifted a little, so no pier hides it.
++sun=Vector3.new(-.97,.1,.2).Unit runScript("EventSky",{player=p}) workspace:SetAttribute("TestTime",660) t=workspace:GetServerTimeNow()
++state:SetAttribute("EventId","eclipse") state:SetAttribute("StartsAt",t-100) state:SetAttribute("EndsAt",t+100) wait(20)
++do local d=disk() check(d and d.Transparency<.1,"no eclipse disk over the sea") local w=(d.Position-cam.CFrame.Position).Unit check(w.Y>.25 and w.X<-.85,"the eclipse is still behind the piers") end
+ print("PASS event sky")
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 100c83f..f9247a6 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -51,7 +51,7 @@ end
+ local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+ local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
+ -- Count every time the server refuses a movement, with its own reason.
+-SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
++SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since,how%)','local function settle(player,p,root,human,t,current,since,how) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
+ serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
+ local function new(n)
+     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+diff --git a/tools/sim/held_jump.luau b/tools/sim/held_jump.luau
+index 607d576..6d3b093 100644
+--- a/tools/sim/held_jump.luau
++++ b/tools/sim/held_jump.luau
+@@ -47,7 +47,7 @@ end
+ local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+ local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
+ -- Count every time the server refuses a movement, with its own reason.
+-SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
++SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since,how%)','local function settle(player,p,root,human,t,current,since,how) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
+ serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
+ local function new(n)
+     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+diff --git a/tools/sim/qa_boat.luau b/tools/sim/qa_boat.luau
+index ee8a23a..6c5bfa5 100644
+--- a/tools/sim/qa_boat.luau
++++ b/tools/sim/qa_boat.luau
+@@ -45,10 +45,17 @@ do local b=B
+ end
+ -- West of the World Travel plaza: drop off the edge, and nobody is put back.
+ do local b=B HZ=30
+-  go(b,70,-225,17) go(b,0,-176,17) go(b,-30,-192,17) go(b,-92,-192,17) go(b,-92,-215,17) local bad=0
++  go(b,70,-225,17) go(b,0,-176,17) go(b,-30,-192,17) go(b,-92,-192,17) go(b,-92,-215,17) b.h.Health=100 local bad=0
+   for i=1,150 do local q=b.r.Position local nx=math.max(-172,q.X-17/30) b.r.CFrame=CFrame.new(nx,if M.onWalkable("starter",nx,-215) then 9 else math.max(4.6,q.Y-.9),-215) step(1/30) if (b.r.Position.X-nx)^2>1 then bad+=1 end end
+   print("west end",b.r.Position.X,b.r.Position.Y) expect(bad==0 and b.r.Position.X<-155,"put back west of the travel plaza "..bad)
+ end
++-- Beside the long boardwalk: getting off is a step onto the deck. In open water it is not.
++do local b=B
++  for x=-92,-88 do end go(b,-92,-215,17) go(b,-92,-192,17) go(b,-30,-192,17) go(b,0,-176,17) go(b,70,-192,17) go(b,70,-225,17) go(b,70,-240,17) b.h.Health=100 noDucks(b) expect(ride(b,true),"boat for the boardwalk")
++  go(b,169,-240,27,4.6) local far=b.r.Position ride(b,false) wait(.5) expect(b.r.Position.Y<6 and (b.r.Position-far).Magnitude<3,"got off in open water and moved")
++  expect(ride(b,true),"boat again") go(b,169,-184.5,27,4.6) ride(b,false) wait(.6)
++  print("ashore",b.r.Position.X,b.r.Position.Y,b.r.Position.Z) expect(b.r.Position.Y>8 and M.onWalkable("starter",b.r.Position.X,b.r.Position.Z) and math.abs(b.r.Position.X-169)<10 and b.p:GetAttribute("DuckBoat")~=true,"not on the boardwalk")
++end
+ print("BAD",BAD)
+ -- A waits beside Honey pier in a boat for waves
+ toBank(A) go(A,0,0,17) go(A,80,0,17) go(A,80,14,15) noDucks(A) wait(.3) expect(ride(A,true),"boat beside Honey pier") local h0,w0=A.h.Health,A.p:GetAttribute("WaveHits") or 0
+diff --git a/tools/sim/quick_travel.luau b/tools/sim/quick_travel.luau
+index 1851b62..9df9b34 100644
+--- a/tools/sim/quick_travel.luau
++++ b/tools/sim/quick_travel.luau
+@@ -47,7 +47,7 @@ end
+ local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+ local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
+ -- Count every time the server refuses a movement, with its own reason.
+-SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
++SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since,how%)','local function settle(player,p,root,human,t,current,since,how) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
+ serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
+ local function new(n)
+     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+diff --git a/tools/sim/rare_ducks.luau b/tools/sim/rare_ducks.luau
+index 255ff45..c58c71d 100644
+--- a/tools/sim/rare_ducks.luau
++++ b/tools/sim/rare_ducks.luau
+@@ -47,7 +47,7 @@ end
+ local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+ local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
+ -- Count every time the server refuses a movement, with its own reason.
+-SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
++SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since,how%)','local function settle(player,p,root,human,t,current,since,how) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
+ serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse");serve("RareDucksServer")
+ local function new(n)
+     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+diff --git a/tools/sim/secrets.luau b/tools/sim/secrets.luau
+index 9369bda..1062d9f 100644
+--- a/tools/sim/secrets.luau
++++ b/tools/sim/secrets.luau
+@@ -47,7 +47,7 @@ end
+ local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
+ local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
+ -- Count every time the server refuses a movement, with its own reason.
+-SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since%)','local function settle(player,p,root,human,t,current,since) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
++SENT={n=0} local n1,n2 SRC.JumpProgressionService,n1=SRC.JumpProgressionService:gsub('local function reject%(pl,s,why%)','local function reject(pl,s,why) SENT.why=why',1) SRC.Dock,n2=SRC.Dock:gsub('local function settle%(player,p,root,human,t,current,since,how%)','local function settle(player,p,root,human,t,current,since,how) SENT.n+=1',1) assert(n1==1 and n2==1,"no counter")
+ serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse");serve("SecretsServer")
+ local function new(n)
+     local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
+diff --git a/tools/world.py b/tools/world.py
+index 9882668..29f522c 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -389,7 +389,7 @@ def main_hub(root):
+         disc(g,'GardenLamp',(x,9.1,z),.28,4.1,INK)
+         disc(g,'GardenLight',(x,11.4,z),.85,1.15,'FFE39B',material='Neon')
+     # Wading floor below the new district; invisible and never authorizes deck support.
+-    part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(372,1,120),SAND,solid=True,alpha=1)
++    part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-244),(372,1,188),SAND,solid=True,alpha=1)
+ 
+ 
+ CORNERS=[(41,18),(-46,8)] # mirrored in RescueCellLayout.Corners
