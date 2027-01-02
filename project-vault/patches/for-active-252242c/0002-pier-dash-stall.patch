@@ -1,0 +1,62 @@
+diff --git a/src/server/PierDash.server.luau b/src/server/PierDash.server.luau
+index 177602e..3ec41ef 100644
+--- a/src/server/PierDash.server.luau
++++ b/src/server/PierDash.server.luau
+@@ -25,6 +25,7 @@ local function begin(racers,t)
+     for _,player in ipairs(racers) do
+         local run=P.new(t)
+         run.heat=heat
++        run.flag=t
+         run.hits=player:GetAttribute("WaveHits") or 0
+         runs[player]=run
+         rested[player]=false
+@@ -36,7 +37,7 @@ local function begin(racers,t)
+     end
+ end
+ local function race(player,run,t,seen,at)
+-    if seen=="gone" or t-run.start>P.Limit then stop(player) return end
++    if seen=="gone" or t-run.start>P.Limit or t-run.flag>P.Stall then stop(player) return end
+     if not at then return end
+     local start=run.start
+     -- A wave costs a racer time, so it is never faster to run straight through one.
+@@ -44,7 +45,7 @@ local function race(player,run,t,seen,at)
+     if hits>run.hits then run.start-=P.Washed*(hits-run.hits) run.hits=hits end
+     local result=P.step(run,at.x,at.z,seen=="deck")
+     if run.start~=start then player:SetAttribute("DashStart",run.start) end
+-    if result=="gate" then player:SetAttribute("DashLeg",run.leg) end
++    if result=="gate" then run.flag=t player:SetAttribute("DashLeg",run.leg) end
+     if result~="done" then return end
+     local seconds=t-run.start
+     run.heat.places+=1
+diff --git a/src/shared/PierDash.luau b/src/shared/PierDash.luau
+index ce2e5a3..b39840a 100644
+--- a/src/shared/PierDash.luau
++++ b/src/shared/PierDash.luau
+@@ -6,6 +6,7 @@ P.Along=60           -- how far out each flag stands
+ P.Early=4            -- how far before the flag line already counts
+ P.Gather=6           -- seconds friends have to step on the pad together
+ P.Limit=150          -- a race that takes longer than this simply ends
++P.Stall=45           -- seconds without reaching the next flag: this player is not racing, give their normal guide back
+ P.Home=24            -- the round deck
+ P.Jump=14            -- a longer move between two accepted positions is a trip home by wave
+ P.Washed=4           -- seconds that adds, so a wave is never a shortcut
+diff --git a/tools/sim/pier_dash.luau b/tools/sim/pier_dash.luau
+index d1945ea..fc4a42a 100644
+--- a/tools/sim/pier_dash.luau
++++ b/tools/sim/pier_dash.luau
+@@ -85,7 +85,7 @@ check(Pet.earned(A.p,"game:dash")==10 and Pet.earned(B.p,"game:dash")==0,"actual
+ print("solo time",P.clock(get(A,"DashTime"))) wait(P.Gather+2) check(get(A,"DashLeg")==0,"standing on the pad restarted by itself") check(not gui.Enabled,"timer never went away")
+ -- Together. B stops for a rest, so A wins.
+ to(A,0,0) to(A,P.Pad.x-1,P.Pad.z) to(B,P.Pad.x+1,P.Pad.z) check(board:GetAttribute("Waiting")==2,"two not counted") wait(P.Gather) check(get(A,"DashLeg")==1 and get(B,"DashLeg")==1 and get(A,"DashStart")==get(B,"DashStart"),"not started together")
+-B.path=nil race({A},149) if get(B,"DashLeg")>0 then race({B},149) check(get(B,"DashPlace")==2 and get(A,"DashPlace")==1 and get(A,"DashSize")==2,"wrong places") end
++B.path=nil for _=1,10*30 do chase(A) tick() end race({A,B},149) check(get(A,"DashPlace")==1,"A lost to a resting B") if get(B,"DashPlace")>0 then check(get(B,"DashPlace")==2 and get(A,"DashPlace")==1 and get(A,"DashSize")==2,"wrong places") end
+ -- Going somewhere else ends the race, and leaving the game cleans up.
+ to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(A,"DashLeg")==1,"third race did not start") A.p:SetAttribute("SecretObbyActive",true) wait(.3) check(get(A,"DashLeg")==0,"race went on in the obby") A.p:SetAttribute("SecretObbyActive",false)
+ to(B,0,0) to(B,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(B,"DashLeg")==1,"B did not start") B.path=nil B.p.Parent=nil Players.PlayerRemoving:Fire(B.p) wait(1)
+@@ -108,5 +108,5 @@ racing(A) to(A,0,0) to(A,0,-40) A.path=nil do local n,from,old=0,get(A,"DashStar
+ racing(A) body(A) wait(.6) check(get(A,"DashLeg")==0,"a new body kept the race")
+ racing(A) A.h.Health=0 wait(2) check(get(A,"DashLeg")==0,"a dead racer kept the race") body(A) wait(.8)
+ -- Giving up: the race ends by itself.
+-to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) to(A,0,0) wait(P.Limit) check(get(A,"DashLeg")==0,"race never timed out")
++to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) to(A,0,0) wait(P.Stall-5) check(get(A,"DashLeg")==1,"race ended too soon") wait(6) check(get(A,"DashLeg")==0,"a player who wandered off is still racing")
+ local n=0 for _,x in ipairs(workspace.PierDashArt:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(not x.CanCollide and x.Anchored,"art collides") end end print("art parts",n) print("OK")
