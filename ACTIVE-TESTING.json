@@ -7,9 +7,17 @@
   "immutable_filename": "DucksOverboard-Active-d86d53f.rbxl",
   "sha256": "28ACBDFE41806C48B43B2BE639B8569E61D759DED0C9A0AB9F677BA6E7A03F33",
   "bytes": 3062113,
-  "checks": "Exact full checker, expanded actual measured stationary hitch regression (.24969s frame/.26739s sample gap; .52916s follow-up), spawn_landing, wave_boundary, main_spawn_hub PASS. Earlier exact 5410622 checker + 11 scoped actual scenarios PASS; map/sky and UI bytes unchanged. Exact d86d53f native Roblox Studio two fresh ordinary F5 starts on compass and five visible stationary ordinary jump/landings PASS.",
+  "checks": "Exact d86d53f full guarded audit 297/297 PASS, 0 failures/0 timeouts, all 294 prior commands + 3 new cases; results SHA256 E3C254F507E9A27C41B5E4DDC52634DD2E3FE73B692BA1F37E8C6D3A601C5495. Exact native Roblox Studio two fresh ordinary F5 starts on compass and five visible stationary ordinary jump/landings PASS. Native upgraded/moving jumps and live loss UI remain open.",
   "changes": "Owner-selected exact six-face sky, Bluebell/ferry material and sign edits, retained approved Claude B plaza, client-only loss notification readability and covered-menu lag fix, narrow protected stationary spawn hitch handling.",
   "known_issues": "Native upgraded-power, moving and repeated route jumps beyond demonstrated five stationary compass jumps and actual live loss notification still need verification. Owner-selected material close-up/native FPS and major Cloudtop design acceptance pending. No live publication, persistence or monetization change.",
   "previous_source": "252242cef84a5dd5efa4a32a6f601abe1925ddf5",
-  "date_utc": "2027-01-02T13:20:00Z"
+  "date_utc": "2027-01-02T13:20:00Z",
+  "full_audit": {
+    "date_utc": "2027-01-02T14:17:00Z",
+    "cases": 297,
+    "passed": 297,
+    "failures": 0,
+    "timeouts": 0,
+    "results_sha256": "E3C254F507E9A27C41B5E4DDC52634DD2E3FE73B692BA1F37E8C6D3A601C5495"
+  }
 }
