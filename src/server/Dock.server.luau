@@ -499,9 +499,10 @@ local function discardStationarySpawnHitch(player,p,root,human,t,current,frameDt
     -- normal sample arrives. It retains the original published anchor only
     -- as a deny-only reference, never as new motion/skill/portal evidence.
     local repeated=pending~=nil
-    -- Pending evidence has already been invalidated. Only another real
-    -- stationary server stall beyond the ordinary sweep limit may be discarded.
-    local minGap=if repeated then .25 else .65
+    -- The sampled interval, not Heartbeat alone, determines whether the
+    -- ordinary sweep may proceed. A server frame slightly below .25 can
+    -- correspond to a sampled gap just above .25; the matched-clock check
+    -- and actual stationary deck proof below still apply in full.
     if repeated then
         if pending.count~=1 or pending.character~=model or not previous
             or pending.time~=previous.time then return false end
@@ -510,14 +511,14 @@ local function discardStationarySpawnHitch(player,p,root,human,t,current,frameDt
     if current~="starter" or not model or model~=p.character or root.Anchored
         or p.spawnLanding or p.edgeAwaitDeck or p.dryAwaitDeck or p.gapFlight or p.challengeContact~=nil
         or p.wasObby or Transit.isPending(player) or (hasObby and Obby.shouldSuspendHarbor(player))
-        or type(frameDt)~="number" or not(frameDt>minGap and frameDt<=6.1)
+        or type(frameDt)~="number" or not(frameDt>0 and frameDt<=6.1)
         or not(previous and m and safe and (repeated or m==p.lastPublishedMotion)
             and m.accepted and m.supported and m.supportKind=="deck")
         or m.character~=model or safe.character~=model or m.zone~=current or safe.zone~=current
         or not Jump.ready() then return false end
     local gap=t-previous.time
     local anchorTime=if repeated then pending.originTime else previous.time
-    if not(gap>minGap and gap<=6.18 and math.abs(gap-frameDt)<=.08
+    if not(gap>.25 and gap<=6.18 and math.abs(gap-frameDt)<=.08
         and t-anchorTime<=8
         and math.abs(m.t-(epoch+anchorTime))<=.02 and math.abs(safe.time-anchorTime)<=.02
         and math.abs(previous.x-m.x)<=.02 and math.abs(previous.z-m.z)<=.02

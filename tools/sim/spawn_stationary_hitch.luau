@@ -50,6 +50,43 @@ for i,gap in ipairs({1.55,1.96,4,5.79943}) do
  check(at(v.r,x,z),"stationary server freeze relocated spawn "..gap)
  noGrant(v,"discard "..gap);noActions(v);fresh(v,v.e)
 end
+-- Native 505971f: accepted stationary same compass deck/pose, frame .24969
+-- and sampled gap .26739. A server scheduler drift of .01770 is within
+-- the existing trust bound and only discards the stale interval.
+local tx,tz,tf=4.98730,-192.63574,5.99602
+local function measuredJitter(n,g,dt,first)
+ local q=start(n,tx,tz,tf)
+ if first then step(first);noGrant(q,"first discard") end
+ clock+=g-dt
+ step(dt)
+ check(at(q.r,tx,tz),"native scheduler jitter relocated stationary compass "..n)
+ noGrant(q,"native jitter");noActions(q)
+ wait(4)
+ local e=E.read(q.p)
+ check(e and e.supported and e.supportKind=="deck" and at(q.r,tx,tz),"jitter did not restore fresh evidence")
+ check(not E.continues(q.e,e),"native jitter bridged old proof")
+end
+measuredJitter("NativeFirst",.26739,.24969)
+measuredJitter("NativeFollowup",.26739,.24969,1.55)
+measuredJitter("FirstShort",.3,.3)
+-- Do not discard normal .25 samples, even with a slightly shorter frame.
+local ordinary=start("OrdinaryJitter",x,z)
+clock+=.01;step(.24)
+check(at(ordinary.r,x,z) and E.read(ordinary.p)~=nil,"ordinary .25 sample did not publish")
+local function firstRejected(n,g,dt,mutate)
+ local q=start(n,x,z)
+ if mutate then mutate(q) end
+ clock+=g-dt
+ step(dt)
+ check(at(q.r,0,0),"invalid first hitch accepted "..n)
+ noGrant(q,"invalid native jitter")
+end
+firstRejected("JitterClockOnly",.26739,.03333)
+firstRejected("JitterMismatch",.4,.24969)
+firstRejected("JitterMoved",.26739,.24969,function(q)q.r.CFrame=CFrame.new(x+.5,fy+offset,z)end)
+firstRejected("JitterAir",.26739,.24969,function(q)q.r.CFrame=CFrame.new(x,fy+offset+2,z)end)
+firstRejected("JitterVelocity",.26739,.24969,function(q)q.r.AssemblyLinearVelocity=Vector3.new(.2,0,0)end)
+print("PASS exact native first and pending scheduler jitter, ordinary .25, mismatched/low frame and physical rejections")
 local v=start("Repeated",x,z)
 step(5.79943)
 check(at(v.r,x,z),"first freeze relocated");noGrant(v,"first")
