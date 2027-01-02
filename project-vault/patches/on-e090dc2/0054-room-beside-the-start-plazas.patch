@@ -1,0 +1,56 @@
+diff --git a/src/client/DuckBoat.client.luau b/src/client/DuckBoat.client.luau
+index 5a5ae0e..372d999 100644
+--- a/src/client/DuckBoat.client.luau
++++ b/src/client/DuckBoat.client.luau
+@@ -166,7 +166,7 @@ place()
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+ local function key()
+     local kind=Input:GetLastInputType()
+-    if kind==Enum.UserInputType.Touch then return "" end
++    if kind==Enum.UserInputType.Touch or Input.TouchEnabled and not Input.KeyboardEnabled then return "" end
+     return if kind.Name:find("Gamepad") then "   D-pad down" else "   "..B.Key
+ end
+ local wet,riding=false,false
+diff --git a/src/shared/MapExpansionPolicy.luau b/src/shared/MapExpansionPolicy.luau
+index e8bd9e5..0048bdb 100644
+--- a/src/shared/MapExpansionPolicy.luau
++++ b/src/shared/MapExpansionPolicy.luau
+@@ -47,7 +47,7 @@ function M.starterEnvelope(x,z)
+     -- Preserve the entire old playable movement envelope and extend only
+     -- northward for the connected spawn/pavilions. No widened south/outer bypass.
+     return (math.abs(x)<=125 and z>=-125 and z<=125)
+-        or (math.abs(x)<=150 and z>=-265 and z<=-125)
++        or (math.abs(x)<=180 and z>=-265 and z<=-125) -- room to drop off both plazas and swim
+         or (math.abs(x)<=365 and math.abs(z)<=120)
+         or (math.abs(x)<=266 and z>=-198 and z<=-45) -- leaves room to fall off the long north edge and wade
+ end
+diff --git a/tools/sim/qa_boat.luau b/tools/sim/qa_boat.luau
+index 1aef328..ee8a23a 100644
+--- a/tools/sim/qa_boat.luau
++++ b/tools/sim/qa_boat.luau
+@@ -43,6 +43,12 @@ do local b=B
+   expect(n==0,"north edge: boat stops, not thrown ("..tostring(B.threw)..")")
+   if n==0 then PUSH.v=Vector3.new(1,0,0) local m=drive(B,8) expect(m==0,"east along the north edge not thrown ("..tostring(B.threw)..")") end
+ end
++-- West of the World Travel plaza: drop off the edge, and nobody is put back.
++do local b=B HZ=30
++  go(b,70,-225,17) go(b,0,-176,17) go(b,-30,-192,17) go(b,-92,-192,17) go(b,-92,-215,17) local bad=0
++  for i=1,150 do local q=b.r.Position local nx=math.max(-172,q.X-17/30) b.r.CFrame=CFrame.new(nx,if M.onWalkable("starter",nx,-215) then 9 else math.max(4.6,q.Y-.9),-215) step(1/30) if (b.r.Position.X-nx)^2>1 then bad+=1 end end
++  print("west end",b.r.Position.X,b.r.Position.Y) expect(bad==0 and b.r.Position.X<-155,"put back west of the travel plaza "..bad)
++end
+ print("BAD",BAD)
+ -- A waits beside Honey pier in a boat for waves
+ toBank(A) go(A,0,0,17) go(A,80,0,17) go(A,80,14,15) noDucks(A) wait(.3) expect(ride(A,true),"boat beside Honey pier") local h0,w0=A.h.Health,A.p:GetAttribute("WaveHits") or 0
+diff --git a/tools/world.py b/tools/world.py
+index e265831..9882668 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -389,7 +389,7 @@ def main_hub(root):
+         disc(g,'GardenLamp',(x,9.1,z),.28,4.1,INK)
+         disc(g,'GardenLight',(x,11.4,z),.85,1.15,'FFE39B',material='Neon')
+     # Wading floor below the new district; invisible and never authorizes deck support.
+-    part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
++    part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(372,1,120),SAND,solid=True,alpha=1)
+ 
+ 
+ CORNERS=[(41,18),(-46,8)] # mirrored in RescueCellLayout.Corners
