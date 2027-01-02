@@ -1,14 +1,46 @@
+From 4100b55e57b122cf330300c8fea09cc32a0d7d69 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 01:50:07 +0000
+Subject: [PATCH] Bank plan: immutable, decided once, same plan through an
+ unclear answer
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/shared/Rescue.luau | 71 +++++++++++++++++++++++++++++++-----------
+ tests/bank_plan.luau   | 62 ++++++++++++++++++++++++++++++++++++
+ tools/check.py         |  1 +
+ 3 files changed, 116 insertions(+), 18 deletions(-)
+ create mode 100644 tests/bank_plan.luau
+
 diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
-index fe2a38f..45ae0dd 100644
+index fe2a38f..b09784d 100644
 --- a/src/shared/Rescue.luau
 +++ b/src/shared/Rescue.luau
-@@ -140,7 +140,33 @@ function R.swim(p,c,t,x,z,wet,jump,previous,shield)
+@@ -48,6 +48,7 @@ function R.refillFor(c,active)
+     return math.max(3,c.Refill-reduction)
+ end
+ function R.release(p,c,t,success)
++    if p.pending then return 0 end -- a bank of these ducks is being decided
+     local n=#p.flock
+     local refill=p.refillSeconds
+     if type(refill)~="number" or refill~=refill or refill<3 or refill>c.Refill then refill=c.Refill end
+@@ -92,7 +93,7 @@ function R.canCapture(p,team,i)
+ end
+ function R.capture(p,c,team,i)
+     local spot=c.Spots[i]
+-    if not spot or R.full(p,c) then return nil end
++    if not spot or p.pending or R.full(p,c) then return nil end
+     local available,shiny=R.canCapture(p,team,i)
+     if not available then return nil end
+     p.taken[i]=math.huge
+@@ -140,7 +141,56 @@ function R.swim(p,c,t,x,z,wet,jump,previous,shield)
      end
      return nil
  end
 -function R.step(p,c,team,t,x,y,z,jump,previous,shield)
-+-- Everything a bank is worth, worked out without changing anything.
-+function R.plan(p,c,team,t)
++-- Everything a bank is worth, worked out without changing anything. Nobody can change the plan afterwards.
++local function plan(p,c,team,t)
 +    local worth,gold=R.worth(p,c)
 +    local lanes,met,seen,golden={},{},{},{}
 +    for _,id in ipairs(p.flock) do
@@ -18,26 +50,49 @@ index fe2a38f..45ae0dd 100644
 +        if p.carriedGold[id] then table.insert(golden,spot.kind) end
 +    end
 +    local double=t<team.untilTime
-+    return {physical=#p.flock,daring=p.daring,double=double,seen=seen,gold=golden,score=worth*(if double then 2 else 1),trip={n=#p.flock,gold=gold,lanes=lanes}}
++    return table.freeze({physical=#p.flock,daring=p.daring,double=double,seen=table.freeze(seen),gold=table.freeze(golden),
++        score=worth*(if double then 2 else 1),trip=table.freeze({n=#p.flock,gold=gold,lanes=table.freeze(lanes)})})
 +end
-+-- The second half of a bank. Nothing in here can refuse, so it runs only once the plan has been accepted, in the same step.
-+function R.finish(p,c,team,t,plan)
++-- true: accepted. false: refused. nil: it failed, waited or answered anything else, so nobody knows what it did.
++local function ask(p,accept,what)
++    local co=coroutine.create(accept)
++    local ok,answer=coroutine.resume(co,what)
++    if coroutine.status(co)~="dead" then pcall(coroutine.close,co) p.bankError="accept waited" return nil end
++    if ok and type(answer)=="boolean" then p.bankError=nil return answer end
++    p.bankError=tostring(answer) -- for the log
++    return nil
++end
++-- One bank, once. While its answer is unknown p.pending holds the plan: the flock can't change, and the next step asks about that
++-- same plan again. So accept must know a plan it already counted (it is the same table) and say true again without counting twice.
++local function settleBank(p,c,team,t,accept)
++    if p.asking or p.pending and not accept then return nil end -- accept called back into the rules, or nobody can answer
++    local what=p.pending or plan(p,c,team,t)
++    if accept then
++        p.pending,p.asking=what,true
++        local answer=ask(p,accept,what)
++        p.asking=nil
++        if answer==nil then return nil end
++        p.pending=nil
++        if not answer then return nil end
++    end
++    p.pending=nil
 +    local n=R.release(p,c,t,true)
-+    p.trip=plan.trip
-+    p.points+=plan.score
++    p.trip=what.trip
++    p.points+=what.score
 +    team.count+=n
 +    if team.count>=c.Goal then
 +        team.count-=c.Goal
 +        team.untilTime=t+c.Boost
 +    end
-+    return n
++    return "Home",n,what.score
 +end
-+-- accept(plan): may refuse a bank. The flock then stays, and the next step tries again. Without it every bank counts.
++-- accept(plan): must not wait. false refuses a bank: the flock stays, and the next step tries again. Without it every bank counts.
 +function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
++    if p.pending then return settleBank(p,c,team,t,accept) end
      local lane,along,side=c.locate(x,z)
      local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
      if y<4.8 or not c.onPath(along,side,x,z) then
-@@ -149,22 +175,9 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
+@@ -149,22 +199,7 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
      end
      if bank then
          if #p.flock>0 and y<15 then
@@ -57,24 +112,22 @@ index fe2a38f..45ae0dd 100644
 -                team.untilTime=t+c.Boost
 -            end
 -            return "Home",n,score
-+            local plan=R.plan(p,c,team,t)
-+            if accept and not accept(plan) then return end
-+            return "Home",R.finish(p,c,team,t,plan),plan.score
++            return settleBank(p,c,team,t,accept)
          end
          return
      end
 diff --git a/tests/bank_plan.luau b/tests/bank_plan.luau
 new file mode 100644
-index 0000000..535a094
+index 0000000..776c4eb
 --- /dev/null
 +++ b/tests/bank_plan.luau
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,62 @@
 +--!nolint SameLineStatement
 +-- A bank is planned first and done second. A refused one changes nothing, and the saved record counts the same as the game.
 +local R=require("../src/shared/Rescue")
 +local C=require("../src/shared/Config")
 +local P=require("../src/shared/Profile").with({StarterTokens=40,RescueTokens=8,Guarantee={rare=5,chase=25},Pets={},Eggs={}})
-+local function text(t,seen) if type(t)~="table" then return tostring(t) end local keys={} for k in pairs(t) do table.insert(keys,k) end table.sort(keys,function(a,b) return tostring(a)<tostring(b) end) local o={} for _,k in ipairs(keys) do table.insert(o,tostring(k).."="..text(t[k])) end return "{"..table.concat(o,",").."}" end
++local function text(t,seen) if type(t)~="table" then return tostring(t) end local keys={} for k in pairs(t) do if k~="pending" and k~="asking" and k~="bankError" then table.insert(keys,k) end end table.sort(keys,function(a,b) return tostring(a)<tostring(b) end) local o={} for _,k in ipairs(keys) do table.insert(o,tostring(k).."="..text(t[k])) end return "{"..table.concat(o,",").."}" end
 +math.randomseed(3)
 +local refused,doubles,golds=0,0,0
 +for life=1,150 do
@@ -103,8 +156,34 @@ index 0000000..535a094
 +        end
 +    end
 +end
++-- A bank whose answer got lost: the same plan comes back, nothing moves meanwhile, and it counts once.
++for _,trouble in ipairs({function() error("lost") end,function() coroutine.yield() return true end,function() return nil end,function() return 1 end}) do
++    local p,team=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0}
++    for i=1,4 do R.capture(p,C,team,i) end
++    local counted,asked={},0
++    local function accept(plan)
++        asked+=1
++        if not counted[plan] then counted[plan]=true counted.n=(counted.n or 0)+1 end
++        assert(not pcall(function() plan.score=999 end) and not pcall(function() plan.trip.lanes[1]=9 end) and not pcall(function() table.insert(plan.seen,1) end),"a plan can be changed")
++        assert(R.capture(p,C,team,20)==nil and R.release(p,C,1,false)==0 and R.step(p,C,team,1,0,6,0,0)==nil,"the flock changed while a bank was decided")
++        if asked<=3 then return trouble() end
++        return true
++    end
++    for _=1,3 do assert(R.step(p,C,team,1,0,6,0,0,nil,nil,accept)==nil and #p.flock==4 and p.points==0 and team.count==0) assert(R.capture(p,C,team,20)==nil and R.release(p,C,1,false)==0) end
++    team.untilTime=99 -- a crew bonus that starts later is not in the plan
++    local kind,n,score=R.step(p,C,team,2,60,2,60,0,nil,nil,accept)
++    assert(kind=="Home" and n==4 and score==10 and p.points==10 and team.count==4 and counted.n==1 and asked==4 and p.total==4)
++    assert(R.step(p,C,team,3,0,6,0,0,nil,nil,accept)==nil and asked==4 and p.points==10 and R.capture(p,C,team,20),"banked twice or stuck")
++end
++-- Refused after all: the ducks are free again.
++do
++    local p,team,say=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0},nil
++    R.capture(p,C,team,1) for _,x in ipairs({0,false}) do say=x R.step(p,C,team,1,0,6,0,0,nil,nil,function() return say end) end
++    assert(p.pending==nil and #p.flock==1 and R.release(p,C,1,false)==1)
++end
++assert(R.finish==nil and R.plan==nil)
 +assert(refused>1000 and doubles>50 and golds>50)
-+print("PASS bank plan: "..refused.." refused banks change nothing, accepted ones match the saved record")
++print("PASS bank plan: "..refused.." refused banks change nothing, accepted ones match the saved record, unclear ones count once")
 diff --git a/tools/check.py b/tools/check.py
 index 91ae206..983f610 100644
 --- a/tools/check.py
@@ -117,3 +196,6 @@ index 91ae206..983f610 100644
  check('luau','tests/expanded_rarity_ui.luau')
  check('luau','tests/harbor_rail.luau')
  check('luau','tests/carry_capacity.luau')
+-- 
+2.43.0
+

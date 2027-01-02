@@ -200,8 +200,8 @@ Each step is its own small review, and the game behaves as today until step 4.
 | --- | --- |
 | `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, a full career through all worlds, every missing field, more than 30 other kinds of damage and 500 random sessions |
 | `ProfileLease`: claim, save, outcome, trust | Written. Tests run 1,500 random histories with takeovers, late writes and false errors |
-| `ProfileQueue`: joining, one request at a time, retries, leaving, when earning stops | Written. Tests use a simulated store that fails, lies about errors, answers late and disappears for minutes, over 300 random evenings with overlapping servers. Nothing reported as saved was ever lost, and two servers never earned at once |
-| `Rescue.plan` and `Rescue.finish`: the bank split for the harbor | Written. `R.step` takes an optional `accept(plan)`. A refused bank changes nothing, and accepted ones give the same totals in the record and in the game |
+| `ProfileQueue`: joining, one request at a time, retries, leaving, when earning stops | Written, second version. A request that hangs never holds up a player who leaves: after 25 seconds the visit ends as "unresolved", nothing new is asked of the store, and only what was confirmed is promised. A reused session ID and a body the game can't read both stop at once. Tested with a simulated store only |
+| The bank split for the harbor | Written, second version. `R.step` takes an optional `accept(plan)`. The plan can't be changed, and finishing is private to the rules. If the answer is unclear, the flock is locked and the same plan is asked about again. `q.apply(op, plan)` counts the same plan only once. Later worlds are not split yet |
 | Bank split for the later worlds, largest record measured, request budget, wiring, migration | Not built |
 
 Two things these tests don't show: how Roblox's real store behaves, and how the record works together with `Dock` and `PetService`.
