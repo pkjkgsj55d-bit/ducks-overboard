@@ -1,15 +1,15 @@
 ﻿{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "0712cfde682033d712f6868dcef14cb136305e2a",
-    "source_tree":  "d36a27570bca92451e92711f01ee87870a537c5a",
+    "source_sha":  "0e4e2ccb5076a773f7cd41f32775235ac417e972",
+    "source_tree":  "b4bd79b997c1707edfb8ef1893dd3be62585d58b",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-0712cfd.rbxl",
-    "sha256":  "D7C855AA812A19BD3D1E3A971FD7A9815B74C3938D34510A88C5EC13572669F7",
-    "bytes":  3037905,
-    "checks":  "Exact full checker + actual night_lamps, flock_parade, harbor_district_visual, coordinated_sky; independent visual ports and all previous tests retained",
-    "changes":  "Prior f7a4a6c combined gameplay/visuals retained; six bounded dusk landmark lights on existing geometry, owner-only flock flag/balloon/golden decorations; deterministic clear daytime fixture retains exact old brightness assertions",
-    "known_issues":  "Wave hitbox redesign awaits fixed exposed-to-protected boundary and genuine running starter timing tests; interim dry calibration still present. Native night/FPS and dry replay pending, persistent saving false, no production release",
-    "previous_source":  "f7a4a6c807761d169b25b18813299b9bf38f3717",
-    "date_utc":  "2027-01-02T02:21:43.2028377Z"
+    "immutable_filename":  "DucksOverboard-Active-0e4e2cc.rbxl",
+    "sha256":  "FE099C70214EFAE82656B7A9D3879A5DA9F1818C0A9F8E42BAD9536D3379DD81",
+    "bytes":  3048395,
+    "checks":  "Exact full checker and targeted actual stage, wave-boundary, dry-recovery, Outer wave and portal cases; independent six selected actual simulations passed",
+    "changes":  "Server-side swept contact with visible starter and Outer wave solids; genuine contact loss including exposed-to-bank boundary; natural dry clear-jump recovery without unverified rewards; all previous active gameplay and visuals retained",
+    "known_issues":  "Native repeated-jump and collision replay pending; visual direction reconciliation and full earlier audit still pending. Persistent saving false; no production release",
+    "previous_source":  "0712cfde682033d712f6868dcef14cb136305e2a",
+    "date_utc":  "2027-01-02T02:33:50.0505090Z"
 }
