@@ -26,10 +26,12 @@ Store `Harbor_1`, key `p<UserId>`, one value. Tests use a store with another nam
 ```
 {
   v = 1,                                -- envelope version
-  lease = {epoch, session, at},         -- epoch goes up with every new owner and never comes back
+  lease = {epoch, session, at, last},   -- epoch goes up with every new owner and never comes back. last: who let go of it
   rev = 42,                             -- goes up with every snapshot of one owner
+  seq = 17,                             -- the same number as body.ops.seq
   write = "<session>:42",               -- the ID of the exact write that made this value
-  from = {epoch, rev, write} | nil,     -- the last write of the owner before
+  trail = {"41:<digest>", "42:<digest>"}, -- this write and up to 7 before it
+  from = {epoch, rev, write, trail} | nil, -- the last write of the owner before
   body = {
     v = 1,
     ops = {epoch, seq},                 -- the last operation counted in
@@ -55,7 +57,7 @@ A new pure module, `Profile.apply(record, operation)`, copies the record, checks
 
 1. `R.home` and the route version are split in two: a **plan** that reads and changes nothing, and a **finish** that can't fail.
 2. The plan holds the accepted bank: duck count, XP, best, kinds seen, gold ducks, and the exact token and credit award from `Rules.bankAward`, including the carry fraction.
-3. The server gives it an ID: `<session>:bank:<number>`. No client value is used.
+3. The server gives it the next operation number. No client value is used.
 4. `Profile.apply` changes ducks, XP, tokens and credits together.
 5. Only after success does the finish release the flock, add to the crew goal and lighthouse, and show the reward.
 6. If step 4 refuses, nothing has changed. The flock stays, the player is told, and the next accepted bank pose tries again at most once a second. The same plan keeps its ID. A changed flock makes a new plan with a new ID.
@@ -76,6 +78,17 @@ No step yields, so a leave or a second bank can't land in the middle.
 ## Who may write
 
 The rules are in `ProfileLease`. Store calls and clocks belong to the caller.
+
+**Changed after GPT's second review (2027-01-02).**
+
+- A snapshot owns a deep, unchangeable copy of the body. Its number and write ID come from the snapshot before it, so they can't be reused or chosen.
+- The body can't change without an operation: the same `seq` with other content is refused.
+- `landed` needs exactly this content, or a later write whose `trail` contains this one. The same ID with other content is `unknown`.
+- A claim is made from one uncached read and is good only for the record it saw. A late, repeated or older claim writes nothing, and a session that let go can't come back.
+- The claim runs `Profile.begin` in the same write, and the body's epoch must equal the owner's.
+- The caller of a bank only says what happened: ducks, kinds, golden ones, daring, sites, and whether double time was on. Score, tokens, site counts and the finale come from the game's own rules.
+- On load, credits must add up exactly (earned = left + spent), a flock can't be larger than the carry level allows, every world needs its gate's proof, and site marks must have the real length.
+- Receipts of repeatable operations are dropped at once, not only at the next claim.
 
 **Claiming.** On join, one `UpdateAsync` takes the record if nobody owns it, or if the owner hasn't written for 5 minutes plus 30 seconds for clocks that disagree. Every claim raises the epoch. Otherwise the server waits and tries again for about 30 seconds, because the old server is probably still saving.
 
@@ -135,7 +148,7 @@ Fenced covers four cases: the load failed, another server owns the record, the r
 ## Receipts and size
 
 - The server numbers its operations. The record holds only the epoch and the last number. The same number again does nothing, a skipped number is refused, and an older epoch is refused forever.
-- So receipts of banks, hatches and fusions only matter inside one ownership. The next claim drops them, in the same write that raises the epoch.
+- So receipts of banks, hatches, fusions and equipping are not kept at all, and a stored record that has any is refused.
 - Carry, expedition and one-time proofs stay forever. Their number is fixed by the catalogs.
 - A test measures the largest possible record and fails above 100 KB.
 - [Roblox's limits](https://create.roblox.com/docs/cloud-services/data-stores/error-codes-and-limits) include 4 MB of writes per key each minute, and `UpdateAsync` uses both the read and the write budget. The planned timing is far below the per-key limit. The request budget has to be measured with a full server.
@@ -172,7 +185,7 @@ Each step is its own small review, and the game behaves as today until step 4.
 
 | Part | State |
 | --- | --- |
-| `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, 12 kinds of damage and 500 random sessions |
+| `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, a full career through all worlds, 27 kinds of damage and 500 random sessions |
 | `ProfileLease`: claim, save, outcome, trust | Written. Tests run 1,500 random histories with takeovers, late writes and false errors |
 | Largest record measured, real store, queue, bank split, wiring, migration | Not built |
 
