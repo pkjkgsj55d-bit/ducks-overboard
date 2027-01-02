@@ -1,14 +1,15 @@
 ﻿{
-    "status":  "test-only",
-    "source_sha":  "3c967e2d4fdef9bad9163dab84e65ee79f8c8111",
-    "source_tree":  "58c0a34a36ff1363eab078b12f6bbf2d1a6611d7",
-    "source_branch":  "draft/fasttravel-portal-copy",
-    "filename":  "DucksOverboard-Latest-Game-Review-3c967e2.rbxl",
-    "sha256":  "2DEEAE427984ABAE8CC41E046D19C3E3D31B581DC18B5A776E94189B3B2D5971",
-    "bytes":  2958242,
-    "changes":  "Baseline dry jump recovery + pet storage fence and equip receipt compaction (draft124) + locked Fast Travel wording (draft125)",
-    "checks":  "Draft124 full 211/211 regression; exact draft125 full checker and five focused scenarios including seven viewport/two-client UI",
-    "native":  "Native Studio retry, upgraded repeat, persistent saves and live release not verified. SaveEnabled remains false; GamePass ID0 fail closed.",
-    "previous_gameplay":  "18b48df75abcb4f1b0ff4c55283839529e551585",
-    "date_utc":  "2027-01-02T01:25:10.0297626Z"
+    "status":  "active-testing-only",
+    "source_branch":  "active-testing",
+    "source_sha":  "960ec4d140785a00bb71c5340ef3568d85f57eaa",
+    "source_tree":  "17182f00dd57f140a8b7d2b02331f3232138b5c9",
+    "filename":  "DucksOverboard-Active-Testing.rbxl",
+    "immutable_filename":  "DucksOverboard-Active-960ec4d.rbxl",
+    "sha256":  "7C9AFF00E5ECDE1002A1F95D20D7F67D22770A7599145E51FE17AAF3FD8B3A92",
+    "bytes":  2999341,
+    "checks":  "Exact full checker + eight targeted invocations (Eclipse30 and 23s, Frostbell Jan/Feb, Locals, main_spawn_hub, egg_market, storage fence, HarborRail); earlier composed visual checker+4; individual ports independently checked",
+    "changes":  "Codex Eclipse cinematic and earned Frostbell/Puffin; detailed expedition ducklings, compass/blossoms/Skipper, five guides; Claude 12 animated pools and tapered meteor trail; Studio diagnostics, previous pet/UI/map fixes retained",
+    "known_issues":  "Native gathering jump reset still under final scoped repair tests; passive timer/pearl and whale next composed test; native performance/readability pending; no live saving, no production",
+    "previous_source":  "3c967e2d4fdef9bad9163dab84e65ee79f8c8111",
+    "date_utc":  "2027-01-02T01:55:57.6918712Z"
 }
