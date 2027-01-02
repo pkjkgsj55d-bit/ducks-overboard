@@ -1,0 +1,14 @@
+﻿{
+    "status":  "active-testing-only",
+    "source_branch":  "active-testing",
+    "source_sha":  "3c967e2d4fdef9bad9163dab84e65ee79f8c8111",
+    "source_tree":  "58c0a34a36ff1363eab078b12f6bbf2d1a6611d7",
+    "filename":  "DucksOverboard-Active-Testing.rbxl",
+    "sha256":  "2DEEAE427984ABAE8CC41E046D19C3E3D31B581DC18B5A776E94189B3B2D5971",
+    "bytes":  2958242,
+    "tests":  "draft124 211/211 plus draft125 full checker and five focused",
+    "known_issues":  "Owner reproduced native gathering jump reset on this exact build; diagnostic and repair underway. Latest Codex Frostbell/cinematic hatch and Claude alternate visual deltas under reconciliation, not yet integrated. Native live save not enabled.",
+    "promotion_rule":  "Promote only exact approved passing runtime/visual deltas, independently rebuild and verify artifact and native evidence as applicable, keep live/main unchanged. Never blindly merge broad or speculative gameplay.",
+    "previous_immutable":  "0c399a55853f51a725aca786ec368586f564d99f",
+    "date_utc":  "2027-01-02T01:35:02.3260245Z"
+}
