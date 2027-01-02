@@ -93,7 +93,7 @@ for _,size in ipairs({{844,390},{300,360}}) do
     assert(actual and actual>=27 and actual<=35,"wave not at the elbow")
     at(-30,9,0)
     assert(gui.DisplayOrder==5,"ordinary exposed pier does not warn")
-    hud("JUMP NOW!")
+    hud("RUN TOWARD THE WAVE") -- stationary ideal58 cannot clear full solid crest
     at(-30,4,-15)
     hud("Get out of the water!");hud("Swim to a pier and jump up")
     assert(gui.DisplayOrder==5,"unsafe water warning lost")

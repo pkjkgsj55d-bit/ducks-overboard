@@ -302,7 +302,7 @@ function S.step(pl,frameDt)
             end
             -- Baseline starter dry hops only: bounded historical XY trace for
             -- a local downward correction, never another flight or receipt.
-            if s.last.supportKind=="deck" and m.zone=="starter" and policy.power==58 then
+            if s.last.supportKind=="deck" and m.zone=="starter" then
                 s.flight.dryTrace={s.last}
             end
         end
@@ -340,7 +340,7 @@ function S.step(pl,frameDt)
             -- request a local stop on actual deck, not acceptance of the
             -- purported second jump. Only a low upward late-envelope rebound
             -- matching the same shape is eligible; never generic envelope errors.
-            if (reason=="AIRBORNE_RELAUNCH" or reason=="FLIGHT_ENVELOPE") and trace and #trace>=2 and #trace<32
+            if (reason=="AIRBORNE_RELAUNCH" or reason=="FLIGHT_ENVELOPE") and f.policy.power==58 and trace and #trace>=2 and #trace<32
                 and not m.supported and s.last and not s.last.supported
                 and f.descending and age>=.50 and age<=(if f.physics then .88 else .82)
                 and s.last.feetY>=M.Floor and s.last.feetY<=M.Floor+2.35
@@ -352,10 +352,41 @@ function S.step(pl,frameDt)
                 reject(pl,s,reason,m,hum,frameDt)
                 return false,reason,{contacts={},receipts={},dryTrace=trace,dryPhysicalPower=(f.physics or f.policy).power}
             end
+            -- Ordinary timing/height disagreement does not authorize a
+            -- lighthouse reset on verified dry, wave-free motion. Return
+            -- private trace only; Dock must physically verify every segment,
+            -- stop the body, invalidate evidence and await actual deck.
+            -- Hover, gross burst and wrong body/zone/warp remain rejected.
+            local last=s.last
+            local physical=(f.physics or f.policy).power
+            local p=f.policy.power*1.25
+            local ageLimit=math.min(2.35,2*p/J.Gravity+.25)
+            local dt=last and m.t-last.t or 0
+            local dy=last and m.feetY-last.feetY or math.huge
+            local highest=p*p/(2*J.Gravity)+2
+            local speed=math.max(p,math.abs(p-J.Gravity*age))+15
+            local ordinary=(reason=="FLIGHT_ENVELOPE" or reason=="LATE_LANDING")
+                and (reason=="LATE_LANDING" or not f.stationarySince or m.t-f.stationarySince<=.10)
+            local rebound=reason=="AIRBORNE_RELAUNCH" and f.descending and age>=J.airtime(f.policy.power)*.60
+                and last and last.feetY<=M.Floor+4 and m.feetY<=M.Floor+7
+            local root=m.character:FindFirstChild("HumanoidRootPart")
+            local vy=root and root.AssemblyLinearVelocity.Y
+            local firstBurst=reason=="VERTICAL_BURST" and last and last.supported and dt<=.085
+                and finite(vy) and vy>0 and vy<=p+5 and dy>0 and dy<=p*(dt+.035)+1.25
+            if trace and #trace>=1 and #trace<96 and last and not f.waterOrigin
+                and age>=.016 and age<=ageLimit and dt>=.016 and dt<=.125
+                and m.feetY>=M.Floor-.65 and m.feetY-f.policy.ground<=highest
+                and (ordinary or rebound or firstBurst)
+                and (firstBurst or math.abs(dy)<=speed*dt+1.25) then
+                table.insert(trace,copySample(m))
+                reject(pl,s,reason,m,hum,frameDt)
+                return false,reason,{contacts={},receipts={},dryTrace=trace,dryPhysicalPower=physical,
+                    dryGeneral=true,dryStaleHeight=f.policy.ground+highest}
+            end
             return reject(pl,s,reason,m,hum,frameDt)
         end
         if f.dryTrace then
-            if #f.dryTrace>=32 then f.dryTrace=nil
+            if #f.dryTrace>=96 then f.dryTrace=nil
             else table.insert(f.dryTrace,copySample(m)) end
         end
         f.prior=s.last

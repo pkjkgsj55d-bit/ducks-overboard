@@ -760,11 +760,19 @@ local function render()
     if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
-        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z,side)
+        local outward=velocity.X*dir.x+velocity.Z*dir.z
+        local relative=C.WaveSpeed+outward
+        local bodyRadius=math.max(root.Size.X,root.Size.Z)/2
+        local impact=C.contact(dist,r,outward,side,bodyRadius)
+        local power=tonumber(player:GetAttribute("JumpAppliedPower")) or 58
+        local apexTime=math.clamp(power,58,128)/196.2
+        local crossingHalf=(C.StarterWaveHalfDepth+bodyRadius)/math.max(relative,1)
+        local jumpAt=math.max(.08,apexTime-crossingHalf)
+        local highWindow=math.sqrt(math.max(0,apexTime^2-2*C.StarterWaveTop/196.2))
         if impact then
             if not inWater then tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs" end
             if impact<1.45 then
-                title=if impact<=.48 then "JUMP NOW!" else "Wave ahead • get ready"
+                title=if crossingHalf>=highWindow-.02 then "RUN TOWARD THE WAVE" elseif impact<=jumpAt+.075 then "JUMP NOW!" else "Wave ahead • get ready"
                 tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs"
                 danger=true
                 local id=lane.."/"..num

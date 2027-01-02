@@ -13,9 +13,9 @@ local hasCarry,Carry=pcall(function() return require(Rep.Shared.CarryCapacity) e
 -- Optional side course. Without its module the harbor simply runs as normal.
 local hasObby,Obby=pcall(function() return require(script.Parent.SecretObbySession) end)
 -- Optional only for old isolated sim fixtures that lack the map modules.
-local hasMap,Transit,Outer,Map,JPolicy,Jump,Hazard,Storm=pcall(function()
+local hasMap,Transit,Outer,Map,JPolicy,Jump,Hazard,Storm,StarterWave=pcall(function()
     return require(script.Parent.MapExpansionSession),require(Rep.Shared.OuterRescueRoute),
-        require(Rep.Shared.MapExpansionPolicy),require(Rep.Shared.JumpProgressionPolicy),require(script.Parent.JumpProgressionService),require(Rep.Shared.Main1HazardRules),require(Rep.Shared.StormglassRescueRoute)
+        require(Rep.Shared.MapExpansionPolicy),require(Rep.Shared.JumpProgressionPolicy),require(script.Parent.JumpProgressionService),require(Rep.Shared.Main1HazardRules),require(Rep.Shared.StormglassRescueRoute),require(Rep.Shared.StarterWaveGeometry)
 end)
 -- Optional for historical strict fixtures; actual Rojo server has the module.
 local hasEvidence,Evidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
@@ -206,6 +206,7 @@ local function tellNews(player,p)
     sync(player,p)
 end
 local function dock(player,p,root,human,t)
+    p.waveTraversals=nil
     p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
     invalidateEvidence(player)
     root.AssemblyLinearVelocity=Vector3.zero
@@ -373,11 +374,26 @@ local function dryDeckSegment(a,b,offset)
     end
     return true
 end
-local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower)
+local function safeStarterSegment(a,b)
+    local dx,dz=b.x-a.x,b.z-a.z
+    local n=math.max(1,math.ceil(math.sqrt(dx*dx+dz*dz)/.5))
+    if n>8 then return false end
+    for i=0,n do
+        local x,z=a.x+dx*i/n,a.z+dz*i/n
+        if not C.onBank(x,z) and not Map.onHubSafe(x,z) then return false end
+    end
+    return true
+end
+local function dryWaveFree(a,b,gap)
+    -- The existing bank and protected transit deck are expressly wave
+    -- immune; do not punish a real dry there due to a nearby broad hull.
+    return safeStarterSegment(a,b) or hitchHazardFree("starter",a,b,gap)
+end
+local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower,general)
     local safe=p.safeDeck
     if not safe or safe.character~=player.Character or safe.zone~="starter"
         or p.challengeContact~=nil or t<(p.lastDryCorrection or -100)+.45
-        or type(trace)~="table" or #trace<2 or #trace>32
+        or type(trace)~="table" or #trace<2 or #trace>(if general then 96 else 32)
         or offset~=offset or offset<1 or offset>8 then return nil end
     local origin,last=trace[1],trace[#trace]
     local gap=t-safe.time
@@ -386,7 +402,7 @@ local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower)
         or math.abs(origin.t-(epoch+safe.time))>.035
         or math.abs(origin.x-safe.x)>.1 or math.abs(origin.z-safe.z)>.1
         or math.abs(last.x-x)>.1 or math.abs(last.z-z)>.1
-        or gap<.50 or gap>(if physicalPower==72 then .91 else .85) then return nil end
+        or (if general then gap<.016 or gap>2.35 else gap<.50 or gap>(if physicalPower==72 then .91 else .85)) then return nil end
     -- Ordinary walking hops can cover more than two studs. Every
     -- historical horizontal segment was already budgeted by Dock. Also bound
     -- accumulated path length to walking speed and verify actual center deck
@@ -397,7 +413,7 @@ local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower)
             local a=trace[i-1]
             path+=math.sqrt((q.x-a.x)^2+(q.z-a.z)^2)
             if not dryDeckSegment(a,q,offset)
-                or not hitchHazardFree("starter",{x=a.x,z=a.z,time=a.t-epoch},q,q.t-a.t) then return nil end
+                or not dryWaveFree({x=a.x,z=a.z,time=a.t-epoch},q,q.t-a.t) then return nil end
         end
     end
     if path>S.WalkAllowance*gap+.5 then return nil end
@@ -506,25 +522,27 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
     local priorMotion=p.motion
     p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=credit}
     p.motion={accepted=true,character=player.Character,zone=current,x=at.X,z=at.Z,feetY=feet,
-        t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=y}
+        t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=y,
+        bodyHeight=math.clamp(2*(at.Y-feet),2,10),bodyRadius=math.clamp(math.max(root.Size.X,root.Size.Z)/2,.25,3)}
+    local outerHits={}
+    if current=="outer" and priorMotion then
+        local good
+        outerHits,good=Hazard.sweep(priorMotion,p.motion)
+        if not good then remoteFail(player,p,root,human,t,current);return end
+        for _,hit in ipairs(outerHits) do
+            if hit.contact then remoteFail(player,p,root,human,t,current,"Wave");return end
+        end
+    end
     local valid,why,waveResult=Jump.step(player,frameDt)
     if not valid then
         remoteFail(player,p,root,human,t,current,nil,why=="AUTHORITY_NOT_READY" or why=="NOT_BOUND")
         return
     end
     if current=="outer" then
-        -- Every accepted sample, including grounded and water contact, is swept
-        -- through the same absolute-time crest geometry as the visible south lane.
-        -- Actual deck flight service supplies height proof and landing receipt.
-        if priorMotion then
-            local hits,good=Hazard.sweep(priorMotion,p.motion)
-            if not good then remoteFail(player,p,root,human,t,current); return end
-            for _,hit in ipairs(hits) do
-                if not Hazard.clear(hit,waveResult.contacts) then
-                    remoteFail(player,p,root,human,t,current,"Wave");return
-                end
-                p.challengeContact=hit.cycle
-            end
+        -- Contact and reward are deliberately independent: the actual swept body
+        -- already survived; only trusted clearance receipts can earn progression.
+        for _,hit in ipairs(outerHits) do
+            if Hazard.clear(hit,waveResult.contacts) then p.challengeContact=hit.cycle end
         end
         for _,receipt in ipairs(waveResult.receipts) do
             if receipt.zone=="outer" and receipt.lane==Hazard.Lane and receipt.cycle==p.challengeContact
@@ -928,6 +946,7 @@ local function update(player,p,t,frameDt)
     end
     if not ok then starterFail(player,p,root,human,t);return end
     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
+    local starterHits=if hasMap then {} else nil
     if hasMap then
         -- A server correction is not independent post-correction evidence.
         -- A delayed pre-correction airborne packet must not launch/score.
@@ -938,14 +957,22 @@ local function update(player,p,t,frameDt)
                 local moved=math.sqrt((x-dry.x)^2+(z-dry.z)^2)
                 local offset=y-feet
                 if offset~=offset or offset<1 or offset>8
-                    or dry.character~=player.Character or t>dry.deadline
+                    or dry.character~=player.Character or (not dry.natural and t>dry.deadline)
                     or dry.path+moved>S.WalkAllowance*(t-dry.time)+.5
                     or not dryDeckSegment(dry,at,y-feet)
-                    or not hitchHazardFree("starter",{x=dry.x,z=dry.z,time=dry.lastTime},at,t-dry.lastTime) then
+                    or not dryWaveFree({x=dry.x,z=dry.z,time=dry.lastTime},at,t-dry.lastTime) then
                     if Run:IsStudio() then warn("[Ducks] Dry jump confirmation denied",math.round(x*10)/10,math.round(z*10)/10,math.round((t-dry.time)*100)/100) end
                     starterFail(player,p,root,human,t);return
                 end
                 dry.x,dry.z,dry.path,dry.lastTime=x,z,dry.path+moved,t
+                if dry.natural and t>dry.deadline then
+                    -- No evidence was granted during quarantine. A body
+                    -- still airborne after the bounded wait is stopped
+                    -- locally on verified dry deck, never a synthetic grant.
+                    dry.natural=false
+                    dry.deadline=t+.38
+                    dry.confirmSince=nil
+                end
                 if not grounded or kind~="deck" then
                     -- Briefly stop old, nearby airborne replication until the
                     -- corrected body returns actual grounded evidence. No
@@ -955,6 +982,10 @@ local function update(player,p,t,frameDt)
                         starterFail(player,p,root,human,t);return
                     end
                     dry.confirmSince=nil
+                    if dry.natural then
+                        p.motion=nil
+                        return -- let the ordinary jump land naturally, no authority
+                    end
                     local target=Vector3.new(dry.x,Map.Floor+y-feet,dry.z)
                     root.CFrame=CFrame.new(target)
                     root.AssemblyLinearVelocity=Vector3.zero
@@ -973,22 +1004,64 @@ local function update(player,p,t,frameDt)
             elseif not grounded or kind~="deck" then starterFail(player,p,root,human,t);return end
             p.edgeAwaitDeck=nil
         end
+        local priorMotion=p.motion
         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
-            t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
+            t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY,
+            bodyHeight=math.clamp(2*(y-feet),2,10),bodyRadius=math.clamp(math.max(root.Size.X,root.Size.Z)/2,.25,3)}
+        if priorMotion and priorMotion.zone=="starter" and not C.onBank(x,z) and not Map.onHubSafe(x,z) then
+            local a={x=priorMotion.x,z=priorMotion.z,feetY=priorMotion.feetY,time=priorMotion.t-epoch,
+                bodyHeight=priorMotion.bodyHeight,bodyRadius=priorMotion.bodyRadius}
+            local b={x=x,z=z,feetY=feet,time=p.motion.t-epoch,bodyHeight=p.motion.bodyHeight,bodyRadius=p.motion.bodyRadius}
+            -- The designed safe deck remains immune even where decorative
+            -- wave visuals overlap. Clip a leaving segment to exposed space.
+            local leftSafe=C.onBank(a.x,a.z) or Map.onHubSafe(a.x,a.z)
+            if leftSafe then
+                local lo,hi=0,1
+                for _=1,12 do
+                    local u=(lo+hi)/2
+                    local ax,az=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u
+                    if C.onBank(ax,az) or Map.onHubSafe(ax,az) then lo=u else hi=u end
+                end
+                local u=math.min(hi,.9999)
+                a.x,a.z,a.feetY,a.time=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u,
+                    a.feetY+(b.feetY-a.feetY)*u,a.time+(b.time-a.time)*u
+            end
+            local good
+            starterHits,good=StarterWave.sweep(C,a,b)
+            if leftSafe then
+                for _,hit in ipairs(starterHits) do hit.phaseEdge=true end -- no crossing reward
+            end
+            if not good then starterFail(player,p,root,human,t);return end
+        end
         local valid,why,out=Jump.step(player,frameDt)
         if not valid then
-            if (why=="AIRBORNE_RELAUNCH" or why=="FLIGHT_ENVELOPE") and out and out.dryTrace then
-                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet,out.dryPhysicalPower)
+            p.waveTraversals=nil
+            -- Real core contact is authoritative even when height validation was
+            -- inconclusive; no leap or pickup is granted on this rejected pose.
+            local hitEvent,hitValue=R.waveContact(p,C,t,starterHits or {},function() return Pet.shield(player,p) end)
+            if hitEvent=="Wave" then
+                Pet.cancel(player);dock(player,p,root,human,t);signal(player,p,"Wave")
+                sync(player,p);Net.Feedback:FireClient(player,"Wave",hitValue);return
+            end
+            if out and out.dryTrace and (out.dryGeneral or why=="AIRBORNE_RELAUNCH" or why=="FLIGHT_ENVELOPE") then
+                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet,out.dryPhysicalPower,out.dryGeneral)
                 if target then
                     invalidateEvidence(player)
                     Pet.cancel(player)
-                    root.CFrame=CFrame.new(target)
-                    root.AssemblyLinearVelocity=Vector3.zero
-                    p.last={x=x,y=target.Y,z=z,time=t,credit=credit or 0}
+                    local natural=out.dryGeneral==true
+                    if not natural then
+                        root.CFrame=CFrame.new(target)
+                        root.AssemblyLinearVelocity=Vector3.zero
+                        p.last={x=x,y=target.Y,z=z,time=t,credit=credit or 0}
+                    end
+                    p.waveTraversals=nil
                     p.motion,p.safeDeck=nil,nil
                     p.edgeAwaitDeck=true
                     p.lastDryCorrection=t
-                    p.dryAwaitDeck={x=x,z=z,path=0,time=t,lastTime=t,deadline=t+(if out.dryPhysicalPower==72 then .32 else .24),character=player.Character,staleHeight=Map.Floor+JPolicy.apex(out.dryPhysicalPower or 58)+.65}
+                    p.dryAwaitDeck={x=x,z=z,path=0,time=t,lastTime=t,
+                        natural=natural,deadline=t+(if natural then math.min(1.5,2*out.dryPhysicalPower/JPolicy.Gravity+.3)
+                            elseif out.dryPhysicalPower==72 then .32 else .24),character=player.Character,
+                        staleHeight=math.min(78,out.dryStaleHeight or Map.Floor+JPolicy.apex(out.dryPhysicalPower or 58)+.65)}
                     Jump.reset(player)
                     if Run:IsStudio() then print("[Ducks] Dry jump local correction",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
                     return
@@ -1050,7 +1123,7 @@ local function update(player,p,t,frameDt)
         publishEvidence(player,p,root,human);return
     end
     if feet<C.WaterLine or not C.onPath(along,side,x,z) then
-        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield)
+        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield,starterHits)
         if event=="Soak" then
             -- A fifth of full health each time. The fifth soak ends the trip like a wave would.
             local left=human.Health-human.MaxHealth*C.SoakShare
@@ -1063,7 +1136,7 @@ local function update(player,p,t,frameDt)
             end
         end
     else
-        event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield)
+        event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield,starterHits)
         if hasMap and (event==nil or event=="Found") then Pet.passiveTick(player,p,sync,nil,"starter",supportAt) end
     end
     if not event then publishEvidence(player,p,root,human);return end

@@ -104,7 +104,50 @@ function R.capture(p,c,team,i)
     return spot.kind,shiny
 end
 -- One breaker against one player. Returns Leap, Shield, Wave or nothing.
-function R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+function R.waveContact(p,c,t,hits,shield)
+    p.lastWaveContact=p.lastWaveContact or {}
+    for _,h in ipairs(hits) do
+        if h.contact and p.lastWaveContact[h.lane]~=h.cycle then
+            p.lastWaveContact[h.lane]=h.cycle
+            if p.waveTraversals then p.waveTraversals[h.lane]=nil end
+            p.lastWave[h.lane]=h.cycle
+            if shield and shield() then return "Shield",1 end
+            return "Wave",R.release(p,c,t,false)
+        end
+    end
+    return nil
+end
+function R.breaker(p,c,t,lane,along,side,jump,previous,shield,hits)
+    if hits~=nil then
+        local event,value=R.waveContact(p,c,t,hits,shield)
+        if event then return event,value end
+        p.waveTraversals=p.waveTraversals or {}
+        local touched={}
+        for _,h in ipairs(hits) do
+            touched[h.lane]=true
+            local q=p.waveTraversals[h.lane]
+            if h.lane==lane and h.clear and h.sideClear and not h.phaseEdge and p.lastWave[lane]~=h.cycle then
+                if h.entry>1e-5 then
+                    q={cycle=h.cycle,sign=if h.u0<0 then -1 else 1}
+                    p.waveTraversals[lane]=q
+                end
+                if q and q.cycle==h.cycle and h.exit<1-1e-5 then
+                    p.waveTraversals[lane]=nil
+                    if q.sign*h.u1<0 then
+                        p.lastWave[lane]=h.cycle
+                        p.jumps+=1
+                        local gain=math.min(#p.flock,c.DaringCap-p.daring)
+                        p.daring+=gain
+                        return "Leap",gain,#p.flock
+                    end
+                end
+            else p.waveTraversals[h.lane]=nil end
+        end
+        for k in pairs(p.waveTraversals) do
+            if not touched[k] then p.waveTraversals[k]=nil end
+        end
+        return nil
+    end
     local wave,_,number=c.wave(t,lane)
     local hit=wave and math.abs(wave-along)<=3.2
     -- Detect movement through a whole crest between successive replicated poses.
@@ -128,10 +171,10 @@ function R.breaker(p,c,t,lane,along,side,jump,previous,shield)
     return nil
 end
 -- In or above open water. Breakers still count. Touching the water soaks at a steady beat.
-function R.swim(p,c,t,x,z,wet,jump,previous,shield)
+function R.swim(p,c,t,x,z,wet,jump,previous,shield,hits)
     local lane,along,side=c.locate(x,z)
     if along>c.Bank then
-        local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+        local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield,hits)
         if event then return event,value,extra end
     end
     if wet and t>=(p.nextSoak or 0) then
@@ -140,7 +183,7 @@ function R.swim(p,c,t,x,z,wet,jump,previous,shield)
     end
     return nil
 end
-function R.step(p,c,team,t,x,y,z,jump,previous,shield)
+function R.step(p,c,team,t,x,y,z,jump,previous,shield,hits)
     local lane,along,side=c.locate(x,z)
     local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
     if y<4.8 or not c.onPath(along,side,x,z) then
@@ -168,7 +211,7 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
         end
         return
     end
-    local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+    local event,value,extra=R.breaker(p,c,t,lane,along,side,jump,previous,shield,hits)
     if event then return event,value,extra end
     if y>13 or R.full(p,c) then return end
     if c.nearby then

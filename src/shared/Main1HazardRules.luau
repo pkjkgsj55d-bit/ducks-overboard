@@ -38,6 +38,10 @@ function H.sweep(previous:any,current:any)
     local a0,s0=pos(previous)
     local a1,s1=pos(current)
     local dt=current.t-previous.t
+    -- Server avatar core footprint. Legacy pure fixtures omit dimensions;
+    -- live Dock supplies the actual core radius/height from its character.
+    local radius=if finite(current.bodyRadius) then math.clamp(current.bodyRadius,0,3) else 0
+    local height=if finite(current.bodyHeight) then math.clamp(current.bodyHeight,2,10) else 5
     local first=math.max(0,math.floor((previous.t-offset)/M.WavePeriod))
     local last=math.floor((current.t-offset)/M.WavePeriod)
     local hits={}
@@ -53,12 +57,18 @@ function H.sweep(previous:any,current:any)
         local u0=lerp(a0,a1,p)-(route.start-(begin-start)*w.speed)
         local u1=lerp(a0,a1,q)-(route.start-(ending-start)*w.speed)
         local v0,v1=lerp(s0,s1,p),lerp(s0,s1,q)
-        local lo,hi=slab(u0,u1,M.WaveBand/2,0,1)
+        local lo,hi=slab(u0,u1,M.WaveBand/2+radius,0,1)
         if lo>hi then continue end
-        lo,hi=slab(v0,v1,route.span/2,lo,hi)
+        lo,hi=slab(v0,v1,route.span/2+radius,lo,hi)
         if lo<=hi then
+            -- Evaluate actual soles ONLY over the simultaneous horizontal
+            -- overlap, not whole-sample endpoints or entitlement. The live
+            -- rendered core extends sea Y=3 through deck+class height.
+            local f0=lerp(previous.feetY,current.feetY,lerp(p,q,lo))
+            local f1=lerp(previous.feetY,current.feetY,lerp(p,q,hi))
+            local contact=math.min(f0,f1)<M.Floor+w.height and math.max(f0,f1)+height>3
             table.insert(hits,{cycle=cycle,wave=w.id,phaseEdge=begin>previous.t or ending<current.t,
-                feet0=previous.feetY,feet1=current.feetY})
+                feet0=previous.feetY,feet1=current.feetY,overlapFeet0=f0,overlapFeet1=f1,contact=contact})
         end
     end
     return hits,true
