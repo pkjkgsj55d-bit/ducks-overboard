@@ -107,7 +107,7 @@ if a.scene in ('spawn_stationary_hitch','spawn_landing','frostbell_earned','stor
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
-if a.scene in ('eclipse_hatch','egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme','main_spawn_hub','passive_hud','passive_pets_current'):
+if a.scene in ('hud_loss_lifecycle','eclipse_hatch','egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme','main_spawn_hub','passive_hud','passive_pets_current'):
     out.append(open(here/'pet_ui_setup.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))

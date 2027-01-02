@@ -498,31 +498,82 @@ end
 -- Short messages take turns. A wave loss always cuts in, a pickup never hides something bigger.
 local expiry,shownAt,busy=0,0,false
 local waiting={}
-local function present(message,bg)
+-- A loss is readable for four seconds on screen. Covered time has its
+-- own six-second arrival deadline, not a render heartbeat/expiry refresh.
+local unread,covered,toastDanger=nil,false,false
+local function wetBody()
+    local character=player.Character
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    local human=character and character:FindFirstChildOfClass("Humanoid")
+    return root and human and human.Health>0 and C.feet(root,human)<C.WaterLine
+end
+local function toastCovered(danger)
+    local pg=gui.Parent
+    return danger or wetBody() or not gui.Enabled or book.Visible
+        or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
+        or player:GetAttribute("LocalFastTravelOpen")==true or not Rail.characterReady(player)
+        or Rail.transitionBusy(player,pg) or (pg and pg:FindFirstChild("HatchCinema")~=nil)
+end
+local function present(message,bg,hidden)
     notice.Text=message
     toastStripe.BackgroundColor3=bg
     notice.TextColor3=bg:Lerp(cream,.45)
-    toast.Visible=not book.Visible and player:GetAttribute("LocalPetPanelOpen")~=true
+    toast.Visible=not (hidden or toastCovered(toastDanger))
     shownAt=now()
-    expiry=shownAt+(if #waiting>0 then 1.2 else 1.65)
-    if not player:GetAttribute("LowFX") then
+    expiry=shownAt+(if unread then 4 elseif #waiting>0 then 1.2 else 1.65)
+    if toast.Visible and not player:GetAttribute("LowFX") then
         toast.Position=toastRest-UDim2.fromOffset(0,5)
         animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
     end
 end
+local function advanceToast(hidden)
+    unread,covered=nil,false
+    local item=table.remove(waiting,1)
+    if item then
+        busy=true
+        present(item[1],item[2],hidden)
+    else
+        busy=false
+        toast.Visible=false
+    end
+end
+local function updateUrgent(t,danger)
+    toastDanger=danger
+    if not unread then return end
+    if toastCovered(danger) then
+        -- A fully read notice needn't be requeued. Otherwise a continuous
+        -- cover may preserve it up to six seconds after original arrival.
+        if (not covered and t>=expiry) or t-unread>=6 then
+            advanceToast(true)
+        else
+            covered=true
+            toast.Visible=false
+        end
+    elseif covered then
+        if t-unread>=6 then advanceToast(false)
+        else
+            covered=false
+            present(notice.Text,toastStripe.BackgroundColor3,false)
+        end
+    elseif t>=expiry then
+        advanceToast(false)
+    end
+end
 local function pop(message,bg,priority)
-    local showing=toast.Visible and now()<expiry
+    local showing=unread~=nil or (toast.Visible and now()<expiry)
     if priority=="now" then
         table.clear(waiting)
     elseif showing and busy then
         if priority~="quiet" and #waiting<4 then
             table.insert(waiting,{message,bg})
-            expiry=math.min(expiry,shownAt+1.2)
+            if not unread then expiry=math.min(expiry,shownAt+1.2) end
         end
         return
     end
     busy=priority~="quiet"
-    present(message,bg)
+    unread=if priority=="now" then now() else nil
+    covered=unread~=nil and toastCovered(toastDanger) or false
+    present(message,bg,covered)
 end
 local function confetti()
     if player:GetAttribute("LowFX") then return end
@@ -582,8 +633,11 @@ feedback.OnClientEvent:Connect(function(event,n,score)
         play("volume_slider.ogg",1.3,.5,false)
         confetti()
     elseif event=="Soak" then
-        pop("Cold water!     "..n.."% health left",red)
-        play("impact_water.mp3",1.05,.34,true)
+        -- A delayed/queued soak packet cannot become dry-deck news.
+        if wetBody() then
+            pop("Cold water!     "..n.."% health left",red,"quiet")
+            play("impact_water.mp3",1.05,.34,true)
+        end
     elseif event=="Splash" or event=="Wave" then
         pop(if n>0 then "Washed back! Flock scattered" else "Back on dry land!",red,"now")
         play("impact_water.mp3",1.18,.4,true)
@@ -639,15 +693,7 @@ local lastClose=0
 local nextChatLayout=0
 local function render()
     local t=now()
-    if t>=expiry then
-        local item=table.remove(waiting,1)
-        if item then
-            busy=true
-            present(item[1],item[2])
-        else
-            toast.Visible=false
-        end
-    end
+    if not unread and t>=expiry then advanceToast(false) end
     local total=player:GetAttribute("Saved") or 0
     local goal,left=Mission.goal(total)
     local otherModal=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
@@ -724,6 +770,7 @@ local function render()
         if status.Text:match("^[123]/3   ") then
             status.Text,hint.Text="Waiting for your character","Your rescue route will return"
         end
+        updateUrgent(t,true)
         return
     end
     local v=root.Position
@@ -881,6 +928,7 @@ local function render()
         top.Visible=showHud
         toast.Visible=false
     end
+    updateUrgent(t,danger)
     -- PetLookout is layer 4 and can cover the upper HUD on short screens.
     -- Elevate only urgent physical warnings; never interrupt a hatch cinematic.
     local order=if danger and gui.Enabled and not gui.Parent:FindFirstChild("HatchCinema") then 5 else 3
