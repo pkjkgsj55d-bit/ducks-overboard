@@ -95,6 +95,24 @@ local function buildCaptain()
 end
 -- The waterline stays fixed while the duck rocks in its buoy.
 local home=CFrame.lookAt(V(25,0,-117),V(0,0,-192))
+-- Claude's original paired lagoon fountain arcs, scaled around the current
+-- single Skipper sculpture and buoy. Pure silent droplets, excluded in LowFX.
+local drops={}
+local function makeFountain()
+    for side=-1,1,2 do for i=1,6 do
+        local drop=piece(detail,"FountainDrop",hex("DAFAFF"),V(.75,.75,.75),C(25,3.5,-117),"round")
+        drop.Transparency=.18
+        table.insert(drops,{part=drop,side=side,phase=i/6})
+    end end
+end
+local function fountain(t,low)
+    if low then return end
+    for _,d in ipairs(drops) do
+        local k=(t*.58+d.phase)%1
+        d.part.Position=V(25+d.side*(10+4*k),3.55+17*k*(1-k),-117+3*k)
+        d.part.Transparency=.12+.28*k
+    end
+end
 local function makeBuoy()
     local float=group("LifeRing",park)
     for i=0,15 do
@@ -107,55 +125,7 @@ local function makeBuoy()
     end
 end
 
--- Hand-placed beds leave the crosswalk, first-rescue turn, turtle and signposts clear.
-local jade,leaf,lime=hex("187D64"),hex("36AD66"),hex("89DD61")
-local function bed(x,z,wide,flower)
-    local cf=C(x,6.30,z)
-    piece(garden,"Border",hex("F8D29B"),V(wide,.35,5.8),cf)
-    piece(garden,"Lawn",leaf,V(wide-.42,.4,5.38),cf*C(0,.12,0))
-    for i=-1,1 do
-        local pos=cf*C((wide*.5-2.5)*i,0,if i==0 then -.35 else .12)
-        piece(garden,"Hedge",if i==0 then lime else jade,V(5.2,2.65,4.64),pos*C(0,.49,0),"round")
-        piece(garden,"Leaf",leaf,V(1.52,3.7,1.48),pos*C(1,1.51,.2)*A(-.23,0,-.69),"round")
-        piece(garden,"Leaf",lime,V(1.32,3.34,1.38),pos*C(-.76,1.48,0)*A(.16,0,.66),"round")
-        local bud=pos*C(.16,1.98,-1.39)*A(.43,0,i*.67)
-        for n=1,5 do
-            piece(detail,"Petal",flower,V(.78,1.12,.47),bud*A(0,0,n*pi*.4)*C(0,.57,0),"round")
-        end
-        piece(garden,"Bud",if flower==cream then gold else cream,V(.88,.89,.61),bud*C(0,0,-.16),"round")
-    end
-end
-local function tree(x,z,s,tint)
-    local at=C(x,6.30,z)
-    local wood=hex("904932")
-    piece(garden,"Stem",wood,V(7*s,1.27*s,1.27*s),at*C(0,3.5*s,0)*A(0,0,pi/2+.1),"disc")
-    for side=-1,1,2 do
-        piece(garden,"Bough",wood,V(4*s,.7*s,.7*s),at*C((side*1.09-.33)*s,4.7*s,0)*A(0,0,side*.87),"disc")
-    end
-    for i,d in ipairs({{0,7.49,0,6.8,5.8},{-2.8,6,.3,5,4},{2.91,6.2,-.42,5,4.6},
-        {.6,6.3,2.5,4.9,4.2},{-.8,6.37,-2.2,5.24,4},{1.7,8.6,-1.55,3.9,3.22}}) do
-        piece(garden,"Blossom",tint:Lerp(cream,({.22,.06,.28,.12,.16,.42})[i]),
-            V(d[4],d[5],d[4])*s,at*C(d[1]*s,d[2]*s,d[3]*s),"round")
-    end
-    for i=1,5 do
-        local a=i*1.2566
-        piece(detail,"Fruit",cream,V(.52,.51,.51)*s,at*C((cos(a)*1.61-.8)*s,(sin(a)*1.17+6.3)*s,-4.16*s),"round")
-    end
-end
-local function plant()
-    bed(17,-177.1,15,hex("F8546A"))
-    bed(-18,-177.1,7.2,cream)
-    -- Stay inside the true 52-stud disk and clear of the authored planter at (28,-157).
-    bed(14,-154,13,cream)
-    tree(14,-154,.96,hex("FF77A9"))
-    tree(-18.45,-151,.91,hex("AD84FF"))
-    for s=-1,1,2 do
-        local base=C(-18.45+s*1.14,7.08,-151.1)
-        piece(garden,"Shrub",if s==1 then leaf else jade,V(3.4,2.36,4.7),base,"round")
-        piece(detail,"Shrub",lime,V(2.6,1.9,3.4),base*C(.32,.44,-.5),"round")
-    end
-end
-
+-- Garden ownership is now ArrivalGarden; retain this sole detailed Skipper.
 local function animate(t,low)
     -- Ease in and out of a greeting, with two short beats at the raised wrist.
     local phase=t%8.8
@@ -191,11 +161,12 @@ local connection=Run.Heartbeat:Connect(function()
     if not built then
         buildCaptain()
         makeBuoy()
-        plant()
+        makeFountain()
         built=true
     end
     if lastLow~=low then detail.Parent=if low then nil else park end
     animate(t,low)
+    fountain(t,low)
     if not attached then
         -- Pose out of sight so there is no one-frame pile at the map origin.
         for i,p in ipairs(parts) do p.CFrame=frames[i] end

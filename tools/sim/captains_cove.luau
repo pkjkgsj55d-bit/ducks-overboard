@@ -55,11 +55,25 @@ for _,o in ipairs(park.BlossomBeds:GetChildren()) do
         assert(onDeck(o.Position.X,o.Position.Z),"tree trunk over water")
     end
 end
+local M=require("./MapExpansionPolicy")
+local function fountainCount()
+    local n=0
+    for _,o in ipairs(park:GetDescendants()) do if o.Name=="FountainDrop" then
+        n+=1
+        assert(o.Position.X>=10.5 and o.Position.X<=39.5 and o.Position.Z>=-117.5 and o.Position.Z<=-113.5 and o.Position.Y>=3.5,"lagoon fountain bounds")
+        for _,dx in {-.4,.4} do for _,dz in {-.4,.4} do
+            assert(not M.onWalkable("starter",o.Position.X+dx,o.Position.Z+dz),"fountain into playable support")
+        end end
+    end end
+    return n
+end
+assert(fountainCount()==12,"two fountain arcs")
 local normal=count()
 local duck=park.Skipper
 local lowY,highY=math.huge,-math.huge
 for i=1,270 do
     step(1/30)
+    assert(fountainCount()==12)
     for _,v in ipairs(duck:GetChildren()) do
         assert(v.Position.X>10 and v.Position.X<41 and v.Position.Z< -101 and v.Position.Z> -132)
         if v.Name=="Salute" then lowY=math.min(lowY,v.Position.Y);highY=math.max(highY,v.Position.Y) end
@@ -68,6 +82,7 @@ end
 assert(normal<=200 and highY-lowY>1.5)
 p:SetAttribute("LowFX",true);go(10)
 local light=count()
+assert(fountainCount()==0,"LowFX fountain hidden")
 assert(light<normal and light<=135)
 local before=calls
 go(60);assert(before==calls,"light effects moved")
