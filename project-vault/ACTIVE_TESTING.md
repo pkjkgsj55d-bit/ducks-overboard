@@ -17,3 +17,5 @@ Native jump reset reproduced on initial `3c967e2`; preserve reproduction and pri
 
 ## Major visual approval (owner 21:42 ET)
 Do not promote major art/UI/lighting/animation overhaul until owner receives visual graphics of every viable option (native preferred, source proxy labeled) and explicitly selects winner. Build and test draft variants in isolation; routine bug fixes may continue without changing visual direction. Preserve actual collision/progression and report performance/visual gates.
+
+**Owner clarified native visual review (21:50 ET):** show actual Studio Play screenshots for major options; preliminary diagrams/Blender proxies alone are insufficient. Owner picked B Claude's fuller plaza from matched native captures; integrate only chosen art after native fidelity/performance review. Windows launcher uses current official Studio executable and exact hash target; stale Downloads files are not the active launcher. Routine jump bugfix remains separate.
