@@ -302,7 +302,7 @@ function S.step(pl,frameDt)
             end
             -- Baseline starter dry hops only: bounded historical XY trace for
             -- a local downward correction, never another flight or receipt.
-            if s.last.supportKind=="deck" and m.zone=="starter" then
+            if s.last.supportKind=="deck" and (m.zone=="starter" or m.zone=="outer") then
                 s.flight.dryTrace={s.last}
             end
         end
@@ -340,7 +340,7 @@ function S.step(pl,frameDt)
             -- request a local stop on actual deck, not acceptance of the
             -- purported second jump. Only a low upward late-envelope rebound
             -- matching the same shape is eligible; never generic envelope errors.
-            if (reason=="AIRBORNE_RELAUNCH" or reason=="FLIGHT_ENVELOPE") and f.policy.power==58 and trace and #trace>=2 and #trace<32
+            if (reason=="AIRBORNE_RELAUNCH" or reason=="FLIGHT_ENVELOPE") and m.zone=="starter" and f.policy.power==58 and trace and #trace>=2 and #trace<32
                 and not m.supported and s.last and not s.last.supported
                 and f.descending and age>=.50 and age<=(if f.physics then .88 else .82)
                 and s.last.feetY>=M.Floor and s.last.feetY<=M.Floor+2.35

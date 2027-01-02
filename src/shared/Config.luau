@@ -4,7 +4,7 @@ local scriptRef=getfenv().script
 local Cells=if scriptRef then require(scriptRef.Parent.RescueCellLayout) else require("./RescueCellLayout")
 local WaveGeometry=if scriptRef then require(scriptRef.Parent.StarterWaveGeometry) else require("./StarterWaveGeometry")
 local C = {
-    StarterWaveHalfDepth=WaveGeometry.HalfDepth, StarterWaveTop=WaveGeometry.Top,
+    StarterWaveHalfDepth=WaveGeometry.HalfDepth, StarterWaveHalfSpan=WaveGeometry.HalfSpan, StarterWaveTop=WaveGeometry.Top,
     Bank = 18, Limit = 30, Refill = 7, Goal = 24, Boost = 12,
     Floor = 6, Radius = 4.7, Speed = 20, WaveSpeed = 14, JumpClearance = 2.8,
     -- Push-your-luck extras. A plain six-bird trip still pays exactly 21.
@@ -205,7 +205,7 @@ end
 -- Time until the FRONT edge reaches the player, not the wave's center.
 function C.contact(distance,along,outwardSpeed,side,bodyRadius)
     -- Same lateral reach as Rescue.breaker. A parallel meadow is outside the pier.
-    if side and side>19+(bodyRadius or 0) then return nil end
+    if side and side>(if bodyRadius then C.StarterWaveHalfSpan+math.clamp(bodyRadius,.25,3) else 19) then return nil end
     if not distance or along<=C.Bank then return nil end
     local speed=C.WaveSpeed+outwardSpeed
     local half=if bodyRadius then C.StarterWaveHalfDepth+math.clamp(bodyRadius,.25,3) else 3.2
@@ -213,5 +213,13 @@ function C.contact(distance,along,outwardSpeed,side,bodyRadius)
     local seconds=math.max(0,distance-along-half)/speed
     if distance-C.WaveSpeed*seconds<19 then return nil end
     return seconds
+end
+-- Advisory timing only: physical collision remains server geometry.
+function C.starterCue(power,outwardSpeed,bodyRadius)
+    local apex=math.clamp(power,58,160)/196.2
+    local radius=math.clamp(bodyRadius,.25,3)
+    local half=(C.StarterWaveHalfDepth+radius)/math.max(C.WaveSpeed+outwardSpeed,1)
+    local above=math.sqrt(math.max(0,apex^2-2*C.StarterWaveTop/196.2))
+    return math.max(.08,apex-half),half<above-.02
 end
 return C

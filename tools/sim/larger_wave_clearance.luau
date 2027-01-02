@@ -299,7 +299,7 @@ camera.Parent=workspace
 raw[workspace].p.CurrentCamera=camera
 A.p:SetAttribute("LowFX",true)
 local waveClient=runScript("MapExpansionWaves",{player=A.p})
-local function challenge(id,power,wantClear,interruptAfterCross)
+local function challenge(id,power,wantClear,interruptAfterCross,quarantineAfterCross)
     getFerry(A)
     eq(Transit.zone(A.p),"outer","real outer tenancy")
     near(A.h.JumpPower,power,"actual applied stage before wave")
@@ -343,14 +343,24 @@ local function challenge(id,power,wantClear,interruptAfterCross)
     local at=A.r.Position.Z
     local frames=math.ceil(2*power/196.2*30)+2
     local peak=0
+    local quarantineSeen=false
     for i=1,frames do
         local t=i/30
         local y=math.max(0,power*t-98.1*t*t)
+        if quarantineAfterCross and t>=power/196.2-.05 then
+            y+=3.5*math.clamp((2*power/196.2-t)/.25,0,1)
+        end
+        if quarantineAfterCross and SEED==3 and quarantineSeen and y>6 then y=crest.height-1 end
         peak=math.max(peak,y)
         A.r.CFrame=CFrame.new(0,9+y,at+speed*t)
         A.r.AssemblyLinearVelocity=Vector3.new(0,0,speed)
         step(1/30)
         if A.r.Position.Z<520 then break end
+        if quarantineAfterCross and y>6 and not Jump.snapshot(A.p).flightActive then
+            quarantineSeen=true
+            eq(server.cache.AcceptedMovementEvidence.read(A.p),nil,"no invalid high crossing evidence")
+            eq(eventCount(A,"Leap"),beforeLeap,"no invalid high crossing reward")
+        end
         if interruptAfterCross and t>=entry+M.WaveBand/relative+.07 then
             -- Actual verified crossing is airborne, not landed. A server
             -- hitch cannot clear pending contact or award the missing landing.
@@ -372,6 +382,30 @@ local function challenge(id,power,wantClear,interruptAfterCross)
         eq(tokens(A),beforeTokens,"no hitch tokens")
         eq(score(A),beforeXP,"no hitch XP")
         wait(.3);eq(eventCount(A,"Leap"),beforeLeap,"no interrupted receipt replay")
+    elseif quarantineAfterCross and SEED==3 then
+        check(quarantineSeen,"actual invalid motion entered quarantine")
+        eq(eventCount(A,"Wave"),beforeWave+1,"true crest contact during quarantine still loses")
+        eq(eventCount(A,"Splash"),beforeSplash,"physical contact is Wave, not height reset")
+        eq(eventCount(A,"Leap"),beforeLeap,"no receipt")
+        eq(A.p:GetAttribute("Flock"),"","flock lost")
+        eq(credits(A),beforeCredits,"no credits");eq(saved(A),beforeSaved,"no saved")
+        eq(tokens(A),beforeTokens,"no tokens");eq(score(A),beforeXP,"no XP")
+    elseif quarantineAfterCross then
+        wait(.18)
+        check(quarantineSeen,"actual outer motion disagreement did not enter quarantine")
+        eq(eventCount(A,"Wave"),beforeWave,"physically clear crest is not collision")
+        eq(eventCount(A,"Splash"),beforeSplash,"no dry quarantine reset")
+        eq(eventCount(A,"Leap"),beforeLeap,"invalid flight cannot earn receipt")
+        eq(A.p:GetAttribute("Flock"),fl,"actual flock retained")
+        eq(credits(A),beforeCredits,"no credits")
+        eq(saved(A),beforeSaved,"no synthetic bank")
+        eq(tokens(A),beforeTokens,"no tokens")
+        eq(score(A),beforeXP,"no XP")
+        check(server.cache.AcceptedMovementEvidence.read(A.p) and server.cache.AcceptedMovementEvidence.read(A.p).supportKind=="deck",
+            "actual dry deck revalidated after natural landing")
+        untilTime(start+12);walk(A,0,518);walk(A,0,420)
+        eq(saved(A),beforeSaved+carried,"real following bank retains ordinary reward")
+        eq(eventCount(A,"Leap"),beforeLeap,"later bank cannot replay invalid crossing")
     elseif wantClear then
         eq(eventCount(A,"Wave"),beforeWave,"no false wave loss")
         eq(eventCount(A,"Splash"),beforeSplash,"no invalid flight reset")
@@ -404,7 +438,7 @@ local function challenge(id,power,wantClear,interruptAfterCross)
         eq(tokens(A),beforeTokens,"no failure tokens")
         eq(score(A),beforeXP,"no failure XP")
     end
-    print("ACTUAL CHALLENGE",id,power,if interruptAfterCross then "INTERRUPTED NO RECEIPT" elseif wantClear then "CLEARED+LANDED+BANKED" else "BELOW-TIER LOST", "peak",peak,"cycle",crest.cycle)
+    print("ACTUAL CHALLENGE",id,power,if interruptAfterCross then "INTERRUPTED NO RECEIPT" elseif quarantineAfterCross and SEED==3 then "TRUE CONTACT DURING QUARANTINE" elseif quarantineAfterCross then "PHYSICALLY CLEAR, QUARANTINED, NO RECEIPT" elseif wantClear then "CLEARED+LANDED+BANKED" else "BELOW-TIER LOST", "peak",peak,"cycle",crest.cycle)
     walk(A,-22,420);trigger(A,back);wait(.2)
     eq(Transit.zone(A.p),"starter","safe return")
     near(A.h.JumpPower,power,"earned power restored after return")
@@ -413,6 +447,7 @@ end
 earn(2,40,82)
 challenge("breaker",82,false)
 earn(3,175,104)
+if SEED==2 or SEED==3 then challenge("breaker",104,true,false,true);print(if SEED==2 then "PASS REAL OUTER CLEAR NO-GRANT QUARANTINE" else "PASS TRUE OUTER CONTACT DURING QUARANTINE");return end
 challenge("breaker",104,true)
 challenge("tsunami",104,false)
 earn(4,495,128)

@@ -362,37 +362,99 @@ end
 -- Local dry correction is a server stop on a real deck, not another
 -- accepted flight. Verify all historical accepted XY samples and every short
 -- segment between them at the same physical deck height.
-local function dryDeckSegment(a,b,offset)
+local function starterExposedSweep(a,b)
+    local function protected(u)
+        local ax,az=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u
+        return C.onBank(ax,az) or Map.onHubSafe(ax,az)
+    end
+    local function sampleAt(u)
+        return {x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u,feetY=a.feetY+(b.feetY-a.feetY)*u,
+            time=a.time+(b.time-a.time)*u,bodyHeight=b.bodyHeight,bodyRadius=b.bodyRadius}
+    end
+    local endsSafe=protected(1)
+    local whole,good=StarterWave.sweep(C,a,b)
+    if not good then return {},false,false end
+    local starterHits,clipped={},false
+    if #whole>0 then
+        -- Only near a real wave, split along the designated safety
+        -- footprint. Preserve exposed contact before entering a bank,
+        -- but never collide on the protected portion or award a clip.
+        local distance=math.sqrt((b.x-a.x)^2+(b.z-a.z)^2)
+        local steps=math.max(1,math.ceil(distance/.05))
+        local spans={}
+        local oldSafe=protected(0)
+        local anySafe=oldSafe
+        local start=if oldSafe then nil else 0
+        for i=1,steps do
+            local u=i/steps
+            local safe=protected(u)
+            anySafe=anySafe or safe
+            if safe~=oldSafe then
+                local lo,hi=(i-1)/steps,u
+                for _=1,14 do
+                    local mid=(lo+hi)/2
+                    if protected(mid)==oldSafe then lo=mid else hi=mid end
+                end
+                if safe then
+                    if start and lo>start then table.insert(spans,{start,lo}) end
+                    start=nil
+                else start=hi end
+            end
+            oldSafe=safe
+        end
+        if start and start<1 then table.insert(spans,{start,1}) end
+        if not anySafe then starterHits=whole
+        else
+            for _,span in ipairs(spans) do
+                local first,last=sampleAt(span[1]),sampleAt(span[2])
+                if last.time>first.time then
+                    local hits,ok=StarterWave.sweep(C,first,last)
+                    if not ok then return {},false,false end
+                    for _,hit in ipairs(hits) do
+                        hit.phaseEdge=true -- clipped movement never earns a leap
+                        table.insert(starterHits,hit)
+                    end
+                end
+            end
+            clipped=true
+        end
+    end
+    return starterHits,true,clipped,endsSafe
+end
+local function dryDeckSegment(a,b,offset,zone)
+    zone=zone or "starter"
     local dx,dz=b.x-a.x,b.z-a.z
     local n=math.max(1,math.ceil(math.sqrt(dx*dx+dz*dz)/.5))
     if n>8 then return false end
     for i=0,n do
         local x,z=a.x+dx*i/n,a.z+dz*i/n
-        if not Map.onWalkable("starter",x,z) then return false end
-        local grounded,kind=supportAt(Vector3.new(x,Map.Floor+offset,z),Map.Floor,"starter")
+        if not Map.onWalkable(zone,x,z) then return false end
+        local grounded,kind=supportAt(Vector3.new(x,Map.Floor+offset,z),Map.Floor,zone)
         if not grounded or kind~="deck" then return false end
     end
     return true
 end
-local function safeStarterSegment(a,b)
-    local dx,dz=b.x-a.x,b.z-a.z
-    local n=math.max(1,math.ceil(math.sqrt(dx*dx+dz*dz)/.5))
-    if n>8 then return false end
-    for i=0,n do
-        local x,z=a.x+dx*i/n,a.z+dz*i/n
-        if not C.onBank(x,z) and not Map.onHubSafe(x,z) then return false end
-    end
+local function actualDryWaveFree(zone,a,b,radius,height)
+    local hits,ok
+    if zone=="starter" then
+        hits,ok=starterExposedSweep(
+            {x=a.x,z=a.z,feetY=a.feetY,time=a.t-epoch,bodyRadius=radius,bodyHeight=height},
+            {x=b.x,z=b.z,feetY=b.feetY,time=b.t-epoch,bodyRadius=radius,bodyHeight=height})
+    elseif zone=="outer" then
+        hits,ok=Hazard.sweep(
+            {x=a.x,z=a.z,feetY=a.feetY,t=a.t,bodyRadius=radius,bodyHeight=height},
+            {x=b.x,z=b.z,feetY=b.feetY,t=b.t,bodyRadius=radius,bodyHeight=height})
+    elseif zone=="stormglass" or (Storm.Extras and Storm.Extras[zone]) then return true
+    else return false end
+    if not ok then return false end
+    for _,h in ipairs(hits) do if h.contact then return false,hits,true end end
     return true
 end
-local function dryWaveFree(a,b,gap)
-    -- The existing bank and protected transit deck are expressly wave
-    -- immune; do not punish a real dry there due to a nearby broad hull.
-    return safeStarterSegment(a,b) or hitchHazardFree("starter",a,b,gap)
-end
-local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower,general)
+local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower,general,zone,radius,height)
+    zone=zone or "starter"
     local safe=p.safeDeck
-    if not safe or safe.character~=player.Character or safe.zone~="starter"
-        or p.challengeContact~=nil or t<(p.lastDryCorrection or -100)+.45
+    if not safe or safe.character~=player.Character or safe.zone~=zone
+        or t<(p.lastDryCorrection or -100)+.45
         or type(trace)~="table" or #trace<2 or #trace>(if general then 96 else 32)
         or offset~=offset or offset<1 or offset>8 then return nil end
     local origin,last=trace[1],trace[#trace]
@@ -412,8 +474,8 @@ local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower,gener
         if i>1 then
             local a=trace[i-1]
             path+=math.sqrt((q.x-a.x)^2+(q.z-a.z)^2)
-            if not dryDeckSegment(a,q,offset)
-                or not dryWaveFree({x=a.x,z=a.z,time=a.t-epoch},q,q.t-a.t) then return nil end
+            if not dryDeckSegment(a,q,offset,zone)
+                or not actualDryWaveFree(zone,a,q,radius,height) then return nil end
         end
     end
     if path>S.WalkAllowance*gap+.5 then return nil end
@@ -464,6 +526,7 @@ local function recoverHitch(player,p,root,human,t,current,frameDt)
     return true
 end
 local function seedRemote(player,p,root,human,t,current)
+    p.edgeAwaitDeck,p.dryAwaitDeck=nil,nil
     invalidateEvidence(player)
     local arrival=if remoteRoute(current) then Map.arrival(current) else nil
     if not arrival then return false end
@@ -521,6 +584,42 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
     local grounded,kind,y=support(root,human,current)
     local priorMotion=p.motion
     p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=credit}
+    local dry=p.dryAwaitDeck
+    if dry then
+        local sample={x=at.X,z=at.Z,feetY=feet,t=epoch+t}
+        local moved=math.sqrt((sample.x-dry.x)^2+(sample.z-dry.z)^2)
+        local offset=at.Y-feet
+        if dry.zone~=current or dry.character~=player.Character or offset~=offset or offset<1 or offset>8
+            or (not dry.natural and t>dry.deadline) or feet<Map.Floor-.65 or feet>dry.staleHeight
+            or dry.path+moved>S.WalkAllowance*(t-dry.time)+.5
+            or not dryDeckSegment(dry,sample,offset,current) then
+            remoteFail(player,p,root,human,t,current);return
+        end
+        local clear,hits,geometryOK=actualDryWaveFree(current,
+            {x=dry.x,z=dry.z,feetY=dry.feetY,t=epoch+dry.lastTime},sample,dry.bodyRadius,dry.bodyHeight)
+        if not clear then
+            remoteFail(player,p,root,human,t,current,if geometryOK and hits then "Wave" else nil);return
+        end
+        dry.x,dry.z,dry.feetY,dry.path,dry.lastTime=sample.x,sample.z,feet,dry.path+moved,t
+        if dry.natural and t>dry.deadline then
+            dry.natural=false;dry.deadline=t+.38;dry.confirmSince=nil
+        end
+        if not grounded or kind~="deck" then
+            dry.confirmSince=nil;p.motion=nil
+            if not dry.natural then
+                if not actualDryWaveFree(current,sample,{x=sample.x,z=sample.z,feetY=Map.Floor,t=epoch+t+.0001},
+                    dry.bodyRadius,dry.bodyHeight) then remoteFail(player,p,root,human,t,current);return end
+                root.CFrame=CFrame.new(sample.x,Map.Floor+offset,sample.z)
+                root.AssemblyLinearVelocity=Vector3.zero
+                p.last={x=sample.x,y=root.Position.Y,z=sample.z,time=t,credit=credit}
+                dry.feetY=Map.Floor
+            end
+            return
+        end
+        dry.confirmSince=dry.confirmSince or t
+        if t-dry.time<.10 or t-dry.confirmSince<.06 then p.motion=nil;return end
+        p.dryAwaitDeck,p.edgeAwaitDeck=nil,nil
+    end
     p.motion={accepted=true,character=player.Character,zone=current,x=at.X,z=at.Z,feetY=feet,
         t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=y,
         bodyHeight=math.clamp(2*(at.Y-feet),2,10),bodyRadius=math.clamp(math.max(root.Size.X,root.Size.Z)/2,.25,3)}
@@ -535,6 +634,23 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
     end
     local valid,why,waveResult=Jump.step(player,frameDt)
     if not valid then
+        if current=="outer" and waveResult and waveResult.dryTrace and waveResult.dryGeneral then
+            local radius,height=p.motion.bodyRadius,p.motion.bodyHeight
+            local target=dryRecoveryTarget(player,p,waveResult.dryTrace,at.X,at.Z,t,at.Y-feet,
+                waveResult.dryPhysicalPower,true,current,radius,height)
+            if target then
+                invalidateEvidence(player);Pet.cancel(player)
+                p.challengeContact=nil
+                p.motion,p.safeDeck=nil,nil
+                p.edgeAwaitDeck=true;p.lastDryCorrection=t
+                p.dryAwaitDeck={x=at.X,z=at.Z,feetY=feet,path=0,time=t,lastTime=t,zone=current,
+                    natural=true,deadline=t+math.min(1.5,2*waveResult.dryPhysicalPower/JPolicy.Gravity+.3),
+                    character=player.Character,bodyRadius=radius,bodyHeight=height,
+                    staleHeight=math.min(78,waveResult.dryStaleHeight)}
+                Jump.reset(player)
+                return
+            end
+        end
         remoteFail(player,p,root,human,t,current,nil,why=="AUTHORITY_NOT_READY" or why=="NOT_BOUND")
         return
     end
@@ -953,18 +1069,28 @@ local function update(player,p,t,frameDt)
         if p.edgeAwaitDeck then
             local dry=p.dryAwaitDeck
             if dry then
-                local at={x=x,z=z}
+                local at={x=x,z=z,feetY=feet,t=epoch+t}
                 local moved=math.sqrt((x-dry.x)^2+(z-dry.z)^2)
                 local offset=y-feet
                 if offset~=offset or offset<1 or offset>8
                     or dry.character~=player.Character or (not dry.natural and t>dry.deadline)
                     or dry.path+moved>S.WalkAllowance*(t-dry.time)+.5
-                    or not dryDeckSegment(dry,at,y-feet)
-                    or not dryWaveFree({x=dry.x,z=dry.z,time=dry.lastTime},at,t-dry.lastTime) then
+                    or not dryDeckSegment(dry,at,y-feet) then
                     if Run:IsStudio() then warn("[Ducks] Dry jump confirmation denied",math.round(x*10)/10,math.round(z*10)/10,math.round((t-dry.time)*100)/100) end
                     starterFail(player,p,root,human,t);return
                 end
-                dry.x,dry.z,dry.path,dry.lastTime=x,z,dry.path+moved,t
+                local clear,hits,geometryOK=actualDryWaveFree("starter",
+                    {x=dry.x,z=dry.z,feetY=dry.feetY,t=epoch+dry.lastTime},at,dry.bodyRadius,dry.bodyHeight)
+                if not clear then
+                    if geometryOK and hits then
+                        local event,lost=R.waveContact(p,C,t,hits,function() return Pet.shield(player,p) end)
+                        if event=="Wave" then
+                            Pet.cancel(player);dock(player,p,root,human,t);signal(player,p,"Wave")
+                            sync(player,p);Net.Feedback:FireClient(player,"Wave",lost);return
+                        elseif event=="Shield" then signal(player,p,"Shield");sync(player,p);Net.Feedback:FireClient(player,"Shield",lost) end
+                    else starterFail(player,p,root,human,t);return end
+                end
+                dry.x,dry.z,dry.path,dry.lastTime,dry.feetY=x,z,dry.path+moved,t,feet
                 if dry.natural and t>dry.deadline then
                     -- No evidence was granted during quarantine. A body
                     -- still airborne after the bounded wait is stopped
@@ -986,10 +1112,14 @@ local function update(player,p,t,frameDt)
                         p.motion=nil
                         return -- let the ordinary jump land naturally, no authority
                     end
+                    if not actualDryWaveFree("starter",at,{x=x,z=z,feetY=Map.Floor,t=epoch+t+.0001},dry.bodyRadius,dry.bodyHeight) then
+                        starterFail(player,p,root,human,t);return
+                    end
                     local target=Vector3.new(dry.x,Map.Floor+y-feet,dry.z)
                     root.CFrame=CFrame.new(target)
                     root.AssemblyLinearVelocity=Vector3.zero
                     p.last={x=dry.x,y=target.Y,z=dry.z,time=t,credit=credit or 0}
+                    dry.feetY=Map.Floor
                     p.motion=nil
                     return
                 end
@@ -1013,60 +1143,11 @@ local function update(player,p,t,frameDt)
             local a={x=priorMotion.x,z=priorMotion.z,feetY=priorMotion.feetY,time=priorMotion.t-epoch,
                 bodyHeight=priorMotion.bodyHeight,bodyRadius=priorMotion.bodyRadius}
             local b={x=x,z=z,feetY=feet,time=p.motion.t-epoch,bodyHeight=p.motion.bodyHeight,bodyRadius=p.motion.bodyRadius}
-            local function protected(u)
-                local ax,az=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u
-                return C.onBank(ax,az) or Map.onHubSafe(ax,az)
-            end
-            local function sampleAt(u)
-                return {x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u,feetY=a.feetY+(b.feetY-a.feetY)*u,
-                    time=a.time+(b.time-a.time)*u,bodyHeight=b.bodyHeight,bodyRadius=b.bodyRadius}
-            end
-            local endsSafe=protected(1)
-            local whole,good=StarterWave.sweep(C,a,b)
+            local good,clipped,endsSafe
+            starterHits,good,clipped,endsSafe=starterExposedSweep(a,b)
             if not good then starterFail(player,p,root,human,t);return end
-            if #whole>0 then
-                -- Only near a real wave, split along the designated safety
-                -- footprint. Preserve exposed contact before entering a bank,
-                -- but never collide on the protected portion or award a clip.
-                local distance=math.sqrt((b.x-a.x)^2+(b.z-a.z)^2)
-                local steps=math.max(1,math.ceil(distance/.05))
-                local spans={}
-                local oldSafe=protected(0)
-                local anySafe=oldSafe
-                local start=if oldSafe then nil else 0
-                for i=1,steps do
-                    local u=i/steps
-                    local safe=protected(u)
-                    anySafe=anySafe or safe
-                    if safe~=oldSafe then
-                        local lo,hi=(i-1)/steps,u
-                        for _=1,14 do
-                            local mid=(lo+hi)/2
-                            if protected(mid)==oldSafe then lo=mid else hi=mid end
-                        end
-                        if safe then
-                            if start and lo>start then table.insert(spans,{start,lo}) end
-                            start=nil
-                        else start=hi end
-                    end
-                    oldSafe=safe
-                end
-                if start and start<1 then table.insert(spans,{start,1}) end
-                if not anySafe then starterHits=whole
-                else
-                    for _,span in ipairs(spans) do
-                        local first,last=sampleAt(span[1]),sampleAt(span[2])
-                        if last.time>first.time then
-                            local hits,ok=StarterWave.sweep(C,first,last)
-                            if not ok then starterFail(player,p,root,human,t);return end
-                            for _,hit in ipairs(hits) do
-                                hit.phaseEdge=true -- clipped movement never earns a leap
-                                table.insert(starterHits,hit)
-                            end
-                        end
-                    end
-                    p.waveTraversals=nil
-                end
+            if clipped then p.waveTraversals=nil end
+            if #starterHits>0 then
                 -- R.step's safe-bank early return must not swallow exposed
                 -- contact proven before this body entered the protected deck.
                 if endsSafe then
@@ -1092,11 +1173,13 @@ local function update(player,p,t,frameDt)
                 sync(player,p);Net.Feedback:FireClient(player,"Wave",hitValue);return
             end
             if out and out.dryTrace and (out.dryGeneral or why=="AIRBORNE_RELAUNCH" or why=="FLIGHT_ENVELOPE") then
-                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet,out.dryPhysicalPower,out.dryGeneral)
+                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet,out.dryPhysicalPower,out.dryGeneral,"starter",p.motion.bodyRadius,p.motion.bodyHeight)
                 if target then
                     invalidateEvidence(player)
                     Pet.cancel(player)
-                    local natural=out.dryGeneral==true
+                    local radius,height=p.motion.bodyRadius,p.motion.bodyHeight
+                    local natural=out.dryGeneral==true or not actualDryWaveFree("starter",
+                        {x=x,z=z,feetY=feet,t=epoch+t},{x=x,z=z,feetY=Map.Floor,t=epoch+t+.0001},radius,height)
                     if not natural then
                         root.CFrame=CFrame.new(target)
                         root.AssemblyLinearVelocity=Vector3.zero
@@ -1107,11 +1190,12 @@ local function update(player,p,t,frameDt)
                     p.edgeAwaitDeck=true
                     p.lastDryCorrection=t
                     p.dryAwaitDeck={x=x,z=z,path=0,time=t,lastTime=t,
+                        zone="starter",feetY=if natural then feet else Map.Floor,bodyRadius=radius,bodyHeight=height,
                         natural=natural,deadline=t+(if natural then math.min(1.5,2*out.dryPhysicalPower/JPolicy.Gravity+.3)
                             elseif out.dryPhysicalPower==72 then .32 else .24),character=player.Character,
                         staleHeight=math.min(78,out.dryStaleHeight or Map.Floor+JPolicy.apex(out.dryPhysicalPower or 58)+.65)}
                     Jump.reset(player)
-                    if Run:IsStudio() then print("[Ducks] Dry jump local correction",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
+                    if Run:IsStudio() then print(if natural then "[Ducks] Dry jump quarantine" else "[Ducks] Dry jump local correction",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
                     return
                 end
             end

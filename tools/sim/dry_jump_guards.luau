@@ -146,10 +146,30 @@ for i=1,50 do
     if not ok then
         local p=A.r.Position
         if math.abs(p.X-x)<.1 and math.abs(p.Z-z)<.1 and math.abs(p.Y-9)<.1 then
-            check(SEED>=6,"invalid flight was rescued")
+            check(SEED>=5,"invalid flight was rescued")
             check(E.read(A.p)==nil and not J.snapshot(A.p).flightActive,"pending grants authority")
             same(stats(A),before,"pending changed progress")
             if SEED==6 then check(not Obby.canEnter(A.p),"pending empty harbor gate") end
+            if SEED==5 then
+                -- A broad warning radius is not an actual hitbox. This
+                -- modest dry rebound occurred ~11 studs ahead of the crest.
+                -- It may stop locally without any evidence or progress.
+                local waves=0
+                for _,e in ipairs(events) do if e.to==A.p.Name and e[1]=="Wave" then waves+=1 end end
+                wait(.16)
+                check(E.read(A.p) and E.read(A.p).supportKind=="deck","exact clear revalidated actual deck")
+                same(stats(A),before,"exact clear no progress",2,5)
+                -- Staying on the same exposed deck until the actual solid
+                -- wave reaches it still incurs real loss, not clearance.
+                wait(1.4)
+                local after=0
+                for _,e in ipairs(events) do if e.to==A.p.Name and e[1]=="Wave" then after+=1 end end
+                check(after==waves+1 and math.abs(A.r.Position.X)<.1 and math.abs(A.r.Position.Z)<.1,"actual later wave loss")
+                same(stats(A),before,"no false near-wave grant",2,5)
+                same(stats(B),peer,"peer");check((B.r.Position-peerPos).Magnitude<.1,"peer moved")
+                print("PASS EXACT NEAR-WAVE DRY QUARANTINE THEN REAL CONTACT")
+                return
+            end
             if not pending and SEED==8 then
                 check(before[1]=="6","actual carried duck before dry legacy gate")
                 petAction("Skill",Vector3.new(-94,9,0));same(stats(A),before,"pre-confirmation scoop")
