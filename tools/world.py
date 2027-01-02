@@ -207,7 +207,7 @@ def route(root, i, title, tint):
         r = 22+j*2
         width = 36 if 45 < r < 65 else 18
         part(g,'Board',pos(a,r,5.79 if r <= 24 or r >= 78 else 5.82),(width,.36,1.92),
-             ('E2AD70','EDC58C','D19B58','E8B77A','D9A365')[j%5],yaw(a),material='WoodPlanks')
+             ('E2AD70','EDC58C','D19B58','E8B77A','D9A365')[j%5],yaw(a),material='Plaster' if title=='Bluebell' else 'WoodPlanks')
     for s in (-1,1):
         for r,w,length in ((34.5,8.56,20.8),(55,17.56,20),(71.5,8.56,13)):
             part(g,'Paint',pos(a,r,5.91,s*(w+.08)),(.72,.26,length),tint,yaw(a),material='Wood')
@@ -554,14 +554,14 @@ def rescue_expanse(root):
 def ferry_bypass(root):
     """Actual dry pickup-free side boardwalk. Preserve every old rescue dock."""
     g=group(root,'FerryBypass')
-    # Exact same rectangles as RescueCellLayout.FerryWalks. Warm boards
-    # contrast against teal directional strips. Only the six floors collide.
+    # Exact same rectangles as RescueCellLayout.FerryWalks. Owner's gray
+    # metal boards contrast against lime strips. Only the six floors collide.
     runs=((-24,9,24,8),(-32,27,8,44),(-38,45,20,8),
           (-43,80,8,78),(-24,116,46,8),(-5,108.5,8,15))
     for i,(x,z,w,d) in enumerate(runs,1):
         part(g,'FerryWalkable',(x,5.5,z),(w,1,d),BEAM,solid=True,alpha=1)
-        part(g,'FerryBoard',(x,6.12,z),(w,.07,d),'CFAF7C',material='WoodPlanks')
-        part(g,'FerryDirection',(x,6.18,z),(max(.5,w-7),.04,max(.5,d-7)),'1CC7C1',material='Neon')
+        part(g,'FerryBoard',(x,6.12,z),(w,.07,d),'B9A9A9',material='Metal')
+        part(g,'FerryDirection',(x,6.18,z),(max(.5,w-7),.04,max(.5,d-7)),'BCCF4D',material='Neon')
     # Overhead wayfinding, clear of head height and all old pickup footprints.
     for x,z,angle,label in ((-18,9,-pi/2,'FERRY / BANK FIRST'),(-32,31,pi,'FERRY'),(-43,79,pi,'FERRY'),(-24,116,pi/2,'FERRY GATE')):
         plaque(g,label,(x,16,z),angle,DEEP,15)
@@ -570,6 +570,11 @@ def ferry_bypass(root):
         x=-32 if z<41 else -43
         for side in (-1,1):
             disc(g,'FerryEdgeLight',(x+side*3.5,6.27,z),.35,.09,'FFDF78',material='Neon')
+    # Match the four removed enamel faces, retaining the existing frames,
+    # path lights, cue strip, and gate guidance. Delete after generation so
+    # stable instance names elsewhere are not renumbered.
+    for key in ('Enamel_020','Enamel_022','Enamel_024','Enamel_026'):
+        del g[key]
 
 
 def generate():

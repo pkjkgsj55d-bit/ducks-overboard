@@ -58,13 +58,17 @@ def check_additive_support(world):
     floors=named(ferry,"FerryWalkable")
     boards=named(ferry,"FerryBoard")
     ribbons=named(ferry,"FerryDirection")
-    assert len(list(parts(ferry)))==38 and len(solids(ferry))==6
+    assert len(list(parts(ferry)))==34 and len(solids(ferry))==6
+    assert not named(ferry,"Enamel") and len(named(ferry,"Frame"))==4
     assert len(floors)==len(boards)==len(ribbons)==len(runs)
     for floor,board,ribbon,(x,z,w,d) in zip(floors,boards,ribbons,runs):
         exact_box(floor,(x,5.5,z),(w,1,d),True,1)
         exact_box(board,(x,6.12,z),(w,.07,d),False,0)
         exact_box(ribbon,(x,6.18,z),(max(.5,w-7),.04,max(.5,d-7)),False,0)
-        assert board["$properties"]["Material"]=="WoodPlanks"
+        assert board["$properties"]["Material"]=="Metal"
+        assert board["$properties"]["Color"]==[round(x/255,6) for x in (185,169,169)]
+        assert ribbon["$properties"]["Material"]=="Neon"
+        assert ribbon["$properties"]["Color"]==[round(x/255,6) for x in (188,207,77)]
     assert sols_only(ferry,floors)
     coast=world["GrandRescueCoast"]
     corners=named(coast,"CornerWalkable")
@@ -120,7 +124,7 @@ def main():
             x,y,z,*rot=p["CFrame"]
             half_y=sum(abs(a*b) for a,b in zip(rot[3:6],p["Size"]))/2
             assert y-half_y > 3 and y+half_y < 6
-        assert all(o["$properties"]["Material"]=="WoodPlanks" for o in named(group,"Board"))
+        assert all(o["$properties"]["Material"]==("Plaster" if lane=="Bluebell" else "WoodPlanks") for o in named(group,"Board"))
     sea=world["OpenSea"]
     assert len(named(sea,"Ripple"))==64
     water=named(sea,"Water")[0]["$properties"]
