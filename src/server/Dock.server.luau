@@ -74,8 +74,10 @@ local function publishEvidence(player,p,root,human)
         invalidateEvidence(player)
         return
     end
-    evidenceWriter.publish(player,{characterIdentity=m.character,zone=m.zone,serverTime=m.t,
-        x=m.x,z=m.z,feetY=m.feetY,supported=m.supported,supportKind=m.supportKind})
+    if evidenceWriter.publish(player,{characterIdentity=m.character,zone=m.zone,serverTime=m.t,
+        x=m.x,z=m.z,feetY=m.feetY,supported=m.supported,supportKind=m.supportKind}) then
+        p.lastPublishedMotion=m
+    end
 end
 local function publishCrew()
     Net:SetAttribute("Tally",crew.count)
@@ -207,6 +209,7 @@ local function tellNews(player,p)
 end
 local function dock(player,p,root,human,t)
     p.spawnLanding=nil
+    p.plazaHitchAwait,p.lastPublishedMotion=nil,nil
     p.waveTraversals=nil
     p.edgeAwaitDeck,p.dryAwaitDeck,p.gapFlight=nil,nil,nil
     invalidateEvidence(player)
@@ -236,6 +239,7 @@ local function prepare(player,p,model)
         invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
+        p.plazaHitchAwait,p.lastPublishedMotion=nil,nil
         p.spawnLanding=if hasMap then true else nil
         p.lastEdgeCorrection,p.edgeAwaitDeck,p.dryAwaitDeck,p.lastDryCorrection,p.gapFlight=nil,nil,nil,nil,nil
         if p.onPart then p.onPart:Disconnect() end
@@ -482,6 +486,71 @@ local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower,gener
     end
     if path>S.WalkAllowance*gap+.5 then return nil end
     return Vector3.new(x,Map.Floor+offset,z)
+end
+-- A measured long server freeze can leave an exactly stationary, already
+-- verified spawn-plaza body in place for seconds. Discard that stale interval,
+-- never manufacture a sweep or a new supported sample. Keep the normal
+-- sweep limit and every exposed/moving/airborne route fail-closed.
+local function discardStationarySpawnHitch(player,p,root,human,t,current,frameDt)
+    local previous,m,safe=p.last,p.motion,p.safeDeck
+    local pending=p.plazaHitchAwait
+    local model=player.Character
+    -- One more directly observed stationary freeze can be discarded before a
+    -- normal sample arrives. It retains the original published anchor only
+    -- as a deny-only reference, never as new motion/skill/portal evidence.
+    local repeated=pending~=nil
+    if repeated then
+        if pending.count~=1 or pending.character~=model or not previous
+            or pending.time~=previous.time then return false end
+        m,safe=pending.motion,pending.safe
+    end
+    if current~="starter" or not model or model~=p.character or root.Anchored
+        or p.spawnLanding or p.edgeAwaitDeck or p.dryAwaitDeck or p.gapFlight or p.challengeContact~=nil
+        or p.wasObby or Transit.isPending(player) or (hasObby and Obby.shouldSuspendHarbor(player))
+        or type(frameDt)~="number" or not(frameDt>.65 and frameDt<=6.1)
+        or not(previous and m and safe and (repeated or m==p.lastPublishedMotion)
+            and m.accepted and m.supported and m.supportKind=="deck")
+        or m.character~=model or safe.character~=model or m.zone~=current or safe.zone~=current
+        or not Jump.ready() then return false end
+    local gap=t-previous.time
+    local anchorTime=if repeated then pending.originTime else previous.time
+    if not(gap>.65 and gap<=6.18 and math.abs(gap-frameDt)<=.08
+        and math.abs(m.t-(epoch+anchorTime))<=.02 and math.abs(safe.time-anchorTime)<=.02
+        and math.abs(previous.x-m.x)<=.02 and math.abs(previous.z-m.z)<=.02
+        and math.abs(safe.x-m.x)<=.02 and math.abs(safe.z-m.z)<=.02
+        and previous.credit>=0 and previous.credit<=11) then return false end
+    local jump=Jump.snapshot(player)
+    if jump.flightActive or (not repeated and jump.zone~=current)
+        or (repeated and jump.zone~=nil) then return false end
+    local at=root.Position
+    local feet=C.feet(root,human)
+    local v,w=root.AssemblyLinearVelocity,root.AssemblyAngularVelocity
+    if not(math.abs(at.X)<1e4 and math.abs(at.Y)<1e4 and math.abs(at.Z)<1e4
+        and math.abs(at.Y-previous.y)<=.08 and math.abs(feet-m.feetY)<=.08
+        and math.abs(feet-Map.Floor)<=.15 and math.abs(m.supportY-Map.Floor)<=.15
+        and (at.X-m.x)^2+(at.Z-m.z)^2<=.08^2
+        and v.Magnitude<=.10 and w.Magnitude<=.10) then return false end
+    -- Limit to the actual central GrandSpawn disk (not the whole hub,
+    -- lighthouse bank, ferry, shores, or any exposed rescue deck). Both body
+    -- centers are well inside it; no uncertain path or edge support.
+    local spawn=Map.Hub.spawn
+    if (m.x-spawn.x)^2+(m.z-spawn.z)^2>10^2
+        or (at.X-spawn.x)^2+(at.Z-spawn.z)^2>10^2
+        or Map.hubDistrict(m.x,m.z)~="spawn" or Map.hubDistrict(at.X,at.Z)~="spawn"
+        or not Map.onHubSafe(m.x,m.z) or not Map.onHubSafe(at.X,at.Z)
+        or not Map.onWalkable(current,at.X,at.Z) then return false end
+    local grounded,kind,y=supportAt(at,feet,current)
+    if not grounded or kind~="deck" or math.abs(y-Map.Floor)>.15 then return false end
+    -- Preserve the observed body exactly, the old horizontal credit and all
+    -- existing reward ledgers. No evidence, flight, skill or receipt on this
+    -- discarded sample; fresh support must pass normal authority next tick.
+    invalidateEvidence(player)
+    p.last={x=previous.x,y=previous.y,z=previous.z,time=t,credit=previous.credit}
+    p.plazaHitchAwait={motion=m,safe=safe,character=model,originTime=anchorTime,time=t,count=if repeated then 2 else 1}
+    p.motion,p.safeDeck,p.lastPublishedMotion=nil,nil,nil
+    p.waveTraversals,p.inAirSince,p.ground=nil,nil,nil
+    Jump.reset(player)
+    return true
 end
 local function recoverHitch(player,p,root,human,t,current,frameDt)
     local previous,safe,motion=p.last,p.safeDeck,p.motion
@@ -1030,6 +1099,14 @@ local function update(player,p,t,frameDt)
         seamCredit=stopAtSeamEdge(player,p,root,human,t,current)
         if remoteRoute(current) then updateRemote(player,p,root,human,t,current,frameDt,seamCredit); return end
         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
+        if discardStationarySpawnHitch(player,p,root,human,t,"starter",frameDt) then return end
+        if p.plazaHitchAwait then
+            -- A fresh ordinary observation must independently establish
+            -- support; a third frozen frame or mismatched/long timing cannot
+            -- use an absent prior motion sample to skip the sweep.
+            if not p.last or t-p.last.time>.25 then starterFail(player,p,root,human,t);return end
+            p.plazaHitchAwait=nil
+        end
         local corrected=recoverHitch(player,p,root,human,t,"starter",frameDt)
         if corrected=="authority_failed" then starterFail(player,p,root,human,t);return end
         if corrected then return end
