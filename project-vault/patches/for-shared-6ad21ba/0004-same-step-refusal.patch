@@ -1,0 +1,96 @@
+From 724471b97ca49e0d571f4b7e458cab5947eb47b7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 02:39:11 +0000
+Subject: [PATCH] Bank plan: a wave or the water still counts in the step that
+ refuses a bank
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/shared/Rescue.luau | 10 ++++++----
+ tests/bank_plan.luau   | 17 +++++++++++++----
+ 2 files changed, 19 insertions(+), 8 deletions(-)
+
+diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
+index 1e4aaa4..188e797 100644
+--- a/src/shared/Rescue.luau
++++ b/src/shared/Rescue.luau
+@@ -170,6 +170,7 @@ end
+ -- One bank, once. While its answer is unknown p.pending holds the plan: the flock can't change, and the next step asks about that
+ -- same plan again. So accept must know a plan it already counted (it is the same table) and say true again without counting twice.
+ local function settleBank(p,c,team,t,accept)
++    if accept~=nil and type(accept)~="function" then p.bankError="accept is a "..type(accept) return nil end
+     if p.asking or p.pending and not accept then return nil end -- accept called back into the rules, or nobody can answer
+     local what=p.pending or plan(p,c,team,t)
+     if accept then
+@@ -197,11 +198,12 @@ local function settleBank(p,c,team,t,accept)
+ end
+ -- accept(plan): must not wait. false refuses a bank: the flock stays, and the next step tries again. Without it every bank counts.
+ function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
+-    if p.pending then
++    local waiting=p.pending~=nil
++    if waiting then
+         local event,n,score=settleBank(p,c,team,t,accept)
+-        if event or not p.pending then return event,n,score end
++        if event then return event,n,score end
+     end
+-    -- Waves and water go on while a bank is undecided.
++    -- Waves and water go on while a bank is undecided, and in the very step that refuses it.
+     local lane,along,side=c.locate(x,z)
+     local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
+     if y<4.8 or not c.onPath(along,side,x,z) then
+@@ -209,7 +211,7 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
+         return "Splash",lost
+     end
+     if bank then
+-        if #p.flock>0 and y<15 and not p.pending then
++        if #p.flock>0 and y<15 and not waiting then
+             return settleBank(p,c,team,t,accept)
+         end
+         return
+diff --git a/tests/bank_plan.luau b/tests/bank_plan.luau
+index 8d079fa..290c2c5 100644
+--- a/tests/bank_plan.luau
++++ b/tests/bank_plan.luau
+@@ -58,12 +58,14 @@ do
+     assert(p.pending==nil and #p.flock==1 and R.release(p,C,1,false)==1)
+ end
+ -- A wave, the water or leaving while a bank is undecided: counted if the bank was, lost if it was refused.
+-for _,final in ipairs({true,false}) do for _,how in ipairs({"wave","water","leave"}) do
++for _,final in ipairs({true,false}) do for _,how in ipairs({"wave","water","leave","wave at once","water at once"}) do
+     local p,team,say=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0},nil
+     local function accept() return say end
+     for i=1,4 do R.capture(p,C,team,i) end
+     assert(R.step(p,C,team,1,0,6,0,0,nil,nil,accept)==nil and p.pending)
+-    if how=="wave" then
++    local at=how:find("at once")~=nil -- the refusal comes in the same step as the wave or the water
++    if at then say=final end
++    if how:find("wave") then
+         local hit for t=1,400,.1 do
+             local away=C.wave(t,1)
+             if away then
+@@ -71,12 +73,19 @@ for _,final in ipairs({true,false}) do for _,how in ipairs({"wave","water","leav
+             end
+             if hit then break end
+         end
+-        assert(hit,"no wave found") assert(R.step(p,C,team,hit[1],hit[2],6,hit[3],0,nil,nil,accept)=="Wave","the wave went through")
+-    elseif how=="water" then assert(R.step(p,C,team,2,60,2,60,0,nil,nil,accept)=="Splash") else assert(R.release(p,C,2,false)==0) end
++        assert(hit,"no wave found") assert(R.step(p,C,team,hit[1],hit[2],6,hit[3],0,nil,nil,accept)==(if at and final then "Home" else "Wave"),"the wave went through")
++    elseif how:find("water") then assert(R.step(p,C,team,2,60,2,60,0,nil,nil,accept)==(if at and final then "Home" else "Splash")) else assert(R.release(p,C,2,false)==0) end
++    if at then assert(#p.flock==0 and not p.pending and p.total==(if final then 4 else 0),how) continue end
+     assert(#p.flock==4 and p.pending) say=final
+     local event,n=R.step(p,C,team,500,0,6,0,0,nil,nil,accept)
+     assert(event==(if final then "Home" else "Splash") and n==4 and #p.flock==0 and p.total==(if final then 4 else 0) and p.owed==nil and next(p.taken)==(if final then next(p.taken) else nil),how.." "..tostring(event))
+ end end
++-- Something that can't be called locks nothing.
++do
++    local p,team=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0} R.capture(p,C,team,1)
++    for _,bad in ipairs({{},"yes",5,true}) do assert(R.step(p,C,team,1,0,6,0,0,nil,nil,bad)==nil and not p.pending and not p.asking) end
++    assert(R.step(p,C,team,1,0,6,0,0,nil,nil,function() return true end)=="Home")
++end
+ -- An answer that breaks when it is turned into text does not lock the bank.
+ do
+     local p,team=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0} R.capture(p,C,team,1)
+-- 
+2.43.0
+
