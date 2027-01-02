@@ -23,7 +23,7 @@ function S.travelDestinations(pl)
     local out={}
     for _,row in ipairs({{"starter","Harbor"},{"outer","Outer Harbor"},{"stormglass","Stormglass"},{"embervault","Embervault"},{"aurora","Aurora"}}) do
         local id=row[1]
-        table.insert(out,{id=id,name=row[2],unlocked=s.unlocked[id]==true,current=s.zone==id,reason="Earn through the preceding portal"})
+        table.insert(out,{id=id,name=row[2],unlocked=s.unlocked[id]==true,current=s.zone==id,reason=if s.zone==id then "ALREADY_HERE" elseif s.unlocked[id] then "OK" elseif pl==B and id=="aurora" then "Unlock through its earned portal" else "VISIT_BY_PORTAL"})
     end
     return out
 end
@@ -74,15 +74,35 @@ assert(named(ga,"FastTravelModal").Visible)
 assert(named(ga,"FastTravelTo_stormglass").Active)
 assert(not named(ga,"FastTravelTo_aurora").Active)
 assert(not named(ga,"FastTravelPurchase").Active)
-for _,sz in ipairs({{280,500},{320,568},{390,844},{750,330},{1366,768}}) do
+local function cardCopy(g,id,want)
+    local card=named(g,"FastTravelDestination_"..id)
+    local found
+    for _,d in ipairs(card:GetChildren()) do if d:IsA("TextLabel") then
+        assert(d.Text~="VISIT_BY_PORTAL" and d.Text~="ALREADY_HERE" and d.Text~="OK","raw destination code visible")
+        if d.Text==want then found=d end
+    end end
+    assert(found,"missing destination copy "..id.." / "..want)
+    local button=named(card,"FastTravelTo_"..id)
+    assert(found.TextWrapped and found.Position.Y.Offset+found.Size.Y.Offset<=button.Position.Y.Offset
+        and found.Position.X.Offset+found.Size.X.Offset<=card.Size.X.Offset,"destination explanation overlaps action")
+end
+for _,sz in ipairs({{280,500},{320,568},{390,844},{620,304},{750,330},{844,390},{1366,768}}) do
     setSize(ga,sz[1],sz[2]);local p=named(ga,"FastTravelModal")
     assert(p.Size.X.Offset<=sz[1]-16 and p.Size.Y.Offset<=sz[2]-12)
     assert(named(ga,"FastTravelClose").Size.Y.Offset>=44 and named(ga,"FastTravelTo_aurora").Size.Y.Offset>=44)
+    cardCopy(ga,"starter","Current location");cardCopy(ga,"stormglass","Earned portal access")
+    cardCopy(ga,"aurora","Walk through its portal once to unlock it")
+    assert(named(ga,"FastTravelTo_starter").Text=="YOU ARE HERE" and not named(ga,"FastTravelTo_starter").Selectable)
+    assert(named(ga,"FastTravelTo_stormglass").Text=="TRAVEL" and named(ga,"FastTravelTo_stormglass").Selectable)
+    assert(named(ga,"FastTravelTo_aurora").Text=="AREA LOCKED" and not named(ga,"FastTravelTo_aurora").Selectable)
 end
 setSize(ga,390,844)
 click(gb,"FastTravelButton")
 assert(named(gb,"FastTravelModal").Visible and not named(gb,"FastTravelTo_outer").Active)
 assert(not named(gb,"FastTravelPurchase").Active)
+cardCopy(gb,"outer","Walk through its portal once to unlock it")
+cardCopy(gb,"aurora","Unlock through its earned portal")
+assert(named(gb,"FastTravelTo_outer").Text=="AREA LOCKED" and not named(gb,"FastTravelTo_outer").Selectable)
 -- Disabled buttons never trigger a client request; spoofed direct server action
 -- still fails independent entitlement or sequence.
 named(gb,"FastTravelTo_outer").Activated:Fire();wait();assert(calls==0)
@@ -121,4 +141,4 @@ A:SetAttribute("PortalTransition","99|loading|outer")
 assert(not named(ga,"FastTravelModal").Visible and not named(ga,"FastTravelButton").Visible)
 A:SetAttribute("PortalTransition","99|arrived|outer")
 assert(not named(ga,"FastTravelModal").Visible)
-print("FAST_TRAVEL actual two-client UI/Shop, five viewport reflows, denied/authorized/return/loading presentation PASS")
+print("FAST_TRAVEL actual two-client UI/Shop, seven viewport reflows, denied/authorized/return/loading presentation PASS")

@@ -172,7 +172,12 @@ local function render()
         local card=frame(list,0,y,inner,142,ink,10);card.Name="FastTravelDestination_"..r.id;surface(card,false)
         table.insert(rows,card)
         txt(card,10,5,inner-20,25,r.name,17,if r.unlocked then mint else muted,true)
-        txt(card,10,30,inner-20,56,if r.current then "Current location" elseif r.unlocked then "Earned portal access" elseif r.reason~="" then r.reason else "Unlock its preceding portal first",12,cream,true)
+        -- MapExpansionSession's locked-destination enum is server evidence,
+        -- not player-facing prose. Current/unlocked labels take precedence.
+        local access=if r.current then "Current location" elseif r.unlocked then "Earned portal access"
+            elseif r.reason=="VISIT_BY_PORTAL" then "Walk through its portal once to unlock it"
+            elseif r.reason~="" then r.reason else "Unlock its preceding portal first"
+        txt(card,10,30,inner-20,56,access,12,cream,true)
         local enabled=state.owned and r.unlocked and not r.current and not state.busy
         local action=button(card,10,92,inner-20,44,if r.current then "YOU ARE HERE" elseif not r.unlocked then "AREA LOCKED" elseif not state.owned then "PASS REQUIRED" elseif state.busy then "WAIT" else "TRAVEL",mid)
         action.Name="FastTravelTo_"..r.id;setEnabled(action,enabled)

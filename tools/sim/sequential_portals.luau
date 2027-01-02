@@ -302,6 +302,11 @@ local function state(id)
     for _,d in ipairs(Transit.travelDestinations(A.p)) do if d.id==id then return d end end
 end
 check(state("stormglass").unlocked and not state("embervault").unlocked and not state("aurora").unlocked,"only successfully entered destination")
+-- These are the exact production destination reasons projected through the
+-- FastTravel service; the UI fixture verifies their player-facing copy.
+check(state("stormglass").reason=="ALREADY_HERE" and state("starter").reason=="OK"
+    and state("embervault").reason=="VISIT_BY_PORTAL" and state("aurora").reason=="VISIT_BY_PORTAL",
+    "actual current/earned/locked destination reason contract")
 -- No skip even if all subsequent numeric thresholds already earned.
 local pass=false
 local authCalls=0
