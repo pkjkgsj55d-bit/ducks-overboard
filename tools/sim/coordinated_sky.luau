@@ -28,10 +28,40 @@ local weatherScript=runScript("WeatherClient",{player=p})
 local function set(t) clock=t-1000; step(.1); wait(2) end
 local function disk() local f=workspace:FindFirstChild("Event sky") return f and f:FindFirstChild("Celestial disk") end
 local function fx() return workspace:FindFirstChild("Local weather") end
+-- The selected reference's exact six asset faces, zero orientation, and
+-- single mounted runtime sky. Celestial bodies retain active event ownership.
+local selected={
+ SkyboxBk="rbxassetid://13107325341",SkyboxDn="rbxassetid://13107329809",
+ SkyboxFt="rbxassetid://13107334845",SkyboxLf="rbxassetid://13107337703",
+ SkyboxRt="rbxassetid://13107340396",SkyboxUp="rbxassetid://13107344387",
+}
+local function chosen(name,celestial)
+ local found=0
+ for _,x in L:GetChildren() do if x:IsA("Sky") then found+=1 end end
+ check(found==1,"duplicate mounted sky")
+ local sky=L:FindFirstChild(name)
+ check(sky and sky.CelestialBodiesShown==celestial,"wrong sky/celestial owner")
+ for property,uri in pairs(selected) do check(sky[property]==uri,"wrong selected sky face "..property) end
+ check(sky.SkyboxOrientation.X==0 and sky.SkyboxOrientation.Y==0 and sky.SkyboxOrientation.Z==0,"wrong selected sky orientation")
+ return sky
+end
+-- Check even the mount event: a synchronous swap never exposes two Skies.
+local skyMounts=0
+local onAdd=L.DescendantAdded:Connect(function(x)
+ if x:IsA("Sky") then
+  local n=0
+  for _,child in L:GetChildren() do if child:IsA("Sky") then n+=1 end end
+  check(n==1,"duplicate sky during mount")
+  skyMounts+=1
+ end
+end)
 -- Pure daytime/night inputs, actual Lighting writer. Native readability still needs Studio review.
 workspace:SetAttribute("TestTime",360) workspace:SetAttribute("TestWeather","clear")
 wait(2) check(L.ClockTime>=6 and L.ClockTime<18 and L.Brightness>1.5,"day sky")
+local normalSky=chosen("Harbor sky",true)
+check(normalSky.StarCount==4200 and normalSky.SunAngularSize==14 and normalSky.MoonAngularSize==15,"normal celestial settings changed")
 workspace:SetAttribute("TestTime",1080) wait(2) check(p:GetAttribute("Moonlight")>=.9 and L.ClockTime<6,"night sky")
+check(chosen("Harbor sky",true)==normalSky,"night recreated selected sky")
 local lum=function(c) return .3*c.R+.59*c.G+.11*c.B end
 check(lum(L.OutdoorAmbient)>.5 and lum(L.Ambient)>.38,"dark floor")
 -- Exact active published event and no uncommitted marker.
@@ -39,7 +69,7 @@ workspace:SetAttribute("TestTime",1080)
 set(6*1800+50) check(E.at(workspace:GetServerTimeNow()).event.id=="blood_moon","expected blood moon")
 check(p:GetAttribute("SkyEvent")=="blood_moon" and p:GetAttribute("SkyPower")>.8,"active event lost")
 check(disk() and disk().Transparency<.1,"real event disc")
-check(L["Harbor sky"].MoonAngularSize<1,"two moons")
+check(chosen("Harbor sky",true).MoonAngularSize<1,"two moons")
 local state=Rep.Dock.WorldEventState
 local committed=state:GetAttribute("ActiveCycle")
 state:SetAttribute("ActiveCycle",-1); wait(.3); check(not disk() and p:GetAttribute("SkyEvent")=="","uncommitted event painted")
@@ -87,7 +117,11 @@ blocker:Destroy()
 
 workspace:SetAttribute("TestWeather","clear"); wait(1); check(not fx(),"clear weather leaves parts")
 p:SetAttribute("MapZone","aurora"); wait(1); check(fx() and p:GetAttribute("Rain")==0 and L:FindFirstChild("Evening sky"),"Aurora evening/snow")
+local eveningSky=chosen("Evening sky",false)
+check(normalSky.Parent==nil,"normal sky still mounted in evening")
 p:SetAttribute("MapZone","starter"); wait(1); check(not fx() and L:FindFirstChild("Harbor sky"),"zone owner cleanup")
+check(chosen("Harbor sky",true)==normalSky and eveningSky.Parent==nil,"return recreated or leaked sky")
+check(skyMounts==2,"unexpected sky mount churn") onAdd:Disconnect()
 weatherScript.Destroying:Fire(); eventScript.Destroying:Fire(); skyScript.Destroying:Fire()
-check(not fx() and not disk() and not L:FindFirstChild("Harbor sky") and L.ClockTime==16.15 and L.Brightness==2,"teardown")
+check(not fx() and not disk() and not L:FindFirstChild("Harbor sky") and not L:FindFirstChild("Evening sky") and normalSky.Parent==nil and eveningSky.Parent==nil and L.ClockTime==16.15 and L.Brightness==2,"teardown")
 print("PASS coordinated sky, silent weather, event boundary, LowFX, hatch/obby/zone and teardown")

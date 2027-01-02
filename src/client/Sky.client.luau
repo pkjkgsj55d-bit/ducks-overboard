@@ -22,10 +22,29 @@ local cover=nil
 local density,fogEnd=air.Density or .285,Lighting.FogEnd or 570
 -- Ordinary weather. Aurora and Embervault have their own air, so the harbor's clouds do not follow you there.
 local sky={look=Weather.Kinds.clear,k=0,glow=0}
--- Our own sky object, so the moon is large and the stars are many. Roblox draws its usual sky behind them.
+-- Exact owner-selected skybox, read from the saved Mac Studio reference
+-- SHA256 6aeaa9caf77038d1dbeb899a52ba0cc66bc60f84fa7ad848946b76a9c64f6678.
+-- Import only the six verified faces and orientation, not the template's
+-- disabled celestial bodies or any unrelated model/scripts. Runtime owns
+-- the existing sun/moon size, event eclipses, day/night and weather.
+local skyFaces=table.freeze({
+    SkyboxBk="rbxassetid://13107325341",
+    SkyboxDn="rbxassetid://13107329809",
+    SkyboxFt="rbxassetid://13107334845",
+    SkyboxLf="rbxassetid://13107337703",
+    SkyboxRt="rbxassetid://13107340396",
+    SkyboxUp="rbxassetid://13107344387",
+})
+local function selectedSky(name,celestial)
+    local sky=Instance.new("Sky")
+    sky.Name,sky.CelestialBodiesShown=name,celestial
+    sky.SkyboxOrientation=Vector3.new(0,0,0)
+    for property,uri in pairs(skyFaces) do sky[property]=uri end
+    return sky
+end
 local MoonSize,SunSize=15,14
-local heaven=Instance.new("Sky")
-heaven.Name,heaven.StarCount,heaven.MoonAngularSize,heaven.SunAngularSize="Harbor sky",4200,MoonSize,SunSize
+local heaven=selectedSky("Harbor sky",true)
+heaven.StarCount,heaven.MoonAngularSize,heaven.SunAngularSize=4200,MoonSize,SunSize
 local bare=nil -- a sky without sun and moon
 local event={k=0,look=nil}
 local nightAir=nil
@@ -89,12 +108,14 @@ local function blend(second,twilight,own)
     end
     Lighting.FogEnd=fogEnd-sky.k*sky.look.fog*190
     Lighting.FogColor=fog
-    if twilight and not bare then
-        bare=Instance.new("Sky")
-        bare.Name,bare.CelestialBodiesShown="Evening sky",false
+    if twilight then
+        if not bare then bare=selectedSky("Evening sky",false) end
+        if heaven.Parent then heaven.Parent=nil end
+        if bare.Parent~=Lighting then bare.Parent=Lighting end
+    else
+        if bare and bare.Parent then bare.Parent=nil end
+        if heaven.Parent~=Lighting then heaven.Parent=Lighting end
     end
-    if bare then bare.Parent=if twilight then Lighting else nil end
-    heaven.Parent=if twilight then nil else Lighting
     -- Some events bring their own red moon or strange sun. The usual one shrinks away, so there are never two.
     local own=if event.look and event.look.own then event.k else 0
     heaven.MoonAngularSize=MoonSize*(if event.look and event.look.night then 1-own else 1)
