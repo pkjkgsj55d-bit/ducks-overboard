@@ -114,6 +114,10 @@ walk(B,0,315);walk(B,0,420);wait(.5)
 check(#(B.p:GetAttribute("Flock") or "")==0 and B.p:GetAttribute("Saved")==1,"genuine peer Outer bank")
 walk(B,-22,420);trigger(B,ferryPrompt("outer_ferry_back"));wait(.8)
 check(Transit.zone(B.p)=="starter","actual return after bank")
+check(math.abs(B.r.Position.X-M.Ferry.PlazaArrival.x)<.2 and math.abs(B.r.Position.Z-M.Ferry.PlazaArrival.z)<.2,"actual new receipt return on plaza")
+local route=require("./FirstTrail").path(C,B.r.Position.X,B.r.Position.Z,0,0,M)
+path(B,route) -- actual preserved dry spine back to the independently tested obby
+
 -- Three consecutive paid laps, no cooldown, plus checkpoint/fall/warp denial.
 local originalA=ledger(A)
 local originalB=ledger(B)

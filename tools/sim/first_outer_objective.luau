@@ -36,6 +36,8 @@ local function objective(o)
     assert((o==nil)==(n==0),"objective/arrow state")
 end
 objective("ferry");hud("1/3   Take the free ferry")
+hud("Free ferry beside the spawn plaza")
+at(M.Ferry.PlazaX,9,M.Ferry.PlazaZ);objective("ferry");hud("Use the Travel prompt")
 at(-32,9,27);objective("ferry")
 at(-43,9,110);objective("ferry")
 at(-5,9,101);objective("ferry");hud("Use the Travel prompt")

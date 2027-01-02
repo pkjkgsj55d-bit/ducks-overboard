@@ -109,7 +109,7 @@ function T.begin(s,gateId,request,evidence,position,now,bound)
         if g.id=="main2_gate" then eligible,why=T.main2Eligible(evidence) else eligible,why=T.laterEligible(g,evidence) end
         if not eligible then return s,nil,why end
     end
-    local arrival=M.arrival(g.to)
+    local arrival=if g.id==M.Ferry.ReturnGateId then M.Ferry.PlazaArrival else M.arrival(g.to)
     assert(arrival and M.onWalkable(g.to,arrival.x,arrival.z))
     local p=table.freeze({id=request.id,gateId=g.id,from=g.from,to=g.to,arrival=arrival,started=now,deadline=now+T.TransitSeconds,mode="gate",walkthrough=g.walkthrough==true})
     return state(s.zone,s.generation+1,"transit",p),p,"OK"

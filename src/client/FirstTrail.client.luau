@@ -130,7 +130,13 @@ local function outerGoal(x,z,zone)
         if affordable then return Egg.position.X,Egg.position.Z,violet,true,"egg" end
         if player:GetAttribute("HasPet")==true then return nil end
         if Map.onLink("starter",x,z) then return 0,Map.Link.seamZ-.1,violet,false,"cross" end
-        return -5,101,violet,true,"ferry"
+        local ferry=Map.Ferry
+        -- Primary tutorial is a short straight walk on the broad spawn plaza.
+        -- Players who deliberately reached the optional south pier may use it.
+        if (x-ferry.SouthX)^2+(z-ferry.SouthZ)^2<=12^2 then
+            return ferry.SouthX,ferry.SouthZ,violet,true,"ferry"
+        end
+        return ferry.PlazaX,ferry.PlazaZ,violet,true,"ferry"
     end
     if zone~="outer" or type(taken)~="string" or #taken<#Outer.Spots then return nil end
     if carry then
@@ -140,7 +146,7 @@ local function outerGoal(x,z,zone)
         local hx,hz=if cell then cell.x else 0,if cell then cell.z else Map.Zones.outer.z
         return hx,hz,teal,false,"bank"
     end
-    if affordable then target=nil;return -22,Map.Zones.outer.z,violet,true,"return" end
+    if affordable then target=nil;return Map.Ferry.ReturnX,Map.Ferry.ReturnZ,violet,true,"return" end
     if player:GetAttribute("HasPet")==true then return nil end
     local spot=target and Outer.Spots[target]
     if spot and spot.lane~=3 and taken:sub(target,target)=="0" then return spot.x,spot.z,violet,true,"duck" end

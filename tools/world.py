@@ -344,7 +344,7 @@ def main_hub(root):
     for title,px,pz,a,tint in [
             ('PET EGG MARKET',31,-192,pi/2,'C68F31'),
             ('MAP PORTALS',-31,-192,-pi/2,'7561C8'),
-            ('OUTER HARBOR',-32,-169,0,'BF665F')]:
+            ('LIGHTHOUSE / SOUTH WALK',-32,-169,0,'BF665F')]:
         for side in (-1,1):
             post=add((px,10.6,pz),pos(a,0,0,side*11))
             part(g,'WayfindingPost',post,(1.15,9.2,1.15),INK,yaw(a),material='Metal')
@@ -353,7 +353,7 @@ def main_hub(root):
     for label,x,z,a,tint in [
             ('PET EGGS / RESCUE TOKENS',92,-192,pi/2,'C68F31'),
             ('WORLD TRAVEL / UNLOCK ROUTES',-92,-192,-pi/2,'7561C8'),
-            ('LIGHTHOUSE / OUTER HARBOR',-32,-100,pi,'BF665F')]:
+            ('LIGHTHOUSE / OPTIONAL SOUTH WALK',-32,-100,pi,'BF665F')]:
         plaque(g,label,(x,17,z),a,tint,23)
     plaque(g,'PLAZA / EGGS / MAPS',(-25,17,-20),pi/2,'BF665F',22)
     # Island-edge garden lamps away from the actual bridge and egg/gate centerlines.
@@ -386,7 +386,7 @@ def near_vista(root):
         tint='38A9EC' if side<0 else 'FFC743'
         part(g,'VistaWaterTrim',(side*77,6.38,-146.7),(138,.16,1.1),tint)
         part(g,'VistaCoastTrim',(side*149.3,6.36,-164),(1.1,.14,35),tint)
-    plaque(g,'OUTER HARBOR / VIA LIGHTHOUSE',(-32,19,-153),0,'176B85',30)
+    plaque(g,'LIGHTHOUSE / SOUTH WALK',(-32,19,-153),0,'176B85',30)
     # Iconic original arch rises above the Poppy channel. Towers are in the
     # decorative side-water gap, not on its actual 18-wide rescue pier.
     for side in (-1,1):

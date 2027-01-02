@@ -76,6 +76,27 @@ end
 -- bridge has a bank-side bend, not a crossing through live duckling sites.
 function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{number}}
     if not M then return legacyPath(C,x,z,tx,tz) end
+    -- The egg/portal islands overlap the north edge of the Vista. Prioritize
+    -- the true broad east/west bridge between actual island disks, rather than
+    -- making a returning ferry player detour around the promenade.
+    local hub=M.Hub
+    if hub then
+        local function disk(p,a,b)
+            return (a-p.x)^2+(b-p.z)^2<=p.r*p.r
+        end
+        local spawnFrom,spawnTo=disk(hub.spawn,x,z),disk(hub.spawn,tx,tz)
+        local wingFrom=disk(hub.eggs,x,z) or disk(hub.portals,x,z)
+        local wingTo=disk(hub.eggs,tx,tz) or disk(hub.portals,tx,tz)
+        if (spawnFrom and wingTo) or (wingFrom and spawnTo) then
+            local points={{x,z}}
+            local function add(a,b)
+                local q=points[#points]
+                if (a-q[1])^2+(b-q[2])^2>.0001 then table.insert(points,{a,b}) end
+            end
+            add(x,hub.spawn.z);add(tx,hub.spawn.z);add(tx,tz)
+            return points
+        end
+    end
     local cells=M.RescueCells
     if cells and cells.onFerryWalk then
         local fromFerry=x*x+z*z>24^2 and cells.onFerryWalk(x,z)

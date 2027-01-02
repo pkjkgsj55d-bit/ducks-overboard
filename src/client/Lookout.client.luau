@@ -880,7 +880,9 @@ local function render()
         local step=trail and trail:GetAttribute("Objective")
         if step=="ferry" and count==0 then
             title="1/3   Take the free ferry"
-            tip=if (v.X+5)^2+(v.Z-101)^2<=12^2 then "Use the Travel prompt" else "Follow arrows to Outer Harbor ferry"
+            local f=Hub.Ferry
+            local near=(v.X-f.PlazaX)^2+(v.Z-f.PlazaZ)^2<=12^2 or (v.X-f.SouthX)^2+(v.Z-f.SouthZ)^2<=12^2
+            tip=if near then "Use the Travel prompt" else "Free ferry beside the spawn plaza"
         elseif step=="cross" and count==0 then
             title,tip="1/3   Walk to Outer Harbor","Continue south along the boardwalk"
         elseif step=="duck" and count==0 then
@@ -889,7 +891,8 @@ local function render()
             title,tip="2/3   Bring it home","Lead your flock into the bank ring"
         elseif step=="return" and count==0 then
             title="3/3   Return for your first pet"
-            tip=if (v.X+22)^2+(v.Z-420)^2<=12^2 then "Use the Travel prompt" else "Follow arrows to the return ferry"
+            local f=Hub.Ferry
+            tip=if (v.X-f.ReturnX)^2+(v.Z-f.ReturnZ)^2<=12^2 then "Use the Travel prompt" else "Follow arrows to the FREE RETURN gate"
         elseif not inRemote and count==0 and total>0 and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost and step=="egg" then
             title="3/3   Hatch your first pet"
             tip=if (v-FirstEgg.position).Magnitude<=(Catalog.EggDistance or 18) then "Companions \u{2192} Eggs \u{2192} "..FirstEgg.name else "Follow arrows to the Egg Market"

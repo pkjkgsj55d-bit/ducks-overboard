@@ -112,7 +112,14 @@ local function credits(b)return petState[b.p.Name].creditedDucks end
 local function tokens(b)return petState[b.p.Name].tokens end
 local function saved(b)return b.p:GetAttribute("Saved") end
 local function score(b)return b.p:GetAttribute("Score") end
+local function goBank(b)
+    if b.r.Position.Z<-125 then
+        local points=require("./FirstTrail").path(C,b.r.Position.X,b.r.Position.Z,0,0,M)
+        for _,q in ipairs(points) do walk(b,q[1],q[2]) end
+    end
+end
 local function getFerry(b)
+    goBank(b)
     for try=1,12 do
         -- Begin just before long calm; if wave interrupts walking then reset path.
         if b.r.Position.Z<20 then
@@ -277,6 +284,7 @@ local function earn(stage,target,expected)
     walk(A,-22,420);trigger(A,back)
     wait(.2)
     assertStage(stage,expected)
+    goBank(A)
     starterLeap(expected)
     assertStage(stage,expected)
 end

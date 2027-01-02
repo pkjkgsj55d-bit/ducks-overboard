@@ -266,7 +266,7 @@ sign(outerLink,0,15,L.seamZ+15,"LINKED HARBOR / CORAL WATCH","Continue to exchan
 sign(outerLink,0,14,L.endZ-2,"STARTER HARBOR BOARDWALK","Walk back north / bank flock first","FFE3A6",82)
 -- The first marker is inside the legacy 44-stud player camera envelope,
 -- not at the distant ferry. High anchor avoids covering a ground pickup.
-sign(root,0,16,27,"OUTER HARBOR / SOUTH PIER","Four districts / walk or free ferry","FFE3A6",85)
+sign(root,0,16,27,"SOUTH PIER / OPTIONAL","Walk to Outer or take south ferry","FFE3A6",85)
 for _,s in ipairs({-1,1}) do
     board(root,"South promenade wayfinder",s*6.8,6.15,25,.5,.16,6,"37D5C2",false,Enum.Material.Neon)
     disc(root,"South promenade marker",s*7.2,7.4,27,.43,.5,"FFE9A3",false,Enum.Material.Neon)
@@ -298,6 +298,7 @@ for _,gate in ipairs(M.Gates) do
     g:SetAttribute("ZoneId",gate.from)
     g:SetAttribute("GateEnabled",false)
     local tint=if gate.to=="embervault" or gate.from=="embervault" then "FFAD65" elseif gate.to=="aurora" or gate.from=="aurora" then "AAF9FA" elseif gate.requiresEarnedUnlock or gate.from=="stormglass" then "D1A4FF" else "FFCC55"
+    local ferryGate=gate.id==M.Ferry.PlazaGateId or gate.id==M.Ferry.ReturnGateId
     local center=V(gate.x,6,gate.z)
     local cf=CFrame.lookAt(center,center+V(gate.nx,0,gate.nz))
     local function localAt(x,y,z) return (cf*CFrame.new(x,y,z)).Position end
@@ -305,10 +306,10 @@ for _,gate in ipairs(M.Gates) do
     for _,s in ipairs({-1,1}) do
         local x=s*(w/2-1.8)
         local at=localAt(x,(h-5)/2,0)
-        part(g,"Gate column",at,V(3.6,h-5,3.5),"32458A",false,Enum.Material.Metal,nil,cf*CFrame.new(x,(h-5)/2,0))
+        part(g,"Gate column",at,V(3.6,h-5,3.5),if ferryGate then "D99B55" else "32458A",false,if ferryGate then Enum.Material.SmoothPlastic else Enum.Material.Metal,nil,cf*CFrame.new(x,(h-5)/2,0))
         local accent=localAt(x-s*.85,(h-5)/2,-1.79)
         part(g,"Column inlay",accent,V(.35,h-6,.15),tint,false,Enum.Material.Neon,nil,cf*CFrame.new(x-s*.85,(h-5)/2,-1.79))
-        part(g,"Pier foot",localAt(x,1.0,0),V(4.2,2,4.2),"8792CD",false,Enum.Material.Slate,nil,cf*CFrame.new(x,1,0))
+        part(g,"Pier foot",localAt(x,1.0,0),V(4.2,2,4.2),if ferryGate then "FFE5A7" else "8792CD",false,if ferryGate then Enum.Material.SmoothPlastic else Enum.Material.Slate,nil,cf*CFrame.new(x,1,0))
     end
     local function archPoint(i)
         local a=math.pi*(1-i/8)
@@ -317,7 +318,7 @@ for _,gate in ipairs(M.Gates) do
     for i=0,7 do
         local a,b=archPoint(i),archPoint(i+1)
         if gate.from=="starter" or gate.from=="outer" then
-            part(g,"Arch segment",(a+b)/2,V(3.2,3.2,(a-b).Magnitude+1.1),"A075F5",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball,CFrame.lookAt((a+b)/2,b))
+            part(g,"Arch segment",(a+b)/2,V(3.2,3.2,(a-b).Magnitude+1.1),if ferryGate then "FF7D65" else "A075F5",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball,CFrame.lookAt((a+b)/2,b))
         else beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5) end
         beam(g,"Arch accent",a+V(0,.8,0),b+V(0,.8,0),.28,tint,Enum.Material.Neon)
     end
@@ -338,8 +339,8 @@ for _,gate in ipairs(M.Gates) do
         elseif gate.id=="ember_gate" then "650 rescues / level 23 / 9 Citadel sites"
         elseif gate.id=="aurora_gate" then "900 rescues / level 29 / 9 Embervault sites"
         else "Free travel / bank first"
-    sign(g,gate.x,6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
-        requirement,tint,100)
+    sign(g,gate.x,6+h+(if ferryGate then .8 else 3),gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
+        requirement,tint,if ferryGate then 135 else 100)
 end
 root:SetAttribute("GeometryParts",pieces)
 print("[Ducks] Linked harbor geometry ready",pieces,"parts; authority binds separately")

@@ -183,13 +183,24 @@ for _,zone in ipairs({outer,storm,ember,aurora}) do
     table.freeze(zone.sea); table.freeze(zone.bounds); table.freeze(zone.spawn); table.freeze(zone)
 end
 M.Zones=table.freeze({outer=outer,stormglass=storm,embervault=ember,aurora=aurora})
+-- Primary free ferry is on the existing spawn plaza; the south ferry and
+-- physical boardwalk stay optional. Only the return ferry receipt lands near
+-- the eggs; all unrelated arrival/recovery points stay unchanged.
+M.Ferry=table.freeze({
+    PlazaGateId="main1_ferry_plaza",PlazaX=24,PlazaZ=-212,
+    SouthGateId="main1_ferry",SouthX=-5,SouthZ=101,
+    ReturnGateId="outer_ferry_back",ReturnX=-22,ReturnZ=outer.z,
+    PlazaArrival=table.freeze({x=10,z=-192}),
+})
 M.Gates=table.freeze({
     table.freeze({id="main2_gate",from="starter",to="stormglass",x=-110,z=-192,nx=1,nz=0,
         width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="STORMGLASS GATE"}),
-    table.freeze({id="main1_ferry",from="starter",to="outer",x=-5,z=101,nx=0,nz=1,
-        width=12,height=12,requiresEarnedUnlock=false,title="OUTER HARBOR FERRY"}),
-    table.freeze({id="outer_ferry_back",from="outer",to="starter",x=-22,z=outer.z,nx=-1,nz=0,
-        width=14,height=14,requiresEarnedUnlock=false,title="STARTER HARBOR FERRY"}),
+    table.freeze({id=M.Ferry.PlazaGateId,from="starter",to="outer",x=M.Ferry.PlazaX,z=M.Ferry.PlazaZ,nx=0,nz=1,
+        width=12,height=12,requiresEarnedUnlock=false,title="FREE FERRY TO OUTER"}),
+    table.freeze({id=M.Ferry.SouthGateId,from="starter",to="outer",x=M.Ferry.SouthX,z=M.Ferry.SouthZ,nx=0,nz=1,
+        width=12,height=12,requiresEarnedUnlock=false,title="SOUTH FERRY / OPTIONAL"}),
+    table.freeze({id=M.Ferry.ReturnGateId,from="outer",to="starter",x=M.Ferry.ReturnX,z=M.Ferry.ReturnZ,nx=-1,nz=0,
+        width=14,height=14,requiresEarnedUnlock=false,title="FREE RETURN TO EGG MARKET"}),
     table.freeze({id="storm_return",from="stormglass",to="starter",x=1680,z=1228,nx=0,nz=1,
         width=36,height=34,walkthrough=true,requiresEarnedUnlock=false,title="RETURN TO HARBOR"}),
     table.freeze({id="ember_gate",from="stormglass",to="embervault",x=1718,z=1236,nx=0,nz=1,width=24,height=28,walkthrough=true,requiresEarnedUnlock=true,title="EMBERVAULT GATE"}),
