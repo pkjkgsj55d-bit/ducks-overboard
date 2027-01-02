@@ -1,0 +1,84 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 399779f..6c9967d 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -753,7 +753,7 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         chime({0,7,12,16,19,24},.13,.4,.6)
+         confetti()
+     elseif event=="Soak" then
+-        pop("Cold water!     "..n.."% health left",red)
++        pop((if player:GetAttribute("MapZone")=="embervault" then "Hot lava!" else "Cold water!").."     "..n.."% health left",red)
+         -- One soft splash as you go in. The cold that follows is only a quiet plop.
+         splash(if now()-soaked>water.Gap then water.Enter else water.Again,true)
+         soaked=now()
+@@ -763,7 +763,8 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         pop(if n>0 then n..(if n==1 then " duck" else " ducks").." swam off! Catch them again" else "Splashed! Jump the next one",red,"now")
+         splash(water.Hit,true)
+     elseif event=="Splash" then
+-        pop(if n>0 then "Too cold! Back on deck, but your ducks swam off" else "Too cold! Back on deck",red,"now")
++        local why=if player:GetAttribute("MapZone")=="embervault" then "Too hot! Back on land" else "Too cold! Back on deck"
++        pop(if n>0 then why..(if n==1 then ", but your duck swam off" else ", but your ducks swam off") else why,red,"now")
+         splash(water.Hit,true)
+     end
+ end)
+@@ -947,8 +948,9 @@ local function render()
+     local inWater=C.feet(root,human)<C.WaterLine
+     if inWater then
+         local riding=player:GetAttribute("DuckBoat")==true
+-        title=if riding then "Duck boat!" else "Get out of the water!"
+-        tip=if riding then "Steer to a pier and jump up" elseif count==0 then "Jump up a pier, or ride a duck boat" else "Swim to a pier and jump up"
++        local edge=if inStorm or inLater then "the shore" else "a pier"
++        title=if riding then "Duck boat!" elseif mapZone=="embervault" then "Get out of the lava!" else "Get out of the water!"
++        tip=if riding then "Steer to "..edge.." and jump up" elseif count==0 then if edge=="a pier" then "Jump up a pier, or ride a duck boat" else "Jump ashore, or ride a duck boat" else "Swim to "..edge.." and jump up"
+         danger=not riding
+     end
+     local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
+diff --git a/src/client/Warmth.client.luau b/src/client/Warmth.client.luau
+index 413c1f9..da0f82b 100644
+--- a/src/client/Warmth.client.luau
++++ b/src/client/Warmth.client.luau
+@@ -27,7 +27,7 @@ end
+ local a=player:GetAttributeChangedSignal("Warming"):Connect(changed)
+ -- The first time the cold really bites, say where to go.
+ local b=feedback.OnClientEvent:Connect(function(event,left)
+-    if event=="Soak" and not told and type(left)=="number" and left<=60 then
++    if event=="Soak" and not told and (player:GetAttribute("MapZone") or "starter")=="starter" and type(left)=="number" and left<=60 then
+         told=true
+         task.delay(2.5,function()
+             if script.Parent then player:SetAttribute("Tip","Cold? Sit by a campfire on a beach to warm up fast") end
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 8a32b52..3c59205 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -534,7 +534,7 @@ local function settle(player,p,root,human,t,current,since,how)
+     local grounded,kind=supportAt(target,feet,current)
+     if not grounded or kind~="deck" then return false end
+     p.settles+=1
+-    explain(player,p,root,if how then how elseif since then "helped out of the cold water" else "put back on deck")
++    explain(player,p,root,if how then how elseif since then "helped out of the sea" else "put back on deck")
+     invalidateEvidence(player)
+     Pet.cancel(player)
+     root.AssemblyLinearVelocity=Vector3.zero
+diff --git a/tools/sim/hud_hazard.luau b/tools/sim/hud_hazard.luau
+index 993fb31..8cfa3eb 100644
+--- a/tools/sim/hud_hazard.luau
++++ b/tools/sim/hud_hazard.luau
+@@ -41,6 +41,18 @@ for _,x in ipairs(gui:GetDescendants()) do
+     if x:IsA("TextLabel") and x.Text=="Get out of the water!" and x.Parent.Visible then found=true end
+ end
+ assert(found,"visible water cue missing")
++-- The later worlds have shores, not piers, and Embervault's sea is lava.
++local function says(want) for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find(want,1,true) then return true end end return false end
++local fb=Rep.Dock.Feedback
++for _,c in ipairs({{"embervault","Get out of the lava!","Jump ashore, or ride a duck boat","Hot lava!","Too hot! Back on land, but your duck swam off"},
++    {"aurora","Get out of the water!","Jump ashore, or ride a duck boat","Cold water!","Too cold! Back on deck, but your duck swam off"}}) do
++    p:SetAttribute("MapZone",c[1]) for _=1,4 do put(12,-36,1.6) end
++    local seen={} for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and (x.Text:find("Get out") or x.Text:find("shore") or x.Text:find("ashore") or x.Text:find("pier")) then table.insert(seen,x.Text) end end
++    assert(says(c[2]) and (says(c[3]) or says("Swim to the shore and jump up")),"wrong warning in "..c[1]..": "..table.concat(seen," / "))
++    fb.OnClientEvent:Fire("Soak",60) step(1/30) fb.OnClientEvent:Fire("Splash",1) step(1/30)
++    assert(says(c[5]),"losing a duck in "..c[1].." is not said")
++end
++p:SetAttribute("MapZone",nil) for _=1,4 do put(12,-36,1.6) end
+ assert(gui.DisplayOrder==5,"urgent water warning must elevate above ordinary HUD")
+ -- The strict client mock does not mount PetClient. Match its actual ScreenGui
+ -- order and modal attribute so this catches cross-ScreenGui overlap regressions.
