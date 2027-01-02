@@ -24,7 +24,9 @@ peer:SetAttribute("MapZone","starter")
 Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow())
 local ctx={player=p}
 runScript("Cozy",ctx);runScript("Beaches",ctx)
-local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",{Destroying=signal()}))
+local parent={}
+function parent:WaitForChild(n) assert(n=="FlockParade" and SRC[n]);return {__mod=n,Parent=self} end
+local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",{Parent=parent,Destroying=signal()}))
 local O=f()
 context=ctx;O.start(C,p,workspace:GetServerTimeNow());context=nil
 local surf=workspace.LocalSurf

@@ -31,7 +31,9 @@ peer:SetAttribute("MapZone","starter")
 p:SetAttribute("Flock",string.rep("1,",119).."1")
 peer:SetAttribute("Flock","2,2,2,2")
 local ctx={player=p}
-local obj={Destroying=signal()}
+local parent={}
+function parent:WaitForChild(n) assert(n=="FlockParade" and SRC[n]);return {__mod=n,Parent=self} end
+local obj={Parent=parent,Destroying=signal()}
 local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",obj))
 local O=f()
 local epoch=workspace:GetServerTimeNow()

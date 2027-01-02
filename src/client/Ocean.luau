@@ -1,6 +1,7 @@
 -- Local presentation only. The server independently resolves pickups and hazards.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local FlockParade = require(script.Parent:WaitForChild("FlockParade"))
 
 local Ocean = {}
 local activeStop
@@ -550,6 +551,7 @@ local function moveWave(w, distance, eta, number, t, folder, low, eye)
 end
 
 local function clearTrail(trail)
+    FlockParade.clear(trail)
     for _,m in trail.birds do drop(m) end
     table.clear(trail.birds)
     table.clear(trail.path)
@@ -581,7 +583,7 @@ end
 
 -- Keep samples at a fixed travel distance so retracing a corner is independent
 -- of frame rate. Reuse the same short history when a new duck joins the line.
-local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal)
+local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal, low)
     local flock = user:GetAttribute("Flock") or ""
     local trim = user:GetAttribute("Trim") or 1
     local signature = flock..":"..trim..":"..limit
@@ -619,7 +621,14 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
         local maxPath=if #birds>6 then 116 else 40
         for i=maxPath,#path do path[i]=nil end
     end
-    if #birds == 0 then return end
+    if #birds == 0 then FlockParade.clear(trail);return end
+    -- The sole owner parade borrows exact follower poses; no additional rig,
+    -- input handling, or public/peer render expansion. Reuse one frame table.
+    local paradeFrames
+    if isLocal and (trail.total or 0)>=5 then
+        trail.paradeFrames=trail.paradeFrames or {}
+        paradeFrames=trail.paradeFrames
+    end
     local look = root.CFrame.LookVector
     local forward = V(look.X,0,look.Z)
     forward = if forward.Magnitude > 0.01 then forward.Unit else V(0,0,-1)
@@ -653,9 +662,12 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
             * A(0.05+lift*0.05,0,0.13*cos(gait))
         local pace = (point-(trail.points[i] or point)).Magnitude
         trail.points[i] = point
+        if paradeFrames then paradeFrames[i]=dest end
         pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
         show(follower,folder)
     end
+    if paradeFrames then FlockParade.draw(trail,trail.total,paradeFrames,#birds,t,low)
+    elseif trail.parade then FlockParade.clear(trail) end
 end
 
 -- The central lighthouse stays visible. Its authored geometry/materials and the default camera remain untouched.
@@ -787,7 +799,7 @@ function Ocean.start(config, player, epoch)
                     -- Peers remain inexpensive; capacity changes never drop held.
                     local isLocal=user==player
                     local count = if isLocal then (if low then 12 else 24) elseif low then 1 else 3
-                    follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal)
+                    follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal,low)
                 elseif trails[user] then
                     clearTrail(trails[user])
                     trails[user] = nil
