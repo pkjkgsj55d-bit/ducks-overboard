@@ -95,16 +95,18 @@ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() retu
 if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
 # A published server with saving switched on. STORE is an in-memory stand-in; no live data store is touched.
+if a.scene=='frostbell_earned':
+    out.append('function methods.GetServerTimeNow() return (if SEED==2 then 1801440000 else 1798761600)+clock end\nlocal calls=0\nRandom.new=function() return {NextInteger=function(_,a,b) calls+=1;return if calls%2==1 then 9001 else 10000 end} end')
 if a.scene=='storage_fence':
     out.append('''local n SRC.Config,n=SRC.Config:gsub("SaveEnabled%s*=%s*false","SaveEnabled=true") assert(n==1)
 game.GameId=123 methods.IsStudio=function() return false end
 STORE={} function methods.GetDataStore() return {GetAsync=function(_,k) return STORE[k] end,UpdateAsync=function(_,k,f) STORE[k]=f(STORE[k]) return STORE[k] end} end
 local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId=1 return p,r,h end''')
-if a.scene in ('storage_fence','expedition_style','seam_edge_authority','edge_hop_recovery','dry_jump_recovery','dry_jump_guards','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
+if a.scene in ('frostbell_earned','storage_fence','expedition_style','seam_edge_authority','edge_hop_recovery','dry_jump_recovery','dry_jump_guards','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
     out.append(open(here/'main_spawn_hub_setup.luau').read())
 if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
 if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
-if a.scene in ('egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme','main_spawn_hub'):
+if a.scene in ('eclipse_hatch','egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme','main_spawn_hub'):
     out.append(open(here/'pet_ui_setup.luau').read())
 out.append(open(driver).read())
 open(root/'build'/'sim.luau','w').write('\n'.join(out))
