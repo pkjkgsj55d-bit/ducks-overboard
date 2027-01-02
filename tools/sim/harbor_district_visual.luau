@@ -27,6 +27,11 @@ for _,n in {{"Atmosphere","CoastalAtmosphere"},{"ColorCorrectionEffect","IslandG
 end
 local camera=Instance.new("Camera");camera.CameraType=Enum.CameraType.Custom;camera.CFrame=CFrame.new(A.r.Position+Vector3.new(0,7,12));raw[workspace].p.CurrentCamera=camera
 runScript("WorldEventsServer",{})
+-- This particular combined view audits the existing bright afternoon route.
+-- Choose an actual authored DayNight look, not a forced Lighting value.
+-- coordinated_sky independently exercises the real night/weather/event cycle.
+workspace:SetAttribute("TestTime",410)
+workspace:SetAttribute("TestWeather","clear")
 local ctx={player=A.p}
 for _,n in {"Lookout","Sky","Scenery","Cozy","Ambience","Wildlife","Beaches","SkyLanternsClient","MapExpansionWaves","OuterRescue","WorldEventsClient"} do runScript(n,ctx) end
 setSize(A.p.PlayerGui.Lookout,844,390)
