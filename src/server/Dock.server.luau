@@ -1070,12 +1070,14 @@ local function update(player,p,t,frameDt)
                 if landing==true then
                     valid=valid and math.abs(dx)<=7 and math.abs(dz)<=7
                     if valid then
-                        landing={x=x,z=z,originX=x,originZ=z,feet=feet,minFeet=feet,time=t,start=t,path=0}
+                        landing={x=x,z=z,originX=x,originZ=z,feet=feet,minFeet=feet,time=t,age=0,path=0}
                         p.spawnLanding=landing
                     end
                 else
                     local moved=math.sqrt((x-landing.x)^2+(z-landing.z)^2)
-                    valid=valid and t-landing.start<=1.5
+                    -- The server can freeze for seconds while a player joins. One late frame is not two seconds of hanging.
+                    landing.age+=math.min(t-landing.time,.1)
+                    valid=valid and landing.age<=1.5
                         and moved<=S.WalkAllowance*(t-landing.time)+.75
                         and landing.path+moved<=5
                         and (x-landing.originX)^2+(z-landing.originZ)^2<=25
