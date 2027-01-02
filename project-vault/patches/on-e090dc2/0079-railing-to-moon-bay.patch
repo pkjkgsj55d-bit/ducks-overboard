@@ -1,0 +1,62 @@
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index 5714ef2..6fdfbac 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -288,19 +288,20 @@ local function ferry(name,x,z)
+ end
+ ferry("Starter Outer Harbor Ferry Boat",-29,101)
+ ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
+--- The return ferry floats right beside the round deck and looks like you could step aboard, straight into cold water.
+--- A railing closes that side. Its see-through part is tall enough that nobody lands on top of it.
++-- Behind the return ferry's arch the round deck narrows to the Moon Bay walk, and walking on a little askew ended in cold
++-- water. A railing on both sides leads to the walk, and keeps you from stepping off toward the ferry boat.
++-- Its see-through part is tall enough that nobody lands on top of it.
+ do
+     local hub=M.Zones.outer
+     local rail=group(root.outer,"Ferry rail")
+-    for i=-1,1 do
+-        local a=math.atan2(-38,-43)+i*.166
++    for i=0,7 do
++        local a=math.pi+(if i<4 then 1 else -1)*(.347+i%4*.166)
+         local at=V(hub.x+51.5*math.cos(a),0,hub.z+51.5*math.sin(a))
+         local cf=CFrame.lookAt(at,V(hub.x,0,hub.z))
+         part(rail,"Ferry rail stop",at,V(8.9,9,.4),"FFE5A7",true,nil,nil,cf*CFrame.new(0,10.5,0),1)
+         part(rail,"Ferry rail bar",at,V(8.9,.45,.45),"FF7D65",false,nil,nil,cf*CFrame.new(0,9,0))
+         part(rail,"Ferry rail bar",at,V(8.9,.3,.3),"FFE5A7",false,nil,nil,cf*CFrame.new(0,7.6,0))
+-        for _,s in ipairs({-4.3,0,4.3}) do part(rail,"Ferry rail post",at,V(.6,3.2,.6),"FFE5A7",false,nil,nil,cf*CFrame.new(s,7.6,0)) end
++        part(rail,"Ferry rail post",at,V(.6,3.2,.6),"FFE5A7",false,nil,nil,cf*CFrame.new(4.3,7.6,0))
+     end
+ end
+ -- Full-sized open arches. No opaque force-field plane, prompt, touch or remote.
+diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
+index 50817bd..11d878b 100644
+--- a/tools/sim/map_expansion.luau
++++ b/tools/sim/map_expansion.luau
+@@ -122,11 +122,23 @@ do
+         end
+         return false
+     end
+-    for off=-10,10,1 do
+-        local sx,sz=off*.66,-off*.75
+-        check(stopped(Vector3.new(-20+sx,9,402+sz),Vector3.new(boat.X-4+sx,9,boat.Z-3+sz)),"open water beside the ferry at "..off)
++    -- From the arch, whichever way you lean: onto the walk, or stopped by the railing.
++    local from,onWalk,held=Vector3.new(-22,9,420),0,0
++    for deg=-50,50 do
++        local a=math.rad(deg)
++        local to=from+Vector3.new(-60*math.cos(a),0,60*math.sin(a))
++        if stopped(from,to) then held+=1
++        else
++            onWalk+=1
++            for k=1,60 do
++                local q=from+(to-from)*(k/60)
++                if (q.X)^2+(q.Z-420)^2>51.5^2 then check(P.onWalkable("outer",q.X,q.Z),"open water beyond the arch at "..deg.." degrees") break end
++            end
++        end
+     end
+-    for z=407,433 do check(not stopped(Vector3.new(-20,9,z),Vector3.new(-80,9,z)),"the rail closes the Moon Bay walk at "..z) end
++    check(onWalk>=30 and held>=50,"walk "..onWalk..", railing "..held)
++    check(stopped(Vector3.new(-20,9,402),Vector3.new(boat.X,9,boat.Z)),"open water beside the ferry")
++    for z=408,432 do check(not stopped(Vector3.new(-20,9,z),Vector3.new(-80,9,z)),"the rail closes the Moon Bay walk at "..z) end
+ end
+ print("PASS linked render heights 6.03/6.06/6.08, no board overlap, actual Y6 support, relocated tower clear of route/pickups")
+ for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return","ember_gate","ember_return","aurora_gate","aurora_return"}) do
