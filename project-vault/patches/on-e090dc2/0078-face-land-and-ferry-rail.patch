@@ -1,0 +1,113 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 535c24d..f663526 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -546,7 +546,19 @@ local function settle(player,p,root,human,t,current,since,how)
+     Pet.cancel(player)
+     root.AssemblyLinearVelocity=Vector3.zero
+     root.AssemblyAngularVelocity=Vector3.zero
+-    root.CFrame=upright(root,target)
++    -- Helped out of the sea, you look inland: facing the water again, the next step would be back into it.
++    local inland=Vector3.zero
++    for i=0,15 do
++        local a=i*math.pi/8
++        local way=Vector3.new(math.cos(a),0,math.sin(a))
++        if since and Map.onWalkable(current,target.X+way.X*9,target.Z+way.Z*9) then inland+=way end
++    end
++    if inland.Magnitude>1 then
++        root.CFrame=CFrame.lookAt(target,target+inland)
++        player:SetAttribute("FaceAhead",(player:GetAttribute("FaceAhead") or 0)+1)
++    else
++        root.CFrame=upright(root,target)
++    end
+     human.UseJumpPower=true
+     human.JumpPower=58
+     -- The wait lets the correction reach the player. Whatever they do meanwhile is still measured from the safe spot.
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index b2462a5..5714ef2 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -288,6 +288,21 @@ local function ferry(name,x,z)
+ end
+ ferry("Starter Outer Harbor Ferry Boat",-29,101)
+ ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
++-- The return ferry floats right beside the round deck and looks like you could step aboard, straight into cold water.
++-- A railing closes that side. Its see-through part is tall enough that nobody lands on top of it.
++do
++    local hub=M.Zones.outer
++    local rail=group(root.outer,"Ferry rail")
++    for i=-1,1 do
++        local a=math.atan2(-38,-43)+i*.166
++        local at=V(hub.x+51.5*math.cos(a),0,hub.z+51.5*math.sin(a))
++        local cf=CFrame.lookAt(at,V(hub.x,0,hub.z))
++        part(rail,"Ferry rail stop",at,V(8.9,9,.4),"FFE5A7",true,nil,nil,cf*CFrame.new(0,10.5,0),1)
++        part(rail,"Ferry rail bar",at,V(8.9,.45,.45),"FF7D65",false,nil,nil,cf*CFrame.new(0,9,0))
++        part(rail,"Ferry rail bar",at,V(8.9,.3,.3),"FFE5A7",false,nil,nil,cf*CFrame.new(0,7.6,0))
++        for _,s in ipairs({-4.3,0,4.3}) do part(rail,"Ferry rail post",at,V(.6,3.2,.6),"FFE5A7",false,nil,nil,cf*CFrame.new(s,7.6,0)) end
++    end
++end
+ -- Full-sized open arches. No opaque force-field plane, prompt, touch or remote.
+ -- The original starter gate is entirely noncollidable and placed off the
+ -- radial route centers; the visual frame is never movement authority.
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index f26ee3a..3af30ed 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -205,9 +205,9 @@ local function swim(zone,x,z,out,dx,speed)
+  for _=1,300 do if quiet(zone,x,z) then break end step(1/30) end
+  local st=dockRoster[p] if zone=="outer" then st.flock,st.taken[7]={7},math.huge end
+  local px=x for i=1,14 do px+=dx*speed/30 r.CFrame=CFrame.new(px,9-math.min(4.2,i*.5),z+(out-z)*i/14) step(1/30) end
+- for _=1,10*30 do local was=px px+=dx*speed/30 r.CFrame=CFrame.lookAt(Vector3.new(px,4.8,out),Vector3.new(px+dx,4.8,out)) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,0) step(1/30) if r.Position.Y>8 then break end end
++ for _=1,10*30 do local was=px px+=dx*speed/30 r.CFrame=CFrame.lookAt(Vector3.new(px,4.8,out),Vector3.new(px,4.8,out+(out-z))) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,0) step(1/30) if r.Position.Y>8 then break end end
+  expect(r.Position.Y>8 and near(x,z,14),"swimming "..math.floor(math.abs(px-x)).." studs from "..x..","..z.." in "..zone.." put the player at "..at())
+- expect(r.CFrame.LookVector.X*dx>.9,"being helped out turned the player round")
++ local ahead=r.Position+r.CFrame.LookVector*9 expect(M.onWalkable(zone,ahead.X,ahead.Z),"helped out of the sea near "..x..","..z.." in "..zone..", and facing it again: "..r.CFrame.LookVector.X.." "..r.CFrame.LookVector.Z.." at "..at())
+  if zone=="outer" then local w=st.taken[7] expect(#st.flock==0 and w~=nil and w<math.huge,"a duck lost in the water can rejoin at once: "..tostring(w)) end
+ end
+ -- Hopping with the toes on an edge: the remembered spot must be one a body can stand on. With its middle past the
+diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
+index fa0b001..50817bd 100644
+--- a/tools/sim/map_expansion.luau
++++ b/tools/sim/map_expansion.luau
+@@ -37,6 +37,9 @@ for _,p in ipairs(root:GetDescendants()) do
+                 check(math.abs(top-6)<.001,"linked support top")
+             elseif p.Name=="Wade floor" then
+                 check(p.Transparency==1 and math.abs(p.Position.Y+p.Size.Y/2-1.6)<.001,"hidden floor")
++            elseif p.Name=="Ferry rail stop" then
++                check(p.Transparency==1 and p.Parent.Name=="Ferry rail","rail")
++                solids-=1
+             else error("unexpected collision "..p.Name) end
+         else check(not p.CanQuery,"decorative query disabled") end
+     end
+@@ -100,6 +103,31 @@ for _,name in ipairs({"Coral watch tower","Coral watch band","Watch light"}) do
+     local part=root.outer.outer_north[name]
+     check(part and near(part.Position.X,tower.Position.X) and near(part.Position.Z,tower.Position.Z),"entire decorative tower shifted together")
+ end
++-- The return ferry cannot be stepped onto, and the walk to Moon Bay beside it stays open.
++do
++    local boat=root:FindFirstChild("Outer Harbor Return Ferry Boat"):FindFirstChild("Ferry deck").Position
++    -- Does walking from a to b cross the railing?
++    local function stopped(a,b)
++        for _,p in ipairs(root.outer["Ferry rail"]:GetChildren()) do
++            if p.Name=="Ferry rail stop" then
++                local n,r,c=p.CFrame.LookVector,p.CFrame.RightVector,p.Position
++                check(c.Y-p.Size.Y/2<=6 and c.Y+p.Size.Y/2>=14,"rail height")
++                local da,db=(a.X-c.X)*n.X+(a.Z-c.Z)*n.Z,(b.X-c.X)*n.X+(b.Z-c.Z)*n.Z
++                if da*db<0 then
++                    local t=da/(da-db)
++                    local x,z=a.X+(b.X-a.X)*t,a.Z+(b.Z-a.Z)*t
++                    if math.abs((x-c.X)*r.X+(z-c.Z)*r.Z)<=p.Size.X/2 then return true end
++                end
++            end
++        end
++        return false
++    end
++    for off=-10,10,1 do
++        local sx,sz=off*.66,-off*.75
++        check(stopped(Vector3.new(-20+sx,9,402+sz),Vector3.new(boat.X-4+sx,9,boat.Z-3+sz)),"open water beside the ferry at "..off)
++    end
++    for z=407,433 do check(not stopped(Vector3.new(-20,9,z),Vector3.new(-80,9,z)),"the rail closes the Moon Bay walk at "..z) end
++end
+ print("PASS linked render heights 6.03/6.06/6.08, no board overlap, actual Y6 support, relocated tower clear of route/pickups")
+ for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return","ember_gate","ember_return","aurora_gate","aurora_return"}) do
+     local gate=root:FindFirstChild(id)

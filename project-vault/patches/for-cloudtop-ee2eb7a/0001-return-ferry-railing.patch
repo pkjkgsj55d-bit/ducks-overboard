@@ -1,0 +1,86 @@
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index 07e833b..aed1a09 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -285,10 +285,25 @@ local function ferry(name,x,z)
+         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
+     end
+     disc(boat,"Ferry nav light",x,8.65,z-3.5,.35,.5,"FFCC55",false,Enum.Material.Neon)
+-    sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / bank first" else "Starter Harbor / free / bank first", "FFCC55",72)
++    sign(boat,x,11,z,"MAIN1 FERRY",if name=="Starter Outer Harbor Ferry Boat" then "Outer Harbor / free / bank first" else "Board at the coral arch / free", "FFCC55",72)
+ end
+ ferry("Starter Outer Harbor Ferry Boat",-29,101)
+ ferry("Outer Harbor Return Ferry Boat",-43,M.Zones.outer.z-38)
++-- The return ferry floats right beside the round deck and looks like you could step aboard, straight into cold water.
++-- A railing closes that side. Its see-through part is tall enough that nobody lands on top of it.
++do
++    local hub=M.Zones.outer
++    local rail=group(root.outer,"Ferry rail")
++    for i=-1,1 do
++        local a=math.atan2(-38,-43)+i*.166
++        local at=V(hub.x+51.5*math.cos(a),0,hub.z+51.5*math.sin(a))
++        local cf=CFrame.lookAt(at,V(hub.x,0,hub.z))
++        part(rail,"Ferry rail stop",at,V(8.9,9,.4),"FFE5A7",true,nil,nil,cf*CFrame.new(0,10.5,0),1)
++        part(rail,"Ferry rail bar",at,V(8.9,.45,.45),"FF7D65",false,nil,nil,cf*CFrame.new(0,9,0))
++        part(rail,"Ferry rail bar",at,V(8.9,.3,.3),"FFE5A7",false,nil,nil,cf*CFrame.new(0,7.6,0))
++        for _,s in ipairs({-4.3,0,4.3}) do part(rail,"Ferry rail post",at,V(.6,3.2,.6),"FFE5A7",false,nil,nil,cf*CFrame.new(s,7.6,0)) end
++    end
++end
+ -- Full-sized open arches. No opaque force-field plane, prompt, touch or remote.
+ -- The original starter gate is entirely noncollidable and placed off the
+ -- radial route centers; the visual frame is never movement authority.
+diff --git a/tools/sim/map_expansion.luau b/tools/sim/map_expansion.luau
+index 586b92f..bc1fa54 100644
+--- a/tools/sim/map_expansion.luau
++++ b/tools/sim/map_expansion.luau
+@@ -37,6 +37,9 @@ for _,p in ipairs(root:GetDescendants()) do
+                 check(math.abs(top-6)<.001,"linked support top")
+             elseif p.Name=="Wade floor" then
+                 check(p.Transparency==1 and math.abs(p.Position.Y+p.Size.Y/2-1.6)<.001,"hidden floor")
++            elseif p.Name=="Ferry rail stop" then
++                check(p.Transparency==1 and p.Parent.Name=="Ferry rail","rail")
++                solids-=1
+             else error("unexpected collision "..p.Name) end
+         else check(not p.CanQuery,"decorative query disabled") end
+     end
+@@ -100,6 +103,31 @@ for _,name in ipairs({"Coral watch tower","Coral watch band","Watch light"}) do
+     local part=root.outer.outer_north[name]
+     check(part and near(part.Position.X,tower.Position.X) and near(part.Position.Z,tower.Position.Z),"entire decorative tower shifted together")
+ end
++-- The return ferry cannot be stepped onto, and the walk to Moon Bay beside it stays open.
++do
++    local boat=root:FindFirstChild("Outer Harbor Return Ferry Boat"):FindFirstChild("Ferry deck").Position
++    -- Does walking from a to b cross the railing?
++    local function stopped(a,b)
++        for _,p in ipairs(root.outer["Ferry rail"]:GetChildren()) do
++            if p.Name=="Ferry rail stop" then
++                local n,r,c=p.CFrame.LookVector,p.CFrame.RightVector,p.Position
++                check(c.Y-p.Size.Y/2<=6 and c.Y+p.Size.Y/2>=14,"rail height")
++                local da,db=(a.X-c.X)*n.X+(a.Z-c.Z)*n.Z,(b.X-c.X)*n.X+(b.Z-c.Z)*n.Z
++                if da*db<0 then
++                    local t=da/(da-db)
++                    local x,z=a.X+(b.X-a.X)*t,a.Z+(b.Z-a.Z)*t
++                    if math.abs((x-c.X)*r.X+(z-c.Z)*r.Z)<=p.Size.X/2 then return true end
++                end
++            end
++        end
++        return false
++    end
++    for off=-10,10,1 do
++        local sx,sz=off*.66,-off*.75
++        check(stopped(Vector3.new(-20+sx,9,402+sz),Vector3.new(boat.X-4+sx,9,boat.Z-3+sz)),"open water beside the ferry at "..off)
++    end
++    for z=407,433 do check(not stopped(Vector3.new(-20,9,z),Vector3.new(-80,9,z)),"the rail closes the Moon Bay walk at "..z) end
++end
+ print("PASS linked render heights 6.03/6.06/6.08, no board overlap, actual Y6 support, relocated tower clear of route/pickups")
+ for _,id in ipairs({"main2_gate","main1_ferry","outer_ferry_back","storm_return","ember_gate","ember_return","aurora_gate","aurora_return"}) do
+     local gate=root:FindFirstChild(id)
+@@ -119,7 +147,7 @@ for _,cell in ipairs(P.RescueCells.OuterCells) do
+     check(rim and rim.Position.X==cell.x and rim.Position.Z==cell.z and rim.Size.Y==36 and rim.Size.Z==36 and not rim.CanCollide,"local bank visual receipt perimeter")
+ end
+ check(textCount(root,"Coastal landmark")==26 and textCount(root,"Rescue route / bank your flock")==13,"all island route/shelter signs")
+-check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Starter Harbor / free / bank first")==1,"actual ferry labels")
++check(textCount(root,"Outer Harbor / free / bank first")==1 and textCount(root,"Board at the coral arch / free")==1,"actual ferry labels")
+ check(textCount(root.main2_gate,"STORMGLASS / EARNED ACCESS")==1 and textCount(root.main2_gate,"400 physical / level 10 / jump 4 / 3 certificates / prestige 1")==1,"earned signage, no false locked title")
+ for _,d in ipairs(root:GetDescendants()) do
+     if d:IsA("TextLabel") then check(not string.find(string.lower(d.Text),"preview",1,true) and not string.find(string.lower(d.Text),"future wave bypass",1,true),"no stale preview or fake shelter protection") end
