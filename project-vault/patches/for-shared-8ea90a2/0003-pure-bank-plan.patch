@@ -1,0 +1,119 @@
+diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
+index fe2a38f..45ae0dd 100644
+--- a/src/shared/Rescue.luau
++++ b/src/shared/Rescue.luau
+@@ -140,7 +140,33 @@ function R.swim(p,c,t,x,z,wet,jump,previous,shield)
+     end
+     return nil
+ end
+-function R.step(p,c,team,t,x,y,z,jump,previous,shield)
++-- Everything a bank is worth, worked out without changing anything.
++function R.plan(p,c,team,t)
++    local worth,gold=R.worth(p,c)
++    local lanes,met,seen,golden={},{},{},{}
++    for _,id in ipairs(p.flock) do
++        local spot=c.Spots[id]
++        lanes[spot.lane]=(lanes[spot.lane] or 0)+1
++        if not met[spot.kind] then met[spot.kind]=true table.insert(seen,spot.kind) end
++        if p.carriedGold[id] then table.insert(golden,spot.kind) end
++    end
++    local double=t<team.untilTime
++    return {physical=#p.flock,daring=p.daring,double=double,seen=seen,gold=golden,score=worth*(if double then 2 else 1),trip={n=#p.flock,gold=gold,lanes=lanes}}
++end
++-- The second half of a bank. Nothing in here can refuse, so it runs only once the plan has been accepted, in the same step.
++function R.finish(p,c,team,t,plan)
++    local n=R.release(p,c,t,true)
++    p.trip=plan.trip
++    p.points+=plan.score
++    team.count+=n
++    if team.count>=c.Goal then
++        team.count-=c.Goal
++        team.untilTime=t+c.Boost
++    end
++    return n
++end
++-- accept(plan): may refuse a bank. The flock then stays, and the next step tries again. Without it every bank counts.
++function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
+     local lane,along,side=c.locate(x,z)
+     local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
+     if y<4.8 or not c.onPath(along,side,x,z) then
+@@ -149,22 +175,9 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
+     end
+     if bank then
+         if #p.flock>0 and y<15 then
+-            local worth,gold=R.worth(p,c)
+-            local lanes={}
+-            for _,id in ipairs(p.flock) do
+-                local from=c.Spots[id].lane
+-                lanes[from]=(lanes[from] or 0)+1
+-            end
+-            local n=R.release(p,c,t,true)
+-            p.trip={n=n,gold=gold,lanes=lanes}
+-            local score=worth*(if t<team.untilTime then 2 else 1)
+-            p.points+=score
+-            team.count+=n
+-            if team.count>=c.Goal then
+-                team.count-=c.Goal
+-                team.untilTime=t+c.Boost
+-            end
+-            return "Home",n,score
++            local plan=R.plan(p,c,team,t)
++            if accept and not accept(plan) then return end
++            return "Home",R.finish(p,c,team,t,plan),plan.score
+         end
+         return
+     end
+diff --git a/tests/bank_plan.luau b/tests/bank_plan.luau
+new file mode 100644
+index 0000000..535a094
+--- /dev/null
++++ b/tests/bank_plan.luau
+@@ -0,0 +1,36 @@
++--!nolint SameLineStatement
++-- A bank is planned first and done second. A refused one changes nothing, and the saved record counts the same as the game.
++local R=require("../src/shared/Rescue")
++local C=require("../src/shared/Config")
++local P=require("../src/shared/Profile").with({StarterTokens=40,RescueTokens=8,Guarantee={rare=5,chase=25},Pets={},Eggs={}})
++local function text(t,seen) if type(t)~="table" then return tostring(t) end local keys={} for k in pairs(t) do table.insert(keys,k) end table.sort(keys,function(a,b) return tostring(a)<tostring(b) end) local o={} for _,k in ipairs(keys) do table.insert(o,tostring(k).."="..text(t[k])) end return "{"..table.concat(o,",").."}" end
++math.randomseed(3)
++local refused,doubles,golds=0,0,0
++for life=1,150 do
++    local p,team=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0}
++    local record,seq,t=P.begin(P.fresh(),1),0,0
++    for _=1,25 do
++        t+=math.random(5,60)
++        R.refresh(p,t) team.goldNumber+=1 team.golden=math.random(1,#C.Spots)
++        R.capture(p,C,team,team.golden)
++        for _=1,math.random(0,29) do R.capture(p,C,team,math.random(1,#C.Spots)) end
++        p.daring=math.min(C.DaringCap,math.random(0,20))
++        if math.random()<.3 then team.untilTime=t+5 end
++        if #p.flock>0 then
++            local was,crew=text(p),text(team)
++            assert(R.step(p,C,team,t,0,6,0,0,nil,nil,function() return false end)==nil and text(p)==was and text(team)==crew,"a refused bank changed something") refused+=1
++            local kind,n,score=R.step(p,C,team,t,0,6,0,0,nil,nil,function(plan)
++                assert(text(p)==was and text(team)==crew,"the plan changed something")
++                local after,why=P.apply(record,{kind="home",epoch=1,seq=seq+1,time=t,physical=plan.physical,daring=plan.daring,double=plan.double,seen=plan.seen,gold=plan.gold})
++                assert(why=="OK",why) record=after seq+=1 if plan.double then doubles+=1 end golds+=#plan.gold
++                return true
++            end)
++            assert(kind=="Home" and n>0 and score>0 and #p.flock==0 and p.trip.n==n)
++            local r=record.rescue
++            assert(r.total==p.total and r.points==p.points and r.best==p.best and record.pets.tokens==40+8*p.total,"the record counts differently")
++            for i in ipairs(C.Birds) do assert((r.seen[tostring(i)]==true)==(p.seen[i]==true) and (r.gold[tostring(i)]==true)==(p.gold[i]==true),"album") end
++        end
++    end
++end
++assert(refused>1000 and doubles>50 and golds>50)
++print("PASS bank plan: "..refused.." refused banks change nothing, accepted ones match the saved record")
+diff --git a/tools/check.py b/tools/check.py
+index 91ae206..983f610 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -23,6 +23,7 @@ for egg in re.findall(r'id="(\w+)",name="[^"]*",cost=(\d+)',catalog):
+ check('luau','tests/profile.luau')
+ check('luau','tests/profile_lease.luau')
+ check('luau','tests/profile_queue.luau')
++check('luau','tests/bank_plan.luau')
+ check('luau','tests/expanded_rarity_ui.luau')
+ check('luau','tests/harbor_rail.luau')
+ check('luau','tests/carry_capacity.luau')

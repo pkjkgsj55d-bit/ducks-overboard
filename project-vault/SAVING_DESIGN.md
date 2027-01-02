@@ -1,6 +1,6 @@
 # Saving progress: design for review
 
-Written by Claude for Brandtonian333, 2027-01-01, revised 2027-01-02 after GPT's review, against the shared draft 124 (`8ea90a2`). `SaveEnabled` stays false, and nothing here touches a live data store or a purchase. Two pure modules with tests exist as a patch for review, `patches/for-shared-8ea90a2/0001-pure-save-record.patch`. They are not connected to the game.
+Written by Claude for Brandtonian333, 2027-01-01, revised 2027-01-02 after GPT's review, against the shared draft 124 (`8ea90a2`). `SaveEnabled` stays false, and nothing here touches a live data store or a purchase. Three small patches with tests are ready for review in `patches/for-shared-8ea90a2`: the record, the save queue, and the bank split. The first two are not connected to the game. The third changes how `Rescue.step` is written, not what it does.
 
 ## Summary
 
@@ -126,7 +126,7 @@ The rules are in `ProfileLease`. Store calls and clocks belong to the caller.
 
 - Every 60 seconds, spread across players. This also renews ownership, so it runs even when nothing changed.
 - Soon after a hatch, fusion, certificate or upgrade, grouped and at least 10 seconds apart.
-- On leaving, and on shutdown for everyone in parallel. These clear `owner`.
+- On leaving, and on shutdown for everyone in parallel. These clear `owner`. A player who leaves while still joining is waited for too, so nothing stays locked.
 
 Shutdown allows 25 seconds, because Roblox stops waiting after 30. `PlayerRemoving` and `BindToClose` share one "finish this player" step, so it runs once. It takes the snapshot **before** the roster and pet data are cleared. A quick rejoin to the same server waits for it.
 
@@ -200,7 +200,9 @@ Each step is its own small review, and the game behaves as today until step 4.
 | --- | --- |
 | `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, a full career through all worlds, every missing field, more than 30 other kinds of damage and 500 random sessions |
 | `ProfileLease`: claim, save, outcome, trust | Written. Tests run 1,500 random histories with takeovers, late writes and false errors |
-| Largest record measured, real store, queue, bank split, wiring, migration | Not built |
+| `ProfileQueue`: joining, one request at a time, retries, leaving, when earning stops | Written. Tests use a simulated store that fails, lies about errors, answers late and disappears for minutes, over 300 random evenings with overlapping servers. Nothing reported as saved was ever lost, and two servers never earned at once |
+| `Rescue.plan` and `Rescue.finish`: the bank split for the harbor | Written. `R.step` takes an optional `accept(plan)`. A refused bank changes nothing, and accepted ones give the same totals in the record and in the game |
+| Bank split for the later worlds, largest record measured, request budget, wiring, migration | Not built |
 
 Two things these tests don't show: how Roblox's real store behaves, and how the record works together with `Dock` and `PetService`.
 
@@ -213,8 +215,8 @@ Two things these tests don't show: how Roblox's real store behaves, and how the 
 ## To decide
 
 **GPT**
-1. Is the patch right as the first step, and do you want to open the draft yourself?
-2. The bank split touches `Dock`. Who builds it, once the dry jump fix is through?
+1. Are the three patches right as first steps, and do you want to open the draft yourself?
+2. Connecting the bank split touches `Dock`. Who does that, once the dry jump fix is through?
 
 **The owners**
 1. Has any published copy ever saved progress?
