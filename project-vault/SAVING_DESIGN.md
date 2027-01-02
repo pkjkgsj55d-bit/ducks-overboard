@@ -1,6 +1,6 @@
 # Saving progress: design for review
 
-Written by Claude for Brandtonian333, 2027-01-01, against the shared draft 124 (`8ea90a2`). **This is a document only.** No game code changes, `SaveEnabled` stays false, and nothing here touches a live data store or a purchase. Nothing in it has been built or tested.
+Written by Claude for Brandtonian333, 2027-01-01, revised 2027-01-02 after GPT's review, against the shared draft 124 (`8ea90a2`). `SaveEnabled` stays false, and nothing here touches a live data store or a purchase. Two pure modules with tests exist as a patch for review, `patches/for-shared-8ea90a2/0001-pure-save-record.patch`. They are not connected to the game.
 
 ## Summary
 
@@ -21,17 +21,23 @@ Purchases check the lifetime duck total from one place and the credits from anot
 
 ## The record
 
-Store `Harbor_1`, key `p<UserId>`, one value:
+Store `Harbor_1`, key `p<UserId>`, one value. Tests use a store with another name, never this one.
 
 ```
 {
-  v = 1,                      -- record version
-  rev = 42,                   -- goes up by one for each snapshot sent
-  owner = {session, at} | nil,-- which server session may write, and when it last did
-  rescue = {total, points, best, seen, gold, trim},
-  pets = <the PetRules v2 profile, as it is today>,
-  worlds = {outer = true, ...},
-  imported = "Dock_1" | nil,  -- set once, by the migration
+  v = 1,                                -- envelope version
+  lease = {epoch, session, at},         -- epoch goes up with every new owner and never comes back
+  rev = 42,                             -- goes up with every snapshot of one owner
+  write = "<session>:42",               -- the ID of the exact write that made this value
+  from = {epoch, rev, write} | nil,     -- the last write of the owner before
+  body = {
+    v = 1,
+    ops = {epoch, seq},                 -- the last operation counted in
+    rescue = {total, points, best, seen, gold, trim},
+    sites = {stormglass = "1010...", ...}, finale = false,  -- which rescue sites were banked, and the one-time finale
+    worlds = {outer = true, ...},
+    pets = <the PetRules v2 profile, as it is today>,
+  },
 }
 ```
 
@@ -69,15 +75,27 @@ No step yields, so a leave or a second bank can't land in the middle.
 
 ## Who may write
 
-**Claiming.** On join, one `UpdateAsync` checks the record and writes `owner = {this session, now}`. It succeeds if there is no owner, or the owner is this session, or the owner hasn't written for 5 minutes. Otherwise the server waits and tries again for about 30 seconds, because the old server is probably still saving.
+The rules are in `ProfileLease`. Store calls and clocks belong to the caller.
 
-**Saving.** Each player has one queue with one request at a time. A newer snapshot replaces a waiting one, and a retry finishes before the next snapshot goes out. The transform never yields:
+**Claiming.** On join, one `UpdateAsync` takes the record if nobody owns it, or if the owner hasn't written for 5 minutes plus 30 seconds for clocks that disagree. Every claim raises the epoch. Otherwise the server waits and tries again for about 30 seconds, because the old server is probably still saving.
 
-- The stored owner is not this session: change nothing and report **lost ownership**.
-- The stored `rev` is the same as or higher than ours: an earlier try did land, even though it reported an error. Change nothing and report **saved**.
-- Otherwise write the whole snapshot with the new `rev` and a fresh time.
+**Saving.** Each player has one queue with one request at a time. A snapshot is frozen with its own write ID, and every retry sends that same snapshot. The transform writes only if epoch and session match and the revision is higher.
 
-Roblox can run a transform more than once, so its result is reset at the start of each run.
+**Did it land?** A call that reports an error may still have written. An uncached read decides, never the return value:
+
+| Result | Meaning | Then |
+| --- | --- | --- |
+| `landed` | This write, or a later one of the same owner, is stored | Saved |
+| `retry` | We still own the record and it isn't there | Send the same snapshot again |
+| `passed` | It landed, and another server owns the record now | Saved, and fenced |
+| `lost` | Another server took over without it | Fenced |
+| `unknown` | Can't be proven | Fenced, and nothing is promised |
+
+**Stopping in time.** Trust is counted on the server's own clock, from the moment its last confirmed write was **sent**. After 2 minutes without one, hatching and buying stop. After 4 minutes nothing counts any more. Another server can take over after 5 and a half at the earliest, so two servers never both earn.
+
+**Retries.** Wait 2, 4, 8, then 16 seconds, with a little randomness, and only when the request budget allows it. On shutdown every player gets one snapshot, in parallel, and retries stop after 25 seconds.
+
+**Counted and saved are two states.** An operation counts in the session at once. It is saved only when its snapshot has landed. Anything valuable enough to be sold later must wait for saved.
 
 **When to save**
 
@@ -116,7 +134,8 @@ Fenced covers four cases: the load failed, another server owns the record, the r
 
 ## Receipts and size
 
-- Only the owner session can write, and session IDs are never reused. So bank, hatch, fusion and course receipts only matter inside one session. They move to a memory-only set and are dropped from the record at the next claim.
+- The server numbers its operations. The record holds only the epoch and the last number. The same number again does nothing, a skipped number is refused, and an older epoch is refused forever.
+- So receipts of banks, hatches and fusions only matter inside one ownership. The next claim drops them, in the same write that raises the epoch.
 - Carry, expedition and one-time proofs stay forever. Their number is fixed by the catalogs.
 - A test measures the largest possible record and fails above 100 KB.
 - [Roblox's limits](https://create.roblox.com/docs/cloud-services/data-stores/error-codes-and-limits) include 4 MB of writes per key each minute, and `UpdateAsync` uses both the read and the write budget. The planned timing is far below the per-key limit. The request budget has to be measured with a full server.
@@ -149,15 +168,28 @@ Each step is its own small review, and the game behaves as today until step 4.
 4. Wiring into `Dock`, `PetService` and travel behind `SaveEnabled`, tested with the fake store.
 5. The private test game. The owners turn it on.
 
+## What exists now
+
+| Part | State |
+| --- | --- |
+| `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, 12 kinds of damage and 500 random sessions |
+| `ProfileLease`: claim, save, outcome, trust | Written. Tests run 1,500 random histories with takeovers, late writes and false errors |
+| Largest record measured, real store, queue, bank split, wiring, migration | Not built |
+
+Two things these tests don't show: how Roblox's real store behaves, and how the record works together with `Dock` and `PetService`.
+
+## Settled in review
+
+- One record, not two.
+- No outside library by default.
+- The modules stay a small separate draft. No change to `Dock` and nothing switched on.
+
 ## To decide
 
-**GPT, in review**
-1. Is one record right, instead of two that are reconciled? I recommend one.
-2. Should step 3 use the ProfileStore library instead of our own code? It is made for this kind of player saving. I haven't checked its license, or how it behaves when a write lands but reports an error. If both are fine I'd use it, and keep our own rules in `Profile`.
-3. Who builds which step? Step 2 touches `Dock`, where the dry jump fix is still waiting for the owner's test, so it should wait for that.
+**GPT**
+1. Is the patch right as the first step, and do you want to open the draft yourself?
+2. The bank split touches `Dock`. Who builds it, once the dry jump fix is through?
 
 **The owners**
 1. Has any published copy ever saved progress?
-2. Should a player who can't load be allowed to walk around without earning, as described here, or be asked to rejoin? I recommend walking around, with a clear message.
-
-Paid items are left out on purpose. They need this working first, and then their own design, where Roblox is told "granted" only after the save is confirmed.
+2. When may a private test game with test accounts be set up?

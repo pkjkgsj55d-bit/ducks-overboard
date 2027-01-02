@@ -1,0 +1,401 @@
+diff --git a/src/shared/Profile.luau b/src/shared/Profile.luau
+new file mode 100644
+index 0000000..7aaaaae
+--- /dev/null
++++ b/src/shared/Profile.luau
+@@ -0,0 +1,125 @@
++--!nolint SameLineStatement
++--!nolint UnknownGlobal
++-- One player's whole saved progress, and the only way to change it. Pure: no Roblox calls, no storage, not wired to the game yet.
++-- Every change copies the record. A refused or broken change leaves the caller's record as it was.
++local scriptRef=getfenv().script
++local Rules=if scriptRef then require(scriptRef.Parent.PetRules) else require("./PetRules")
++local Ledger=if scriptRef then require(scriptRef.Parent.Ledger) else require("./Ledger")
++local Economy=if scriptRef then require(scriptRef.Parent.ExpeditionEconomy) else require("./ExpeditionEconomy")
++local M={Version=1}
++local Worlds=table.freeze({outer=true,stormglass=true,embervault=true,aurora=true})
++local PetKinds=table.freeze({hatch=true,fuse=true,carryUpgrade=true,reward=true,obbyCredit=true,expedition=true,equip=true,equipSlots=true})
++local function whole(n,min,max)
++    return type(n)=="number" and n>=min and n<=max and n%1==0
++end
++local function evidence(r)
++    local gold=0
++    for _,found in pairs(r.gold) do if found then gold+=1 end end
++    return {physical=r.total,xp=r.points,best=r.best,gold=gold,crewPairs=0}
++end
++function M.fresh(starter)
++    return {v=M.Version,ops={epoch=0,seq=0},rescue={total=0,points=0,best=0,seen={},gold={},trim=1},
++        sites={},finale=false,worlds={},pets=Rules.read(nil,starter)}
++end
++-- Check everything and return a copy. Anything unexpected is an error, and the caller must not write over the stored record.
++function M.read(old,starter)
++    assert(type(old)=="table" and old.v==M.Version,"Unknown record version")
++    assert(type(old.ops)=="table" and whole(old.ops.epoch,0,1e12) and whole(old.ops.seq,0,1e12),"Invalid operation mark")
++    assert(type(old.pets)=="table","Pets are missing") -- PetRules.read would turn nothing into a new player
++    local r=old.rescue
++    assert(type(r)=="table" and whole(r.trim,1,100),"Invalid rescue progress")
++    local checked=Ledger.read({v=1,total=r.total,points=r.points,best=r.best,seen=r.seen,gold=r.gold,receipts={}})
++    assert(type(r.gold)=="table" and r.best<=r.total,"Invalid rescue totals")
++    local d={v=M.Version,ops=table.clone(old.ops),sites={},finale=old.finale,worlds={},pets=Rules.read(old.pets,starter),
++        rescue={total=checked.total,points=checked.points,best=checked.best,seen=table.clone(r.seen),gold=table.clone(r.gold),trim=r.trim}}
++    assert(type(old.finale)=="boolean" and type(old.sites)=="table" and type(old.worlds)=="table","Invalid world progress")
++    for zone,marks in pairs(old.sites) do
++        assert(Worlds[zone] and type(marks)=="string" and #marks<=64 and not string.find(marks,"[^01]"),"Invalid site marks")
++        d.sites[zone]=marks
++    end
++    for zone,open in pairs(old.worlds) do
++        assert(Worlds[zone] and open==true,"Unknown world")
++        d.worlds[zone]=true
++    end
++    -- Nothing bought or claimed may need more rescues than this record has. Two separate saves could disagree here.
++    local proof,exp=evidence(d.rescue),d.pets.expedition
++    assert(exp.baselinePhysical<=proof.physical,"Voyage is ahead of the rescues")
++    for _,a in ipairs(Economy.Achievements) do assert(not exp.claimed[a.id] or proof[a.field]>=a.need,"Milestone was not earned") end
++    for _,item in ipairs(Economy.Catalog) do assert(not exp.owned[item.id] or proof.physical>=item.physical,"Item was not unlocked") end
++    for _,w in ipairs(Economy.WheelEntitlements) do assert(exp.spun[w.id]==nil or proof.physical>=w.physical,"Wheel turn was not earned") end
++    return d
++end
++-- Start a new ownership. Receipts of single banks, hatches and fusions only guard against repeats inside one ownership,
++-- and no operation of an older ownership is accepted again, so they can go. Purchases, claims and one-time rewards stay.
++function M.begin(old,starter,epoch)
++    local d=M.read(old,starter)
++    assert(whole(epoch,1,1e12) and epoch>d.ops.epoch,"Ownership must move forward")
++    d.ops={epoch=epoch,seq=0}
++    d.pets.receipts,d.pets.signatures,d.pets.awards,d.pets.awardDetails,d.pets.inventory.receipts={},{},{},{},{}
++    return M.read(d,starter)
++end
++-- A bank: ducks, XP, kinds, sites, tokens and credits in one change. The award comes from the record itself.
++local function home(d,starter,op,id)
++    assert(whole(op.physical,1,120) and whole(op.score,0,1e6) and whole(op.tokenRate,1,1000) and type(op.seen)=="table" and type(op.gold)=="table")
++    local award=Rules.bankAward(d.pets,op.physical,op.tokenRate)
++    award.id,award.kind,award.time=id,"earn",op.time
++    d.pets=Rules.apply(d.pets,starter,award)
++    assert(d.pets.receipts[id],"Bank award missing")
++    local r=d.rescue
++    r.total+=op.physical
++    r.points+=op.score
++    r.best=math.max(r.best,op.physical)
++    for _,kind in ipairs(op.seen) do assert(whole(kind,1,100)) r.seen[tostring(kind)]=true end
++    for _,kind in ipairs(op.gold) do assert(whole(kind,1,100)) r.gold[tostring(kind)]=true end
++    if op.zone~=nil then
++        assert(Worlds[op.zone] and whole(op.siteCount,1,64) and type(op.sites)=="table")
++        local marks=d.sites[op.zone] or string.rep("0",op.siteCount)
++        assert(#marks==op.siteCount,"Site count changed")
++        for _,i in ipairs(op.sites) do
++            assert(whole(i,1,op.siteCount))
++            marks=string.sub(marks,1,i-1).."1"..string.sub(marks,i+1)
++        end
++        d.sites[op.zone]=marks
++        if op.finale~=nil then
++            assert(op.zone=="stormglass" and whole(op.finale,1,1000))
++            if not d.finale and not string.find(marks,"0") then d.finale=true r.points+=op.finale end
++        end
++    end
++end
++-- op: epoch, seq and time come from the server alone. Returns the new record and "OK", or the same record and why not.
++-- seq only moves on success, so a refused change can be made again and a repeated one does nothing.
++function M.apply(old,starter,op)
++    assert(type(op)=="table" and whole(op.epoch,1,1e12) and whole(op.seq,1,1e12) and whole(op.time,0,1e12),"Invalid operation")
++    if op.epoch~=old.ops.epoch then return old,"STALE_EPOCH" end
++    if op.seq<=old.ops.seq then return old,"REPLAY" end
++    if op.seq~=old.ops.seq+1 then return old,"GAP" end
++    local id=op.epoch..":"..op.seq
++    local why
++    local ok,d=pcall(function()
++        local d=M.read(old,starter)
++        if op.kind=="home" then home(d,starter,op,id)
++        elseif op.kind=="world" then
++            assert(Worlds[op.zone],"Unknown world")
++            d.worlds[op.zone]=true
++        elseif op.kind=="trim" then
++            assert(whole(op.trim,1,100))
++            d.rescue.trim=op.trim
++        elseif op.kind=="wear" then
++            local worn
++            d.pets,worn=Rules.setWearable(d.pets,starter,op.slot,op.item)
++            if not worn then why="NOT_OWNED" return old end
++        elseif PetKinds[op.kind] then
++            local data=table.clone(op.data)
++            data.id,data.kind,data.time=id,op.kind,op.time
++            if op.kind=="expedition" then data.evidence=evidence(d.rescue) end
++            local reason
++            d.pets,reason=Rules.apply(d.pets,starter,data)
++            if not d.pets.receipts[id] and not d.pets.carryReceipts[id] then why=reason or "NOT_GRANTED" return old end
++        else error("Unknown operation") end
++        d.ops.seq=op.seq
++        return M.read(d,starter)
++    end)
++    if not ok then return old,"REFUSED: "..tostring(d) end
++    return d,why or "OK"
++end
++return table.freeze(M)
+diff --git a/src/shared/ProfileLease.luau b/src/shared/ProfileLease.luau
+new file mode 100644
+index 0000000..5068bdc
+--- /dev/null
++++ b/src/shared/ProfileLease.luau
+@@ -0,0 +1,82 @@
++--!nolint SameLineStatement
++-- Who may write a player's stored record, and whether a write landed. Pure: the store calls and the clock belong to the caller.
++-- Stored value: {v, lease={epoch,session,at}, rev, write, from, body}. The body is opaque here.
++--   epoch  goes up with every new owner and never comes back
++--   rev    goes up with every snapshot of one owner. Snapshots hold everything, so a later one includes the earlier ones
++--   write  the ID of the exact write that made this value
++--   from   the last write of the owner before, so it can still learn that its final save landed
++local L={Version=1,
++    Expiry=300,     -- another server may take over this long after the owner's last write
++    Skew=30,        -- clocks of two servers may differ this much
++    Latency=30,     -- a write may take this long to land
++    Renew=60,Warn=120}
++-- Measured on the owner's own clock from the moment its last confirmed write was SENT.
++L.Stop=L.Expiry-L.Skew-L.Latency
++local function whole(n)
++    return type(n)=="number" and n>=0 and n<1e13 and n%1==0
++end
++local function name(s)
++    return type(s)=="string" and #s>0 and #s<=100
++end
++-- "ok", "empty", "newer" or "broken". Only "empty" may ever be treated as a new player.
++function L.check(stored)
++    if stored==nil then return "empty" end
++    if type(stored)~="table" or type(stored.v)~="number" then return "broken" end
++    if stored.v>L.Version then return "newer" end
++    local lease,from=stored.lease,stored.from
++    if stored.v~=L.Version or type(lease)~="table" or not whole(lease.epoch) or lease.epoch<1 or not whole(lease.at)
++        or (lease.session~=nil and not name(lease.session)) or not whole(stored.rev) or not name(stored.write) or type(stored.body)~="table"
++        or (from~=nil and (type(from)~="table" or not whole(from.epoch) or not whole(from.rev) or not name(from.write))) then return "broken" end
++    return "ok"
++end
++-- Transform for taking ownership. nil means: write nothing. `first` is the body for a player with no record, or nil if unsure.
++function L.claim(stored,session,now,first)
++    local state=L.check(stored)
++    if state=="empty" then
++        if first==nil then return nil end
++        return {v=L.Version,lease={epoch=1,session=session,at=now},rev=0,write=session..":claim",body=first}
++    end
++    if state~="ok" or stored.lease.session==session then return nil end
++    if stored.lease.session~=nil and now-stored.lease.at<L.Expiry+L.Skew then return nil end
++    return {v=L.Version,lease={epoch=stored.lease.epoch+1,session=session,at=now},rev=0,write=session..":claim",
++        from={epoch=stored.lease.epoch,rev=stored.rev,write=stored.write},body=stored.body}
++end
++-- Judge a claim by what is stored, never by whether the call returned: "mine", "held", "free", "empty", "newer" or "broken".
++function L.claimed(stored,session)
++    local state=L.check(stored)
++    if state~="ok" then return state end
++    if stored.lease.session==session then return "mine" end
++    return if stored.lease.session==nil then "free" else "held"
++end
++-- One unchanging write. Every retry sends this same table.
++function L.snapshot(epoch,session,rev,now,body,release)
++    assert(whole(epoch) and epoch>0 and name(session) and whole(rev) and rev>0 and whole(now) and type(body)=="table")
++    return table.freeze({epoch=epoch,session=session,rev=rev,at=now,body=body,release=release==true,write=session..":"..rev})
++end
++-- Transform for saving. Only the present owner may write, and only forward.
++function L.save(stored,snap)
++    if L.check(stored)~="ok" or stored.lease.epoch~=snap.epoch or stored.lease.session~=snap.session or stored.rev>=snap.rev then return nil end
++    return {v=L.Version,lease={epoch=snap.epoch,session=if snap.release then nil else snap.session,at=snap.at},rev=snap.rev,write=snap.write,
++        from=stored.from,body=snap.body}
++end
++-- What became of a write, judged by an uncached read:
++--   "landed"   this write, or a later one of the same owner that includes it, is stored
++--   "retry"    we still own the record and it isn't there yet
++--   "passed"   it landed, and another server owns the record now
++--   "lost"     another server took over without it
++--   "unknown"  can't be proven either way. Stop, and promise nothing
++function L.outcome(stored,snap)
++    if L.check(stored)~="ok" then return "unknown" end
++    local lease,from=stored.lease,stored.from
++    if lease.epoch==snap.epoch then
++        if stored.write==snap.write or stored.rev>snap.rev then return "landed" end
++        return if lease.session==snap.session then "retry" else "unknown"
++    end
++    if lease.epoch<snap.epoch or not from or from.epoch~=snap.epoch then return "unknown" end
++    return if from.rev>=snap.rev then "passed" else "lost"
++end
++-- seconds since the last confirmed write was sent: "earn", "warn" (no hatching or buying) or "stop" (nothing counts).
++function L.trust(seconds)
++    return if seconds>=L.Stop then "stop" elseif seconds>=L.Warn then "warn" else "earn"
++end
++return table.freeze(L)
+diff --git a/tests/profile.luau b/tests/profile.luau
+new file mode 100644
+index 0000000..fd74c02
+--- /dev/null
++++ b/tests/profile.luau
+@@ -0,0 +1,74 @@
++--!nolint SameLineStatement
++-- The whole saved record: every change is all or nothing, repeats and old owners are refused, and a damaged record is never accepted.
++local P=require("../src/shared/Profile")
++local Start=40
++local epoch,seq=1,0
++local function same(a,b)
++    if type(a)~=type(b) then return false end
++    if type(a)~="table" then return a==b end
++    for k,v in pairs(a) do if not same(v,b[k]) then return false end end
++    for k in pairs(b) do if a[k]==nil then return false end end
++    return true
++end
++local function copy(a) if type(a)~="table" then return a end local b={} for k,v in pairs(a) do b[k]=copy(v) end return b end
++local function op(kind,t) t.kind,t.epoch,t.seq,t.time=kind,epoch,seq+1,1000+seq return t end
++local function bank(n) return {physical=n,score=n*10,tokenRate=5,seen={1,2},gold={}} end
++local function must(d,o)
++    local before=copy(d)
++    local after,why=P.apply(d,Start,o)
++    assert(why=="OK",o.kind..": "..why) assert(same(d,before),o.kind.." changed the caller's record")
++    seq+=1 assert(after.ops.seq==seq and same(after,P.read(after,Start)),"not stable") return after
++end
++local function refuse(d,o,want)
++    local before=copy(d)
++    local after,why=P.apply(d,Start,o)
++    assert(after==d and same(d,before) and string.find(why,want,1,true)==1,"wanted "..want..", got "..why)
++end
++local d=P.begin(P.fresh(Start),Start,1)
++assert(same(d,P.read(d,Start)))
++local tokens=d.pets.tokens
++local first=op("home",bank(3)) d=must(d,first)
++assert(d.rescue.total==3 and d.rescue.points==30 and d.rescue.best==3 and d.rescue.seen["2"] and d.pets.tokens==tokens+15,"a bank pays ducks and tokens together")
++refuse(d,first,"REPLAY")
++local skip=op("home",bank(1)) skip.seq+=1 refuse(d,skip,"GAP")
++local stale=op("home",bank(1)) stale.epoch=2 refuse(d,stale,"STALE_EPOCH")
++refuse(d,op("home",bank(0)),"REFUSED") refuse(d,op("home",bank(1e9)),"REFUSED") refuse(d,op("gift",{}),"REFUSED") refuse(d,op("world",{zone="moon"}),"REFUSED")
++assert(not pcall(P.apply,d,Start,{kind="home",epoch=1,seq=0/0,time=1}),"a broken number")
++-- Sites and the one-time finale.
++local function storm(sites) local o=bank(1) o.zone,o.siteCount,o.sites,o.finale="stormglass",4,sites,50 return op("home",o) end
++d=must(d,storm({1,3})) assert(d.sites.stormglass=="1010" and not d.finale)
++local points=d.rescue.points d=must(d,storm({2,4})) assert(d.finale and d.rescue.points==points+60)
++points=d.rescue.points d=must(d,storm({2})) assert(d.rescue.points==points+10,"the finale paid twice")
++local resized=storm({1}) resized.siteCount=5 refuse(d,resized,"REFUSED")
++d=must(d,op("world",{zone="outer"})) d=must(d,op("trim",{trim=3})) assert(d.worlds.outer and d.rescue.trim==3)
++-- Hatching spends and grants together, or does neither.
++while d.pets.tokens<200 do d=must(d,op("home",bank(6))) end
++tokens=d.pets.tokens d=must(d,op("hatch",{data={cost=50,pet="jackal"}})) assert(d.pets.tokens==tokens-50 and next(d.pets.owned),"hatch")
++local dear=op("hatch",{data={cost=1e6,pet="jackal"}}) local _,why=P.apply(d,Start,dear) assert(why~="OK") refuse(d,dear,why)
++-- A new owner: old operations are void, everything earned stays, and one-time rewards stay paid.
++local old=op("home",bank(1))
++local moved=P.begin(d,Start,2)
++assert(moved.ops.epoch==2 and moved.ops.seq==0 and moved.rescue.total==d.rescue.total and moved.pets.tokens==d.pets.tokens and same(moved.pets.owned,d.pets.owned) and next(moved.pets.receipts)==nil)
++refuse(moved,old,"STALE_EPOCH") assert(not pcall(P.begin,moved,Start,2) and not pcall(P.begin,moved,Start,1),"ownership went back")
++-- Any damage is an error, never a fresh start.
++for name,harm in pairs({
++    version=function(r) r.v=2 end,total=function(r) r.rescue.total=-1 end,nan=function(r) r.rescue.points=0/0 end,best=function(r) r.rescue.best=r.rescue.total+1 end,
++    marks=function(r) r.sites.stormglass="10x0" end,world=function(r) r.worlds.moon=true end,finale=function(r) r.finale="yes" end,
++    tokens=function(r) r.pets.tokens=-5 end,pets=function(r) r.pets=nil end,ops=function(r) r.ops.seq=.5 end,trim=function(r) r.rescue.trim=nil end,
++    baseline=function(r) r.pets.expedition.baselinePhysical=r.rescue.total+1 end,
++}) do local r=copy(d) harm(r) assert(not pcall(P.read,r,Start),"accepted damage: "..name) end
++-- Five hundred random lives: totals always add up, whatever is refused on the way.
++math.randomseed(7)
++for life=1,500 do
++    epoch,seq=1,0 local r=P.begin(P.fresh(Start),Start,1) local ducks=0
++    for _=1,12 do
++        local n=math.random(0,8) local o=op("home",bank(n)) local roll=math.random()
++        if roll<.2 and seq>0 then o.seq-=1 elseif roll<.3 then o.epoch+=1 end
++        local after,said=P.apply(r,Start,o)
++        if said=="OK" then ducks+=n seq+=1 end
++        r=after
++        if math.random()<.1 then epoch+=1 seq=0 r=P.begin(r,Start,epoch) end
++    end
++    assert(r.rescue.total==ducks and r.pets.tokens==P.fresh(Start).pets.tokens+ducks*5,"life "..life)
++end
++print("PASS saved record: all or nothing, no repeats, no old owners, damage refused, 500 lives")
+diff --git a/tests/profile_lease.luau b/tests/profile_lease.luau
+new file mode 100644
+index 0000000..a613958
+--- /dev/null
++++ b/tests/profile_lease.luau
+@@ -0,0 +1,83 @@
++--!nolint SameLineStatement
++-- Ownership and write rules against a pretend store that fails in every way: before the write, after it landed, late, and with servers crashing.
++local L=require("../src/shared/ProfileLease")
++local function body(t) return {ids=table.clone(t)} end
++local function has(t,x) return table.find(t,x)~=nil end
++-- Claims
++assert(L.claim(nil,"a",10,nil)==nil,"an unsure read never makes a new player")
++local r=L.claim(nil,"a",10,body({})) assert(L.claimed(r,"a")=="mine" and r.lease.epoch==1)
++assert(L.claim(r,"a",500,nil)==nil,"a claim whose answer was lost is not made twice")
++assert(L.claim(r,"b",10+L.Expiry,nil)==nil and L.claimed(r,"b")=="held")
++local b=L.claim(r,"b",10+L.Expiry+L.Skew,nil) assert(b.lease.epoch==2 and b.from.epoch==1)
++for _,bad in ipairs({5,"x",{},{v=1},{v=1,lease={epoch=0,at=1},rev=0,write="x",body={}}}) do
++    assert(L.check(bad)=="broken" and L.claim(bad,"a",1e6,body({}))==nil,"a broken record is never replaced")
++end
++assert(L.check({v=2})=="newer" and L.claim({v=2},"a",1e6,body({}))==nil)
++-- Saves
++local s1=L.snapshot(1,"a",1,20,body({"x"})) local s2=L.snapshot(1,"a",2,30,body({"x","y"})) local out=L.snapshot(1,"a",3,40,body({"x","y"}),true)
++assert(L.outcome(r,s1)=="retry") local v1=L.save(r,s1) assert(L.outcome(v1,s1)=="landed" and L.save(v1,s1)==nil)
++local v2=L.save(v1,s2) assert(L.outcome(v2,s1)=="landed" and L.save(v2,s1)==nil,"a late older save never goes back")
++local v3=L.save(v2,out) assert(L.outcome(v3,out)=="landed" and L.claimed(v3,"b")=="free" and L.save(v3,s2)==nil)
++local v4=L.claim(v3,"b",41,nil) assert(L.outcome(v4,out)=="passed" and L.save(v4,out)==nil,"old owner learns its last save landed")
++assert(L.outcome(b,s1)=="lost" and L.outcome(nil,s1)=="unknown")
++local b3=L.claim(L.save(b,L.snapshot(2,"b",1,400,body({}),true)),"c",401,nil) assert(L.outcome(b3,s1)=="unknown","two owners later nothing is proven")
++assert(L.trust(0)=="earn" and L.trust(L.Warn)=="warn" and L.trust(L.Stop)=="stop" and L.Stop+L.Latency+L.Skew<=L.Expiry)
++-- Random histories
++local runs,landed,taken,lost,late=0,0,0,0,0
++for seed=1,1500 do
++    local rng=seed
++    local function roll(n) rng=(rng*1103515245+12345)%2147483648 return math.floor(rng/65536)%n+1 end
++    local stored,now,serial=nil,1000,0
++    local waiting={}          -- writes that arrive later than their answer
++    local safe={}             -- what some server was told is stored
++    local history={}
++    local function put(v) if v~=nil then
++        if stored~=nil and v.lease.epoch==stored.lease.epoch then assert(v.rev>stored.rev and v.lease.epoch>=1) end
++        for _,x in ipairs(safe) do assert(has(v.body.ids,x),"a confirmed reward disappeared, seed "..seed) end
++        local seen={} for _,x in ipairs(v.body.ids) do assert(not seen[x],"a reward counted twice, seed "..seed) seen[x]=true end
++        stored=v table.insert(history,v)
++    end end
++    local function call(change)
++        local how=roll(10)
++        if how<=6 then put(change(stored)) return true
++        elseif how<=8 then return false
++        elseif how==9 then put(change(stored)) return false
++        else table.insert(waiting,change) return false end
++    end
++    local servers={}
++    local function step(s)
++        if s.state=="claim" then
++            call(function(v) return L.claim(v,s.id,now+s.skew,body({})) end)
++            if roll(4)>1 and L.claimed(stored,s.id)=="mine" then
++                s.state,s.epoch,s.ids,s.rev,s.sent="own",stored.lease.epoch,table.clone(stored.body.ids),0,now
++                if s.epoch>1 then taken+=1 end
++            end
++        elseif s.state=="own" then
++            if L.trust(now-s.sent)=="stop" then s.state="gone" return end
++            if roll(2)==1 and L.trust(now-s.sent)=="earn" then serial+=1 table.insert(s.ids,"r"..serial) end
++            if not s.snap and roll(2)==1 then s.rev+=1 s.snap=L.snapshot(s.epoch,s.id,s.rev,now+s.skew,body(s.ids),roll(6)==1) s.snapSent=now end
++            if s.snap then
++                local snap=s.snap
++                call(function(v) return L.save(v,snap) end)
++                if roll(4)>1 then
++                    local result=L.outcome(stored,snap)
++                    if result=="landed" or result=="passed" then
++                        for _,x in ipairs(snap.body.ids) do if not has(safe,x) then table.insert(safe,x) end end
++                        s.sent,s.snap=s.snapSent,nil landed+=1
++                        if snap.release or result=="passed" then s.state="gone" end
++                    elseif result~="retry" then s.state="gone" lost+=1 end
++                end
++            end
++            if roll(40)==1 then s.state="gone" end -- crash
++        end
++    end
++    for i=1,120 do
++        now+=roll(25)
++        if #waiting>0 and roll(3)==1 then late+=1 put(table.remove(waiting,roll(#waiting))(stored)) end
++        if #servers<5 and roll(8)==1 or #servers==0 then table.insert(servers,{id="s"..seed.."_"..#servers,state="claim",skew=roll(31)-16}) end
++        step(servers[roll(#servers)])
++    end
++    runs+=1
++end
++assert(landed>5000 and taken>500 and late>1000,"the pretend store must really exercise takeovers and late writes")
++print("PASS profile lease: "..runs.." histories, "..landed.." confirmed saves, "..taken.." takeovers, "..lost.." refused, "..late.." late writes")
+diff --git a/tools/check.py b/tools/check.py
+index 68c0aa1..1ba7987 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -13,6 +13,8 @@ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path(
+ check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/first_trail.luau')
+ check('luau','tests/run.luau')
+ check('luau','tests/pets.luau')
++check('luau','tests/profile.luau')
++check('luau','tests/profile_lease.luau')
+ check('luau','tests/expanded_rarity_ui.luau')
+ check('luau','tests/harbor_rail.luau')
+ check('luau','tests/carry_capacity.luau')
