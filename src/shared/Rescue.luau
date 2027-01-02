@@ -87,6 +87,7 @@ function R.validStep(last,x,y,z,t,allowance)
 end
 -- One authoritative capture path shared by physical contact and bounded pet skills.
 function R.canCapture(p,team,i)
+    if p.starterRescueDisabled and i<=p.starterRescueDisabled then return false,false end
     local shiny=team.golden==i and p.lastGold~=team.goldNumber and p.taken[i]~=math.huge
     return shiny or not p.taken[i],shiny
 end

@@ -53,15 +53,43 @@ for cellIndex,cell in ipairs(L.OuterCells) do
 end
 assert(#O.Spots==O.LegacySpotCount*9)
 table.freeze(O.Spots);table.freeze(O.All.Spots);table.freeze(O.All)
+O.LaneNames=table.freeze({"Coral Watch","Sunken Market","Mangrove Reach","Moon Bay"})
+function O.order(index)
+    local o,lane=C.order(index)
+    local adapted=table.clone(o)
+    local names=O.LaneNames
+    if o.kind=="lane" then adapted.text="Rescue 3 from %s";adapted.tip="Collect ducklings on the named Outer route"
+    elseif o.kind=="leap" then adapted.tip="South challenge: earn a jump high enough to clear the crest"
+    elseif o.kind=="piers" then adapted.text="Bank ducks from 2 routes in one trip";adapted.tip="Use the connected islands without banking early"
+    elseif o.kind=="gold" then adapted.tip="Look for the golden duck marker; leave room for it"
+    elseif o.kind=="flock" then adapted.tip="Collect from the calm Outer routes before banking"
+    elseif o.kind=="rescue" then adapted.tip="All banked ducklings count" end
+    return adapted,lane,string.format(adapted.text,names[lane])
+end
+local goldSites=table.freeze({16,20,2,4,29,7,31,9})
+function O.golden(t)
+    if t<C.GoldFirst then return nil,C.GoldFirst-t,0 end
+    local n=math.floor((t-C.GoldFirst)/C.GoldEvery)
+    local u=t-C.GoldFirst-n*C.GoldEvery
+    if u>=C.GoldStay then return nil,C.GoldEvery-u,n+1 end
+    return O.StartId+goldSites[n%#goldSites+1],C.GoldStay-u,n+1
+end
 function O.home(x,z) return x*x+(z-z0)^2<=O.Bank^2 or M.RescueCells.outerBank(x,z) end
 function O.step(p,crew,t,x,z,supported)
     if not supported or not M.onWalkable("outer",x,z) then return end
     if O.home(x,z) then
         if #p.flock==0 then return end
-        -- No named starter pier order inflation and no outer gold. Verified landed wave daring is included.
-        local worth=R.worth(p,O.All)
+        -- Count actual carried outer sites before release; legacy pure callers retain their prior contract.
+        local worth,gold=R.worth(p,O.All)
+        local lanes={}
+        if p.starterRescueDisabled then
+            for _,id in ipairs(p.flock) do
+                local from=O.All.Spots[id]
+                if id>O.StartId and from then lanes[from.lane]=(lanes[from.lane] or 0)+1 end
+            end
+        end
         local n=R.release(p,O.All,t,true)
-        p.trip={n=n,gold=0,lanes={}}
+        p.trip={n=n,gold=if p.starterRescueDisabled then gold else 0,lanes=lanes}
         local score=worth*(if t<crew.untilTime then 2 else 1)
         p.points+=score
         crew.count+=n
@@ -73,8 +101,8 @@ function O.step(p,crew,t,x,z,supported)
     end
     if R.full(p,C) then return end
     for _,i in ipairs(C.nearby(O.Spots,x,z,C.Radius)) do
-        local kind=R.capture(p,O.All,crew,O.StartId+i)
-        if kind then return "Found",kind,false end
+        local kind,shiny=R.capture(p,O.All,crew,O.StartId+i)
+        if kind then return "Found",kind,shiny end
     end
     return nil
 end

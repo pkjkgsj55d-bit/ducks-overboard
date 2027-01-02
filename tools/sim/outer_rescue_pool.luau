@@ -164,6 +164,29 @@ obj.Destroying:Fire();wait(.1)
 check(not workspace:FindFirstChild("LocalOuterRescue") and not next(modelObjects()),"script destruction cleans whole pool")
 local count=created;wait(.6);check(created==count,"no allocation after destruction")
 print("PASS exact nearest cold prefix, mode settlement, zero LowFX writes, moving/reused species, private taken, full pool cleanup; reused",reused)
+-- Real themed Golden art follows the authoritative epoch/site and personal bits.
+p:SetAttribute("FirstRescueZone","outer")
+local epoch=workspace:GetServerTimeNow()-C.GoldFirst
+Rep.Dock:SetAttribute("Epoch",epoch)
+local gid,_,seq=O.golden(C.GoldFirst)
+local gi=gid-O.StartId
+local site=O.Spots[gi]
+p:SetAttribute("MapZone","outer");p:SetAttribute("LowFX",true)
+p:SetAttribute("OuterTaken",string.rep("2",gi-1).."1"..string.rep("2",#O.Spots-gi))
+position(site.x,site.z)
+local objGold=runScript("OuterRescue",{player=p});wait(.9)
+local ids=active("outer")
+local golden=assert(ids[gi],"Golden visual missing during ordinary cooldown")
+check(golden:GetAttribute("GoldenRescue")==true and golden:FindFirstChild("Head"):FindFirstChildOfClass("BillboardGui"),"actual Golden label and model")
+local tint=Color3.fromHex("FFC21A");local coat=golden.Body.Color
+check(coat.R==tint.R and coat.G==tint.G and coat.B==tint.B,"actual Golden coat")
+p:SetAttribute("GoldDone",seq);wait(.3)
+check(raw[golden].dead and not active("outer")[gi],"claimed Golden model still visible")
+p:SetAttribute("GoldDone",0)
+Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow()-C.GoldFirst-C.GoldStay)
+wait(.3);check(not active("outer")[gi],"expired Golden still visible")
+objGold.Destroying:Fire();wait(.1)
+print("PASS authoritative Golden schedule/cooldown, LowFX label, claimed and expiry cleanup")
 local later=runScript("LaterRescue",{player=p})
 for _,id in ipairs({"embervault","aurora"}) do
     p:SetAttribute("MapZone",id);position(M.Zones[id].x,M.Zones[id].z);wait(.2)

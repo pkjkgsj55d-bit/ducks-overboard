@@ -43,7 +43,12 @@ local leaveBefore=#Players.PlayerRemoving.list
 context=ctx;O.start(C,p,epoch);context=nil
 local surf=assert(workspace:FindFirstChild("LocalSurf"))
 advance(.5)
-check(#surf:GetChildren()>27,"no local starter render")
+check(#surf:GetChildren()==27,"exact visible local/peer flock, no obsolete starter markers")
+-- Existing visible surf and flock lifecycle remain tested; removed pickups
+-- must never be counted as required rendered scenery.
+for _,part in ipairs(surf:GetDescendants()) do
+    check(part.Name~="Rescue marker" and part.Name~="Glint" and part.Name~="Golden beam","obsolete starter pickup visual")
+end
 local char=r.Parent
 r.Parent=nil;advance(.15)
 check(#surf:GetChildren()==0,"missing local HumanoidRootPart rendered origin surf/peer")
@@ -51,7 +56,7 @@ check(not r:FindFirstChild("Flock overflow"),"detached root retained overflow")
 local frozen=created
 advance(.5);check(created==frozen,"missing root allocates local art")
 r.Parent=char;advance(.3)
-check(#surf:GetChildren()>27 and r:FindFirstChild("Flock overflow"),"reattached root did not restore")
+check(#surf:GetChildren()>=27 and r:FindFirstChild("Flock overflow"),"reattached root did not restore")
 char.Parent=nil;advance(.15)
 check(#surf:GetChildren()==0,"detached character rendered surf")
 char.Parent=workspace;advance(.3)
@@ -74,12 +79,12 @@ for _,z in ipairs({"stormglass","embervault","aurora"}) do
 end
 p:SetAttribute("MapZone","starter");peer:SetAttribute("MapZone","starter")
 r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(7,9,0)
-advance(.3);check(#surf:GetChildren()>27,"starter return missing")
+advance(.3);check(#surf:GetChildren()>=27,"starter flock return missing")
 -- A repeated start must retire the previous local cohort/callbacks.
 context=ctx;O.start(C,p,epoch);context=nil
 check(surf.Parent==nil and #surf:GetChildren()==0,"restart leaked previous cohort")
 surf=assert(workspace:FindFirstChild("LocalSurf"));advance(.3)
-check(#surf:GetChildren()>27 and #Run.RenderStepped.list==renderBefore+1 and #Players.PlayerRemoving.list==leaveBefore+1,"restart duplicated callbacks or failed restore")
+check(#surf:GetChildren()>=27 and #Run.RenderStepped.list==renderBefore+1 and #Players.PlayerRemoving.list==leaveBefore+1,"restart duplicated callbacks or failed restore")
 obj.Destroying:Fire();advance(.15)
 check(surf.Parent==nil and #surf:GetChildren()==0,"module teardown leaked local surf")
 check(not r:FindFirstChild("Flock overflow"),"module teardown leaked summary")

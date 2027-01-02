@@ -8,6 +8,7 @@ local S=require(Rep.Shared.StormglassRescueRoute)
 local M=require(Rep.Shared.MapExpansionPolicy)
 local Duck=require(script.Parent:WaitForChild("ExpeditionDuck"))
 local player=Players.LocalPlayer
+local net=Rep:WaitForChild("Dock")
 local folder=nil
 local shown=nil
 local ducks={}
@@ -16,6 +17,8 @@ local spare={}
 local function park(m,key)
     m.model.Parent=nil
     m.model:SetAttribute("RescueVisualSite",nil)
+    -- One timed Golden site: never retain old Golden models in the species pool.
+    if m.gold then m.model:Destroy();return end
     spare[key]=spare[key] or {}
     if #spare[key]<6 then table.insert(spare[key],m) else m.model:Destroy() end
 end
@@ -98,15 +101,21 @@ local connection=Run.Heartbeat:Connect(function()
             lastMarks,lastLow=mark,low
         end
     end
+    local goldSite
+    local epoch=net:GetAttribute("Epoch")
+    if current=="outer" and epoch and player:GetAttribute("FirstRescueZone")=="outer" then
+        local id,_,number=O.golden(t-epoch)
+        if id and (player:GetAttribute("GoldDone") or 0)~=number then goldSite=id-O.StartId end
+    end
     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     local selected,ids={},{}
     if root then
         ids=C.nearest(route.Spots,root.Position.X,root.Position.Z,if low then 65 else 110,
-            if low then 14 else 36,function(i) return bits:sub(i,i)=="0" end)
+            if low then 14 else 36,function(i) local b=bits:sub(i,i);return b=="0" or (i==goldSite and b=="1") end)
         for _,i in ipairs(ids) do selected[i]=true end
     end
     for i,m in pairs(ducks) do
-        if not selected[i] then park(m,route.Spots[i].kind);ducks[i]=nil end
+        if not selected[i] or m.gold~=(i==goldSite) then park(m,m.poolKey);ducks[i]=nil end
     end
     -- Nearest first. A fresh arrival shows the closest ones at once and the rest within a second.
     local built,most=0,if next(ducks) then 6 else 10
@@ -114,13 +123,27 @@ local connection=Run.Heartbeat:Connect(function()
         local s=route.Spots[i]
         local m=ducks[i]
         local fresh=not m
+        local isGold=i==goldSite
+        local key=if isGold then "gold:"..s.kind else s.kind
         if not m then
-            m=spare[s.kind] and table.remove(spare[s.kind])
+            m=spare[key] and table.remove(spare[key])
             if not m then
                 -- A few at a time, so arriving on an island never freezes the picture.
                 if built>=most then continue end
                 built+=1
-                m=Duck.new(C.Birds[s.kind],current)
+                local bird=C.Birds[s.kind]
+                if isGold then bird=table.clone(bird);bird.name="Golden "..bird.name;bird.color="FFC21A" end
+                m=Duck.new(bird,current)
+                m.gold=isGold;m.poolKey=key
+                m.model:SetAttribute("GoldenRescue",isGold)
+                if isGold then
+                    local anchor=m.model:FindFirstChild("Head")
+                    local sign=Instance.new("BillboardGui");sign.Size=UDim2.fromOffset(125,26);sign.StudsOffset=Vector3.new(0,2.4,0)
+                    sign.AlwaysOnTop=false;sign.MaxDistance=95;sign.Parent=anchor
+                    local label=Instance.new("TextLabel");label.Size=UDim2.fromScale(1,1);label.Text="GOLDEN DUCK";label.TextScaled=true
+                    label.TextColor3=Color3.fromHex("FFD847");label.TextStrokeColor3=Color3.fromHex("173754");label.TextStrokeTransparency=0
+                    label.BackgroundTransparency=1;label.Font=Enum.Font.GothamBlack;label.Parent=sign
+                end
             end
             ducks[i]=m
             m:assign(s,i,(s.cell and M.outerCell(s.x,s.z)) or M.Zones[current])

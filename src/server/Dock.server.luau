@@ -152,7 +152,7 @@ local function sync(player,p)
     end
     -- 0 waiting, 1 refilling, 2 in this player's flock
     local spots={}
-    for i=1,#C.Spots do spots[i]=if p.taken[i]==math.huge then "2" elseif p.taken[i] then "1" else "0" end
+    for i=1,#C.Spots do spots[i]=if p.starterRescueDisabled or p.taken[i]==math.huge then "2" elseif p.taken[i] then "1" else "0" end
     player:SetAttribute("Flock",table.concat(flock,","))
     player:SetAttribute("Taken",table.concat(spots))
     if hasMap then
@@ -629,7 +629,15 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
         outerHits,good=Hazard.sweep(priorMotion,p.motion)
         if not good then remoteFail(player,p,root,human,t,current);return end
         for _,hit in ipairs(outerHits) do
-            if hit.contact then remoteFail(player,p,root,human,t,current,"Wave");return end
+            if hit.contact then
+                p.challengeContact=nil
+                if p.outerShieldCycle~=hit.cycle then
+                    if not Pet.shield(player,p) then remoteFail(player,p,root,human,t,current,"Wave");return end
+                    p.outerShieldCycle=hit.cycle
+                    signal(player,p,"Shield");sync(player,p)
+                    Net.Feedback:FireClient(player,"Shield",#p.flock)
+                end
+            end
         end
     end
     local valid,why,waveResult=Jump.step(player,frameDt)
@@ -658,7 +666,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
         -- Contact and reward are deliberately independent: the actual swept body
         -- already survived; only trusted clearance receipts can earn progression.
         for _,hit in ipairs(outerHits) do
-            if Hazard.clear(hit,waveResult.contacts) then p.challengeContact=hit.cycle end
+            if hit.cycle~=p.outerShieldCycle and Hazard.clear(hit,waveResult.contacts) then p.challengeContact=hit.cycle end
         end
         for _,receipt in ipairs(waveResult.receipts) do
             if receipt.zone=="outer" and receipt.lane==Hazard.Lane and receipt.cycle==p.challengeContact
@@ -691,6 +699,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
         human.Health=left
         Net.Feedback:FireClient(player,"Soak",math.floor(100*left/human.MaxHealth+.5))
     end
+    if current=="outer" and grounded and kind=="deck" then Pet.tick(player,p,sync) end
     local event,value,score,finale=route.step(p,crew,t,at.X,at.Z,grounded and kind=="deck")
     if event==nil or event=="Found" then Pet.passiveTick(player,p,sync,route,current,supportAt) end
     if not event then publishEvidence(player,p,root,human);return end
@@ -1328,6 +1337,8 @@ end)
 local function join(player)
     if roster[player] then return end
     local p=R.new()
+    if hasMap then p.starterRescueDisabled=#C.Spots end
+    player:SetAttribute("FirstRescueZone",if hasMap then "outer" else "starter")
     if hasCarry then
         -- Capacity derives from validated private purchased carry level, never
         -- equipped pets, client attributes or previews.
@@ -1397,7 +1408,8 @@ Run.Heartbeat:Connect(function(frameDt)
     local t=now()
     if t-last<1/30 then return end
     last=t
-    local spot,_,number=C.golden(t)
+    local spot,_,number
+    if hasMap then spot,_,number=Outer.golden(t) else spot,_,number=C.golden(t) end
     crew.golden,crew.goldNumber=spot,number
     -- A personal duck is never stolen by another player. Speed subsequent
     -- successful-bank refills only, based on authoritative living ready crew

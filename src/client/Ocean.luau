@@ -685,7 +685,7 @@ function Ocean.start(config, player, epoch)
     folder.Name = "LocalSurf"
     folder.Parent = workspace
     local spots, waves, trails = {}, {}, {}
-    local gold = {beam=makeBeacon()}
+    local gold = {}
     local lagoon = makeLagoon(config)
     local rep=game:GetService("ReplicatedStorage")
     local net = rep:WaitForChild("Dock")
@@ -695,7 +695,9 @@ function Ocean.start(config, player, epoch)
     spots.active={}
     -- Original route retains its models and golden lookup. Additional
     -- sites have no individual Instances until spatial selection is nearby.
-    for i=1,config.CoreSpotCount or #config.Spots do
+    local starterCount=if hasMap then 0 else (config.CoreSpotCount or #config.Spots)
+    if starterCount>0 then gold.beam=makeBeacon() end
+    for i=1,starterCount do
         spots[i]=makeSpot(config,config.Spots[i])
     end
     for i, lane in config.Lanes do waves[i] = makeWave(lane) end
@@ -707,7 +709,7 @@ function Ocean.start(config, player, epoch)
             show(w.body,nil);show(w.froth,nil);show(w.spray,nil);show(w.lights,nil)
             w.distance=nil
         end
-        for i=1,config.CoreSpotCount or #config.Spots do
+        for i=1,starterCount do
             local spot=spots[i]
             show(spot.body,nil);show(spot.marker,nil);show(spot.glint,nil)
         end
@@ -717,7 +719,7 @@ function Ocean.start(config, player, epoch)
             spots[i]=nil;spots.active[i]=nil
         end
         if gold.body then show(gold.body,nil) end
-        show(gold.beam,nil)
+        if gold.beam then show(gold.beam,nil) end
         for _,bird in ipairs(lagoon) do show(bird,nil) end
     end
     local render,leaving,destroying
@@ -730,7 +732,7 @@ function Ocean.start(config, player, epoch)
         if destroying then destroying:Disconnect() end
         hideStarter()
         for user,trail in pairs(trails) do clearTrail(trail);trails[user]=nil end
-        for i=1,config.CoreSpotCount or #config.Spots do
+        for i=1,starterCount do
             local spot=spots[i]
             drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
         end
@@ -738,7 +740,7 @@ function Ocean.start(config, player, epoch)
             w.body:Destroy();w.froth:Destroy();w.spray:Destroy();w.lights:Destroy()
         end
         if gold.body then drop(gold.body) end
-        gold.beam:Destroy()
+        if gold.beam then gold.beam:Destroy() end
         for _,bird in ipairs(lagoon) do drop(bird) end
         folder:Destroy()
         if activeStop==stop then activeStop=nil end
@@ -785,9 +787,11 @@ function Ocean.start(config, player, epoch)
             elapsed %= interval
             local eye=near
             if main1 then
-                local taken = player:GetAttribute("Taken") or ""
-                local golden = moveGold(gold,config,spots,player,taken,folder,eye,t,low)
-                moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
+                if starterCount>0 then
+                    local taken = player:GetAttribute("Taken") or ""
+                    local golden = moveGold(gold,config,spots,player,taken,folder,eye,t,low)
+                    moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
+                end
                 moveLagoon(lagoon, net:GetAttribute("Tally") or 0, (net:GetAttribute("Bright") or 0) > t, t, folder, eye, low)
             end
             for _, user in Players:GetPlayers() do
