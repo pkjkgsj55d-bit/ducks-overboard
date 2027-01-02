@@ -1,15 +1,15 @@
-﻿{
+{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "48e4a087f41a40bea052b65b746ea337cff51634",
-    "source_tree":  "74da3bc4400bda52a72da65829a82a85b02397a3",
+    "source_sha":  "61348a86666ee9e23007dbf02a76dc48dc71ed7a",
+    "source_tree":  "6e1628bd3c38ea298a73e1d2a63d33abc423ceb4",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-48e4a087.rbxl",
-    "sha256":  "ABE2161FEDD74F1827E3376CE6C25B6B5CF0995B77355A664258CD5A705919CD",
-    "bytes":  3057399,
-    "checks":  "Exact full checker and actual combined 7 scaled gap cases, dry38/48/50/61/62, garden/meadow/cove, exposed bank boundary, all earned larger-wave classes, Harbor district 101 support transforms, portal art/lifecycle pass; independent exact seven gap cases all pass. Prior failing native logs reproduced on older source. Full 293 audit prepared, deferred while PC busy.",
-    "changes":  "Owner-selected Claude B plaza styling, larger blossom trees, field details, family, existing Skipper/compass and bounded life; verified physical dry-launch motion remains calibrated through true airborne gap, no evidence or rewards until actual landing; genuine wave and water losses remain",
-    "known_issues":  "Native owner replay of exact gap repair required; current B integrated art native play seen, full performance gate pending. Other major visual changes held; persistent saving false; no production release",
-    "previous_source":  "c78b852f95e1b608ffe514d07f8ec2d71ed54ae3",
-    "date_utc":  "2027-01-02T03:20:43.0348079Z"
+    "immutable_filename":  "DucksOverboard-Active-61348a8.rbxl",
+    "sha256":  "F51839DDC82CAC39FDBC33B48091A45DCA8CA23DE36CBA5795AF706FBD09AA5F",
+    "bytes":  3058388,
+    "checks":  "Exact full checker, original native-shaped initial spawn drops 0/1/3/8 and scaled R15 8/14/30, actual drift, wrong bank/hover/rise/trajectory/body identity/expiry, pending movement/Obby/Trim/Swap denial. Independent exact final spawn, obby three laps/two-player, dry guard5 actual wave, ferry both directions pass. Previous48e4 full 293/293 passes, not this exact child exhaustive suite.",
+    "changes":  "Narrow new-character-only initial spawn descent handling, 1.5s maximum, actual projected deck support and spawn anchor; no evidence or grants until actual grounded support; existing B plaza, gap repair, real hazards unchanged.",
+    "known_issues":  "Native exact spawn and gap user replay still required. Native FPS acceptance pending. Separate Cloudtop major visual redesign held for owner approval. Persistent saving false, no production release.",
+    "previous_source":  "48e4a087f41a40bea052b65b746ea337cff51634",
+    "date_utc":  "2027-01-02T04:51:43.5721050Z"
 }
