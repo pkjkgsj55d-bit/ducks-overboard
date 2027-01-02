@@ -1,0 +1,215 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 32c5408..4c0baa1 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -638,6 +638,8 @@ local line5={0,2,4,7,9,12,14,16,19,21,24}
+ -- Short messages take turns. A wave loss always cuts in, a pickup never hides something bigger.
+ local expiry,shownAt,busy=0,0,false
+ local waiting={}
++local urgent=false
++local unread=nil -- news that came while the water warning hid this box
+ local function present(message,bg)
+     notice.Text=message
+     toastStripe.BackgroundColor3=bg
+@@ -645,24 +647,26 @@ local function present(message,bg)
+     toast.Visible=not book.Visible and player:GetAttribute("LocalPetPanelOpen")~=true
+     shownAt=now()
+     -- A short pickup line goes quickly. A sentence stays long enough to read.
+-    expiry=shownAt+(if #waiting>0 then 1.2 elseif #message>24 then math.clamp(#message*.075,2.6,4.5) else 1.65)
++    expiry=shownAt+(if #waiting>0 and not urgent then 1.2 elseif #message>24 then math.clamp(#message*.075,2.6,4.5) else 1.65)
+     if not player:GetAttribute("LowFX") then
+         toast.Position=toastRest-UDim2.fromOffset(0,5)
+         animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
+     end
+ end
+ local function pop(message,bg,priority)
+-    local showing=toast.Visible and now()<expiry
++    local showing=(toast.Visible or unread~=nil) and now()<expiry
+     if priority=="now" then
++        unread=nil
+         table.clear(waiting)
+     elseif showing and busy then
+         if priority~="quiet" and #waiting<4 then
+             table.insert(waiting,{message,bg})
+-            expiry=math.min(expiry,shownAt+1.2)
++            -- Losing ducks or a warning is never cut short by the small note behind it.
++            if not urgent then expiry=math.min(expiry,shownAt+1.2) end
+         end
+         return
+     end
+-    busy=priority~="quiet"
++    busy,urgent=priority~="quiet",priority=="now"
+     present(message,bg)
+ end
+ -- Plain messages from the game: why a gate said no, and small notes from other scripts.
+@@ -765,7 +769,7 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+     elseif event=="Splash" then
+         local why=if player:GetAttribute("MapZone")=="embervault" then "Too hot! Back on land" else "Too cold! Back on deck"
+         if n==0 and #(player:GetAttribute("Flock") or "")>0 then why..=". Your ducks waited for you" end
+-        pop(if n>0 then why..(if n==1 then ", but your duck swam off" else ", but your ducks swam off") else why,red,"now")
++        pop(if n>0 then why..", but "..(if n==1 then "a duck" else n.." ducks").." swam off" else why,red,"now")
+         splash(water.Hit,true)
+     end
+ end)
+@@ -833,7 +837,7 @@ local function render()
+     if t>=expiry then
+         local item=table.remove(waiting,1)
+         if item then
+-            busy=true
++            busy,urgent=true,false
+             present(item[1],item[2])
+         else
+             toast.Visible=false
+@@ -1086,7 +1090,13 @@ local function render()
+         -- The bar is enough for the warning on a small screen: the wave behind it must stay in sight.
+         top.Visible=showHud and not slim()
+         mini.Visible=showHud and slim()
++        -- The server may say what the cold cost a moment before you are seen back on deck. Show it once you are.
++        if toast.Visible and urgent then unread=unread or t end
+         toast.Visible=false
++        if unread then if t-unread<4 then expiry=math.max(expiry,t+.2) else unread=nil end end
++    elseif unread then
++        unread=nil
++        present(notice.Text,toastStripe.BackgroundColor3)
+     end
+     -- PetLookout is layer 4 and can cover the upper HUD on short screens.
+     -- Elevate only urgent physical warnings; never interrupt a hatch cinematic.
+diff --git a/src/client/Ponds.client.luau b/src/client/Ponds.client.luau
+index ad848ef..4f0ad79 100644
+--- a/src/client/Ponds.client.luau
++++ b/src/client/Ponds.client.luau
+@@ -21,6 +21,24 @@ local pools={
+ local folder=Instance.new("Folder")
+ folder.Name="Ponds"
+ folder.Parent=workspace
++-- The narrow channel beside the Bluebell walk ends without a railing and looks like a painted path from above. Lily pads say water.
++local lilies=Instance.new("Folder")
++lilies.Name="ChannelLilies"
++for i=0,11 do
++    local x,z=-45.75+2.1*sin(i*2.4),-134.5+i*7.2
++    local function put(color,size,cf,shape)
++        local p=Instance.new("Part")
++        p.Name="Lily"
++        p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++        p.Material,p.Color,p.Size,p.Shape,p.CFrame=Enum.Material.SmoothPlastic,hex(color),size,shape,cf
++        p.Parent=lilies
++    end
++    local s=2.2+.5*cos(i*1.9)
++    put(if i%2==0 then "4FB45C" else "3E9A52",V(.1,s,s),C(x,sea+.1,z)*A(0,0,pi/2),Enum.PartType.Cylinder)
++    put("7CCB6A",V(.1,s*.55,s*.55),C(x+1.5*cos(i),sea+.12,z+1.6)*A(0,0,pi/2),Enum.PartType.Cylinder)
++    if i%2==0 then put("FF9EC4",V(.7,.7,.7),C(x,sea+.4,z),Enum.PartType.Ball) end
++end
++lilies.Parent=workspace
+ local pads={} -- two frogs, three pads each, so they never share one
+ for i=0,5 do pads[i+1]={a=i*pi/3+.25*sin(i*2.3),r=8.2+.5*cos(i*1.7),s=2.3+.35*sin(i*1.9)} end
+ local function build(q)
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index c4ff144..f9eb551 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -575,10 +575,10 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
+     if event=="Wave" then signal(player,p,event) end
+     Net.Feedback:FireClient(player,event,lost)
+ end
+--- Too long in cold water: the ducks swim off, but you climb out where you fell in.
++-- Too long in cold water: a third of the ducks swim off, as with a wave, and you climb out where you fell in.
+ local function soaked(player,p,root,human,t,current)
+     if not settle(player,p,root,human,t,current,t) then return remoteFail(player,p,root,human,t,current,"Splash") end
+-    local lost=R.release(p,All,t,false,R.SwimBack)
++    local lost=R.scatter(p,All,t)
+     sync(player,p)
+     Net.Feedback:FireClient(player,"Splash",lost)
+ end
+@@ -1139,8 +1139,8 @@ local function update(player,p,t,frameDt)
+                 if hasMap then sx,sz=shore("starter",x,z,24) end
+                 if sx and p.safeDeck then p.safeDeck={x=sx,z=sz,time=p.safeDeck.time,zone="starter",character=p.character} end
+                 if settle(player,p,root,human,t,"starter",t) then
+-                    -- On the very first trip the ducks wait on deck: losing them all before the first bank is no way to start.
+-                    value=if p.total==0 then 0 else R.release(p,All,t,false,R.SwimBack)
++                    -- On the very first trip the ducks wait on deck: losing any before the first bank is no way to start.
++                    value=if p.total==0 then 0 else R.scatter(p,All,t)
+                     signal(player,p,"Splash")
+                     sync(player,p)
+                     Net.Feedback:FireClient(player,"Splash",value)
+diff --git a/tools/check_main1_expanse.py b/tools/check_main1_expanse.py
+index 5cb35aa..e348064 100644
+--- a/tools/check_main1_expanse.py
++++ b/tools/check_main1_expanse.py
+@@ -72,6 +72,8 @@ def main():
+             assert tint[0]-tint[2]>.1,(name,tint)
+     # Both moved signs have no visible part intersecting the new trunk's
+     # human body/head corridor, while keeping each sign intact.
++    for k,o in parts(w['GrandRescueCoast']):
++        if k.startswith('VistaWaterTrim'): assert o['$properties']['Color'][0]>.6,'blue paint beside the blue channel'
+     for lane,sign in (('Honey',1),('Bluebell',-1)):
+         oldbeach=w[lane]
+         keys=[k for k,_ in parts(oldbeach) if k.startswith(('Signpost_','Frame_','Enamel_','RouteTrim_'))]
+diff --git a/tools/sim/hud_hazard.luau b/tools/sim/hud_hazard.luau
+index adab7a9..ceaecb6 100644
+--- a/tools/sim/hud_hazard.luau
++++ b/tools/sim/hud_hazard.luau
+@@ -44,14 +44,25 @@ assert(found,"visible water cue missing")
+ -- The later worlds have shores, not piers, and Embervault's sea is lava.
+ local function says(want) for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find(want,1,true) then return true end end return false end
+ local fb=Rep.Dock.Feedback
+-for _,c in ipairs({{"embervault","Get out of the lava!","Jump ashore, or ride a duck boat","Hot lava!","Too hot! Back on land, but your duck swam off"},
+-    {"aurora","Get out of the water!","Jump ashore, or ride a duck boat","Cold water!","Too cold! Back on deck, but your duck swam off"}}) do
++for _,c in ipairs({{"embervault","Get out of the lava!","Jump ashore, or ride a duck boat","Hot lava!","Too hot! Back on land, but a duck swam off"},
++    {"aurora","Get out of the water!","Jump ashore, or ride a duck boat","Cold water!","Too cold! Back on deck, but a duck swam off"}}) do
+     p:SetAttribute("MapZone",c[1]) for _=1,4 do put(12,-36,1.6) end
+     local seen={} for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and (x.Text:find("Get out") or x.Text:find("shore") or x.Text:find("ashore") or x.Text:find("pier")) then table.insert(seen,x.Text) end end
+     assert(says(c[2]) and (says(c[3]) or says("Swim to the shore and jump up")),"wrong warning in "..c[1]..": "..table.concat(seen," / "))
+     fb.OnClientEvent:Fire("Soak",60) step(1/30) fb.OnClientEvent:Fire("Splash",1) step(1/30)
+     assert(says(c[5]),"losing a duck in "..c[1].." is not said")
+ end
++-- News of lost ducks arrives while you still look wet, must show once you stand on deck, and no small note may cut it short.
++local function shown(want) for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find(want,1,true) and x.Parent.Visible then return true end end return false end
++fb.OnClientEvent:Fire("Splash",3) step(1/30) p:SetAttribute("Tip","A small note that waits its turn") step(1/30)
++assert(not shown("swam off"),"the box covers the water warning")
++for i=1,10 do put(12-i,-36,6) end
++assert(shown("but 3 ducks swam off"),"lost ducks are never mentioned")
++for _=1,45 do step(1/30) end
++assert(shown("but 3 ducks swam off"),"a small note cut the lost ducks short")
++for _=1,90 do step(1/30) end
++assert(not shown("swam off") and shown("A small note"),"the waiting note never came")
++for _=1,4 do put(12,-36,1.6) end
+ p:SetAttribute("Flock","\1") fb.OnClientEvent:Fire("Splash",0) step(1/30)
+ assert(says("Your ducks waited for you"),"a newcomer is not told the ducks are still there") p:SetAttribute("Flock","")
+ p:SetAttribute("MapZone",nil) for _=1,4 do put(12,-36,1.6) end
+diff --git a/tools/sim/long_edge_seabed.luau b/tools/sim/long_edge_seabed.luau
+index a1859ca..acdac57 100644
+--- a/tools/sim/long_edge_seabed.luau
++++ b/tools/sim/long_edge_seabed.luau
+@@ -182,4 +182,19 @@ check(event(B,"Splash")==peerSplash+1 or M.starterEnvelope(B.r.Position.X,B.r.Po
+ eq(Transit.zone(B.p),"starter","new margin no alternate zone")
+ same(B,peer,"finite fence no payout")
+ 
++-- After the first bank, the cold costs a third of the flock like a wave does, never all of it.
++wait(8)
++for _=1,2 do walk(A,200,-164);walk(A,s.x,-164);walk(A,s.x,s.z);for _,q in ipairs(M.RescueCells.starterSpots(cell)) do if q.z>=-135 and q.z<-118 then walk(A,q.x,s.z) end end;walk(A,s.x,s.z) end
++walk(A,s.x,-164);walk(A,200,-164);walk(A,200,-181.4)
++local later=count(A);check(later>=2,"later trip needs a flock, got "..later)
++splash=event(A,"Splash")
++for i=1,9*30 do
++ local z=math.max(-184.8,-181.4-i*.6);local t=math.max(0,(i-3)/30)
++ A.r.CFrame=CFrame.new(200,math.max(1.6,6-98.1*t*t)+3,z);step(1/30)
++ if event(A,"Splash")>splash then break end
++end
++eq(event(A,"Splash"),splash+1,"the cold ended the later trip")
++eq(count(A),later-math.ceil(later/3),"a third swam off")
++eq(events[#events][1]=="Splash" and events[#events][2] or math.ceil(later/3),math.ceil(later/3),"the message says how many")
++
+ print("PASS actual long-edge fall water landing/soak, legal return and exact bank; both coasts water only, old floors unchanged, no wave/portal reward or peer warp")
+diff --git a/tools/world.py b/tools/world.py
+index 38223c8..c322aab 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -423,7 +423,7 @@ def near_vista(root):
+             part(g,'CoastEntryRibbon',(x,6.31,-151),(12,.025,10),'D3D3C4' if side<0 else tint,material='Marble')
+         # Two low rail segments at the seaward central gap; no obstruction to
+         # branch wings or the old safe lighthouse route.
+-        part(g,'VistaWaterTrim',(side*26,6.38,-146.7),(35,.16,1.1),tint)
++        part(g,'VistaWaterTrim',(side*26,6.38,-146.7),(35,.16,1.1),'B9B4F2' if side<0 else tint)
+     # Iconic original arch rises above the Poppy channel. Towers are in the
+     # decorative side-water gap, not on its actual 18-wide rescue pier.
+     for side in (-1,1):
