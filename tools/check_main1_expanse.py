@@ -20,84 +20,59 @@ def has_floor(rows,x,z):
     return False
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--baseline',type=Path);args=ap.parse_args()
-    w=generate();g=w['StarterRescueExpanse'];rows=parts(g)
-    supports=solid(rows)
-    assert len(supports)==12
+    w=generate()
+    assert 'StarterRescueExpanse' not in w and 'ExpanseShallows' not in w
     vista=solid(parts(w['GrandRescueCoast']))
-    assert sorted(p[1]['$properties']['Size'] for p in vista)==[[8,1,16],[18,1,16],[500,1,36]]
+    assert len(vista)==1 and vista[0][0].startswith('VistaWalkable_')
+    p=vista[0][1]['$properties']
+    assert p['CFrame'][:3]==[0,5.5,-164] and p['Size']==[300,1,36]
+    forbidden=('RescueCell','RescueTrunk','CoastLink','CornerWalkable','CornerDeck',
+               'CornerFoundation','CoastBeacon','BluebellCrystal','HoneyLanternCrown',
+               'ExpanseSeabed','VistaSeabed','CoastEntryRibbon')
+    rows=[(k,o) for group in w.values() if isinstance(group,dict) for k,o in parts(group)]
+    assert not any(k.startswith(forbidden) for k,o in rows), 'retired geometry remains'
+    all_support=solid(rows)
+    assert len(all_support)==29
+    retained=solid(parts(w['MainSpawnHub'])+parts(w['RescueStation'])+
+                   parts(w['Poppy'])+parts(w['Honey'])+parts(w['Lilac'])+
+                   parts(w['Bluebell'])+parts(w['FerryBypass']))+vista
     cells=[(-200,-100),(-300,58),(-100,-100),(-180,58),(100,-100),(180,58),(200,-100),(300,58)]
-    for i,(x,z) in enumerate(cells,1):
-        k,o=next((k,o) for k,o in supports if k.startswith('RescueCell%dWalkable_'%i))
-        p=o['$properties']
-        assert p['CFrame'][:3]==[x,5.5,z] and p['Size']==[100,1,100]
-        assert p['CanQuery']
+    for x,z in cells:
+        assert not has_floor(all_support,x,z)
         for dx in range(-50,51,2):
             for dz in range(-50,51,2):
-                assert has_floor(supports,x+dx,z+dz)
-    legacy=solid(parts(w['RescueStation'])+parts(w['Honey'])+parts(w['Bluebell']))
-    for sign in (-1,1):
-        k,o=next((k,o) for k,o in supports if k.startswith('RescueTrunkWalkable_') and o['$properties']['CFrame'][0]==sign*227)
-        assert o['$properties']['Size']==[246,1,24]
-        for x4 in range(0,350*4+1):
-            for z in (-5.5,0,5.5):
-                # Original narrow middle/side approaches share the same exact floor.
-                assert has_floor(legacy+supports,sign*x4/4,z),(x4,z)
-        for x in (sign*180,sign*300):
-            for z4 in range(0,58*4+1):
-                for dx in (-4,0,4):
-                    assert has_floor(supports,x+dx,z4/4)
-        for z4 in range(-100*4,1):
-            for dx in (-4,0,4):
-                assert has_floor(supports,sign*200+dx,z4/4)
-        for x in (sign*100,sign*200):
-            for z4 in range(-164*4,-100*4+1):
-                for dx in (-4,0,4):
-                    assert has_floor(supports+vista,x+dx,z4/4)
-    for x in range(-250,251):
+                # The only permissible overlap is independently retained
+                # real hub/legacy pier support, never a former field floor.
+                assert has_floor(all_support,x+dx,z+dz)==has_floor(retained,x+dx,z+dz)
+    for x in range(-150,151):
         for z in (-180,-164,-148):
             assert has_floor(vista,x,z)
-    # Genuine Poppy water channel remains open; no new collision in the gap.
+    assert not has_floor(vista,151,-164) and not has_floor(vista,-151,-164)
     for z in range(-138,-24):
-        assert not has_floor(supports+vista,23,z) and not has_floor(supports+vista,29,z)
-    # New bank core/rim positions must be visible where actual authority pays.
-    for i,(x,z) in enumerate(cells,1):
-        a,b=[next(o for k,o in rows if k.startswith('RescueCell%d%s_'%(i,name))) for name in ('BankRim','BankCore')]
-        assert a['$properties']['CFrame'][:3]==[x,6.16,z] and a['$properties']['Size'][1:]==[36,36]
-        assert b['$properties']['CFrame'][0::2][:2]==[x,z]
-    # Both moved signs have no visible part intersecting the new trunk's
-    # human body/head corridor, while keeping each sign intact.
-    for lane,sign in (('Honey',1),('Bluebell',-1)):
-        oldbeach=w[lane]
-        keys=[k for k,_ in parts(oldbeach) if k.startswith(('Signpost_','Frame_','Enamel_','RouteTrim_'))]
-        assert len(keys)==5
-        for k in keys:
-            b=bounds(oldbeach[k])
-            assert not (min(b[0][1],max(sign*104,sign*350))>max(b[0][0],min(sign*104,sign*350)) and min(b[2][1],8)>max(b[2][0],-8)),(lane,k,b)
+        assert not has_floor(all_support,23,z) and not has_floor(vista,29,z)
+    anchors=[(0,-192),(-32,-162),(-32,-20),(-8,-20),(0,0),(-12,9),
+             (-32,9),(-32,45),(-43,45),(-43,116),(-4,116),(-4,101)]
+    for a,b in zip(anchors,anchors[1:]):
+        steps=max(1,int(hypot(b[0]-a[0],b[1]-a[1])*4)+1)
+        for i in range(steps+1):
+            t=i/steps
+            assert has_floor(all_support,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t), (a,b,i)
+    for x,z in ((106,-182),(106,-202),(-110,-192),(13.6,13.6),(-94,13),(94,13),(-144,-177),(144,-151)):
+        assert has_floor(all_support,x,z),(x,z)
     if args.baseline:
         old=runpy.run_path(str(args.baseline))['generate']()
-        assert set(w)-set(old)=={'GrandRescueCoast'}
-        for gname in ('Poppy','Honey','Lilac','Bluebell','RescueStation','Lighthouse','Shallows','HubShallows'):
+        for gname in ('Poppy','Honey','Lilac','Bluebell','RescueStation','Shallows','HubShallows'):
             assert old[gname]==w[gname],gname
-        # Only two old scenic boats move; all other sea pieces retain exact data.
-        delta=[]
-        for k,p in parts(old['OpenSea']):
-            if p!=w['OpenSea'][k]:
-                a={**p['$properties']};b={**w['OpenSea'][k]['$properties']}
-                a.pop('CFrame');b.pop('CFrame');assert a==b,(k,a,b)
-                assert k.startswith(('Keel_','Hull_','Deck_','Spar_','Sail_','Burgee_','Wake_'))
-                delta.append(k)
-        assert len(delta)==16,delta
-        # All hub physical floors and egg/portal courts unchanged; only spawn
-        # yaw and two sign strings differ (same positions/size).
-        for k,p in parts(old['MainSpawnHub']):
-            q=w['MainSpawnHub'][k]
-            if p!=q:
-                a,b=p['$properties'],q['$properties']
-                if k.startswith('GrandSpawn_'):
-                    assert a['CFrame'][:3]==b['CFrame'][:3] and a['Size']==b['Size']
-                    assert b['CFrame'][3]==-1 and b['CFrame'][11]==-1
-                else:
-                    assert k.startswith('Enamel_') and a==b
-        print('PASS exact prior legacy piers, lighthouse, hub supports and shores unchanged; only two scenic boats and spawn yaw/sign copy adjusted')
-    print('PASS actual eight starter banks, two adjoining 200x100 north coasts, 500x36 vista, two coast links, original water channel + quarter-stud paths')
+        # Only signs, not the lighthouse body/lantern or MainSpawnHub support.
+        for gname in ('Lighthouse','FerryBypass','MainSpawnHub'):
+            assert len(parts(old[gname]))==len(parts(w[gname]))
+            for (k,a),(q,b) in zip(parts(old[gname]),parts(w[gname])):
+
+                aa,bb=a['$properties'],b['$properties']
+                if gname=='MainSpawnHub' and k.startswith(('CompassGem_','GardenLight_','WayfindingLamp_')):
+                    assert aa['Material']=='SmoothPlastic' and bb['Material']=='Neon'
+                    aa,bb=dict(aa),dict(bb);aa.pop('Material');bb.pop('Material')
+                assert k==q and aa==bb,(gname,k)
+        assert old['OpenSea']==w['OpenSea']
+    print('PASS all eight former Starter fields physically removed; exact 300-stud promenade, legacy piers, hub, portal/egg/obby/ferry anchors and quarter-stud route')
 if __name__=='__main__':main()

@@ -6,13 +6,13 @@ local starterTitles={"Bluebell Cliffs","Bluebell Reach","Bluebell Commons","Blue
     "Honey Commons","Honey Reach","Honey Cliffs","Honey Quay"}
 local outerTitles={"Coral Anchorage","Coral Gardens","Coral Keys","Coral Shoals",
     "Sunken Anchorage","Sunken Gardens","Sunken Keys","Sunken Shoals"}
--- Keep all eight cell IDs and 47 site IDs in each block. Move only the
--- north-facing four into two adjoining playable coasts visible from spawn.
+-- Legacy metadata only: preserve all eight retired cell IDs and 47 site IDs
+-- in each block for immutable catalog/save offsets. They are no longer deck.
 local starterAt={{-200,-100},{-300,58},{-100,-100},{-180,58},
     {100,-100},{180,58},{200,-100},{300,58}}
-L.Vista=table.freeze({x=0,z=-164,w=500,d=36})
--- Inside corners where the vista meets the coasts, filled so a shortcut with ducks stays dry.
-L.Corners=table.freeze({table.freeze({x=41,z=-139,w=18,d=16}),table.freeze({x=-46,z=-139,w=8,d=16})})
+L.Vista=table.freeze({x=0,z=-164,w=300,d=36})
+-- The former rectangular fields and their corner shortcuts are retired.
+L.Corners=table.freeze({})
 -- Pickup-free dry ferry approach outside the old Lilac rescue line.
 -- Gate remains at (-5,101); no new bank, reward, or transit permission.
 L.FerryWalks=table.freeze({
@@ -43,8 +43,6 @@ for _,x in ipairs({-600,600}) do
     end
 end
 for _,side in ipairs({-1,1}) do
-    table.insert(L.StarterBridges,table.freeze({x=side*227,z=0,w=246,d=24}))
-    table.insert(L.StarterBridges,table.freeze({x=side*200,z=-25,w=36,d=54}))
     table.insert(L.OuterBridges,table.freeze({x=side*341,z=420,w=178,d=26}))
     for _,z in ipairs({600,960,1320}) do
         table.insert(L.OuterBridges,table.freeze({x=side*600,z=z,w=32,d=18}))
@@ -69,10 +67,7 @@ function L.onFerryWalk(x,z)
     return false
 end
 function L.starterDeck(x,z)
-    if L.onVista(x,z) or L.onFerryWalk(x,z) then return true end
-    for _,cell in ipairs(L.StarterCells) do if rect(cell,x,z) then return true end end
-    for _,bridge in ipairs(L.StarterBridges) do if rect(bridge,x,z) then return true end end
-    return false
+    return L.onVista(x,z) or L.onFerryWalk(x,z)
 end
 function L.outerDeck(x,z)
     for _,cell in ipairs(L.OuterCells) do if disk(cell,x,z,cell.r) then return true end end
@@ -80,15 +75,15 @@ function L.outerDeck(x,z)
     return false
 end
 function L.starterBank(x,z)
-    for _,cell in ipairs(L.StarterCells) do if disk(cell,x,z,L.bankR) then return true,cell end end
+    -- No active former field bank; the old IDs remain metadata only.
     return false
 end
 function L.outerBank(x,z)
     for _,cell in ipairs(L.OuterCells) do if disk(cell,x,z,L.bankR) then return true,cell end end
     return false
 end
--- Exactly 47 separated sites on each starter cell. Keep pickup footprints
--- clear of bank, both center axes, and the continuous east/west travel strip.
+-- Reconstruct the exact retired legacy site IDs for stable catalog offsets.
+-- These locations are not active pickups or supported deck any longer.
 function L.starterSpots(cell)
     local out={}
     local quadrants={{-1,-1},{1,-1},{-1,1},{1,1}}

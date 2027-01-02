@@ -23,9 +23,6 @@ circle("rescue_bank","starter",0,0,24,"D99062")
 for i,dir in ipairs({{0,-1},{1,0},{0,1},{-1,0}}) do
     circle("beach_"..i,"starter",dir[1]*94,dir[2]*94,17,"E9AD75")
 end
-for _,cell in ipairs(M.RescueCells.StarterCells) do
-    rect(cell.id,"starter",cell.x,cell.z,cell.w,cell.d,"D99062")
-end
 local vista=M.RescueCells.Vista
 rect("vista","starter",vista.x,vista.z,vista.w,vista.d,"D99062")
 for _,p in ipairs(M.Zones.outer.islands) do
@@ -136,8 +133,6 @@ local function sourceFor(q,zone,harbor,expansion)
         local lane=({"Poppy","Honey","Lilac","Bluebell"})[n]
         return named(harbor and harbor:FindFirstChild(lane),"Beach_")
     end
-    n=tonumber(q.id:match("^starter_rescue_(%d+)$"))
-    if n then return named(harbor and harbor:FindFirstChild("StarterRescueExpanse"),"RescueCell"..n.."Walkable") end
     return nil
 end
 local stopped=false

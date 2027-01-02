@@ -12,55 +12,23 @@ local function area(id,bounds,step)
     end
     return n*step*step
 end
-test("physical collectable union approximately ninefold, prior linked map retained",function()
-    -- Compare source-geometry union, never sea/bounds rectangle or nonrescue hub.
-    local legacy=0
-    for x=-111.0+.125,111,.25 do for z=-111.0+.125,M.Link.seamZ,.25 do
-        if M.onLegacyStarter(x,z) then legacy+=.25*.25 end
-    end end
-    assert(legacy>10800.5 and legacy<11250)
-    local beforeOuter=0
-    local old=M.Zones.outer
-    local function oldOuter(x,z)
-        if M.onLink("outer",x,z) then return true end
-        for i=1,5 do local p=old.islands[i];if (x-p.x)^2+(z-p.z)^2<=p.r^2 then return true end end
-        for i=1,4 do local b=old.bridges[i];if math.abs(x-b.x)<=b.w/2 and math.abs(z-b.z)<=b.d/2 then return true end end
-        return false
-    end
-    for x=-256.5,257,1 do for z=124.5,677,1 do if oldOuter(x,z) then beforeOuter+=1 end end end
-    assert((legacy+beforeOuter)/10800.5>=9.5 and (legacy+beforeOuter)/10800.5<=10.5,"prior linked map retained")
+test("retired starter fields have no active deck; exact Outer collectable union retained",function()
+    -- Frozen old catalog metadata remains for stable site IDs, but every
+    -- former field center, bank, and bridge has lost physical authority.
+    assert(#M.RescueCells.StarterCells==8 and #M.RescueCells.StarterBridges==0 and #M.RescueCells.Corners==0)
     for _,c in ipairs(M.RescueCells.StarterCells) do
+        assert(not M.starterCell(c.x,c.z) and not M.RescueCells.starterBank(c.x,c.z) and not M.onStarter(c.x,c.z))
         for x=c.x-c.w/2,c.x+c.w/2,4 do for z=c.z-c.d/2,c.z+c.d/2,4 do
-            assert(L.height(x,z)==L.Floor,"terrain on new starter rescue floor")
+            assert(L.height(x,z)==L.Floor,"terrain creates retired field support")
+            assert(M.onStarter(x,z)==(M.onLegacyStarter(x,z) or M.hubDistrict(x,z)~=nil or M.RescueCells.onFerryWalk(x,z)))
         end end
     end
-    local starterRescue=0
-    for x=-349.5,350,1 do for z=-149.5,124,1 do
-        if M.onLegacyStarter(x,z) or (M.RescueCells.starterDeck(x,z) and not M.onVista(x,z)) then starterRescue+=1 end
-    end end
+    -- Exact independently measured pre-retirement Outer geometry area.
     local added=area("outer",M.Zones.outer.bounds,1)
-    local ratio=(starterRescue+added)/(legacy+beforeOuter)
-    print("physical dry collectable sq studs before",legacy+beforeOuter,"new",starterRescue+added,"ratio",ratio)
-    assert(ratio>=8.5 and ratio<=9.5)
+    assert(added==879282,"Outer playable union changed")
     assert((M.Zones.outer.bounds.maxX-M.Zones.outer.bounds.minX)/514>=3)
-    print("starter rescue union",starterRescue,"outer rescue union",added)
-    -- The near playable field is genuinely present, not a scaled camera or
-    -- a distant map count. Closest new cell corner is within 66 studs.
-    local nearBefore,nearAfter=0,0
-    for x=-140,140,1 do for z=-244,-52,1 do
-        if x*x+(z+192)^2<=140^2 then
-            -- Original prior 8-cell locations for matched same-radius comparison.
-            for _,xx in ipairs({-300,-180,180,300}) do
-                for _,zz in ipairs({-58,58}) do
-                    if math.abs(x-xx)<=50 and math.abs(z-zz)<=50 then nearBefore+=1 end
-                end
-            end
-            if M.starterCell(x,z) and not M.onVista(x,z) then nearAfter+=1 end
-        end
-    end end
-    print("near-spawn new collectable district area within radius140 before",nearBefore,"after",nearAfter)
-    assert(nearBefore==0 and nearAfter>=9000)
-    for x=-250,250,.25 do for _,z in ipairs({-180,-164,-148}) do assert(M.onVista(x,z) and M.onStarter(x,z)) end end
+    for x=-150,150,.25 do for _,z in ipairs({-180,-164,-148}) do assert(M.onVista(x,z) and M.onStarter(x,z)) end end
+    assert(not M.onVista(-151,-164) and not M.onVista(151,-164))
     -- Original Poppy water gap remains water, not a paved-over hazard.
     for z=-138,-25,1 do
         assert(not M.onStarter(23,z) and not M.onStarter(29,z))

@@ -8,9 +8,8 @@ M.RescueCells=Cells
 M.Vista=Cells.Vista
 M.onVista=Cells.onVista
 function M.starterCell(x,z)
-    for _,p in ipairs(Cells.StarterCells) do
-        if math.abs(x-p.x)<=p.w/2 and math.abs(z-p.z)<=p.d/2 then return p end
-    end
+    -- Legacy cell catalog IDs survive, but none of the retired field regions
+    -- is an active support or bank. No false dry authority over water.
     return nil
 end
 function M.outerCell(x,z)

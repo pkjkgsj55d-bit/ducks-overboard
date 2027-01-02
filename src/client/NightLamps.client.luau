@@ -10,7 +10,7 @@ end
 local function isHead(p)
     return p:IsA("BasePart") and p.Material==Enum.Material.Neon and (
         p.Name:match("^GardenLight_%d+$") or p.Name:match("^WayfindingLamp_%d+$")
-        or p.Name:match("^RescueCell%d+Light_%d+$") or p.Name=="Watch light")
+        or p.Name=="Watch light")
 end
 local function foreignLight(head)
     for _,child in ipairs(head:GetChildren()) do
@@ -45,7 +45,6 @@ while not stopped do
         local harbor=workspace:FindFirstChild("Harbor")
         if harbor then
             consider(harbor:FindFirstChild("MainSpawnHub"),root.Position,picks)
-            consider(harbor:FindFirstChild("StarterRescueExpanse"),root.Position,picks)
         end
         -- Existing coral watch landmark in the outer area, not a new lamp ring.
         local expansion=workspace:FindFirstChild("MapExpansionPreview")

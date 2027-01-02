@@ -52,7 +52,10 @@ end
 for _,name in ipairs({"spawn","eggs","portals"}) do local a=M.Hub[name];move("starter",a.x,a.z,name) end
 move("starter",0,0,"rescue_bank")
 for i,d in ipairs({{0,-1},{1,0},{0,1},{-1,0}}) do move("starter",d[1]*94,d[2]*94,"beach_"..i) end
-for _,a in ipairs(M.RescueCells.StarterCells) do move("starter",a.x,a.z,a.id) end
+for _,a in ipairs(M.RescueCells.StarterCells) do
+    p:SetAttribute("MapZone","starter");r.CFrame=CFrame.new(a.x,9,a.z);advance(.7)
+    assert(not folder:FindFirstChild(a.id),"retired field shoreline art")
+end
 for _,a in ipairs(M.Zones.outer.islands) do move("outer",a.x,a.z,a.id) end
 move("outer",0,M.Link.plazaZ,"arrival_plaza")
 p:SetAttribute("LowFX",true);advance(.7);checkArt("arrival_plaza",true)
@@ -67,4 +70,4 @@ p:SetAttribute("MapZone","stormglass");advance(.7);assert(#folder:GetChildren()=
 p:SetAttribute("MapZone","starter");r.CFrame=CFrame.new(0,9,-192);advance(.7);assert(#folder:GetChildren()>0)
 local ref=folder:FindFirstChild("spawn");advance(2);assert(folder:FindFirstChild("spawn")==ref,"no steady rebuild")
 localArt.Destroying:Fire();advance(.7);assert(not workspace:FindFirstChild("SunnyToyShoreShells"))
-print("PASS actual all 30+ shore regions, coast shell budget Normal",peak,"LowFX",lowPeak,"rounded horizon",rounded,"stream/lifecycle/physical separation")
+print("PASS retained Starter and all Outer shore regions, coast shell budget Normal",peak,"LowFX",lowPeak,"rounded horizon",rounded,"stream/lifecycle/physical separation")

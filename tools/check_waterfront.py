@@ -67,20 +67,13 @@ def check_additive_support(world):
         assert board["$properties"]["Material"]=="WoodPlanks"
     assert sols_only(ferry,floors)
     coast=world["GrandRescueCoast"]
-    corners=named(coast,"CornerWalkable")
-    decks=named(coast,"CornerDeck")
-    bases=named(coast,"CornerFoundation")
-    assert len(corners)==len(decks)==len(bases)==2
-    for floor,deck,base,(x,w) in zip(corners,decks,bases,((41,18),(-46,8))):
-        exact_box(floor,(x,5.5,-139),(w,1,16),True,1)
-        exact_box(deck,(x,6.231,-139),(w,.07,16),False,0)
-        exact_box(base,(x,5.19,-139),(w,.60,16),False,0)
-        assert deck["$properties"]["Material"]=="WoodPlanks"
+    assert not named(coast,"CornerWalkable") and not named(coast,"CornerDeck") and not named(coast,"CornerFoundation")
+    assert "StarterRescueExpanse" not in world and "ExpanseShallows" not in world
     vista=named(coast,"VistaWalkable")
     assert len(vista)==1
-    exact_box(vista[0],(0,5.5,-164),(500,1,36),True,1)
-    assert len(solids(coast))==3 and sols_only(coast,vista+corners)
-    print("PASS exact six ferry and two dry corner supports; all added art cosmetic")
+    exact_box(vista[0],(0,5.5,-164),(300,1,36),True,1)
+    assert len(solids(coast))==1 and sols_only(coast,vista)
+    print("PASS exact six ferry supports and compact true promenade; no retired field supports")
 
 
 def sols_only(group, expected):
@@ -99,7 +92,7 @@ def main():
     old_geo={k:v for k,v in world.items() if k not in ADDITIVE_GROUPS}
     assert len(list(parts(old_geo)))==713   # old spawn moved, all rescue art retained
     assert len(solids(old_geo))==14
-    assert len(objs)<1450 and len(solids(world))==39+6+2
+    assert len(objs)<1100 and len(solids(world))==29
     check_additive_support(world)
     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
     for lane in LANES:

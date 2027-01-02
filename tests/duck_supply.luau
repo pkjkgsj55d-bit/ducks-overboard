@@ -27,7 +27,7 @@ for i,s in ipairs(C.Spots) do
     local lane,along,side=C.locate(s.x,s.z)
     assert(lane==s.lane and s.x*s.x+s.z*s.z>C.Bank*C.Bank)
     if i<=C.LegacySpotCount then assert(M.onWalkable("starter",s.x,s.z) and C.onPath(along,side))
-    else assert(L.starterDeck(s.x,s.z) and not L.starterBank(s.x,s.z)) end
+    else assert(not M.onStarter(s.x,s.z) and not L.starterBank(s.x,s.z),"retired site retains support") end
     if i>C.CoreSpotCount and i<=C.LegacySpotCount then
         -- New extras cannot be accidentally taken on an exact old first/full route.
         local old={ {x=0,z=0} }
@@ -57,9 +57,10 @@ for i,s in ipairs(O.Spots) do
         assert(along==130 or along==200)
     end
 end
--- Exact cells: all site footprints are supported and avoid bank/corridor
--- pickup circles. Spatial queries agree with independent brute force.
-for _,spec in ipairs({{C.Spots,L.StarterCells,47,L.starterDeck,L.starterBank},{O.Spots,L.OuterCells,31,L.outerDeck,L.outerBank}}) do
+-- Stable retired Starter IDs retain exact spacing/index data, but must have
+-- no active physical support. Outer sites still lie on genuine deck.
+-- Spatial queries agree with independent brute force.
+for _,spec in ipairs({{C.Spots,L.StarterCells,47,function(x,z) return not M.onStarter(x,z) end,L.starterBank},{O.Spots,L.OuterCells,31,L.outerDeck,L.outerBank}}) do
     local spots,cells,count,deck,bank=table.unpack(spec)
     for _,cell in ipairs(cells) do
         local n=0
@@ -107,4 +108,4 @@ a.refillSeconds=7 -- future departures cannot extend or shorten this deadline
 assert(not R.refresh(a,23.49) and R.refresh(a,23.5) and b.taken[25]==25)
 assert(R.capture(a,C,team,25) and R.release(a,C,24,false)==1 and a.taken[25]==nil)
 assert(a.total==1 and b.total==1)
-print("PASS starter423/outer279/storm9; nearest starter",nearest,"personal supply7/5/3.5/3; stable cooldowns/no replay")
+print("PASS retired starter423 IDs/outer279/storm9; nearest starter",nearest,"personal supply7/5/3.5/3; stable cooldowns/no replay")

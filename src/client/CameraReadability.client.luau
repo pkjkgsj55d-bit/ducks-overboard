@@ -11,7 +11,7 @@ local added,removing=nil,nil
 local dirty=true
 local lastScan=-math.huge
 local SCAN_INTERVAL=.25
--- Discover only exact authored frame/enamel and DROP OFF label pairs. The
+-- Discover only exact authored frame/enamel and HARBOR label pairs. The
 -- lighthouse may be absent or only partly replicated at any time.
 local function candidates(model)
     local found={}
@@ -22,7 +22,7 @@ local function candidates(model)
             local paint=enamel:FindFirstChild("Paint")
             local word=paint and paint:FindFirstChild("Word")
             if frame and frame:IsA("BasePart") and not frame.CanCollide
-                and word and word:IsA("TextLabel") and word.Text=="DROP OFF" then
+                and word and word:IsA("TextLabel") and word.Text=="HARBOR" then
                 found[enamel]={frame=frame,word=word,paint=paint}
             end
         end
@@ -79,7 +79,7 @@ end
 local function valid(p)
     return p.frame.Parent==tower and p.enamel.Parent==tower and p.paint.Parent==p.enamel
         and p.word.Parent==p.paint and not p.frame.CanCollide and not p.enamel.CanCollide
-        and p.word.Text=="DROP OFF"
+        and p.word.Text=="HARBOR"
 end
 local function reconcile()
     local found=candidates(tower)

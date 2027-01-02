@@ -104,7 +104,7 @@ oldPaint.Parent=plaques[1][2]; step(1/30); assertState(1); bound()
 local oldWord=plaques[1][3]
 oldWord.Parent=nil; step(1/30); assertState(nil); bound()
 local replacement=Instance.new("TextLabel")
-replacement.Name="Word"; replacement.Text="DROP OFF"; replacement.TextTransparency=.2
+replacement.Name="Word"; replacement.Text="HARBOR"; replacement.TextTransparency=.2
 replacement.Parent=oldPaint; step(1/30)
 check(replacement.TextTransparency==.8,"new label not dimmed")
 look(0,10,-9,0,9,0)
