@@ -507,7 +507,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
     p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=credit}
     p.motion={accepted=true,character=player.Character,zone=current,x=at.X,z=at.Z,feetY=feet,
         t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=y}
-    local valid,why,waveResult=Jump.step(player)
+    local valid,why,waveResult=Jump.step(player,frameDt)
     if not valid then
         remoteFail(player,p,root,human,t,current,nil,why=="AUTHORITY_NOT_READY" or why=="NOT_BOUND")
         return
@@ -975,7 +975,7 @@ local function update(player,p,t,frameDt)
         end
         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
-        local valid,why,out=Jump.step(player)
+        local valid,why,out=Jump.step(player,frameDt)
         if not valid then
             if (why=="AIRBORNE_RELAUNCH" or why=="FLIGHT_ENVELOPE") and out and out.dryTrace then
                 local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet)
