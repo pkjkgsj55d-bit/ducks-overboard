@@ -206,6 +206,7 @@ local function tellNews(player,p)
     sync(player,p)
 end
 local function dock(player,p,root,human,t)
+    p.spawnLanding=nil
     p.waveTraversals=nil
     p.edgeAwaitDeck,p.dryAwaitDeck,p.gapFlight=nil,nil,nil
     invalidateEvidence(player)
@@ -235,6 +236,7 @@ local function prepare(player,p,model)
         invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
+        p.spawnLanding=true
         p.lastEdgeCorrection,p.edgeAwaitDeck,p.dryAwaitDeck,p.lastDryCorrection,p.gapFlight=nil,nil,nil,nil,nil
         if p.onPart then p.onPart:Disconnect() end
         if p.evidenceDeath then p.evidenceDeath:Disconnect();p.evidenceDeath=nil end
@@ -1013,6 +1015,7 @@ local function update(player,p,t,frameDt)
         p.safeDeck=nil
         if hasMap and not p.wasObby then Jump.reset(player) end
         p.wasObby=true
+        p.spawnLanding=nil
         if not human.UseJumpPower then human.UseJumpPower=true end
         if human.JumpPower~=58 then human.JumpPower=58 end
         Pet.cancel(player)
@@ -1050,6 +1053,43 @@ local function update(player,p,t,frameDt)
             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
             if ok and seamCredit~=nil then credit=math.min(credit,seamCredit) end
         else
+            -- First native spawn may replicate above the invisible SpawnLocation.
+            -- This is a short, non-authoritative falling quarantine only for
+            -- the authored plaza, never a bank/respawn recovery or arbitrary pose.
+            local landing=p.spawnLanding
+            if landing and (landing~=true or not grounded) then
+                local offset=y-feet
+                local dx,dz=x-Map.Hub.spawn.x,z-Map.Hub.spawn.z
+                local valid=feet>=Map.Floor-.65 and feet<=40 and offset>=1 and offset<=8
+                    and dx*dx+dz*dz<=100 and Map.onWalkable("starter",x,z)
+                if valid then
+                    local floor=Map.Floor+.18
+                    local projected,projectKind=supportAt(Vector3.new(x,floor+offset,z),floor,"starter")
+                    valid=projected and projectKind=="deck"
+                end
+                if landing==true then
+                    valid=valid and math.abs(dx)<=7 and math.abs(dz)<=7
+                    if valid then
+                        landing={x=x,z=z,originX=x,originZ=z,feet=feet,minFeet=feet,time=t,start=t,path=0}
+                        p.spawnLanding=landing
+                    end
+                else
+                    local moved=math.sqrt((x-landing.x)^2+(z-landing.z)^2)
+                    valid=valid and t-landing.start<=1.5
+                        and moved<=S.WalkAllowance*(t-landing.time)+.75
+                        and landing.path+moved<=5
+                        and (x-landing.originX)^2+(z-landing.originZ)^2<=25
+                        and feet<=landing.minFeet+1
+                    if valid then
+                        landing.x,landing.z,landing.feet,landing.time=x,z,feet,t
+                        landing.minFeet=math.min(landing.minFeet,feet)
+                        landing.path+=moved
+                    end
+                end
+                if not valid or (grounded and kind~="deck") then starterFail(player,p,root,human,t);return end
+                if not grounded then invalidateEvidence(player);return end
+            end
+            p.spawnLanding=nil
             ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
             credit=11
         end
