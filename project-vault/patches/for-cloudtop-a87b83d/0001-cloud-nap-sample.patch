@@ -1,21 +1,21 @@
-From 2498403de61e70f861778d3e8bd29a8ac0170796 Mon Sep 17 00:00:00 2001
+From 8e7fb6e0d8f205dc57bad0715205d753710d8066 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 2 Jan 2027 05:40:56 +0000
 Subject: [PATCH] Sample: a giant duck asleep on a cloud behind Mangrove Reach
 
 ---
- src/client/CloudNap.client.luau | 110 ++++++++++++++++++++++++++++++++
+ src/client/CloudNap.client.luau | 111 ++++++++++++++++++++++++++++++++
  tools/sim/cloud_nap.luau        |  41 ++++++++++++
- 2 files changed, 151 insertions(+)
+ 2 files changed, 152 insertions(+)
  create mode 100644 src/client/CloudNap.client.luau
  create mode 100644 tools/sim/cloud_nap.luau
 
 diff --git a/src/client/CloudNap.client.luau b/src/client/CloudNap.client.luau
 new file mode 100644
-index 0000000..d238a45
+index 0000000..49308de
 --- /dev/null
 +++ b/src/client/CloudNap.client.luau
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,111 @@
 +-- A giant duck asleep on a cloud, far out at sea behind Mangrove Reach: the landmark you walk towards in Outer Harbor.
 +-- Local scenery only. Nothing collides, nothing can be earned, and no route, wave or deck reaches it.
 +local Players=game:GetService("Players")
@@ -114,7 +114,8 @@ index 0000000..d238a45
 +local beat=Run.Heartbeat:Connect(function()
 +    local t=workspace:GetServerTimeNow()
 +    if t<due and due-t<1 then return end
-+    due=t+1/20
++    local camera=workspace.CurrentCamera
++    due=t+(if camera and (camera.CFrame.Position-At).Magnitude>600 then 1/4 else 1/20) -- far away it is only a few pixels
 +    local shown=(player:GetAttribute("MapZone") or "starter")=="outer" and player:GetAttribute("SecretObbyActive")~=true
 +    local parent=if shown then workspace else nil
 +    if model.Parent~=parent then model.Parent=parent end
