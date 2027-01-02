@@ -33,7 +33,7 @@ local roster={}
 if hasObby then
     Obby.bindHarbor(function(player)
         local p=roster[player]
-        return p~=nil and p.ready==true and not p.edgeAwaitDeck and not p.gapFlight and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
+        return p~=nil and p.ready==true and (not hasMap or p.character==player.Character) and not p.spawnLanding and not p.edgeAwaitDeck and not p.gapFlight and #p.flock==0 and zone(player)=="starter" and (not hasMap or not Transit.isPending(player))
     end)
 end
 local Physics=game:GetService("PhysicsService")
@@ -48,7 +48,7 @@ if hasMap and hasEvidence then
     evidenceWriter=Evidence.bind(function(player)
         local p=roster[player]
         local char=player.Character
-        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.edgeAwaitDeck or p.gapFlight
+        if not player.Parent or not p or not p.ready or p.faultCharacter or not p.last or p.spawnLanding or p.edgeAwaitDeck or p.gapFlight
             or not char or p.character~=char or now()<p.waitUntil
             or (hasObby and Obby.shouldSuspendHarbor(player)) or Transit.isPending(player) then return nil end
         local hum=char:FindFirstChildOfClass("Humanoid")
@@ -236,7 +236,7 @@ local function prepare(player,p,model)
         invalidateEvidence(player)
         Pet.cancel(player)
         p.character=model
-        p.spawnLanding=true
+        p.spawnLanding=if hasMap then true else nil
         p.lastEdgeCorrection,p.edgeAwaitDeck,p.dryAwaitDeck,p.lastDryCorrection,p.gapFlight=nil,nil,nil,nil,nil
         if p.onPart then p.onPart:Disconnect() end
         if p.evidenceDeath then p.evidenceDeath:Disconnect();p.evidenceDeath=nil end
@@ -1374,13 +1374,13 @@ local function update(player,p,t,frameDt)
 end
 Net.Trim.OnServerEvent:Connect(function(player,index)
     local p=roster[player]
-    if not p or not p.ready or p.dryAwaitDeck or p.gapFlight or now()<p.nextTrim then return end
+    if not p or not p.ready or (hasMap and p.character~=player.Character) or p.spawnLanding or p.dryAwaitDeck or p.gapFlight or now()<p.nextTrim then return end
     p.nextTrim=now()+.4
     if typeof(index)=="number" and R.setTrim(p,index) then player:SetAttribute("Trim",p.trim) end
 end)
 Net.Swap.OnServerEvent:Connect(function(player)
     local p=roster[player]
-    if not p or not p.ready or p.dryAwaitDeck or p.gapFlight or now()<p.nextSwap then return end
+    if not p or not p.ready or (hasMap and p.character~=player.Character) or p.spawnLanding or p.dryAwaitDeck or p.gapFlight or now()<p.nextSwap then return end
     p.nextSwap=now()+.6
     R.skip(p)
     sync(player,p)
@@ -1399,6 +1399,7 @@ local function join(player)
     local p=R.new()
     if hasMap then p.starterRescueDisabled=#C.Spots end
     player:SetAttribute("FirstRescueZone",if hasMap then "outer" else "starter")
+    p.spawnLanding=if hasMap then true else nil
     if hasCarry then
         -- Capacity derives from validated private purchased carry level, never
         -- equipped pets, client attributes or previews.

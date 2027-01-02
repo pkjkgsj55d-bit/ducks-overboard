@@ -42,6 +42,7 @@ end
 local function noGrant(p)
     check(E.read(p)==nil,"pending spawn published evidence")
     check(not J.snapshot(p).flightActive,"pending spawn granted flight")
+    check(not server.cache.SecretObbySession.canEnter(p),"pending spawn granted obby entry")
     check((p:GetAttribute("Flock") or "")=="" and p:GetAttribute("Saved")==0 and petState[p.Name].tokens==40,"pending spawn gave rewards")
 end
 for _,height in ipairs({8,14,30}) do
@@ -104,6 +105,9 @@ end
 r=replaceBody(p);wait(.6)
 check(at(r,0,-192),"real new body did not receive bounded fall")
 noGrant(p)
+local order,trim=p:GetAttribute("Order"),p:GetAttribute("Trim")
+context={player=p};Rep.Dock.Swap:FireServer();Rep.Dock.Trim:FireServer(2);context=nil
+wait(.1);check(order==p:GetAttribute("Order") and trim==p:GetAttribute("Trim"),"pending spawn changed order/trim")
 r.CFrame=CFrame.new(0,9.189,-192);wait(.18)
 check(E.read(p) and E.read(p).supported,"new body landing did not independently revalidate")
 print("PASS recovery grace cannot restart; real respawn identity gets fresh landing")
