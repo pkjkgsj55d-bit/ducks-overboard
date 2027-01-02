@@ -1,15 +1,15 @@
 {
   "status": "active-testing-only",
   "source_branch": "active-testing",
-  "source_sha": "252242cef84a5dd5efa4a32a6f601abe1925ddf5",
-  "source_tree": "efc6b3140465dde1bf1ea59782dbff649d1f243c",
+  "source_sha": "d86d53fe166757e87efdd8c702755eeed85d8487",
+  "source_tree": "e4898cf86498f5e4f905a27e5a0f1cd96baf0162",
   "filename": "DucksOverboard-Active-Testing.rbxl",
-  "immutable_filename": "DucksOverboard-Active-252242c.rbxl",
-  "sha256": "C02505CEF99626DDA6351B31AA09E49EE2292DB0847B530772C76ECE9D01D11E",
-  "bytes": 3058466,
-  "checks": "Exact full checker, measured 1.55/1.96/4s frozen frame repro and correction, repeated long hitch sampled-age expiry, normal/scaled spawn/no pending evidence or grants, five actual neighbor cases PASS. Teammate reports matching SHA c02505ce, 3/3 fresh native Studio starts on plaza compass. Previous exact61348 passed 294/294 automated suite; not a full child run.",
-  "changes": "Only 6-line spawn landing sampled-age correction for server startup stalls, same 1.5 sampled-second guard and existing support/spatial/no-grant bounds. Independent extra fixture only. Prior gameplay and visuals unchanged.",
-  "known_issues": "Slower native loading and repeated dry-jump/gap replay still require native verification. Native FPS acceptance pending. Cloudtop separate owner visual approval; no production release or persistence changes.",
-  "previous_source": "61348a86666ee9e23007dbf02a76dc48dc71ed7a",
-  "date_utc": "2027-01-02T06:59:00Z"
-}
+  "immutable_filename": "DucksOverboard-Active-d86d53f.rbxl",
+  "sha256": "28ACBDFE41806C48B43B2BE639B8569E61D759DED0C9A0AB9F677BA6E7A03F33",
+  "bytes": 3062113,
+  "checks": "Exact full checker, expanded actual measured stationary hitch regression (.24969s frame/.26739s sample gap; .52916s follow-up), spawn_landing, wave_boundary, main_spawn_hub PASS. Earlier exact 5410622 checker + 11 scoped actual scenarios PASS; map/sky and UI bytes unchanged. Exact d86d53f native Roblox Studio two fresh ordinary F5 starts on compass and five visible stationary ordinary jump/landings PASS.",
+  "changes": "Owner-selected exact six-face sky, Bluebell/ferry material and sign edits, retained approved Claude B plaza, client-only loss notification readability and covered-menu lag fix, narrow protected stationary spawn hitch handling.",
+  "known_issues": "Native upgraded-power, moving and repeated route jumps beyond demonstrated five stationary compass jumps and actual live loss notification still need verification. Owner-selected material close-up/native FPS and major Cloudtop design acceptance pending. No live publication, persistence or monetization change.",
+  "previous_source": "252242cef84a5dd5efa4a32a6f601abe1925ddf5",
+  "date_utc": "2027-01-02T13:20:00Z"
+}\n
