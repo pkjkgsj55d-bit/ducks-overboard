@@ -1,8 +1,8 @@
 diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
-index 675f425..aa0a17a 100644
+index 675f425..9bea3e9 100644
 --- a/src/client/Lookout.client.luau
 +++ b/src/client/Lookout.client.luau
-@@ -498,6 +498,8 @@ end
+@@ -498,30 +498,33 @@ end
  -- Short messages take turns. A wave loss always cuts in, a pickup never hides something bigger.
  local expiry,shownAt,busy=0,0,false
  local waiting={}
@@ -11,7 +11,14 @@ index 675f425..aa0a17a 100644
  local function present(message,bg)
      notice.Text=message
      toastStripe.BackgroundColor3=bg
-@@ -511,17 +513,18 @@ local function present(message,bg)
+     notice.TextColor3=bg:Lerp(cream,.45)
+     toast.Visible=not book.Visible and player:GetAttribute("LocalPetPanelOpen")~=true
+     shownAt=now()
+-    expiry=shownAt+(if #waiting>0 then 1.2 else 1.65)
++    expiry=shownAt+(if unread then 4 elseif #waiting>0 then 1.2 else 1.65)
+     if not player:GetAttribute("LowFX") then
+         toast.Position=toastRest-UDim2.fromOffset(0,5)
+         animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
      end
  end
  local function pop(message,bg,priority)
@@ -23,7 +30,7 @@ index 675f425..aa0a17a 100644
          if priority~="quiet" and #waiting<4 then
              table.insert(waiting,{message,bg})
 -            expiry=math.min(expiry,shownAt+1.2)
-+            if not covered then expiry=math.min(expiry,shownAt+1.2) end
++            if not unread then expiry=math.min(expiry,shownAt+1.2) end
          end
          return
      end
@@ -49,12 +56,13 @@ index 675f425..aa0a17a 100644
          local item=table.remove(waiting,1)
          if item then
              busy=true
-@@ -881,6 +885,17 @@ local function render()
+@@ -881,6 +885,18 @@ local function render()
          top.Visible=showHud
          toast.Visible=false
      end
 +    if unread then
-+        if danger or otherModal or book.Visible or not gui.Enabled then
++        if danger or otherModal or book.Visible or not gui.Enabled or player:GetAttribute("LocalFastTravelOpen")==true
++            or gui.Parent:FindFirstChild("PortalTravel") then
 +            toast.Visible=false
 +            covered=true
 +            -- Six seconds later it is old news.
@@ -69,10 +77,10 @@ index 675f425..aa0a17a 100644
      local order=if danger and gui.Enabled and not gui.Parent:FindFirstChild("HatchCinema") then 5 else 3
 diff --git a/tools/sim/hud_loss_news.luau b/tools/sim/hud_loss_news.luau
 new file mode 100644
-index 0000000..076d475
+index 0000000..3f776a0
 --- /dev/null
 +++ b/tools/sim/hud_loss_news.luau
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,84 @@
 +-- News of a lost flock must reach the player, even when it arrives while a warning, a menu or a hatch covers the message box.
 +VERBOSE=false
 +runScript("Dock",{}) step(1/30)
@@ -113,25 +121,25 @@ index 0000000..076d475
 +walk(0,-34,6) walk(4,-36,6)
 +-- 1. A flock lost to the cold, and to a wave, while the water warning is up.
 +for _,event in ipairs({"Splash","Wave"}) do
-+    calm(9) dive()
++    calm(10) dive()
 +    fb.OnClientEvent:Fire(event,3) put(12,-36,1.6) put(12,-36,1.6)
 +    assert(seen("Get out of the water!") and not seen(Lost),"the message covers the water warning")
 +    climb() assert(seen(Lost),event..": the lost flock is never mentioned")
 +    stay(.7) assert(seen(Lost),event..": gone before it can be read")
-+    stay(2) assert(not seen(Lost),event..": the message never leaves")
++    stay(4.4) assert(not seen(Lost),event..": the message never leaves")
 +end
 +-- 2. A quiet pickup does not replace it, and bigger news waits its turn.
-+calm(9) dive()
++calm(10) dive()
 +fb.OnClientEvent:Fire("Splash",3) put(12,-36,1.6)
 +fb.OnClientEvent:Fire("Found",1) fb.OnClientEvent:Fire("Found",2,1) fb.OnClientEvent:Fire("Soak",60)
 +climb() assert(seen(Lost) and not seen("is with you!"),"a pickup replaced the lost flock")
-+stay(1.3) assert(seen("Golden ") and not seen(Lost),"waiting news never came")
-+stay(2) assert(not seen("health left") and not seen("is with you!"),"stale news came up on dry deck")
++stay(4.4) assert(seen("Golden ") and not seen(Lost),"waiting news never came")
++stay(4.4) assert(not seen("health left") and not seen("is with you!"),"stale news came up on dry deck")
 +-- 3. The newest of several urgent messages is the one you read.
-+calm(9) dive()
++calm(10) dive()
 +fb.OnClientEvent:Fire("Splash",3) put(12,-36,1.6) fb.OnClientEvent:Fire("Splash",0) put(12,-36,1.6)
 +climb() assert(seen(Dry) and not seen(Lost),"an older message came back")
-+stay(2) assert(not seen(Dry) and not seen(Lost),"the message never leaves")
++stay(4.4) assert(not seen(Dry) and not seen(Lost),"the message never leaves")
 +-- 4. Old news is dropped.
 +calm(13) dive()
 +fb.OnClientEvent:Fire("Splash",3) for _=1,7*30 do put(12,-36,1.6) end
@@ -140,11 +148,20 @@ index 0000000..076d475
 +for _,cover in ipairs({
 +    {"pet menu",function(on) p:SetAttribute("LocalPetPanelOpen",on) end},
 +    {"upgrades",function(on) p:SetAttribute("LocalUpgradeOpen",on) end},
++    {"fast travel",function(on) p:SetAttribute("LocalFastTravelOpen",on) end},
++    {"portal trip",function(on) if on then local g=Instance.new("ScreenGui") g.Name="PortalTravel" g.Parent=gui.Parent else gui.Parent:FindFirstChild("PortalTravel"):Destroy() end end},
 +    {"hatch",function(on) gui.Enabled=not on end}}) do
-+    stay(2) calm(8)
++    stay(4.4) calm(8)
 +    cover[2](true) stay(.2)
 +    fb.OnClientEvent:Fire("Wave",3) stay(.5) assert(not seen(Lost),cover[1].." is covered")
 +    cover[2](false) stay(.2) assert(seen(Lost),cover[1]..": the lost flock is never mentioned")
-+    stay(2) assert(not seen(Lost),cover[1]..": the message never leaves")
++    stay(4.4) assert(not seen(Lost),cover[1]..": the message never leaves")
 +end
++-- 6. Half read when something covers it: it comes back whole, and a small note still waits behind it.
++stay(4.4) calm(12)
++fb.OnClientEvent:Fire("Wave",3) stay(1) assert(seen(Lost),"no message on deck")
++fb.OnClientEvent:Fire("Found",2,1) p:SetAttribute("LocalFastTravelOpen",true) stay(2) assert(not seen(Lost),"half read: not covered")
++fb.OnClientEvent:Fire("Soak",80) p:SetAttribute("LocalFastTravelOpen",false) stay(3) assert(seen(Lost),"half read: cut short")
++stay(1.4) assert(seen("Golden ") and not seen(Lost) and not seen("health left"),"the small note was lost")
++stay(4.4)
 +print("PASS lost flock news survives water warning, menus and hatch; quiet, queued, repeated and old news")
