@@ -1,0 +1,172 @@
+diff --git a/src/client/CameraFloor.client.luau b/src/client/CameraFloor.client.luau
+index 3900840..1968167 100644
+--- a/src/client/CameraFloor.client.luau
++++ b/src/client/CameraFloor.client.luau
+@@ -24,8 +24,8 @@ Run:BindToRenderStep("DucksCameraFloor",Enum.RenderPriority.Camera.Value+1,funct
+     camera.CFrame+=to-at
+ end)
+ -- After a reset you look the way your character faces, toward the harbor, and not at the back of a sign.
+-local born=player.CharacterAdded:Connect(function(character)
+-    local root=character:WaitForChild("HumanoidRootPart",5)
++local function follow(character)
++    local root=character and character:WaitForChild("HumanoidRootPart",5)
+     task.wait(.2)
+     local camera=workspace.CurrentCamera
+     if not root or player.Character~=character or not camera or camera.CameraType~=Enum.CameraType.Custom then return end
+@@ -37,5 +37,8 @@ local born=player.CharacterAdded:Connect(function(character)
+     local at=root.Position
+     flat=flat.Unit
+     camera.CFrame=CFrame.lookAt(at-flat*12+Vector3.new(0,6,0),at+flat*6+Vector3.new(0,1.5,0))
+-end)
+-script.Destroying:Connect(function() born:Disconnect() Run:UnbindFromRenderStep("DucksCameraFloor") end)
++end
++local born=player.CharacterAdded:Connect(follow)
++-- The same after a trip to another world or place, so its sights are the first thing you see.
++local arrived=player:GetAttributeChangedSignal("FaceAhead"):Connect(function() follow(player.Character) end)
++script.Destroying:Connect(function() born:Disconnect() arrived:Disconnect() Run:UnbindFromRenderStep("DucksCameraFloor") end)
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 51c06ab..f3b237f 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -424,6 +424,12 @@ local function hitchHazardFree(current,previous,safe,gap,limit)
+     end
+     return true
+ end
++-- Someone put back keeps the way they faced, instead of snapping round to the north.
++local function upright(root,at)
++    local look=root.CFrame.LookVector
++    local flat=Vector3.new(look.X,0,look.Z)
++    return if flat.Magnitude>.1 then CFrame.lookAt(at,at+flat) else CFrame.new(at)
++end
+ local function recoverHitch(player,p,root,human,t,current,frameDt)
+     local previous,safe,motion=p.last,p.safeDeck,p.motion
+     if type(frameDt)~="number" or frameDt<=.25 or frameDt>.65 or not previous or not safe or not motion
+@@ -457,7 +463,7 @@ local function recoverHitch(player,p,root,human,t,current,frameDt)
+     invalidateEvidence(player)
+     root.AssemblyLinearVelocity=Vector3.zero
+     root.AssemblyAngularVelocity=Vector3.zero
+-    root.CFrame=CFrame.new(target)
++    root.CFrame=upright(root,target)
+     p.last={x=safe.x,y=target.Y,z=safe.z,time=t,credit=math.min(previous.credit,credit)}
+     p.motion={accepted=true,character=player.Character,zone=current,x=safe.x,z=safe.z,feetY=restoreFeet,
+         t=workspace:GetServerTimeNow(),supported=true,supportKind="deck",supportY=y}
+@@ -476,7 +482,8 @@ local function seedRemote(player,p,root,human,t,current)
+     if not (offset==offset and offset>=1 and offset<=8) then return false end
+     root.AssemblyLinearVelocity=Vector3.zero
+     root.AssemblyAngularVelocity=Vector3.zero
+-    root.CFrame=CFrame.new(arrival.x,Map.Floor+offset+.18,arrival.z)
++    local spot=Vector3.new(arrival.x,Map.Floor+offset+.18,arrival.z)
++    root.CFrame=CFrame.lookAt(spot,spot+Vector3.new(0,0,arrival.ahead or -1))
+     human.UseJumpPower=true
+     human.JumpPower=58
+     p.last={x=arrival.x,y=root.Position.Y,z=arrival.z,time=t,credit=3}
+@@ -539,7 +546,7 @@ local function settle(player,p,root,human,t,current,since,how)
+     Pet.cancel(player)
+     root.AssemblyLinearVelocity=Vector3.zero
+     root.AssemblyAngularVelocity=Vector3.zero
+-    root.CFrame=CFrame.new(target)
++    root.CFrame=upright(root,target)
+     human.UseJumpPower=true
+     human.JumpPower=58
+     -- The wait lets the correction reach the player. Whatever they do meanwhile is still measured from the safe spot.
+@@ -867,7 +874,7 @@ local function linkedCross(player,p,root,human,t,current)
+         invalidateEvidence(player)
+         root.AssemblyLinearVelocity=Vector3.zero
+         root.AssemblyAngularVelocity=Vector3.zero
+-        root.CFrame=CFrame.new(target)
++        root.CFrame=upright(root,target)
+         p.last={x=target.X,y=target.Y,z=target.Z,time=t,credit=credit}
+         p.motion={accepted=true,character=player.Character,zone=current,x=target.X,z=target.Z,feetY=targetFeet,
+             t=workspace:GetServerTimeNow(),supported=true,supportKind="deck",supportY=sourceY}
+@@ -1178,6 +1185,7 @@ hopEvent.OnServerEvent:Connect(function(player,id)
+     root.AssemblyAngularVelocity=Vector3.zero
+     local y=Map.Floor+offset+.18
+     root.CFrame=CFrame.lookAt(Vector3.new(x,y,z),Vector3.new(place.tx,y,place.tz))
++    player:SetAttribute("FaceAhead",(player:GetAttribute("FaceAhead") or 0)+1)
+     p.last={x=x,y=y,z=z,time=t+.35,credit=3}
+     p.motion,p.safeDeck,p.challengeContact=nil,nil,nil
+     p.inAirSince,p.ground=nil,nil
+diff --git a/src/server/FastTravelServer.server.luau b/src/server/FastTravelServer.server.luau
+index 360213d..36baa61 100644
+--- a/src/server/FastTravelServer.server.luau
++++ b/src/server/FastTravelServer.server.luau
+@@ -61,7 +61,9 @@ local function movement(pl,zone)
+         if not (offset==offset and offset>=1 and offset<=8) then return false end
+         root.AssemblyLinearVelocity=Vector3.zero
+         root.AssemblyAngularVelocity=Vector3.zero
+-        root.CFrame=CFrame.new(arrival.x,M.Floor+offset+.18,arrival.z)
++        local at=Vector3.new(arrival.x,M.Floor+offset+.18,arrival.z)
++        root.CFrame=CFrame.lookAt(at,at+Vector3.new(0,0,arrival.ahead or -1))
++        pl:SetAttribute("FaceAhead",(pl:GetAttribute("FaceAhead") or 0)+1)
+         return true
+     end
+     return {x=p.X,z=p.Z,feetY=feet,grounded=true},mover
+diff --git a/src/server/MapTransit.server.luau b/src/server/MapTransit.server.luau
+index 039121d..68062b1 100644
+--- a/src/server/MapTransit.server.luau
++++ b/src/server/MapTransit.server.luau
+@@ -40,7 +40,10 @@ local function mover(pl,expectedCharacter)
+         if not (offset==offset and offset>=1 and offset<=8) then return false end
+         r.AssemblyLinearVelocity=Vector3.zero
+         r.AssemblyAngularVelocity=Vector3.zero
+-        r.CFrame=CFrame.new(arrival.x,M.Floor+offset+.18,arrival.z)
++        -- Face the new world, not its way back: south in the Outer Harbor, north everywhere else.
++        local at=Vector3.new(arrival.x,M.Floor+offset+.18,arrival.z)
++        r.CFrame=CFrame.lookAt(at,at+Vector3.new(0,0,arrival.ahead or -1))
++        pl:SetAttribute("FaceAhead",(pl:GetAttribute("FaceAhead") or 0)+1)
+         return true
+     end
+ end
+diff --git a/src/shared/MapExpansionPolicy.luau b/src/shared/MapExpansionPolicy.luau
+index 533fbe1..f2530b6 100644
+--- a/src/shared/MapExpansionPolicy.luau
++++ b/src/shared/MapExpansionPolicy.luau
+@@ -122,7 +122,7 @@ local outer={
+     id="outer",title="Outer Harbor",x=0,z=420,
+     sea={minX=-810,maxX=810,minZ=120,maxZ=1710},
+     bounds={minX=-775,maxX=775,minZ=M.Link.seamZ,maxZ=1675},
+-    spawn={x=0,z=420},islands={},bridges={},routes={},
++    spawn={x=0,z=420,ahead=1},islands={},bridges={},routes={},
+ }
+ table.insert(outer.islands,island("outer_hub","Harbor Exchange",outer.x,outer.z,52,"harbor",0))
+ local names={"Coral Watch","Sunken Market","Mangrove Reach","Moon Bay"}
+diff --git a/tools/sim/camera_floor.luau b/tools/sim/camera_floor.luau
+index e608d64..5e1d957 100644
+--- a/tools/sim/camera_floor.luau
++++ b/tools/sim/camera_floor.luau
+@@ -27,6 +27,11 @@ end end end
+ look(3,.5,12) raw[hum].p.FloorMaterial=Enum.Material.Air local _,hop=look(5.6,1.2,12) assert(hop.Position.Y<4,"a hop in the water lifts the camera") raw[hum].p.FloorMaterial=Enum.Material.Wood local _,up=look(6,1.2,12) assert(up.Position.Y>=6.69,"no deck floor after landing")
+ r.CFrame=CFrame.lookAt(Vector3.new(0,9,-192),Vector3.new(0,9,0)) cam.CFrame=CFrame.lookAt(Vector3.new(0,12,-180),Vector3.new(30,9,-170)) p.CharacterAdded:Fire(p.Character) for _=1,15 do step(1/30) end
+ local face,view=r.CFrame.LookVector,cam.CFrame.LookVector assert(face.X*view.X+face.Z*view.Z>.9,"after a reset you look another way than your character")
++-- A trip turns the view the way you were set down, and leaves a cutscene alone.
++r.CFrame=CFrame.lookAt(Vector3.new(0,9,-192),Vector3.new(0,9,-300)) cam.CFrame=CFrame.lookAt(Vector3.new(0,12,-200),Vector3.new(0,9,-100)) p:SetAttribute("FaceAhead",1) for _=1,15 do step(1/30) end
++assert(cam.CFrame.LookVector.Z<-.8,"after a trip you look back the way you came")
++cam.CameraType=Enum.CameraType.Scriptable cam.CFrame=CFrame.lookAt(Vector3.new(0,12,-200),Vector3.new(0,9,-100)) p:SetAttribute("FaceAhead",2) for _=1,15 do step(1/30) end
++assert(cam.CFrame.LookVector.Z>.8,"a trip turned a cutscene") cam.CameraType=Enum.CameraType.Custom
+ cam.CameraType=Enum.CameraType.Scriptable local a,b=look(6,1,20) assert((a.Position-b.Position).Magnitude<1e-4,"a cutscene was touched") cam.CameraType=Enum.CameraType.Custom
+ local way=Vector3.new(.6,.4,-.69).Unit methods.GetMoonDirection=function() return way end
+ runScript("MoonPath",{player=p}) local function wait(s) for _=1,s*30 do step(1/30) end end
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index f9247a6..03ce176 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -174,8 +174,9 @@ local function swim(zone,x,z,out,dx,speed)
+  for _=1,300 do if quiet(zone,x,z) then break end step(1/30) end
+  local st=dockRoster[p] if zone=="outer" then st.flock,st.taken[7]={7},math.huge end
+  local px=x for i=1,14 do px+=dx*speed/30 r.CFrame=CFrame.new(px,9-math.min(4.2,i*.5),z+(out-z)*i/14) step(1/30) end
+- for _=1,10*30 do local was=px px+=dx*speed/30 r.CFrame=CFrame.new(px,4.8,out) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,0) step(1/30) if r.Position.Y>8 then break end end
++ for _=1,10*30 do local was=px px+=dx*speed/30 r.CFrame=CFrame.lookAt(Vector3.new(px,4.8,out),Vector3.new(px+dx,4.8,out)) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,0) step(1/30) if r.Position.Y>8 then break end end
+  expect(r.Position.Y>8 and near(x,z,14),"swimming "..math.floor(math.abs(px-x)).." studs from "..x..","..z.." in "..zone.." put the player at "..at())
++ expect(r.CFrame.LookVector.X*dx>.9,"being helped out turned the player round")
+  if zone=="outer" then local w=st.taken[7] expect(#st.flock==0 and w~=nil and w<math.huge,"a duck lost in the water can rejoin at once: "..tostring(w)) end
+ end
+ -- Hopping with the toes on an edge: the remembered spot must be one a body can stand on. With its middle past the
+@@ -186,7 +187,7 @@ for _,q in ipairs({{33,edge+.8,33,edge-.2},{33,-edge-.8,33,-edge+.2}}) do
+ swim("starter",M.Hub.spawn.x-40,-170,-184,-1,16)
+ bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starter edges" or nil
+ -- Over by the real ferry, then the same again.
+-place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry) wait(.6) if p:GetAttribute("MapZone")~="outer" then expect(false,"the ferry did not leave: "..tostring(p:GetAttribute("MapTransitMessage"))) else
++place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry) wait(.6) if p:GetAttribute("MapZone")~="outer" then expect(false,"the ferry did not leave: "..tostring(p:GetAttribute("MapTransitMessage"))) else expect(r.CFrame.LookVector.Z>.9 and p:GetAttribute("FaceAhead")==1,"the ferry set you down facing the way back: "..r.CFrame.LookVector.Z.." "..tostring(p:GetAttribute("FaceAhead")))
+ for _,v in ipairs({6,16,24}) do swim("outer",-330,409,400.5,-1,v) swim("outer",-260,431,440,-1,v) end
+ bad[#bad+1]=sweep("outer",edges("outer",-600,600,142,1100,26))>0 and "outer edges" or nil end
+ fresh(0,9,0) wait(.8) expect(p:GetAttribute("MapZone")=="starter" and near(0,0),"not back in the starter harbor") end
