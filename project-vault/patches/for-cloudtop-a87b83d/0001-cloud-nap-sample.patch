@@ -1,0 +1,179 @@
+From 8e7fb6e0d8f205dc57bad0715205d753710d8066 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 05:40:56 +0000
+Subject: [PATCH] Sample: a giant duck asleep on a cloud behind Mangrove Reach
+
+---
+ src/client/CloudNap.client.luau | 111 ++++++++++++++++++++++++++++++++
+ tools/sim/cloud_nap.luau        |  41 ++++++++++++
+ 2 files changed, 152 insertions(+)
+ create mode 100644 src/client/CloudNap.client.luau
+ create mode 100644 tools/sim/cloud_nap.luau
+
+diff --git a/src/client/CloudNap.client.luau b/src/client/CloudNap.client.luau
+new file mode 100644
+index 0000000..49308de
+--- /dev/null
++++ b/src/client/CloudNap.client.luau
+@@ -0,0 +1,111 @@
++-- A giant duck asleep on a cloud, far out at sea behind Mangrove Reach: the landmark you walk towards in Outer Harbor.
++-- Local scenery only. Nothing collides, nothing can be earned, and no route, wave or deck reaches it.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local At=V(0,0,775) -- the duck looks north, at the arrival island
++local model=Instance.new("Model")
++model.Name="CloudNap"
++local function make(name,color,size,cf,rod)
++    local p=Instance.new("Part")
++    p.Name,p.Color,p.Size,p.CFrame=name,hex(color),size,cf
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Material=Enum.Material.SmoothPlastic
++    if rod then p.Shape=Enum.PartType.Cylinder
++    else
++        local mesh=Instance.new("SpecialMesh")
++        mesh.MeshType=Enum.MeshType.Sphere
++        mesh.Parent=p
++    end
++    p.Parent=model
++    return p
++end
++local base=C(At)*A(0,pi,0) -- from here on, +Z is towards the players
++-- The cloud: one wide heart and a ring of puffs, whiter on top and peach where it meets the sea.
++make("Cloud","FFF1E0",V(132,26,92),base*C(0,7,0))
++for i=0,11 do
++    local a=i*2*pi/12
++    local size=27+(i*7%4)*4
++    make("Puff",if i%3==0 then "FFE3D0" elseif i%3==1 then "FFFFFF" else "F3ECFF",V(size*1.35,size,size*1.15),
++        base*C(cos(a)*60,9+(i*5%3)*2,sin(a)*40))
++end
++local body=make("Body","FFD34F",V(74,50,82),base*C(0,36,-3))
++local wings={}
++for _,s in ipairs({-1,1}) do
++    table.insert(wings,make("Wing","F6BC3A",V(15,30,48),base*C(s*35,37,-8)*A(.25,0,s*.22)))
++end
++make("Tail","F6BC3A",V(24,20,26),base*C(0,52,-42)*A(.6,0,0))
++-- Everything on the head moves with it.
++local head={}
++local function onHead(name,color,size,offset,rod)
++    local p=make(name,color,size,base*C(0,62,26)*offset,rod)
++    table.insert(head,{part=p,offset=offset})
++    return p
++end
++onHead("Head","FFD95F",V(50,46,46),C())
++onHead("Tuft","F6BC3A",V(7,15,7),C(-2,25,0)*A(.3,0,.35))
++onHead("Tuft","FFD95F",V(6,12,6),C(3,24.5,0)*A(.2,0,-.4))
++onHead("Beak","FF9440",V(23,7,16),C(0,-4,24))
++onHead("Beak","F57C2E",V(19,5,12),C(0,-7.5,23))
++local function onFace(x,y) return V(x,y,23*math.sqrt(1-(x/25)^2-(y/23)^2)+.1) end
++local lids,eye={},nil
++for _,s in ipairs({-1,1}) do
++    onHead("Cheek","FFA98F",V(10,7,4),C(s*15,-5,17.5)*A(0,s*.62,0))
++    for k=-2,1 do -- a closed, smiling eye, drawn along the curve of the head
++        local from,to=onFace(s*11+k*2.3,3.2+k*k*.75),onFace(s*11+(k+1)*2.3,3.2+(k+1)^2*.75)
++        local lid=onHead("Lid","4A3326",V((to-from).Magnitude+.7,1.5,1.5),CFrame.lookAt((from+to)/2,to)*A(0,pi/2,0),true)
++        if s==1 then table.insert(lids,lid) end
++    end
++    if s==1 then
++        eye={onHead("Eye","33241C",V(7,9,4),C(onFace(11,4.5))*A(0,.5,0)),onHead("Glint","FFFFFF",V(2.4,2.8,1.4),C(onFace(11.4,6.6)+V(.8,0,1.6)))}
++    end
++end
++-- Sleepy bubbles drift up from the beak.
++local dreams={}
++for i=1,3 do
++    dreams[i]=make("Dream","FFFFFF",V(1,1,1),base)
++    dreams[i].Transparency=.35
++end
++local peeking=nil
++local function peek(open)
++    if peeking==open then return end
++    peeking=open
++    for _,p in ipairs(eye) do p.Transparency=if open then 0 else 1 end
++    for _,p in ipairs(lids) do p.Transparency=if open then 1 else 0 end
++end
++local function pose(t,still)
++    local breath=if still then 0 else sin(t*pi/3) -- six seconds in and out
++    body.Size=V(74+breath*.7,50+breath*1.6,82)
++    local at=base*C(0,62+breath*1.1,26)*A(.1+breath*.012,0,.05)
++    for _,h in ipairs(head) do h.part.CFrame=at*h.offset end
++    for i,s in ipairs({-1,1}) do wings[i].CFrame=base*C(s*35,37+breath*.5,-8)*A(.25,0,s*(.22+breath*.02)) end
++    peek(not still and t%21<1.6) -- one eye opens for a moment, then back to sleep
++    for i,d in ipairs(dreams) do
++        local k=if still then i*.28 else (t/9+i/3)%1
++        local size=3+k*6
++        d.Size=V(size,size,size)
++        d.CFrame=base*C(17+k*13+sin(k*9)*2,60+k*34,46-k*8)
++        d.Transparency=.35+.65*math.max(0,(k-.7)/.3)
++    end
++end
++local stopped=false
++local due,stillDone=0,false
++local beat=Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t<due and due-t<1 then return end
++    local camera=workspace.CurrentCamera
++    due=t+(if camera and (camera.CFrame.Position-At).Magnitude>600 then 1/4 else 1/20) -- far away it is only a few pixels
++    local shown=(player:GetAttribute("MapZone") or "starter")=="outer" and player:GetAttribute("SecretObbyActive")~=true
++    local parent=if shown then workspace else nil
++    if model.Parent~=parent then model.Parent=parent end
++    if not shown then return end
++    local still=player:GetAttribute("LowFX")==true
++    if still and stillDone then return end
++    stillDone=still
++    pose(t,still)
++end)
++pose(0,true)
++script.Destroying:Connect(function() if stopped then return end stopped=true beat:Disconnect() model:Destroy() end)
+diff --git a/tools/sim/cloud_nap.luau b/tools/sim/cloud_nap.luau
+new file mode 100644
+index 0000000..d380935
+--- /dev/null
++++ b/tools/sim/cloud_nap.luau
+@@ -0,0 +1,41 @@
++-- The sleeping duck out at sea: shown only in Outer Harbor, never solid, still with Light effects, and gone with its script.
++VERBOSE=false
++local p=addPlayer("Nap",1100,620,2)
++p:SetAttribute("MapZone","starter")
++local gone=signal()
++local f=assert(loadstring(SRC.CloudNap)) setfenv(f,envFor({player=p},"CloudNap",{Parent=make("Folder"),Destroying=gone}))
++context={player=p} f() context=nil
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(.5)
++assert(not workspace:FindFirstChild("CloudNap"),"shown in the starter harbor")
++p:SetAttribute("MapZone","outer") wait(.5)
++local nap=assert(workspace:FindFirstChild("CloudNap"),"missing in Outer Harbor")
++local eye,body,n=nil,nil,0
++for _,d in ipairs(nap:GetDescendants()) do
++    if d:IsA("BasePart") then
++        n+=1
++        assert(not d.CanCollide and not d.CanQuery and not d.CanTouch,d.Name.." can be touched")
++        if d.Name=="Eye" then eye=d elseif d.Name=="Body" then body=d end
++    end
++end
++assert(n<=40,"too many parts: "..n)
++local looks,low,high=0,1e9,-1e9
++local open=false
++for _=1,22*30 do
++    step(1/30)
++    local now=eye.Transparency<1
++    if now and not open then looks+=1 end
++    open=now
++    low,high=math.min(low,body.Size.Y),math.max(high,body.Size.Y)
++end
++assert(looks>=1 and looks<=2,"peeked "..looks.." times in 22 seconds")
++assert(high-low>2,"no breathing")
++p:SetAttribute("LowFX",true) wait(.5)
++local y=body.Size.Y wait(3)
++assert(body.Size.Y==y and eye.Transparency==1,"moves with Light effects on")
++p:SetAttribute("LowFX",false) p:SetAttribute("SecretObbyActive",true) wait(.5)
++assert(not workspace:FindFirstChild("CloudNap"),"shown during the secret course")
++p:SetAttribute("SecretObbyActive",false) wait(.5)
++gone:Fire() wait(.5)
++assert(not workspace:FindFirstChild("CloudNap"),"left behind")
++print("PASS cloud nap: "..n.." parts, breathes, peeks "..looks.." time(s), still with Light effects, cleans up")
+-- 
+2.43.0
+

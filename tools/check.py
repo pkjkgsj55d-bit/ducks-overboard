@@ -10,12 +10,17 @@ def check(*cmd):
     run(list(map(str,cmd)),check=True)
 
 check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau')
+check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/first_trail.luau','tests/sky_lanterns.luau')
 check('luau','tests/run.luau')
 check('luau','tests/pets.luau')
 check('luau','tests/landscape.luau')
 check('luau','tests/stamina.luau')
 check('luau','tests/mission.luau')
+check('luau','tests/lantern_echo.luau')
+check('luau','tests/pier_dash.luau')
+check('luau','tests/firefly_glade.luau')
+check('luau','tests/sky_lanterns.luau')
+check('luau','tests/first_trail.luau')
 check(sys.executable,'tools/check_client_api.py')
 check(sys.executable,'tools/build.py')
 with open('build/DucksOverboard.rbxl','rb') as f:

@@ -1,0 +1,79 @@
+diff --git a/src/client/AreaTitles.client.luau b/src/client/AreaTitles.client.luau
+index a60a8f8..add1f21 100644
+--- a/src/client/AreaTitles.client.luau
++++ b/src/client/AreaTitles.client.luau
+@@ -34,23 +34,30 @@ more.TextColor3=hex("FFFDF1")
+ local found,total={},{} -- by place and by world, for this visit only
+ local last={} -- when each name last showed
+ local here,since,began=nil,0,-99
++local pings={}
++local function hush()
++    for _,s in ipairs(pings) do s:Destroy() end
++    table.clear(pings)
++end
+ local function hide()
+     began=-99
++    hush()
+     if gui.Enabled then gui.Enabled=false end
+ end
++local function busy()
++    return Rail.blocked(player,pg) or (player:GetAttribute("DashLeg") or 0)>0 or player:GetAttribute("Storage")=="Loading"
++end
+ local function chime()
++    hush()
+     if player:GetAttribute("SoundOff")==true then return end
+     for i,pitch in ipairs({1,1.5}) do
+         local s=Instance.new("Sound")
+         s.SoundId,s.Volume,s.PlaybackSpeed="rbxasset://sounds/electronicpingshort.wav",.14,pitch*.75
+         s.Parent=gui
+-        task.delay((i-1)*.12,function() if s.Parent then s:Play() end end)
+-        task.delay(2,function() s:Destroy() end)
++        table.insert(pings,s)
++        task.delay((i-1)*.12,function() if s.Parent and gui.Enabled and not busy() and player:GetAttribute("SoundOff")~=true then s:Play() end end)
+     end
+ end
+-local function busy()
+-    return Rail.blocked(player,pg) or (player:GetAttribute("DashLeg") or 0)>0 or player:GetAttribute("Storage")=="Loading"
+-end
+ local due=0
+ local beat=Run.Heartbeat:Connect(function()
+     local t=workspace:GetServerTimeNow()
+@@ -79,10 +86,10 @@ local beat=Run.Heartbeat:Connect(function()
+     local new=not found[at.id]
+     if not new and t-(last[at.id] or -999)<Again then last[at.id]=t return end
+     if gui.Enabled and not new then return end
++    local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
++    if w<100 or h<100 then return end -- nothing counts as shown until it can be seen
+     last[at.id]=t
+     if new then found[at.id]=true total[zone]=(total[zone] or 0)+1 end
+-    local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+-    if w<100 or h<100 then return end
+     local spot=Places.layout(w,h)
+     box.Position,box.Size=UDim2.fromOffset(spot.x,spot.y),UDim2.fromOffset(spot.width,spot.height)
+     name.Text,name.TextColor3=at.name,hex(at.tint)
+@@ -95,4 +102,5 @@ local beat=Run.Heartbeat:Connect(function()
+     gui.Enabled=true
+     if new then chime() end
+ end)
+-script.Destroying:Connect(function() beat:Disconnect() gui:Destroy() end)
++local mute=player:GetAttributeChangedSignal("SoundOff"):Connect(function() if player:GetAttribute("SoundOff")==true then hush() end end)
++script.Destroying:Connect(function() beat:Disconnect() mute:Disconnect() hush() gui:Destroy() end)
+diff --git a/tools/sim/area_titles.luau b/tools/sim/area_titles.luau
+index d103f6e..b6bfb67 100644
+--- a/tools/sim/area_titles.luau
++++ b/tools/sim/area_titles.luau
+@@ -27,5 +27,14 @@ local seen={} for x=-340,340,10 do for z=-240,110,10 do local w=P.at(C,M,"starte
+ at(0,-192,.1) check(more.Text=="You found every place in Duck Harbor!","the last place: "..more.Text)
+ p:SetAttribute("MapZone","outer") at(0,420,.9) check(gui.Enabled and name.Text=="Harbor Exchange" and more.Text:find("1 of 13 in Outer Harbor",1,true),"other world: "..more.Text)
+ at(0,420,4) p:SetAttribute("SoundOff",true) pings=0 p:SetAttribute("LowFX",true) local isl=M.Zones.outer.islands[2] at(isl.x,isl.z,1) check(gui.Enabled and pings==0 and gui.Title.UIScale.Scale==1,"muted, still title")
++p:SetAttribute("SoundOff",false) p:SetAttribute("LowFX",false)
++-- A chime stops with its title; a screen with no size yet uses nothing up.
++local function sounds() local k=0 for _,o in ipairs(gui:GetChildren()) do if o.ClassName=="Sound" then k+=1 end end return k end
++local i3,i4,i5=M.Zones.outer.islands[3],M.Zones.outer.islands[4],M.Zones.outer.islands[5]
++at(isl.x,isl.z,4) 
++local function until_on(i) for _=1,60 do if gui.Enabled then return end at(i.x,i.z,1/30) end end
++pings=0 until_on(i3) at(i3.x,i3.z,1/40) check(gui.Enabled and pings==1 and sounds()==2,"chime start "..pings) p:SetAttribute("SoundOff",true) at(i3.x,i3.z,.5) check(pings==1 and sounds()==0,"muted mid-chime still rings") p:SetAttribute("SoundOff",false) at(i3.x,i3.z,4)
++pings=0 until_on(i4) at(i4.x,i4.z,1/40) p:SetAttribute("LocalPetPanelOpen",true) at(i4.x,i4.z,.5) check(pings==1 and sounds()==0 and not gui.Enabled,"a menu mid-chime") p:SetAttribute("LocalPetPanelOpen",false) at(isl.x,isl.z,1)
++setSize(gui,0,0) at(i5.x,i5.z,2) check(not gui.Enabled,"shows without a screen") setSize(gui,1366,768) at(i5.x,i5.z,.3) check(gui.Enabled and more.Text:find("New place!",1,true),"a title nobody saw was used up")
+ script.Destroying:Fire() check(not p.PlayerGui:FindFirstChild("AreaTitles"),"left behind")
+ print("PASS area titles")

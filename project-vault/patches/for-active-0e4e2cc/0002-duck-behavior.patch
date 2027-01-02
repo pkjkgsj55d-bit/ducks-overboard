@@ -1,0 +1,663 @@
+From bb64ebcf62f1b4100b6e34c881ad28f6e773dbb6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 02:47:58 +0000
+Subject: [PATCH 2/2] Visual only: ducks reuse their bodies, sleep at night,
+ splash in rain and jump along with you
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/client/Ocean.luau        | 217 +++++++++++++++++++++++++++--------
+ tools/sim/duck_detail.luau   |  21 ++++
+ tools/sim/flock_life.luau    |  56 +++++++++
+ tools/sim/supply_visual.luau |  41 ++++---
+ 4 files changed, 265 insertions(+), 70 deletions(-)
+ create mode 100644 tools/sim/duck_detail.luau
+ create mode 100644 tools/sim/flock_life.luau
+
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 16aef54..def8081 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -85,6 +85,30 @@ local function drop(m)
+     rigs[m] = nil
+     m:Destroy()
+ end
++-- Building a duck costs far more than moving one, so ducks that leave are parked and used again.
++-- This is what stops the hitching while walking past them.
++local parked, parkedCount = {}, 0
++local ParkLimit = 48
++local duck
++local function takeDuck(bird, trim, small, golden, plain)
++    local key = bird.name..":"..trim..(if small then "s" else "")..(if golden then "g" else "")..(if plain then "p" else "")
++    local list = parked[key]
++    local m = list and table.remove(list)
++    if m then parkedCount -= 1; m.Name = bird.name; return m, false end
++    m = duck(bird,trim,small,golden,plain)
++    rigs[m].key = key
++    return m, true
++end
++local function parkDuck(m)
++    local r = rigs[m]
++    if not r or not r.key or parkedCount >= ParkLimit then return drop(m) end
++    m.Parent = nil
++    r.yaw = nil
++    m:SetAttribute("SupplyExtraSpot",nil)
++    parked[r.key] = parked[r.key] or {}
++    table.insert(parked[r.key],m)
++    parkedCount += 1
++end
+ -- Quick turns with still pauses between them, which is how birds really look around.
+ local function spotAt(n, seed) return (sin(n*12.9898+seed*78.233)*43758.5453)%1*2-1 end
+ local function glance(t, seed)
+@@ -113,7 +137,7 @@ local function place(m, parts, frames)
+     else for i, p in parts do p.CFrame = frames[i] end end
+ end
+ -- mood: nil keeps a still pose. look is a point to watch, walk is a stride phase.
+-local function pose(m, cf, t, mood, look, walk)
++local function pose(m, cf, t, mood, look, walk, spread)
+     local r = rigs[m]
+     if not r then m:PivotTo(cf) return end
+     local head, left, right, tail = cf, cf, cf, cf
+@@ -134,12 +158,16 @@ local function pose(m, cf, t, mood, look, walk)
+         end
+         -- Every so often: a stretch and a shake from bill to tail.
+         local fuss = (t+seed*2.3)%(9+seed%5)
+-        if fuss < 0.9 then
++        if mood == "sleep" then
++            yaw, nod, wag = (if seed%2 < 1 then 0.85 else -0.85), -0.22+0.03*sin(t*1.1+seed), 0
++        elseif mood == "stars" then nod += 0.30 end
++        if mood ~= "sleep" and fuss < 0.9 then
+             local ease = sin(pi*fuss/0.9)
+             flap += ease*(0.55+0.45*sin(t*34))
+             wag += ease*0.45*sin(t*30)
+             nod -= ease*0.14
+         end
++        if spread and spread > 0 then flap += spread*(0.8+0.5*sin(t*38)) end
+         r.yaw = (r.yaw or yaw)+(yaw-(r.yaw or yaw))*0.45
+         local k = r.k
+         local n, b = C(neck.Position*k), C(rump.Position*k)
+@@ -148,7 +176,7 @@ local function pose(m, cf, t, mood, look, walk)
+         local l, w = C(-0.70*k,1.15*k,0), C(0.70*k,1.15*k,0)
+         left = cf*l*A(0,0,-flap)*l:Inverse()
+         right = cf*w*A(0,0,flap)*w:Inverse()
+-        setEyes(r,blinking(t,seed))
++        setEyes(r,mood == "sleep" or blinking(t,seed))
+     else
+         setEyes(r,false)
+     end
+@@ -227,7 +255,8 @@ end
+ -- Local -Z is forward. A pale breast, layered wing feathers, a split bill and an upturned tail
+ -- keep the silhouette recognizable both head on and from the chase camera.
+ -- Golden birds keep their own color on the wings, so each one is still recognizable.
+-local function duck(bird, trim, small, golden)
++-- plain: the Light effects version, about a third of the parts with the same shape and colors.
++function duck(bird, trim, small, golden, plain)
+     local m = model(bird.name)
+     local coat = Color3.fromHex(bird.color)
+     local wing = if golden then coat else coat:Lerp(white, 0.30)
+@@ -241,22 +270,22 @@ local function duck(bird, trim, small, golden)
+     end
+     local body = piece(m, coat, V(1.85,1.46,2.18), C(0,0.83,0.16), ball)
+     local head = piece(m, coat, V(1.60,1.55,1.56), C(0,1.74,-0.49), ball)
+-    piece(m, coat:Lerp(white, if golden then 0.25 else 0.45), V(1.42,1.16,1.30), C(0,0.80,-0.42), ball)
++    if not plain then piece(m, coat:Lerp(white, if golden then 0.25 else 0.45), V(1.42,1.16,1.30), C(0,0.80,-0.42), ball) end
+     piece(m, orange, V(1.01,0.27,0.80), C(0,1.60,-1.20)*A(-0.06,0,0), ball)
+-    piece(m, orange:Lerp(navy, 0.18), V(0.80,0.20,0.58), C(0,1.44,-1.13)*A(0.10,0,0), ball)
++    if not plain then piece(m, orange:Lerp(navy, 0.18), V(0.80,0.20,0.58), C(0,1.44,-1.13)*A(0.10,0,0), ball) end
+     piece(m, coat, V(0.72,0.50,1.02), C(0,1.10,1.02)*A(-0.55,0,0), ball)
+-    piece(m, wing, V(0.40,0.28,0.78), C(0,1.42,1.24)*A(-0.95,0,0), ball)
++    if not plain then piece(m, wing, V(0.40,0.28,0.78), C(0,1.42,1.24)*A(-0.95,0,0), ball) end
+     for _, side in {-1,1} do
+         piece(m, navy, V(0.25,0.31,0.23), C(side*0.432,1.90,-1.105), ball).Name = "Eye"
+         piece(m, wing, V(0.42,0.82,1.30), C(side*0.82,0.95,0.28)*A(-0.28,0,0), ball)
+-        piece(m, tips, V(0.30,0.46,1.12), C(side*0.88,0.78,0.56)*A(-0.34,side*0.10,0), ball)
+-        if not small then
++        if not plain then piece(m, tips, V(0.30,0.46,1.12), C(side*0.88,0.78,0.56)*A(-0.34,side*0.10,0), ball) end
++        if not small and not plain then
+             piece(m, white, V(0.10,0.10,0.07), C(side*0.432-0.045,1.98,-1.205), ball).Name = "Eye"
+             piece(m, blush, V(0.24,0.13,0.19), C(side*0.575,1.60,-0.96), ball)
+             piece(m, orange, V(0.50,0.12,0.66), C(side*0.42,0.10,-0.20)*A(0,-side*0.25,0), ball)
+         end
+     end
+-    if gear[bird.name] and not golden then gear[bird.name](m, trim == 1) end
++    if gear[bird.name] and not golden and not plain then gear[bird.name](m, trim == 1) end
+     if trim == 2 then
+         -- Lifeguard visor
+         piece(m, warning, V(1.58,0.58,1.49), C(0,2.29,-0.46), ball)
+@@ -299,7 +328,7 @@ local function duck(bird, trim, small, golden)
+     return rig(m, small)
+ end
+ 
+-local function makeSpot(config, spot)
++local function makeSpot(config, spot, plain)
+     local marker = model("Rescue marker")
+     disk(marker, navy, 0, 2.8, 2.35, 0.72)
+     -- A rotating pair of thin, four-point glints. Keep the face clear.
+@@ -311,7 +340,7 @@ local function makeSpot(config, spot)
+     local base = V(spot.x,floorY+0.055,spot.z)
+     marker:PivotTo(C(base))
+     return {
+-        body = duck(config.Birds[spot.kind], 1, false),
++        body = takeDuck(config.Birds[spot.kind], 1, false, false, plain), plain = plain == true,
+         marker = marker, glint = glint, base = base,
+         face = CFrame.lookAt(base, V(0,base.Y,0)),
+     }
+@@ -390,32 +419,55 @@ end
+ 
+ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
+     spots.pass = (spots.pass or 0)+1
+-    local ids={}
+     local core=config.CoreSpotCount or #config.Spots
+-    for i=1,core do table.insert(ids,i) end
+     local active=spots.active
+-    local visibleIds=config.nearest(config.Spots,eye.X,eye.Z,if low then 58 else 95,
+-        if low then 14 else 36,function(i)
+-            local state=taken:sub(i,i)
+-            return i>core and i~=golden and state~="1" and state~="2"
+-        end)
+-    local selected={}
+-    for _,i in ipairs(visibleIds) do selected[i]=true;table.insert(ids,i) end
++    -- Which ducks are near changes slowly. Look a few times a second, not on every pass.
++    if not spots.selected or t >= (spots.nextLook or 0) or t < (spots.lookedAt or 0) or spots.low ~= low then
++        spots.lookedAt,spots.nextLook,spots.low = t,t+0.25,low
++        local near=config.nearest(config.Spots,eye.X,eye.Z,if low then 58 else 95,
++            if low then 14 else 36,function(i)
++                local state=taken:sub(i,i)
++                return i>core and i~=golden and state~="1" and state~="2"
++            end)
++        spots.selected,spots.ids={},{}
++        for i=1,core do table.insert(spots.ids,i) end
++        for _,i in ipairs(near) do spots.selected[i]=true;table.insert(spots.ids,i) end
++    end
++    local ids,selected=spots.ids,spots.selected
++    local who=Players.LocalPlayer
++    local rain=(who and who:GetAttribute("Rain")) or 0
++    local night=(who and who:GetAttribute("Moonlight")) or 0
++    local sky=(who and who:GetAttribute("SkyEvent")) or ""
++    if sky=="slime_rain" then rain=math.max(rain,.6*(who:GetAttribute("SkyPower") or 0)) end
+     -- Bound complete models, not just visible ones. Departed/taken models are
+-    -- reclaimed; never allocate descriptors or iterate all 423 per frame.
++    -- reclaimed; never allocate descriptors or iterate all sites per frame.
+     for i in pairs(active) do
+         if not selected[i] then
+             local spot=spots[i]
+-            drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
++            parkDuck(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+             spots[i]=nil;active[i]=nil
+         end
+     end
++    -- At most a couple of new ducks per pass, nearest first, so arriving somewhere never freezes the picture.
++    local built=0
+     for _,i in ipairs(ids) do
+         local spot=spots[i]
++        -- Too far to see feathers: the simple version, with the same shape and colors. The gap between the two
++        -- distances keeps a duck on the border from being swapped back and forth.
++        local home=config.Spots[i]
++        local gap=math.sqrt((home.x-eye.X)^2+(home.z-eye.Z)^2)
++        local simple=low or gap>(if spot and spot.plain then 44 else 52)
+         if not spot then
+-            spot=makeSpot(config,config.Spots[i]);spot.extra=true;spots[i]=spot
++            if built>=2 then continue end
++            built+=1
++            spot=makeSpot(config,config.Spots[i],simple);spot.extra=true;spots[i]=spot
+             spot.body:SetAttribute("SupplyExtraSpot",i)
+             active[i]=true
++        elseif spot.plain~=simple and built<2 then
++            built+=1
++            parkDuck(spot.body)
++            spot.body=takeDuck(config.Birds[config.Spots[i].kind],1,false,false,simple);spot.plain=simple
++            if spot.extra then spot.body:SetAttribute("SupplyExtraSpot",i) end
+         end
+         local state=taken:sub(i,i)
+         local away=(spot.base-eye).Magnitude
+@@ -426,6 +478,14 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+             local phase = t*3 + i*3.77
+             local tilt = if close then 0.09*sin(phase) else 0
+             local hop = if close then 0.12+0.11*cos(phase*2) else 0.05
++            -- At night every other duck sleeps until you come close. During an event in the sky they all look up.
++            local mood = if sky ~= "" and rain <= 0 then "stars" elseif night > .5 and rain <= 0 and i%2 == 0 and away > 16 then "sleep" else "calm"
++            if mood == "sleep" and not low then hop, tilt = 0.06+0.04*sin(t*1.1+i), 0 end
++            -- Ducks love the rain: they splash about in it.
++            if close and rain>0 and not low then
++                hop += rain*.34*math.abs(sin(phase*1.5))
++                tilt += rain*.10*sin(phase*3)
++            end
+             -- Waiting ducks ride up and over a passing breaker.
+             local lane, along = config.locate(spot.base.X,spot.base.Z)
+             local crest = if config.Spots[i].cell then nil else waves[lane].distance
+@@ -433,21 +493,21 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+             hop += ride*3.1
+             tilt += ride*0.12*sin(phase*1.7)
+             -- Ducks near you bob every pass. The rest take turns, and settle once out of range.
+-            local turn = if away < 30 then 1 elseif ride > 0 then 2 else 4
++            local turn = if away < 24 then 1 elseif ride > 0 then 2 else 5
+             if not spot.body.Parent or spot.wasClose ~= close or ((close or ride > 0 or spot.riding) and (spots.pass+i)%turn == 0) then
+                 spot.riding = ride > 0
+                 -- Up close they blink, look around and watch you come over.
+                 pose(spot.body,spot.face*C(0,hop,0)*A(tilt*0.3,sin(phase*0.37)*0.4,tilt),t,
+-                    if away < 34 then "calm" else nil, if away < 16 then eye else nil)
++                    if away < 34 then mood else nil, if away < 16 and mood ~= "stars" then eye else nil)
+             end
+-            if close and not low then
++            if close and away < 52 and not low then
+                 spot.glint:PivotTo(spot.face*C(0,3.40+0.15*sin(phase),0)*A(0,t*2,0.28*sin(phase)))
+             end
+         end
+         spot.wasClose = close
+         show(spot.body, visible and folder or nil)
+         show(spot.marker, close and folder or nil)
+-        show(spot.glint, close and not low and folder or nil)
++        show(spot.glint, close and away < 52 and not low and folder or nil)
+     end
+ end
+ 
+@@ -551,11 +611,11 @@ local function moveWave(w, distance, eta, number, t, folder, low, eye)
+ end
+ 
+ local function clearTrail(trail)
+-    FlockParade.clear(trail)
+-    for _,m in trail.birds do drop(m) end
++    for _,m in trail.birds do parkDuck(m) end
+     table.clear(trail.birds)
+     table.clear(trail.path)
+     if trail.summary then trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil end
++    FlockParade.clear(trail)
+ end
+ 
+ local function flockSummary(trail,root,total,visible)
+@@ -583,12 +643,36 @@ end
+ 
+ -- Keep samples at a fixed travel distance so retracing a corner is independent
+ -- of frame rate. Reuse the same short history when a new duck joins the line.
++-- What a duck does while its friend stands still: a peck at the ground, a happy spin, or a sit and a wiggle.
++-- Every third turn belongs to the whole line, which hops one after another from front to back.
++local Turn = 4
++local function pastime(t, i, since)
++    local round = math.floor(t/Turn)
++    local together = round%3 == 2
++    local from = round*Turn+(if together then i*0.13 else (i*1.37)%2.4)
++    if from < since+1 then return 0,0,0,0 end
++    local act = if together then 1 else (round+i)%4
++    local k = (t-from)/(if act == 1 then 0.45 elseif act == 2 then 0.7 else 1.3)
++    if k <= 0 or k >= 1 then return 0,0,0,0 end
++    local arc = 4*k*(1-k)
++    if act == 1 then return 0.9*arc,0,0,arc
++    elseif act == 2 then return 1.2*arc,0,2*pi*k,arc
++    elseif act == 3 then return 0,-0.42*math.abs(sin(2*pi*k)),0,0 end
++    return -0.14*arc,0,0.16*sin(k*26)*arc,0
++end
++
+ local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal, low)
+     local flock = user:GetAttribute("Flock") or ""
+     local trim = user:GetAttribute("Trim") or 1
+     local signature = flock..":"..trim..":"..limit
+     local birds, path = trail.birds, trail.path
+     if trail.signature ~= signature then
++        -- One more duck than a moment ago: it leaps over your head to its place in the line.
++        local was = trail.flock or ""
++        local grown = isLocal and not low and #flock>#was and string.sub(flock,1,#was)==was and not string.find(string.sub(flock,#was+2),",",1,true)
++        trail.leap = if grown then {bird=#birds+1,from=t,at=root.Position} else nil
++        trail.flock = flock
++        -- Ducks left or were swapped. Two of a kind look the same from here, so nobody keeps an old hop.
+         local index,total = 0,0
+         for number, shine in flock:gmatch("(%d+)(g?)") do
+             local kind = config.Birds[tonumber(number)]
+@@ -596,18 +680,18 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+             if kind and index < limit then
+                 index += 1
+                 local name = kind.name..shine
+-                if not birds[index] or birds[index].Name ~= name or trim ~= trail.trim then
+-                    if birds[index] then drop(birds[index]) end
+-                    birds[index] = duck(kind,trim,true,shine == "g")
++                if not birds[index] or birds[index].Name ~= name or trim ~= trail.trim or low ~= trail.low then
++                    if birds[index] then parkDuck(birds[index]) end
++                    birds[index] = takeDuck(kind,trim,true,shine == "g",low or index > 8)
+                     birds[index].Name = name
+                 end
+             end
+         end
+         for i = #birds, index+1, -1 do
+-            drop(birds[i])
++            parkDuck(birds[i])
+             birds[i] = nil
+         end
+-        trail.trim, trail.signature,trail.total = trim, signature,total
++        trail.trim, trail.signature,trail.total,trail.low = trim, signature,total,low
+     end
+     if isLocal then flockSummary(trail,root,trail.total or 0,#birds) end
+     local pos = root.Position
+@@ -615,20 +699,30 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+     if not path[1] or (flat-path[1]).Magnitude > 12 or trail.root ~= root then
+         table.clear(path)
+         trail.root = root
++        trail.at,trail.jump,trail.rest,trail.rising,trail.since = nil,nil,0,0,t -- nothing carries over a move or a new body
+         table.insert(path,flat)
+     elseif (flat-path[1]).Magnitude >= 0.42 then
+         table.insert(path,1,flat)
+         local maxPath=if #birds>6 then 116 else 40
+         for i=maxPath,#path do path[i]=nil end
+     end
+-    if #birds == 0 then FlockParade.clear(trail);return end
+-    -- The sole owner parade borrows exact follower poses; no additional rig,
+-    -- input handling, or public/peer render expansion. Reuse one frame table.
+-    local paradeFrames
+-    if isLocal and (trail.total or 0)>=5 then
+-        trail.paradeFrames=trail.paradeFrames or {}
+-        paradeFrames=trail.paradeFrames
+-    end
++    -- How settled the line is, from 0 on the move to 1 at rest, and when its friend last jumped.
++    local dt = math.clamp(t-(trail.at or t),0,0.25)
++    if dt > 0 then
++        local pace = (flat-trail.was).Magnitude/dt
++        local moving = pace > 2
++        if pace > 70 then trail.jump = nil end -- far faster than running: put somewhere else
++        trail.rest = math.clamp((trail.rest or 0)+dt*(if moving then -6 else 3),0,1)
++        if moving then trail.since = t end
++        -- A jump keeps rising. One sudden step up is a correction by the server, or a lift.
++        local rise = (pos.Y-trail.high)/dt
++        trail.rising = if rise > 28 and rise < 110 then (trail.rising or 0)+1 else 0
++        if trail.rising == 2 and t-(trail.jump or -9) > 0.6 then trail.jump = t end
++    end
++    trail.at,trail.was,trail.high = t,flat,pos.Y
++    if #birds == 0 then FlockParade.clear(trail) return end
++    trail.frames = trail.frames or {}
++    local rest = trail.rest or 0
+     local look = root.CFrame.LookVector
+     local forward = V(look.X,0,look.Z)
+     forward = if forward.Magnitude > 0.01 then forward.Unit else V(0,0,-1)
+@@ -653,20 +747,36 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         -- the old starter pier envelope. Client presentation only.
+         local onDeck=if map then map.onWalkable(userZone,point.X,point.Z)
+             elseif userZone=="starter" then config.onPath(along,side) else true
+-        local lift = if onDeck then 0 else config.Sea-floorY-0.1
++        local lift = if onDeck then 0 else config.Sea-floorY-0.45 -- sits in the water, not on top of it
+         if crest and side <= 19 then
+             lift += math.max(0, 1-((along-crest)/7)^2)*3.82
+         end
+         local gait = 11*t-i*1.4
+-        local dest = CFrame.lookAt(point, point+forward) * C(0,lift+0.11*sin(gait),0)
+-            * A(0.05+lift*0.05,0,0.13*cos(gait))
++        -- On dry deck the waddle stops with you, and a duck behind you jumps when you do.
++        local sway,hop,dip,turn,spread = if lift == 0 then 1-rest else 1,0,0,0,0
++        if lift == 0 and not low then
++            if rest == 1 then hop,dip,turn,spread = pastime(t,i,trail.since or t) end
++            local k = (t-(trail.jump or -9)-0.11*i)/0.5
++            if k > 0 and k < 1 then hop,spread = 2.1*4*k*(1-k),1 end
++        end
++        local dest = CFrame.lookAt(point, point+forward) * C(0,lift+hop+0.11*sway*sin(gait),0)
++            * A(0.05+lift*0.05+dip,turn,0.13*sway*cos(gait))
++        local leap = trail.leap
++        if leap and leap.bird==i then
++            local k = (t-leap.from)/0.55
++            if k<0 or k>=1 or low then trail.leap=nil
++            else
++                local away = (V(leap.at.X,floorY+0.16,leap.at.Z)-dest.Position)*(1-k)
++                dest = C(away.X,away.Y+26*k*(1-k),away.Z)*dest*A(2*pi*k,0,0)
++            end
++        end
++        trail.frames[i] = dest
+         local pace = (point-(trail.points[i] or point)).Magnitude
+         trail.points[i] = point
+-        if paradeFrames then paradeFrames[i]=dest end
+-        pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
++        pose(follower,dest,t,"calm",if rest > 0.5 then pos else nil,if pace > 0.12 then gait else nil,spread)
+         show(follower,folder)
+     end
+-    if paradeFrames then FlockParade.draw(trail,trail.total,paradeFrames,#birds,t,low)
++    if isLocal and (trail.total or 0)>=5 then FlockParade.draw(trail,trail.total,trail.frames,#birds,t,low)
+     elseif trail.parade then FlockParade.clear(trail) end
+ end
+ 
+@@ -701,6 +811,7 @@ function Ocean.start(config, player, epoch)
+     for i, lane in config.Lanes do waves[i] = makeWave(lane) end
+ 
+     local elapsed = 0
++    local crowd = 0
+     local main1WasVisible=nil
+     local function hideStarter()
+         for _,w in ipairs(waves) do
+@@ -713,7 +824,7 @@ function Ocean.start(config, player, epoch)
+         end
+         for i in pairs(spots.active) do
+             local spot=spots[i]
+-            drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
++            parkDuck(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+             spots[i]=nil;spots.active[i]=nil
+         end
+         if gold.body then show(gold.body,nil) end
+@@ -790,6 +901,9 @@ function Ocean.start(config, player, epoch)
+                 moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
+                 moveLagoon(lagoon, net:GetAttribute("Tally") or 0, (net:GetAttribute("Bright") or 0) > t, t, folder, eye, low)
+             end
++            -- A crowd at the bank shares the ducks a phone can draw: one each instead of three.
++            local each=if low or crowd>4 then 1 else 3
++            crowd=0
+             for _, user in Players:GetPlayers() do
+                 local other=liveRoot(user)
+                 if other and (user == player or (other.Position-eye).Magnitude <= (if low then 38 else 74)) then
+@@ -798,7 +912,8 @@ function Ocean.start(config, player, epoch)
+                     -- keeps up to 120 actual held ducks honest without 120 rigs.
+                     -- Peers remain inexpensive; capacity changes never drop held.
+                     local isLocal=user==player
+-                    local count = if isLocal then (if low then 12 else 24) elseif low then 1 else 3
++                    if not isLocal then crowd+=1 end
++                    local count = if isLocal then (if low then 12 else 24) else each
+                     follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal,low)
+                 elseif trails[user] then
+                     clearTrail(trails[user])
+diff --git a/tools/sim/duck_detail.luau b/tools/sim/duck_detail.luau
+new file mode 100644
+index 0000000..59979f6
+--- /dev/null
++++ b/tools/sim/duck_detail.luau
+@@ -0,0 +1,21 @@
++-- Ducks far away are drawn with fewer pieces, close ones with all of them, and nobody flickers between the two at the border.
++VERBOSE=false math.randomseed(SEED)
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++runScript("Lookout",{player=p})
++local function stay(x,z,n) for _=1,n do r.CFrame=CFrame.new(x,9,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) end end
++local function count() local n,m=0,0 for _,q in ipairs(workspace.LocalSurf:GetDescendants()) do if q:IsA("BasePart") then n+=1 if q:FindFirstChildOfClass("SpecialMesh") then m+=1 end end end return n,m end
++stay(-5,-20,200)
++local parts,meshes=count() print("near the lighthouse: parts",parts,"round meshes",meshes)
++local function beaks(m) local n=0 for _,q in ipairs(m:GetDescendants()) do if q:IsA("BasePart") then n+=1 end end return n end
++local near,far,wrong=0,0,0
++for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local b=m:IsA("Model") and not m.Name:find("Lagoon") and m:FindFirstChild("Eye",true)
++    if b then local d=(b.Position-r.Position) d=math.sqrt(d.X^2+d.Z^2) local n=beaks(m) if d<40 and n<14 then wrong+=1 elseif d>54 and n>14 then wrong+=1 end if d<40 then near+=1 elseif d>54 then far+=1 end end end
++print("close",near,"far",far,"wrong",wrong)
++if DETAIL~=false then assert(far>0 and wrong==0,wrong.." ducks with the wrong detail") end
++-- Shuffling on the border must not swap models over and over.
++local swaps=0 local seen={}
++local conn=workspace.LocalSurf.ChildAdded
++for i=1,300 do stay(-5+(i%2)*2,-20,1) local now={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do now[m]=true if i>1 and not seen[m] and m:FindFirstChild("Eye",true) then swaps+=1 end end seen=now end
++print("swaps while shuffling",swaps) assert(swaps<=6,"ducks keep being swapped: "..swaps)
++print("PASS duck detail follows distance")
+diff --git a/tools/sim/flock_life.luau b/tools/sim/flock_life.luau
+new file mode 100644
+index 0000000..84d6c18
+--- /dev/null
++++ b/tools/sim/flock_life.luau
+@@ -0,0 +1,56 @@
++-- Your ducks stand still when you do, pass the time, and jump when you jump. Light effects keeps them calm.
++VERBOSE=false math.randomseed(SEED)
++local function need(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++runScript("Lookout",{player=p})
++local y=9
++local held=nil
++local function go(x,z,n,each) for i=1,n do if held then p:SetAttribute("Flock",held) end r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if each then each(i) end end end
++-- Walk in, take three ducks, then lead them along the ring.
++go(0,-9,30)
++local old={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do old[m]=true end
++held="1,2,3"
++for i=1,40 do go(0,-9+i*.4,1) end
++local mine={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do if m:IsA("Model") and not old[m] and m:FindFirstChild("Eye",true) then local e=m:FindFirstChild("Eye",true).Position if (e-r.Position).Magnitude<12 then table.insert(mine,m) end end end
++need(#mine==3,"expected three ducks, saw "..#mine)
++local function pick(m) local best=nil for _,q in ipairs(m:GetDescendants()) do if q:IsA("BasePart") and (not best or q.Size.X*q.Size.Y*q.Size.Z>best.Size.X*best.Size.Y*best.Size.Z) then best=q end end return best end
++local body={} for i,m in ipairs(mine) do body[i]=pick(m) end
++local function mineNow() body={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=m:IsA("Model") and not m.Name:find("Lagoon") and m:FindFirstChild("Eye",true) if e then local dx,dz=e.Position.X-r.Position.X,e.Position.Z-r.Position.Z if math.abs(dx)<1.5 and math.abs(dz)<9 then table.insert(body,pick(m)) end end end need(#body==3,"lost sight of the ducks: "..#body) end
++local function watch(n,jump)
++    local low,high={},{} local at=r.Position local peak={}
++    go(at.X,at.Z,n,function(i)
++        if jump then local s=i/30 y=9+math.max(0,58*s-98*s*s) end
++        for k,b in ipairs(body) do local v=b.Position.Y if not low[k] or v<low[k] then low[k]=v end if not high[k] or v>high[k] then high[k]=v peak[k]=i end end
++    end)
++    y=9 local o={} for k in ipairs(body) do o[k]=high[k]-low[k] end return o,peak
++end
++watch(20)
++local calm=watch(15) for k,v in ipairs(calm) do need(v<.05,"still waddling on the spot: "..v) end
++local idle=watch(600) for k,v in ipairs(idle) do need(v>.6 and v<1.8,"no pastime, or a wild one: "..v) end
++watch(60)
++local jump,peak=watch(50,true) for k,v in ipairs(jump) do need(v>1.7 and v<2.6,"did not jump along: "..v) end
++need(peak[1]~=peak[2] and peak[2]~=peak[3],"all jumped at the same moment")
++-- A friend's ducks do the same on your screen.
++local f,fr=addPlayer("F",1280,720,3) Players.PlayerAdded:Fire(f) step(1/30)
++local before={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do before[m]=true end
++local function friend(h) fr.CFrame=CFrame.new(-12,h or 9,7) fr.AssemblyLinearVelocity=Vector3.zero f:SetAttribute("Flock","4,5,6") go(r.Position.X,r.Position.Z,1) end
++for _=1,60 do friend() end
++local theirs={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=not before[m] and m:IsA("Model") and m:FindFirstChild("Eye",true) if e and (e.Position-fr.Position).Magnitude<12 then table.insert(theirs,pick(m)) end end
++need(#theirs==3,"a friend's three ducks, saw "..#theirs)
++local top=0 local rest=theirs[1].Position.Y for i=1,50 do local s=i/30 friend(9+math.max(0,58*s-98*s*s)) top=math.max(top,theirs[1].Position.Y-rest) end
++need(top>1.5,"a friend's ducks did not jump: "..top)
++f:SetAttribute("Flock","") fr.CFrame=CFrame.new(300,9,300) step(1/30)
++-- Being moved somewhere else mid jump leaves nothing over: no late hop, no pastime on arrival.
++watch(60) watch(7,true)
++local zed=r.Position.Z go(0,zed-16,2)
++mineNow()
++for k,v in ipairs(watch(24)) do need(v<.25,"hop left over after a move: "..v) end
++-- Light effects switched on mid jump puts them back on the deck at once.
++watch(60) y=10.5 watch(1) for k,v in ipairs(watch(24)) do need(v<1,"one step up is not a jump: "..v) end watch(60) watch(7,true) p:SetAttribute("LowFX",true) watch(4) mineNow()
++for _,v in ipairs(watch(20)) do need(v<.1,"still hopping after Light effects came on: "..v) end
++watch(60)
++mineNow()
++for _,v in ipairs(watch(300)) do need(v<.1,"moves in light effects "..v) end
++for _,v in ipairs((watch(50,true))) do need(v<.1,"jumps in light effects "..v) end
++print("PASS flock life",calm[1],idle[1],jump[1],peak[1],peak[2],peak[3])
+diff --git a/tools/sim/supply_visual.luau b/tools/sim/supply_visual.luau
+index 316f732..babb05a 100644
+--- a/tools/sim/supply_visual.luau
++++ b/tools/sim/supply_visual.luau
+@@ -28,6 +28,7 @@ local parent={}
+ function parent:WaitForChild(n) assert(n=="FlockParade" and SRC[n]);return {__mod=n,Parent=self} end
+ local f=assert(loadstring(SRC.Ocean));setfenv(f,envFor(ctx,"Ocean",{Parent=parent,Destroying=signal()}))
+ local O=f()
++C.golden=function() return nil,99,0 end
+ context=ctx;O.start(C,p,workspace:GetServerTimeNow());context=nil
+ local surf=workspace.LocalSurf
+ local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
+@@ -59,28 +60,28 @@ local function exactVisibleAtBank(low)
+     for _,id in ipairs(expected) do check(got[id],"missing exact nearby model "..id) end
+     return n,got
+ end
+-wait(.5)
++wait(2.5)
+ local first,visible=extraCounts()
+ local expected=exactVisibleAtBank(false)
+ check(first>0 and visible==first and first==expected and first<=36,"normal exact nearby extras bounded at bank")
+-p:SetAttribute("LowFX",true);wait(.3)
++p:SetAttribute("LowFX",true);wait(2.5)
+ local owned,low=extraCounts()
+ check(owned==low and low==exactVisibleAtBank(true) and low<=14 and low<visible,"LowFX exact bounded nearby extras")
+-p:SetAttribute("LowFX",false);wait(.3)
+-local old=created;wait(.5)
++p:SetAttribute("LowFX",false);wait(2.5)
++local old=created;wait(2.5)
+ check(created==old,"stationary extra renderer does not allocate")
+-p:SetAttribute("Taken",string.rep("0",24).."1"..string.rep("0",#C.Spots-25));wait(.15)
++p:SetAttribute("Taken",string.rep("0",24).."1"..string.rep("0",#C.Spots-25));wait(2.5)
+ local _,after=extraCounts()
+ local expectedAfter,setAfter=exactVisibleAtBank(false)
+ check(after==expectedAfter and not setAfter[25],"personal refilling extra hides, next nearest may replace at cap")
+-p:SetAttribute("Taken",string.rep("0",#C.Spots));wait(.15)
++p:SetAttribute("Taken",string.rep("0",#C.Spots));wait(2.5)
+ local _,restored=extraCounts();local expectedRestored,setRestored=exactVisibleAtBank(false);check(restored==visible and restored==expectedRestored and setRestored[25],"private refill visual restored")
+ -- Test remote portal presentation with a mirrored flock (fixture only; server
+ -- independently enforces bank-before-transit and 24 maximum).
+ local flock={};for i=1,120 do flock[i]="1" end
+ p:SetAttribute("Flock",table.concat(flock,","));peer:SetAttribute("Flock","2,2,2,2")
+ p:SetAttribute("MapZone","stormglass");peer:SetAttribute("MapZone","stormglass")
+-r.CFrame=CFrame.new(1680,9,1200);pr.CFrame=CFrame.new(1687,9,1200);wait(.3)
++r.CFrame=CFrame.new(1680,9,1200);pr.CFrame=CFrame.new(1687,9,1200);wait(2.5)
+ local n,v=extraCounts();check(n==0 and v==0,"portal destroys extra starter duck cache")
+ check(#surf:GetChildren()==27,"24 representative local +3 remote, no starter wave/marker/lagoon remnants")
+ check(r["Flock overflow"]["Actual flock count"].Text=="120 ducks  /  +96 more","actual 120 shown with normal visual budget")
+@@ -88,14 +89,16 @@ local overflow=r["Flock overflow"]["Actual flock count"]
+ local overflowRim=assert(overflow:FindFirstChild("HarborLabelRim"))
+ check(overflow.Font==Enum.Font.FredokaOne and overflow.TextStrokeTransparency==.12 and overflowRim.Thickness==2 and overflowRim.ApplyStrokeMode==Enum.ApplyStrokeMode.Border,"actual overflow style")
+ check(r["Flock overflow"].AlwaysOnTop and r["Flock overflow"].MaxDistance==70,"actual overflow visibility")
+-p:SetAttribute("LowFX",true);wait(.2)
++p:SetAttribute("LowFX",true);wait(2.5)
+ check(#surf:GetChildren()==13,"LowFX keeps 12 representative local +1 remote only")
+ check(r["Flock overflow"]["Actual flock count"].Text=="120 ducks  /  +108 more","actual 120 shown with LowFX budget")
+-local stable=created;wait(.5);check(created==stable,"stationary remote flock has no new allocations")
++local stable=created;wait(2.5);check(created==stable,"stationary remote flock has no new allocations")
+ p:SetAttribute("Flock","");peer:SetAttribute("Flock","");p:SetAttribute("MapZone","starter");peer:SetAttribute("MapZone","starter")
+-r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(.3)
++r.CFrame=CFrame.new(0,9,0);pr.CFrame=CFrame.new(0,9,0);p:SetAttribute("LowFX",false);wait(2.5)
+ local own,again=extraCounts();check(own==first and again==visible,"return rebuild exact waiting duck density")
+ check(not r:FindFirstChild("Flock overflow"),"bank/departure destroys overflow indicator")
++p:SetAttribute("Flock","1,2,3");peer:SetAttribute("Flock","2,2,2,2,2");wait(1)
++p:SetAttribute("Flock","");peer:SetAttribute("Flock","");wait(1)
+ 
+ -- Full actual authored dry support plus clearance against current local
+ -- beach/Cozy geometry. Visual assertions never grant or move server ducks.
+@@ -114,7 +117,7 @@ local function supported(x,z)
+     return false
+ end
+ for lane,d in ipairs(C.Lanes) do
+-    r.CFrame=CFrame.new(d.x*94,9,d.z*94);wait(.6)
++    r.CFrame=CFrame.new(d.x*94,9,d.z*94);wait(2.5)
+     for sample=1,24 do
+         for i,s in ipairs(C.Spots) do
+             if i>C.CoreSpotCount and i<=C.LegacySpotCount and s.lane==lane then
+@@ -137,20 +140,20 @@ for lane,d in ipairs(C.Lanes) do
+                 end
+             end
+         end
+-        wait(.25)
++        wait(2.5)
+     end
+ end
+ -- Exercise the 16 newly authored resource cells as presentation only.
+ -- Real movement/banking and generated deck clearance is a distinct fixture.
+ local L=require("./RescueCellLayout")
+ for _,cell in ipairs(L.StarterCells) do
+-    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(.2)
++    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(2.5)
+     local own,n=extraCounts()
+     check(own==n and n==36,"normal starter waiting budget "..cell.id)
+-    p:SetAttribute("LowFX",true);wait(.2)
++    p:SetAttribute("LowFX",true);wait(2.5)
+     local lowOwn,lowN=extraCounts()
+     check(lowOwn==lowN and lowN==14,"LowFX starter waiting budget "..cell.id)
+-    local stationary=created;wait(.3);check(created==stationary,"stationary cell creates nothing")
++    local stationary=created;wait(2.5);check(created==stationary,"stationary cell creates nothing")
+     p:SetAttribute("LowFX",false)
+ end
+ for _,name in ipairs({"OuterRescueRoute","StormglassRescueRoute"}) do
+@@ -166,16 +169,16 @@ local function outerCount()
+ end
+ local O=require("./OuterRescueRoute")
+ for _,cell in ipairs(L.OuterCells) do
+-    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(.3)
++    r.CFrame=CFrame.new(cell.x,9,cell.z);wait(2.5)
+     local expected=C.nearest(O.Spots,cell.x,cell.z,110,36,function() return true end)
+     check(outerCount()==#expected and #expected>10,"outer waiting count "..cell.id)
+-    p:SetAttribute("LowFX",true);wait(.3)
++    p:SetAttribute("LowFX",true);wait(2.5)
+     local expectedLow=C.nearest(O.Spots,cell.x,cell.z,65,14,function() return true end)
+     check(outerCount()==#expectedLow,"outer LowFX budget "..cell.id)
+-    local stationary=created;wait(.4);check(created==stationary,"stationary outer creates nothing")
++    local stationary=created;wait(2.5);check(created==stationary,"stationary outer creates nothing")
+     p:SetAttribute("LowFX",false)
+ end
+-p:SetAttribute("MapZone","stormglass");r.CFrame=CFrame.new(1680,9,1200);wait(.3)
++p:SetAttribute("MapZone","stormglass");r.CFrame=CFrame.new(1680,9,1200);wait(2.5)
+ check(not workspace:FindFirstChild("LocalOuterRescue"),"outer portal removes all waiting art")
+ print("PASS 16 expanded cells nearby dry-site presentation; normal36/LowFX14, exact private bits, no stationary allocations; true 120 flock overflow")
+ print("PASS actual authored 23 additional dry duck footprints + current four beaches/Cozy visual clearance; normal",visible,"LowFX",low,"portal 24+3, cleanup")
+-- 
+2.43.0
+

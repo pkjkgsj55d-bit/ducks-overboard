@@ -1,0 +1,728 @@
+diff --git a/src/client/DuckBoat.client.luau b/src/client/DuckBoat.client.luau
+new file mode 100644
+index 0000000..f3746d9
+--- /dev/null
++++ b/src/client/DuckBoat.client.luau
+@@ -0,0 +1,207 @@
++-- Duck boats: the button to hop on, soft steering, and everyone's boats on your screen. The server decides who rides.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local Input=game:GetService("UserInputService")
++local player=Players.LocalPlayer
++local Shared=Rep:WaitForChild("Shared")
++local C=require(Shared:WaitForChild("Config"))
++local B=require(Shared:WaitForChild("DuckBoat"))
++local UI=require(script.Parent:WaitForChild("ContextualHud"))
++local ask=Rep:WaitForChild("Dock"):WaitForChild("DuckBoat")
++local V,F,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,abs,pi=math.sin,math.abs,math.pi
++local hex=Color3.fromHex
++local Most=8 -- boats drawn at once, nearest players first come
++local Coats={{"FFD84D","F2B632"},{"FF9EB8","EE7C9C"},{"8FD8FF","63B9EC"},{"B9F09A","8FD36C"},{"D3B5FF","B48CEB"}}
++local folder=Instance.new("Folder")
++folder.Name="Duck boats"
++folder.Parent=workspace
++
++-- One boat. It faces -Z like a character does, and its middle is where the rider stands.
++local function build(number)
++    local rig={model=Instance.new("Model"),parts={},rest={},eyes={},turn=0,roll=0}
++    rig.model.Name="Duck boat"
++    local coat=Coats[number%#Coats+1]
++    local body,wing=hex(coat[1]),hex(coat[2])
++    local function piece(color,size,at)
++        local p=Instance.new("Part")
++        p.Name="Boat"
++        p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++        p.Material,p.Color,p.Size=Enum.Material.SmoothPlastic,color,size
++        local mesh=Instance.new("SpecialMesh")
++        mesh.MeshType=Enum.MeshType.Sphere
++        mesh.Parent=p
++        p.CFrame=F(0,-60,0)
++        p.Parent=rig.model
++        table.insert(rig.parts,p)
++        table.insert(rig.rest,at)
++        return p
++    end
++    -- The top stays under the decks (their boards start at 5), so it slides along a pier without poking through.
++    piece(body,V(5.4,3.3,7.6),F(0,1.5,.3))
++    piece(body:Lerp(Color3.new(1,1,1),.35),V(4.9,2.3,4.4),F(0,1.05,-2))
++    piece(body,V(2,1.5,2.4),F(0,2.5,3.9)*A(-.6,0,0))
++    piece(body,V(2.2,3,2.2),F(0,3,-3))
++    piece(body,V(3,2.9,3),F(0,4.9,-3.3))
++    for _,s in ipairs({-1,1}) do
++        piece(wing,V(.9,2.1,4.4),F(s*2.65,1.9,.5)*A(-.1,s*.08,s*.14))
++        table.insert(rig.eyes,piece(hex("22243A"),V(.42,.6,.34),F(s*.8,5.25,-4.55)))
++        piece(Color3.new(1,1,1),V(.16,.19,.14),F(s*.74,5.4,-4.7))
++        piece(hex("FF9EB5"),V(.55,.34,.3),F(s*1.15,4.65,-4.35))
++    end
++    piece(hex("FF9A2E"),V(1.45,.42,1.4),F(0,4.7,-4.95))
++    piece(hex("E07F1C"),V(1.15,.3,1.1),F(0,4.48,-4.8))
++    rig.model.Parent=folder -- first: bulk moves only reach parts that are in the world
++    return rig
++end
++local rigs,frames={},{}
++local function drop(who)
++    if rigs[who] then rigs[who].model:Destroy() rigs[who]=nil end
++end
++local function bodyOf(who)
++    local character=who.Character
++    local root=character and character:FindFirstChild("HumanoidRootPart")
++    local human=character and character:FindFirstChildOfClass("Humanoid")
++    if root and human and human.Health>0 and character:IsDescendantOf(workspace) then return root,human end
++    return nil,nil
++end
++local function quack(at)
++    if player:GetAttribute("SoundOff")==true then return end
++    local s=Instance.new("Sound")
++    s.SoundId,s.Volume,s.PlaybackSpeed,s.RollOffMaxDistance="rbxasset://sounds/electronicpingshort.wav",.22,.62,90
++    s.PlayOnRemove=true
++    s.Parent=at
++    s:Destroy()
++end
++local function draw(who,root,human,dt,t,low)
++    local rig=rigs[who]
++    if not rig then
++        rig=build(who.UserId)
++        rigs[who]=rig
++        quack(root)
++    end
++    local look=root.CFrame.LookVector
++    local yaw=math.atan2(-look.X,-look.Z)
++    local change=(yaw-(rig.yaw or yaw)+pi)%(2*pi)-pi
++    rig.yaw=yaw
++    -- Leans into a turn and rocks on the swell. A hop lifts it with its rider.
++    rig.roll+=(math.clamp(change/math.max(dt,.004)*.07,-.2,.2)-rig.roll)*(1-math.exp(-dt*6))
++    local feet=C.feet(root,human)
++    local bob=if low then 0 else .12*sin(t*1.7+who.UserId%7)
++    local base=F(root.Position.X,math.max(0,feet-1.6)+1.75+bob,root.Position.Z)*A(0,yaw,0)
++        *A(if low then 0 else .03*sin(t*1.3),0,rig.roll+(if low then 0 else .03*sin(t*1.1)))
++    for i,rest in ipairs(rig.rest) do frames[i]=base*rest end
++    for i=#rig.rest+1,#frames do frames[i]=nil end
++    workspace:BulkMoveTo(rig.parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
++    local shut=not low and (t+who.UserId%5)%3.9<.14
++    if rig.shut~=shut then
++        rig.shut=shut
++        for _,p in ipairs(rig.eyes) do p.Size=if shut then V(.46,.1,.36) else V(.42,.6,.34) end
++    end
++end
++
++-- The button. It shows when you can hop on, and says how to get off again.
++local gui=Instance.new("ScreenGui")
++gui.Name,gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled="DuckBoat",false,3,false
++gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
++gui.Parent=player:WaitForChild("PlayerGui")
++local button=Instance.new("TextButton")
++button.Name,button.AnchorPoint,button.Size="Ride",Vector2.new(.5,1),UDim2.fromOffset(212,46)
++button.BackgroundColor3,button.TextColor3,button.TextSize,button.Text=hex("203F56"),hex("F5F6F5"),17,""
++button.Parent=gui
++UI.card(button,"FFD84D")
++UI.label(button,true)
++local function place()
++    local v=gui.AbsoluteSize
++    button.Position=UDim2.new(.5,0,1,if v.X<v.Y then -236 else -18) -- a tall phone has its skill panel and RUN down there
++end
++place()
++gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
++local function key()
++    local kind=Input:GetLastInputType()
++    if kind==Enum.UserInputType.Touch then return "" end
++    return if kind.Name:find("Gamepad") then "   D-pad down" else "   "..B.Key
++end
++local wet,riding=false,false
++local nextAsk=0
++local function wish()
++    local t=workspace:GetServerTimeNow()
++    if t<nextAsk or not gui.Enabled then return end
++    nextAsk=t+B.Gap+.1
++    ask:FireServer(not riding)
++end
++button.Activated:Connect(wish)
++local pressing=Input.InputBegan:Connect(function(input,consumed)
++    if consumed or Input:GetFocusedTextBox() then return end
++    if input.KeyCode==Enum.KeyCode[B.Key] or input.KeyCode==Enum.KeyCode.DPadDown then wish() end
++end)
++
++-- Steering. Roblox's own controls say where the player pushes; the boat follows in a curve and glides on.
++local controls=nil
++task.spawn(function()
++    local module=player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule",20)
++    if module then
++        local ok,found=pcall(function() return require(module):GetControls() end)
++        if ok then controls=found end
++    end
++end)
++local px,pz=0,0
++local look=RaycastParams.new()
++look.FilterType=Enum.RaycastFilterType.Exclude
++look.RespectCanCollide=true
++Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
++    local root,human=bodyOf(player)
++    if not riding or not wet or not root then px,pz=0,0 return end
++    if not controls then return end -- still steers, only without the glide
++    local push=controls:GetMoveVector()
++    local camera=workspace.CurrentCamera
++    if not camera then return end
++    local ahead=camera.CFrame.LookVector
++    local long=math.sqrt(ahead.X*ahead.X+ahead.Z*ahead.Z)
++    if long<.01 then return end
++    local fx,fz=ahead.X/long,ahead.Z/long
++    local wx,wz=-push.Z*fx-push.X*fz,-push.Z*fz+push.X*fx
++    px,pz=B.steer(px,pz,wx,wz,dt)
++    -- The shallows end far out. The duck stops there instead of falling off the edge of the world.
++    local size=math.sqrt(px*px+pz*pz)
++    if size>.05 then
++        look.FilterDescendantsInstances={player.Character,folder}
++        local reach=V(px,0,pz)/size*9
++        if not workspace:Raycast(root.Position+reach,V(0,-9,0),look) then px,pz=0,0 end
++    end
++    human:Move(V(px,0,pz),false)
++end)
++
++local since=0
++local drawing=Run.RenderStepped:Connect(function(dt)
++    local t=workspace:GetServerTimeNow()
++    local low=player:GetAttribute("LowFX")==true
++    local root,human=bodyOf(player)
++    wet=root~=nil and C.feet(root,human)<C.WaterLine
++    riding=player:GetAttribute("DuckBoat")==true
++    local free=(player:GetAttribute("Flock") or "")=="" and player:GetAttribute("SecretObbyActive")~=true
++    gui.Enabled=wet and (riding or free) and not UI.blocked(player,gui,false)
++    if gui.Enabled then
++        local text=(if riding then "Get off" else "Ride a duck boat")..key()
++        if button.Text~=text then button.Text=text end
++    end
++    since+=dt
++    local others=since>=(if low then 1/15 else 1/30)
++    local count=0
++    for _,who in ipairs(Players:GetPlayers()) do
++        local r,h=bodyOf(who)
++        local show=who:GetAttribute("DuckBoat")==true and r~=nil and (who==player or (root~=nil and count<Most and (r.Position-root.Position).Magnitude<220))
++        if show then
++            if who~=player then count+=1 end
++            if who==player or others or not rigs[who] then draw(who,r,h,if who==player then dt else since,t,low) end
++        elseif rigs[who] then drop(who) end
++    end
++    if others then since=0 end
++end)
++local leaving=Players.PlayerRemoving:Connect(drop)
++script.Destroying:Connect(function()
++    pressing:Disconnect() drawing:Disconnect() leaving:Disconnect()
++    Run:UnbindFromRenderStep("DuckBoat")
++    folder:Destroy() gui:Destroy()
++end)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 0d4a875..291b0a3 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -941,8 +941,10 @@ local function render()
+     end
+     local inWater=C.feet(root,human)<C.WaterLine
+     if inWater then
+-        title,tip="Get out of the water!","Swim to a pier and jump up"
+-        danger=true
++        local riding=player:GetAttribute("DuckBoat")==true
++        title=if riding then "Duck boat!" else "Get out of the water!"
++        tip=if riding then "Steer to a pier and jump up" elseif count==0 then "Jump up a pier, or ride a duck boat" else "Swim to a pier and jump up"
++        danger=not riding
+     end
+     local hub=hasHub and not inRemote and Hub.onHubSafe(v.X,v.Z)
+     -- While someone is learning, the next step matters more than the name of the place.
+diff --git a/src/client/Ponds.client.luau b/src/client/Ponds.client.luau
+new file mode 100644
+index 0000000..8d19efd
+--- /dev/null
++++ b/src/client/Ponds.client.luau
+@@ -0,0 +1,138 @@
++-- Quiet pools beside the walkways of every world: koi, a turtle, and frogs that hop between lily pads. Local looks only.
++-- The sea is solid color, so everything here swims with its back out of the water. Light effects turns it off.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi=math.sin,math.cos,math.pi
++local hex=Color3.fromHex
++local sea,show,hide=3,105,120
++-- zone, x, z, the koi's two colors, the turtle's shell, the flowers
++local calm={"FFFFFF","FF7A3C","4FA36B","FF9EC4"}
++local pools={
++    {"starter",62,-228,calm},{"starter",-62,-228,calm},{"starter",76,-30,calm},{"starter",-76,-30,calm},
++    {"outer",46.7,466.7,calm},{"outer",-46.7,373.3,calm},
++    {"stormglass",1757.8,1277.8,{"DDE6FF","6C7BFF","4C6FA8","9FF0FF"}},{"stormglass",1602.2,1122.2,{"DDE6FF","6C7BFF","4C6FA8","9FF0FF"}},
++    {"embervault",4877.8,1277.8,{"FFE0A0","D8402E","8A4B3A","FFC04D"}},{"embervault",4722.2,1122.2,{"FFE0A0","D8402E","8A4B3A","FFC04D"}},
++    {"aurora",7977.8,1277.8,{"F4FBFF","8FD3FF","5C8FB0","D9B8FF"}},{"aurora",7822.2,1122.2,{"F4FBFF","8FD3FF","5C8FB0","D9B8FF"}},
++}
++local folder=Instance.new("Folder")
++folder.Name="Ponds"
++folder.Parent=workspace
++local pads={} -- two frogs, three pads each, so they never share one
++for i=0,5 do pads[i+1]={a=i*pi/3+.25*sin(i*2.3),r=8.2+.5*cos(i*1.7),s=2.3+.35*sin(i*1.9)} end
++local function build(q)
++    local look=q[4]
++    local s={at=C(q[2],sea,q[3]),parts={},frames={},rest={},group={},eyes={}}
++    s.model=Instance.new("Model")
++    s.model.Name="Pond"
++    local function put(group,color,size,rest,shape)
++        local p=Instance.new("Part")
++        p.Name="Pond life"
++        p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++        p.Material,p.Color,p.Size=Enum.Material.SmoothPlastic,hex(color),size
++        if shape=="pad" then p.Shape=Enum.PartType.Cylinder
++        else local m=Instance.new("SpecialMesh") m.MeshType=Enum.MeshType.Sphere m.Parent=p end
++        p.Parent=s.model
++        table.insert(s.parts,p) table.insert(s.rest,rest) table.insert(s.group,group)
++        return p
++    end
++    local function eye(group,x,y,z,r)
++        for side=-1,1,2 do table.insert(s.eyes,{part=put(group,"162C48",V(r,r,r),C(side*x,y,z)),size=V(r,r,r),seed=#group}) end
++    end
++    for i=1,5 do
++        local k,t="koi"..i,"tail"..i
++        local base,mark=look[i%2+1],look[2-i%2]
++        put(k,base,V(.78,.5,2.3),C(0,0,0))
++        put(k,mark,V(.6,.3,.8),C(.05,.14,-.35))
++        put(k,mark,V(.5,.26,.55),C(-.06,.12,.55))
++        put(k,mark,V(.1,.42,.8),C(0,.24,.1))
++        put(t,base,V(.16,.4,1.1),C(0,.06,.5))
++    end
++    put("turtle",look[3],V(2.5,1.3,2.9),C(0,.1,0))
++    for _,p in ipairs({{0,.68,0},{-.62,.5,-.55},{.62,.5,-.55},{-.62,.5,.6},{.62,.5,.6}}) do put("turtle","8FD08A",V(.85,.22,.85),C(p[1],p[2],p[3])) end
++    put("neck","A9D67A",V(.85,.75,1.1),C(0,.28,-.4)) eye("neck",.3,.45,-.72,.17)
++    put("finL","A9D67A",V(1.5,.2,.7),C(-.75,0,0)) put("finR","A9D67A",V(1.5,.2,.7),C(.75,0,0))
++    for i=1,2 do
++        local f="frog"..i
++        put(f,"66C653",V(1,.62,1.05),C(0,.34,.05)) put(f,"E9F7B8",V(.8,.36,.8),C(0,.24,-.12))
++        for side=-1,1,2 do put(f,"66C653",V(.36,.36,.36),C(side*.27,.7,-.25)) put(f,"66C653",V(.34,.26,.74),C(side*.5,.16,.2)*A(0,-side*.4,0)) end
++        eye(f,.29,.76,-.39,.18)
++    end
++    for i,p in ipairs(pads) do
++        put("pad"..i,if i%2==0 then "4FB45C" else "3E9A52",V(.1,p.s,p.s),A(0,0,pi/2),"pad")
++        if i%3==0 then for k=0,4 do put("pad"..i,look[4],V(.34,.24,.72),C(.85,.2,.75)*A(0,k*pi*.4,0)*C(0,0,-.3)*A(.5,0,0)) end put("pad"..i,"FFE15C",V(.34,.3,.34),C(.85,.3,.75)) end
++    end
++    return s
++end
++local function padAt(i,t)
++    local p=pads[i]
++    return V(p.r*cos(p.a),.1+.05*sin(t*1.3+i),p.r*sin(p.a))
++end
++-- Swimmers ease off and speed up but never turn back, and lean away from anyone in the water beside them.
++local function swim(s,t,phase,speed,radius,sway,who)
++    local function at(u)
++        local a=phase+u*speed+.3*sin(u*speed*2+phase)
++        local r=radius+sway*sin(u*speed*3+phase*2)
++        return V(r*cos(a),0,r*sin(a))
++    end
++    local here,next=at(t),at(t+.1)
++    if who then
++        local away=here-who
++        local d=away.Magnitude
++        if d<5 and d>.01 then here+=away/d*(5-d)*.5 next+=away/d*(5-d)*.5 end
++    end
++    return CFrame.lookAt(here,next)
++end
++local function pose(s,t,who)
++    local g={}
++    for i=1,5 do
++        local wag=sin(t*5+i*1.9)
++        g["koi"..i]=s.at*swim(s,t,i*pi*.4,.17,5,.8,who)*C(0,.04+.05*sin(t*.9+i*2),0)*A(0,wag*.07,0)
++        g["tail"..i]=g["koi"..i]*C(0,0,.95)*A(0,-wag*.45,0)
++    end
++    local body=s.at*swim(s,t,1,.12,1.5,.3,who)*C(0,.03*sin(t*1.1),0)
++    local stroke=sin(t*1.5)
++    g.turtle=body
++    g.neck=body*C(0,0,-1.35)*A(.06*sin(t*.6),.35*sin(t*.43),0)
++    g.finL=body*C(-.95,-.02,-.7)*A(0,.35*stroke,.12*stroke) g.finR=body*C(.95,-.02,-.7)*A(0,-.35*stroke,-.12*stroke)
++    for i=1,2 do
++        -- Sit for a while, turn, then hop to the next of its three pads.
++        local span=9+i*2
++        local n,u=math.floor(t/span),t%span
++        local from,to=padAt((i-1)*3+n%3+1,t),padAt((i-1)*3+(n+1)%3+1,t)
++        local k=math.clamp((u-span+.7)/.7,0,1)
++        local last=padAt((i-1)*3+(n-1)%3+1,t)
++        local old,new=math.atan2(-(from-last).X,-(from-last).Z),math.atan2(-(to-from).X,-(to-from).Z)
++        local turn=math.clamp((u-span+1.6)/.6,0,1)
++        local d=(new-old+pi)%(2*pi)-pi
++        g["frog"..i]=s.at*C(from:Lerp(to,k)+V(0,2.6*sin(k*pi),0))*A(0,old+d*turn,0)*A(if k>0 and k<1 then .5*cos(k*pi) else .03*sin(t*3+i),0,0)
++    end
++    for i,p in ipairs(pads) do g["pad"..i]=s.at*C(padAt(i,t)-V(0,.05,0))*A(0,p.a+.06*sin(t*.5+i),0) end
++    for i,rest in ipairs(s.rest) do s.frames[i]=g[s.group[i]]*rest end
++    workspace:BulkMoveTo(s.parts,s.frames,Enum.BulkMoveMode.FireCFrameChanged)
++    for _,e in ipairs(s.eyes) do
++        local shut=(t+e.seed*1.3)%4.1<.15
++        if e.shut~=shut then e.shut=shut e.part.Size=if shut then V(e.size.X,e.size.Y*.15,e.size.Z) else e.size end
++    end
++end
++local built,due={},0
++local beat=Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t<due and due-t<1 then return end
++    due=t+1/30
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local zone=player:GetAttribute("MapZone") or "starter"
++    local off=not root or player:GetAttribute("LowFX")==true or player:GetAttribute("SecretObbyActive")==true
++    for i,q in ipairs(pools) do
++        local s=built[i]
++        local d=if off or q[1]~=zone then math.huge else math.sqrt((root.Position.X-q[2])^2+(root.Position.Z-q[3])^2)
++        if s and d>hide then s.model:Destroy() built[i]=nil
++        elseif d<(if s then hide else show) then
++            if not s then s=build(q) built[i]=s s.model.Parent=folder end
++            local wet=d<16 and root.Position.Y<7
++            pose(s,t%7200,if wet then V(root.Position.X-q[2],0,root.Position.Z-q[3]) else nil)
++        end
++    end
++end)
++script.Destroying:Connect(function() beat:Disconnect() folder:Destroy() end)
+diff --git a/src/client/Sprint.client.luau b/src/client/Sprint.client.luau
+index c332ce6..9be552b 100644
+--- a/src/client/Sprint.client.luau
++++ b/src/client/Sprint.client.luau
+@@ -9,6 +9,7 @@ local UI=require(script.Parent:WaitForChild("ContextualHud"))
+ local R=require(script.Parent:WaitForChild("HarborRail"))
+ local S=require(Rep:WaitForChild("Shared"):WaitForChild("Stamina"))
+ local C=require(Rep.Shared:WaitForChild("Config"))
++local Boat=require(Rep.Shared:WaitForChild("DuckBoat"))
+ local mapPolicy=Rep.Shared:FindFirstChild("MapExpansionPolicy")
+ local M=if mapPolicy then require(mapPolicy) else nil
+ local event=Rep:WaitForChild("Dock"):WaitForChild("Sprint")
+@@ -211,8 +212,9 @@ Run.Heartbeat:Connect(function(dt)
+     end
+     local running=S.step(stamina,dt,wants and not wading,moving,ducks,home)
+     -- Build up speed over a few steps instead of snapping to it. Slowing down stays instant.
+-    local goal=S.speed(stamina,wading,C.Wade)
+-    speed=if moving then speed+(goal-speed)*(1-math.exp(-dt*8)) else math.min(goal,11)
++    local boat=player:GetAttribute("DuckBoat")==true
++    local goal=if boat then Boat.Speed else S.speed(stamina,wading,C.Wade)
++    speed=if boat then goal elseif moving then speed+(goal-speed)*(1-math.exp(-dt*8)) else math.min(goal,11)
+     human.WalkSpeed=math.min(speed,goal)
+     -- Fatigue bar: mint, then gold, then red until recovered.
+     local share=stamina.value/S.Max
+diff --git a/src/client/WorldEvents.client.luau b/src/client/WorldEvents.client.luau
+index 6b14260..d1b4b2a 100644
+--- a/src/client/WorldEvents.client.luau
++++ b/src/client/WorldEvents.client.luau
+@@ -306,7 +306,7 @@ end
+ local function danger(now,hrp)
+     if not hrp then return false end
+     local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+-    if humanoid and C.feet(hrp,humanoid)<C.WaterLine then return true end
++    if humanoid and C.feet(hrp,humanoid)<C.WaterLine and player:GetAttribute("DuckBoat")~=true then return true end
+     local at=hrp.Position
+     local zone=player:GetAttribute("MapZone")
+     if zone=="outer" then
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 9f4a2cb..edfab99 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -6,6 +6,7 @@ local C=require(Rep.Shared.Config)
+ local R=require(Rep.Shared.Rescue)
+ local S=require(Rep.Shared.Stamina)
+ local Mission=require(Rep.Shared.Mission)
++local Boat=require(Rep.Shared.DuckBoat)
+ local Profiles=require(script.Parent.Profiles)
+ local Pet=require(script.Parent.PetService)
+ -- Old isolated harnesses without this module keep base-six behavior.
+@@ -233,6 +234,13 @@ local function dock(player,p,root,human,t)
+     p.safeDeck=nil
+     p.waitUntil=t+.42
+ end
++-- The duck boat is a mode of swimming that this script alone grants. Getting off in the water starts the cold over.
++local function ride(player,p,on)
++    if (p.boat==true)==on then return end
++    p.boat=on
++    p.nextSoak=now()+C.SoakEvery
++    player:SetAttribute("DuckBoat",if on then true else nil)
++end
+ local function prepare(player,p,model)
+     local human=model:FindFirstChildOfClass("Humanoid")
+     local root=model:FindFirstChild("HumanoidRootPart")
+@@ -257,6 +265,7 @@ local function prepare(player,p,model)
+             if zone(player)~="starter" then Transit.reset(player,"new_character") end
+             Jump.reset(player)
+         end
++        ride(player,p,false)
+         human.WalkSpeed=C.Speed
+         p.stamina,p.sprinted,p.tired,p.pace=S.new(),nil,nil,0
+         human.UseJumpPower=true
+@@ -280,7 +289,9 @@ local function exert(player,p,human,t,x,z,previous)
+     local wading=C.feet(player.Character.HumanoidRootPart,human)<C.WaterLine
+     local route=if hasMap then remoteRoute(zone(player)) else nil
+     if S.step(s,dt,wants and not wading,moving,#p.flock,if route then route.home(x,z) else C.onBank(x,z)) then p.sprinted=t end
+-    human.WalkSpeed=S.speed(s,wading,C.Wade)
++    if p.boat and p.motion and Boat.ends(#p.flock,p.motion.supported,p.motion.supportKind) then ride(player,p,false) end
++    if p.boat then p.sprinted=t end -- the same movement budget as running
++    human.WalkSpeed=if p.boat then Boat.Speed else S.speed(s,wading,C.Wade)
+     if p.tired~=s.winded then
+         p.tired=s.winded
+         player:SetAttribute("Winded",s.winded)
+@@ -621,7 +632,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+     exert(player,p,human,t,at.X,at.Z,previous)
+     -- Same ordinary water/soak policy in either expanded zone; Stormglass
+     -- is a calm route foundation until its own real hazards are implemented.
+-    if feet<C.WaterLine and t>=(p.nextSoak or 0) then
++    if feet<C.WaterLine and not p.boat and t>=(p.nextSoak or 0) then
+         p.nextSoak=t+C.SoakEvery
+         local left=human.Health-human.MaxHealth*C.SoakShare
+         if left<=human.MaxHealth*.12 then
+@@ -1029,7 +1040,7 @@ local function update(player,p,t,frameDt)
+         publishEvidence(player,p,root,human);return
+     end
+     if feet<C.WaterLine or not C.onPath(along,side,x,z) then
+-        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine,jump,previous,shield)
++        event,value,score=R.swim(p,C,t,x,z,feet<C.WaterLine and not p.boat,jump,previous,shield)
+         if event=="Soak" then
+             -- A fifth of full health each time. The fifth soak ends the trip like a wave would.
+             local left=human.Health-human.MaxHealth*C.SoakShare
+@@ -1138,6 +1149,23 @@ hopEvent.OnServerEvent:Connect(function(player,id)
+     Jump.placed(player,"starter",x,z)
+     tell(player,place.say)
+ end)
++local boatEvent=Net:FindFirstChild("DuckBoat") or Instance.new("RemoteEvent")
++boatEvent.Name="DuckBoat"
++boatEvent.Parent=Net
++boatEvent.OnServerEvent:Connect(function(player,on)
++    local p=roster[player]
++    local t=now()
++    if not p or not p.ready or type(on)~="boolean" or t<(p.nextBoat or 0) then return end
++    p.nextBoat=t+Boat.Gap
++    if not on then ride(player,p,false) return end
++    local m=p.motion
++    local human=p.character and p.character:FindFirstChildOfClass("Humanoid")
++    if not m or not human or t<p.waitUntil or (hasMap and Transit.isPending(player)) then return end
++    if Boat.canRide({alive=human.Health>0 and player.Character==p.character,obby=player:GetAttribute("SecretObbyActive")==true,ducks=#p.flock,
++        supportKind=m.supported and m.supportKind,fresh=m.character==p.character and workspace:GetServerTimeNow()-m.t<=.3}) then
++        ride(player,p,true)
++    end
++end)
+ Net.Sprint.OnServerEvent:Connect(function(player,wants)
+     local p=roster[player]
+     if not p or type(wants)~="boolean" then return end
+diff --git a/src/shared/DuckBoat.luau b/src/shared/DuckBoat.luau
+new file mode 100644
+index 0000000..dc8c9fc
+--- /dev/null
++++ b/src/shared/DuckBoat.luau
+@@ -0,0 +1,20 @@
++-- The duck boat: a free ride for anyone in the water with no ducks following. Pure rules, shared by the server and the screen.
++-- It is an ordinary swimmer going faster, with a duck drawn around them: no seat, no vehicle and no teleport to go wrong.
++local B={Speed=28,Gap=.4,Key="G"}
++-- s: everything the server knows by itself. Nothing in here comes from the client but the wish to ride.
++function B.canRide(s)
++    return s.alive==true and s.obby~=true and s.ducks==0 and s.supportKind=="water" and s.fresh==true
++end
++-- Dry wood under the feet or a duckling in tow ends the ride.
++function B.ends(ducks,supported,supportKind)
++    return ducks>0 or (supported and supportKind=="deck")
++end
++-- Smooth steering: how the push on the boat follows the stick. It gathers speed, glides on, and turns in a curve.
++function B.steer(x,z,wantX,wantZ,dt)
++    local k=1-math.exp(-math.clamp(dt,0,.1)*(if wantX==0 and wantZ==0 then 1.5 else 2.4))
++    x+=(wantX-x)*k
++    z+=(wantZ-z)*k
++    if x*x+z*z<.0009 and wantX==0 and wantZ==0 then return 0,0 end
++    return x,z
++end
++return table.freeze(B)
+diff --git a/tests/duck_boat.luau b/tests/duck_boat.luau
+new file mode 100644
+index 0000000..d83e71b
+--- /dev/null
++++ b/tests/duck_boat.luau
+@@ -0,0 +1,12 @@
++local B=require("../src/shared/DuckBoat")
++local function s(t) local q={alive=true,obby=false,ducks=0,supportKind="water",fresh=true} for k,v in pairs(t) do q[k]=v end return q end
++assert(B.canRide(s{}))
++for _,t in ipairs({{alive=false},{obby=true},{ducks=1},{supportKind="deck"},{supportKind=false},{fresh=false}}) do assert(not B.canRide(s(t))) end
++assert(B.ends(1,true,"water") and B.ends(0,true,"deck") and not B.ends(0,true,"water") and not B.ends(0,false,"air"))
++-- Gathers speed over about a second, never passes full, glides to a real stop.
++local x,z=0,0
++for i=1,60 do x,z=B.steer(x,z,0,-1,1/60) if i==15 then assert(z>-.6) end end
++assert(z<-.85 and z>=-1 and x==0)
++for _=1,300 do x,z=B.steer(x,z,0,0,1/60) end
++assert(x==0 and z==0)
++print("PASS duck boat rules")
+diff --git a/tools/check.py b/tools/check.py
+index d2acf5d..5638cf7 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -20,6 +20,7 @@ check('luau','tests/day_night.luau')
+ check('luau','tests/stars.luau')
+ check('luau','tests/weather.luau')
+ check('luau','tests/sky_finds.luau')
++check('luau','tests/duck_boat.luau')
+ check('luau','tests/pet_gallery.luau')
+ check('luau','tests/rare_ducks.luau')
+ check('luau','tests/game_rewards.luau')
+diff --git a/tools/sim/duck_boat.luau b/tools/sim/duck_boat.luau
+new file mode 100644
+index 0000000..2f18da2
+--- /dev/null
++++ b/tools/sim/duck_boat.luau
+@@ -0,0 +1,85 @@
++-- Hop in the water, ride a duck boat along the pier and climb out again: the real server and the real screen of two players.
++VERBOSE=false
++local A,Other=once("Rider"),once("Friend")
++raw[A.h].p.MaxHealth=100 raw[Other.h].p.MaxHealth=100 raw[A.p].p.UserId=11 raw[Other.p].p.UserId=12
++local function check(ok,why) assert(ok,"BOAT SIM FAILED: "..why.." @"..clock) end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local M=require("./MapExpansionPolicy")
++local p,r,h=A.p,A.r,A.h
++local moved=Vector3.zero
++function methods.Move(_,v) moved=v end
++-- Roblox's own controls and a look at the world below, as the client gets them.
++PUSH=Vector3.zero
++local eye=make("Camera") eye.CFrame=CFrame.lookAt(Vector3.new(0,20,0),Vector3.new(30,0,10)) workspace.CurrentCamera=eye
++SRC.FakeControls="return {GetControls=function() return {GetMoveVector=function() return PUSH end} end}"
++local scripts=make("Folder") scripts.Name="PlayerScripts" scripts.Parent=p
++local module=make("Folder") module.Name="PlayerModule" module.Parent=scripts data[module].mod="FakeControls"
++local cast=methods.Raycast
++function methods.Raycast(w,from,ray,q) if q.RespectCanCollide then q={FilterDescendantsInstances={haul,workspace.MapExpansionPreview}} end return cast(w,from,ray,q) end
++runScript("DuckBoatClient",{player=p})
++wait(1.2)
++local gui=p.PlayerGui.DuckBoat
++local button=gui.Ride
++local function tap() context={player=p} button.Activated:Fire() context=nil wait(.1) end
++local function ask(on) context={player=p} Rep.Dock.DuckBoat:FireServer(on) context=nil wait(.5) end
++local function riding() return p:GetAttribute("DuckBoat")==true end
++check(not gui.Enabled,"a boat button on dry wood") ask(true) check(not riding(),"rode on dry wood")
++-- Walk off the side of the start deck into the shallows.
++local function glide(dx,dz,speed,y,secs)
++    local thrown=0
++    for _=1,math.ceil(secs*30) do
++        local q=r.Position
++        local nx,nz=q.X+dx*speed/30,q.Z+dz*speed/30
++        r.CFrame=CFrame.new(nx,y or q.Y,nz) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,dz*speed)
++        step(1/30)
++        if (r.Position.X-nx)^2+(r.Position.Z-nz)^2>.5 then thrown+=1 end
++    end
++    return thrown
++end
++local wetX,wetZ=nil,nil
++for z=-225,-262,-.5 do if not wetZ and not M.onFooting("starter",70,z) then wetX,wetZ=70,z-3 end end
++check(wetZ,"no water beside the start")
++local function swimTo(tx,tz)
++    for _=1,2000 do
++        local q=r.Position
++        local ax,az=tx-q.X,tz-q.Z
++        local d=math.sqrt(ax*ax+az*az)
++        if d<.3 then return end
++        local go=math.min(d,18/30)
++        local nx,nz=q.X+ax/d*go,q.Z+az/d*go
++        r.CFrame=CFrame.new(nx,if M.onFooting("starter",nx,nz) then 9 else math.max(4.6,q.Y-.9),nz)
++        r.AssemblyLinearVelocity=Vector3.new(ax/d*18,0,az/d*18)
++        step(1/30)
++    end
++    error("never got there")
++end
++swimTo(wetX,wetZ) wait(.4)
++check(gui.Enabled and button.Text:find("Ride a duck boat",1,true),"no boat button in the water")
++tap() wait(.3)
++check(riding() and workspace["Duck boats"]:FindFirstChild("Duck boat") and button.Text:find("Get off",1,true),"the boat did not come")
++check(h.WalkSpeed==28,"boat speed "..h.WalkSpeed)
++-- Twelve seconds at full speed, there and back. Cold water would have ended this after six.
++h.Health=60
++local thrown=0
++for _=1,3 do thrown+=glide(-1,0,27,4.6,2) thrown+=glide(1,0,27,4.6,2) end
++check(thrown==0 and riding() and h.Health==60,"thrown "..thrown.." times, health "..h.Health)
++-- The stick pushes the boat softly, and it glides on when let go.
++local look=workspace.CurrentCamera.CFrame.LookVector
++PUSH=Vector3.new(0,0,-1) step(1/30) local first=moved.Magnitude wait(2)
++check(first<.3 and moved.Magnitude>.9 and moved.Unit:Dot(Vector3.new(look.X,0,look.Z).Unit)>.95,"steering "..first.." then "..moved.Magnitude)
++PUSH=Vector3.zero step(1/30) check(moved.Magnitude>.8,"stopped dead") wait(4) check(moved.Magnitude==0,"never stopped")
++-- A friend sees it too, and their own boat is theirs to ask for.
++check(not (Other.p:GetAttribute("DuckBoat")==true),"everyone rides")
++-- Cheating with it: twice the speed is still refused.
++local was=r.Position glide(-1,0,70,4.6,1) wait(.5) check((r.Position-was).Magnitude<45,"the boat lets people warp "..(r.Position-was).Magnitude)
++if riding() then ask(false) end
++swimTo(wetX,wetZ) wait(.4) ask(true) check(riding(),"could not ride again")
++-- Getting off in the water brings the cold back.
++ask(false) check(not riding() and #workspace["Duck boats"]:GetChildren()==0,"the boat stayed") h.Health=100 wait(3) check(h.Health<100,"the water stayed warm")
++ask(true) check(riding(),"third ride") 
++-- Climbing out ends it by itself.
++local dryZ=wetZ while not M.onWalkable("starter",wetX,dryZ) do dryZ+=.5 end
++swimTo(wetX,dryZ+4) wait(.5) check(not riding() and h.WalkSpeed<=20 and not gui.Enabled,"rode on onto the deck "..h.WalkSpeed)
++-- Nonsense from a client changes nothing.
++for _,v in ipairs({"yes",1,{},0/0}) do ask(v) end check(not riding(),"nonsense worked")
++print("PASS duck boat")
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 8422e8d..09735f6 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -191,7 +191,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
+ function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
+ function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
+ local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
+-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds","Warmth","DayNight","SoftWater","Stars","SkyClock","Weather","SkyFinds"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds","Warmth","DayNight","SoftWater","Stars","SkyClock","Weather","SkyFinds","DuckBoat"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+ local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
+  warn=function(...) print("WARN",...) end,
+  require=function(h)
+@@ -236,7 +236,7 @@ function runScript(name,ctx)
+ function step(dt) clock+=dt
+  local due={} for i=#queue,1,-1 do if queue[i].at<=clock then table.insert(due,1,table.remove(queue,i)) end end
+  for _,q in ipairs(due) do resume(q.co,q.ctx) end
+- Run.Heartbeat:Fire(dt) Run.RenderStepped:Fire(dt) Run.Stepped:Fire(clock,dt) for _,b in binds do resume(coroutine.create(b.f),b.ctx) end end
++ Run.Heartbeat:Fire(dt) Run.RenderStepped:Fire(dt) Run.Stepped:Fire(clock,dt) for _,b in binds do resume(coroutine.create(function() b.f(dt) end),b.ctx) end end
+ function addPlayer(name,w,h,tall) local p=make("Player") p.Name=name local g=make("PlayerGui") g.Name="PlayerGui" g.Parent=p p.Parent=Players
+  local m=make("Model") m.Name=name local r=make("Part") r.Name="HumanoidRootPart" r.Size=Vector3.new(2,2,1) local hd=make("Part") hd.Name="Head" hd.Size=Vector3.new(1.2,1.2,1.2) hd.Parent=m
+  local hu=make("Humanoid") hu.Name="Humanoid" data[hu].p.Health=100 data[hu].p.HipHeight=tall or 2 data[hu].p.RigType=Enum.HumanoidRigType.R15 data[hu].p.FloorMaterial=Enum.Material.Air hu.Parent=m r.Parent=m
+diff --git a/tools/sim/ponds.luau b/tools/sim/ponds.luau
+new file mode 100644
+index 0000000..ebf9490
+--- /dev/null
++++ b/tools/sim/ponds.luau
+@@ -0,0 +1,25 @@
++-- The pools by the walkways: on open water in every world, alive, smooth, apart from each other, and gone when not wanted.
++VERBOSE=false
++local function check(ok,why) if not ok then error("PONDS SIM FAILED: "..why,0) end end
++local M=assert(loadstring(SRC.MapExpansionPolicy))()
++local p,r=addPlayer("P",844,332,2) runScript("Ponds",{player=p}) local root=workspace.Ponds
++local function stay(zone,x,z,sec,each) p:SetAttribute("MapZone",zone) for _=1,sec*30 do r.CFrame=CFrame.new(x,9,z) step(1/30) if each then each() end end end
++local function solid() local o={} for _,x in ipairs(root:GetDescendants()) do if x:IsA("BasePart") then table.insert(o,x) end end return o end
++local where={{"starter",62,-205},{"starter",-62,-205},{"starter",76,-8},{"starter",-76,-8},{"outer",46,445},{"outer",-46,395},
++ {"stormglass",1740,1260},{"stormglass",1620,1140},{"embervault",4860,1260},{"embervault",4740,1140},{"aurora",7960,1260},{"aurora",7840,1140}}
++local most=0
++for n,w in ipairs(where) do
++ stay(w[1],w[2],w[3],.2) local all=solid() most=math.max(most,#all) check(#all>50 and #all<240,w[1].." drew "..#all)
++ local was,start,far,shut={},{},{},false
++ for _,x in ipairs(all) do was[x]=x.Position start[x]=x.Position end
++ stay(w[1],w[2],w[3],if n==1 then 40 else 3,function() for _,x in ipairs(all) do local a=x.Position
++  check(not M.onWalkable(w[1],a.X,a.Z),"over a deck in "..w[1]) check(a.Y>2.6 and a.Y<7.5,"height "..a.Y)
++  far[x]=math.max(far[x] or 0,(a-start[x]).Magnitude)
++  check((a-was[x]).Magnitude<.9,"jumped "..(a-was[x]).Magnitude) was[x]=a check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way")
++  if x.Size.Y<.04 then shut=true end end
++  if n==1 then local one=root:GetChildren()[1]:GetChildren() for i=1,5 do for j=i+1,5 do check((one[i*5-4].Position-one[j*5-4].Position).Magnitude>2.4,"koi touch") end check((one[i*5-4].Position-one[26].Position).Magnitude>1.9,"koi under the turtle") end end end)
++ local moved=0 for _,x in ipairs(all) do if far[x]>.01 then moved+=1 end end check(moved==#all,"only "..moved.." of "..#all.." move") check(n>1 or shut,"no blinks")
++end
++p:SetAttribute("LowFX",true) step(.05) check(#solid()==0,"light effects") p:SetAttribute("LowFX",false) stay("starter",62,-205,.2) check(#solid()>0,"did not come back")
++stay("starter",0,119,.2) check(#solid()==0,"kept far away") stay("aurora",62,-205,.2) check(#solid()==0,"wrong world")
++print("PASS ponds, most parts at once "..most)
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index d90a651..dc245be 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -43,6 +43,7 @@ script_aliases = {
+     "Weather.client.luau": "WeatherClient",
+     "SkyFinds.server.luau": "SkyFindsServer",
+     "SkyFinds.client.luau": "SkyFindsClient",
++    "DuckBoat.client.luau": "DuckBoatClient",
+     "FirstTrail.client.luau": "FirstTrailClient",
+     "PierDash.server.luau": "PierDashServer",
+     "PierDash.client.luau": "PierDashClient",
+@@ -69,7 +70,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','saving_on','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -112,7 +113,7 @@ local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId
+ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','saving_on','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')

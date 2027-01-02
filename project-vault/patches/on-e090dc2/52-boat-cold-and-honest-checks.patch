@@ -1,0 +1,93 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 920ec64..3f44ae6 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -234,11 +234,13 @@ local function dock(player,p,root,human,t)
+     p.safeDeck=nil
+     p.waitUntil=t+.42
+ end
+--- The duck boat is a mode of swimming that this script alone grants. Getting off in the water starts the cold over.
++-- The duck boat is a mode of swimming that this script alone grants. The cold waits while you ride and goes on where it was.
+ local function ride(player,p,on)
+     if (p.boat==true)==on then return end
+     p.boat=on
+-    p.nextSoak=now()+C.SoakEvery
++    local t=now()
++    if on then p.coldLeft=math.clamp((p.nextSoak or t+C.SoakEvery)-t,0,C.SoakEvery)
++    else p.nextSoak=t+(p.coldLeft or C.SoakEvery) end
+     player:SetAttribute("DuckBoat",if on then true else nil)
+ end
+ local function prepare(player,p,model)
+diff --git a/tools/sim/qa_cheat.luau b/tools/sim/qa_cheat.luau
+index 5948227..592dbab 100644
+--- a/tools/sim/qa_cheat.luau
++++ b/tools/sim/qa_cheat.luau
+@@ -39,7 +39,7 @@ end
+ ride(A,false) go(A,70,-200,17) go(A,82,-192,17) expect(not ride(A,true),"refused on deck")
+ -- cold dodge: toggle forever
+ water(A) A.h.Health=100
+-for i=1,30 do send(A,"DuckBoat",i%2==1) wait(.45) end print("toggling 13 s in the water, health",A.h.Health,"riding",A.p:GetAttribute("DuckBoat"))
++local low=100 for i=1,30 do send(A,"DuckBoat",i%2==1) wait(.45) low=math.min(low,A.h.Health) end print("toggling 13 s in the water, lowest health",low,"riding",A.p:GetAttribute("DuckBoat")) expect(low<100,"switching the boat on and off does not keep the cold away")
+ ride(A,false)
+ -- garbage into every remote
+ local function junk(b)
+@@ -73,7 +73,7 @@ local function msg() return petState.A.message end
+ local s=pet(A,"EquipExpeditionItem","solar_trail") expect(s.message=="Wearable not owned" and not s.wearables and A.p:GetAttribute("ExpeditionWearable_trail")=="","equip unowned: "..s.message)
+ s=pet(A,"Equip","hydra") expect(s.equipped~="hydra","equip a pet not owned")
+ s=pet(A,"EquipSlots",{"hydra|Normal|Normal"}) expect(#s.equippedSlots==0,"equip slots not owned")
+-s=pet(A,"Fuse","hydra|Normal|Normal") expect(true,"fuse not owned: "..s.message)
++s=pet(A,"Fuse","hydra|Normal|Normal") expect(next(s.inventory)==nil and s.message~="","fuse not owned: "..s.message)
+ s=pet(A,"BuyExpeditionItem","signal_pin") expect(s.creditedDucks==0 and not s.expedition.ownedItems.signal_pin,"buy locked and broke: "..s.message)
+ s=pet(A,"BuyExpeditionItem","nonsense") expect(s.creditedDucks==0,"buy wrong item")
+ s=pet(A,"Hatch","harbor") expect(s.tokens==40,"hatch far from the egg: "..s.message)
+@@ -89,9 +89,9 @@ expect(g1==1 and s2.expedition.gems==1,"claim twice pays once: "..s2.message)
+ local c=s2.creditedDucks wait(.3) send(A,"PetAction","BuyExpeditionItem","signal_pin") send(A,"PetAction","BuyExpeditionItem","signal_pin") wait(.3)
+ s=pet(A,"State") expect((c>=15)==(s.expedition.ownedItems.signal_pin==true) and s.creditedDucks==(if c>=15 then c-15 else c),"double click buys once: credits "..c.." to "..s.creditedDucks)
+ s=pet(A,"BuyExpeditionItem","signal_pin") expect(s.creditedDucks==(if c>=15 then c-15 else c),"buy again: "..s.message)
+-s=pet(A,"EquipExpeditionItem","signal_pin") expect(true,"equip: "..s.message)
++s=pet(A,"EquipExpeditionItem","signal_pin") expect(c<15 or s.message=="Wearable equipped","equip: "..s.message)
+ -- own it, die, still own it
+-A.h.Health=0 wait(1) newBody(A) wait(1.5) s=pet(A,"State") expect(s.expedition.ownedItems.signal_pin==true or c<15,"owned after death")
++A.h.Health=0 wait(1) newBody(A) wait(1.5) s=pet(A,"State") expect(c>=15 and s.expedition.ownedItems.signal_pin==true,"bought and owned after death")
+ print("BAD",BAD)
+ if BAD>0 then error(BAD.." QA checks failed",0) end
+ print("PASS qa_cheat")
+diff --git a/tools/sim/qa_client.luau b/tools/sim/qa_client.luau
+index 7c0687a..72df92a 100644
+--- a/tools/sim/qa_client.luau
++++ b/tools/sim/qa_client.luau
+@@ -17,7 +17,7 @@ raw[A.h].p.MoveDirection=Vector3.zero raw[A.h].p.CameraOffset=Vector3.zero
+ local cam=make("Camera") cam.CFrame=CFrame.lookAt(Vector3.new(0,14,12),Vector3.new(10,9,0)) cam.CameraType=Enum.CameraType.Custom cam.FieldOfView=70 raw[workspace].p.CurrentCamera=cam
+ local ctx={player=p,cache={PetMeshes={get=function() return nil end,request=function() end,create=function() return nil end},HatchCinema={prepare=function() end}}}
+ for _,n in ipairs({"DuckBoatClient","Sprint","Lookout","PetClient","UpgradeClient","FastTravelClient","QuickTravel","Ponds","WardrobeShow","GoalBoard","SkyFindsClient","WarmthClient","Comfort","FirstFinds","JumpFlair","WardrobeVisuals"}) do
+-  local ok,e=pcall(runScript,n,ctx) print(if ok then "start" else "NOSTART",n,ok and "" or tostring(e):match("[^\n]*SCRIPT ERROR [^\n]*") or tostring(e):sub(1,160)) end
++  local ok,e=pcall(runScript,n,ctx) print(if ok then "start" else "NOSTART",n,ok and "" or tostring(e):match("[^\n]*SCRIPT ERROR [^\n]*") or tostring(e):sub(1,160)) expect(ok,n.." starts") end
+ for _,o in ipairs(p.PlayerGui:GetDescendants()) do if o:IsA('GuiObject') and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end end
+ -- hatch and equip a pet, as every guided new player does
+ go(A,0,-176,17) go(A,82,-192,17) go(A,102,-184,17) wait(.3) local s=pet(A,"Hatch","harbor") local own for id in pairs(s.owned) do own=id end
+diff --git a/tools/sim/qa_games.luau b/tools/sim/qa_games.luau
+index 2693d63..ccfe559 100644
+--- a/tools/sim/qa_games.luau
++++ b/tools/sim/qa_games.luau
+@@ -40,7 +40,7 @@ expect(n==1 and s.tokens==s0-eggs[1].cost,"double click hatches once "..n.." tok
+ wait(1.5) s=pet(D,"Hatch",eggs[1].id) n=0 for _,x in pairs(s.inventory) do n+=x.count end print("second hatch",n,s.tokens,s.message)
+ D.h.Health=0 wait(.3) newBody(D) wait(1) s=pet(D,"State") local m=0 for _,x in pairs(s.inventory) do m+=x.count end expect(m==n,"pets kept after dying in the reveal")
+ local own for id in pairs(s.owned) do own=id end s=pet(D,"Equip",own) expect(s.equipped==own,"equips own pet") s=pet(D,"Equip","moth") expect(s.equipped==own,"unowned pet refused")
+-send(D,"PetAction","State") leave(D) wait(1) expect(true,"left right after hatching")
++send(D,"PetAction","State") leave(D) wait(1) expect(dockRoster[D.p]==nil,"left right after hatching, nothing kept behind")
+ -- event: sky drops found, then rejoin
+ local F=require("./SkyFinds")
+ local E=bot("E") wait(1.5) go(E,0,-176,17)
+diff --git a/tools/sim/qa_gear.luau b/tools/sim/qa_gear.luau
+index e3a5b6e..127bbf5 100644
+--- a/tools/sim/qa_gear.luau
++++ b/tools/sim/qa_gear.luau
+@@ -35,7 +35,7 @@ wait(1)
+ -- die in the outer world, wake up there
+ print("before death zone",zoneOf(A)) A.h.Health=0 wait(.5) newBody(A) wait(3) print("woke in",zoneOf(A),A.p:GetAttribute("MapTransitMessage")) expect(A.p:GetAttribute("DuckBoat")==nil,"no boat after waking")
+ -- leave in the middle of a transit
+-toBank(B) go(B,0,0,17) noDucks(B) go(B,-5.9,20,17) go(B,-5.9,98,17) noDucks(B) wait(.3) use(B,"main1_ferry") leave(B) wait(2) expect(true,"leaving mid transit raises nothing") local B2=bot("B") wait(1.5) expect(zoneOf(B2)=="starter" and dockRoster[B2.p].ready,"rejoin in the first harbor")
++toBank(B) go(B,0,0,17) noDucks(B) go(B,-5.9,20,17) go(B,-5.9,98,17) noDucks(B) wait(.3) use(B,"main1_ferry") leave(B) wait(2) expect(dockRoster[B.p]==nil,"leaving mid transit keeps nothing behind") local B2=bot("B") wait(1.5) expect(zoneOf(B2)=="starter" and dockRoster[B2.p].ready,"rejoin in the first harbor")
+ -- obby: enter, die inside
+ toBank(B2) go(B2,0,0,17) go(B2,0,0,17) noDucks(B2) go(B2,13,13,17) wait(.3)
+ for _,d in ipairs(workspace.SecretTideSteps:GetDescendants()) do if d.ClassName=="ProximityPrompt" and d.ActionText=="Investigate" then context={player=B2.p} d.Triggered:Fire(B2.p) context=nil end end wait(.5)

@@ -1,0 +1,175 @@
+diff --git a/src/client/CloudNap.client.luau b/src/client/CloudNap.client.luau
+index d238a45..49308de 100644
+--- a/src/client/CloudNap.client.luau
++++ b/src/client/CloudNap.client.luau
+@@ -96,7 +96,8 @@ local due,stillDone=0,false
+ local beat=Run.Heartbeat:Connect(function()
+     local t=workspace:GetServerTimeNow()
+     if t<due and due-t<1 then return end
+-    due=t+1/20
++    local camera=workspace.CurrentCamera
++    due=t+(if camera and (camera.CFrame.Position-At).Magnitude>600 then 1/4 else 1/20) -- far away it is only a few pixels
+     local shown=(player:GetAttribute("MapZone") or "starter")=="outer" and player:GetAttribute("SecretObbyActive")~=true
+     local parent=if shown then workspace else nil
+     if model.Parent~=parent then model.Parent=parent end
+diff --git a/src/client/Ponds.client.luau b/src/client/Ponds.client.luau
+index 8d19efd..ad848ef 100644
+--- a/src/client/Ponds.client.luau
++++ b/src/client/Ponds.client.luau
+@@ -1,4 +1,6 @@
+ -- Quiet pools beside the walkways of every world: koi, a turtle, and frogs that hop between lily pads. Local looks only.
++-- They notice the world: koi look up at whoever stops beside them and the turtle turns its head. In rain the frogs bounce
++-- and the turtle tucks itself in. At night it sleeps, and the koi's patches glow, as they do under a sky event.
+ -- The sea is solid color, so everything here swims with its back out of the water. Light effects turns it off.
+ local Players=game:GetService("Players")
+ local Run=game:GetService("RunService")
+@@ -23,7 +25,7 @@ local pads={} -- two frogs, three pads each, so they never share one
+ for i=0,5 do pads[i+1]={a=i*pi/3+.25*sin(i*2.3),r=8.2+.5*cos(i*1.7),s=2.3+.35*sin(i*1.9)} end
+ local function build(q)
+     local look=q[4]
+-    local s={at=C(q[2],sea,q[3]),parts={},frames={},rest={},group={},eyes={}}
++    local s={at=C(q[2],sea,q[3]),rain=0,night=0,near=0,you=V(0,0,1),marks={},parts={},frames={},rest={},group={},eyes={}}
+     s.model=Instance.new("Model")
+     s.model.Name="Pond"
+     local function put(group,color,size,rest,shape)
+@@ -44,8 +46,8 @@ local function build(q)
+         local k,t="koi"..i,"tail"..i
+         local base,mark=look[i%2+1],look[2-i%2]
+         put(k,base,V(.78,.5,2.3),C(0,0,0))
+-        put(k,mark,V(.6,.3,.8),C(.05,.14,-.35))
+-        put(k,mark,V(.5,.26,.55),C(-.06,.12,.55))
++        table.insert(s.marks,put(k,mark,V(.6,.3,.8),C(.05,.14,-.35)))
++        table.insert(s.marks,put(k,mark,V(.5,.26,.55),C(-.06,.12,.55)))
+         put(k,mark,V(.1,.42,.8),C(0,.24,.1))
+         put(t,base,V(.16,.4,1.1),C(0,.06,.5))
+     end
+@@ -86,15 +88,23 @@ local function swim(s,t,phase,speed,radius,sway,who)
+ end
+ local function pose(s,t,who)
+     local g={}
++    local rain,night,near,you=s.rain,s.night,s.near,s.you
+     for i=1,5 do
+         local wag=sin(t*5+i*1.9)
+-        g["koi"..i]=s.at*swim(s,t,i*pi*.4,.17,5,.8,who)*C(0,.04+.05*sin(t*.9+i*2),0)*A(0,wag*.07,0)
++        local way=swim(s,t,i*pi*.4,.17,5,.8,who)
++        local look=near*math.clamp(way.Position:Dot(you)/5,0,1) -- the ones on your side put their noses up
++        g["koi"..i]=s.at*way*C(0,.04+.05*sin(t*.9+i*2)-.08*rain+.1*look,0)*A(.3*look,wag*(.07+.08*look),0)
+         g["tail"..i]=g["koi"..i]*C(0,0,.95)*A(0,-wag*.45,0)
+     end
+     local body=s.at*swim(s,t,1,.12,1.5,.3,who)*C(0,.03*sin(t*1.1),0)
+     local stroke=sin(t*1.5)
+     g.turtle=body
+-    g.neck=body*C(0,0,-1.35)*A(.06*sin(t*.6),.35*sin(t*.43),0)
++    local ahead=body.LookVector
++    local front=ahead:Dot(you)
++    local toYou=math.clamp(-math.atan2(you.Z*ahead.X-you.X*ahead.Z,front),-.9,.9)
++    local rest=math.max(rain,night)
++    local care=near*(1-rest)*math.clamp(front+.7,0,1) -- it doesn't look at what is behind it
++    g.neck=body*C(0,-.12*rest,-1.35+.75*rest)*A(.06*sin(t*.6)+.16*care,(.35*sin(t*.43)*(1-care)+toYou*care)*(1-rest),0)
+     g.finL=body*C(-.95,-.02,-.7)*A(0,.35*stroke,.12*stroke) g.finR=body*C(.95,-.02,-.7)*A(0,-.35*stroke,-.12*stroke)
+     for i=1,2 do
+         -- Sit for a while, turn, then hop to the next of its three pads.
+@@ -106,13 +116,18 @@ local function pose(s,t,who)
+         local old,new=math.atan2(-(from-last).X,-(from-last).Z),math.atan2(-(to-from).X,-(to-from).Z)
+         local turn=math.clamp((u-span+1.6)/.6,0,1)
+         local d=(new-old+pi)%(2*pi)-pi
+-        g["frog"..i]=s.at*C(from:Lerp(to,k)+V(0,2.6*sin(k*pi),0))*A(0,old+d*turn,0)*A(if k>0 and k<1 then .5*cos(k*pi) else .03*sin(t*3+i),0,0)
++        g["frog"..i]=s.at*C(from:Lerp(to,k)+V(0,2.6*sin(k*pi)+.45*rain*(1-k)*math.abs(sin(t*3.1+i*1.7)),0))*A(0,old+d*turn,0)*A(if k>0 and k<1 then .5*cos(k*pi) else .03*sin(t*3+i),0,0)
+     end
+     for i,p in ipairs(pads) do g["pad"..i]=s.at*C(padAt(i,t)-V(0,.05,0))*A(0,p.a+.06*sin(t*.5+i),0) end
+     for i,rest in ipairs(s.rest) do s.frames[i]=g[s.group[i]]*rest end
++    local glow=night>.5 or s.event
++    if s.glow~=glow then
++        s.glow=glow
++        for _,p in ipairs(s.marks) do p.Material=if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic end
++    end
+     workspace:BulkMoveTo(s.parts,s.frames,Enum.BulkMoveMode.FireCFrameChanged)
+     for _,e in ipairs(s.eyes) do
+-        local shut=(t+e.seed*1.3)%4.1<.15
++        local shut=(t+e.seed*1.3)%4.1<.15 or (e.seed==4 and night>.6) -- the turtle sleeps
+         if e.shut~=shut then e.shut=shut e.part.Size=if shut then V(e.size.X,e.size.Y*.15,e.size.Z) else e.size end
+     end
+ end
+@@ -131,6 +146,12 @@ local beat=Run.Heartbeat:Connect(function()
+         elseif d<(if s then hide else show) then
+             if not s then s=build(q) built[i]=s s.model.Parent=folder end
+             local wet=d<16 and root.Position.Y<7
++            local function ease(from,to) return from+math.clamp(to-from,-.03,.03) end -- about a second from one mood to the next
++            s.rain=ease(s.rain,math.min(1,(player:GetAttribute("Rain") or 0)*1.5))
++            s.night=ease(s.night,player:GetAttribute("Moonlight") or 0)
++            s.near=ease(s.near,if d<32 and not wet then 1 else 0)
++            s.event=(player:GetAttribute("SkyEvent") or "")~=""
++            if d>1 then s.you=V(root.Position.X-q[2],0,root.Position.Z-q[3])/d end
+             pose(s,t%7200,if wet then V(root.Position.X-q[2],0,root.Position.Z-q[3]) else nil)
+         end
+     end
+diff --git a/tools/sim/cloud_nap.luau b/tools/sim/cloud_nap.luau
+index d380935..b3139b9 100644
+--- a/tools/sim/cloud_nap.luau
++++ b/tools/sim/cloud_nap.luau
+@@ -30,6 +30,15 @@ for _=1,22*30 do
+ end
+ assert(looks>=1 and looks<=2,"peeked "..looks.." times in 22 seconds")
+ assert(high-low>2,"no breathing")
++if not workspace.CurrentCamera then workspace.CurrentCamera=make("Camera") end
++local function moves(x,y,z) -- how often the body changes in two seconds, seen from there
++    workspace.CurrentCamera.CFrame=CFrame.new(x,y,z) wait(.5)
++    local k,was=0,body.Size.Y
++    for _=1,60 do step(1/30) if body.Size.Y~=was then k+=1 was=body.Size.Y end end
++    return k
++end
++local near,far,again=moves(0,15,420),moves(600,15,300),moves(0,15,420)
++assert(near>=25 and again>=25 and far>=6 and far<=10,"updates near/far/near "..near.."/"..far.."/"..again)
+ p:SetAttribute("LowFX",true) wait(.5)
+ local y=body.Size.Y wait(3)
+ assert(body.Size.Y==y and eye.Transparency==1,"moves with Light effects on")
+diff --git a/tools/sim/ponds.luau b/tools/sim/ponds.luau
+index ebf9490..f5d86e7 100644
+--- a/tools/sim/ponds.luau
++++ b/tools/sim/ponds.luau
+@@ -20,6 +20,19 @@ for n,w in ipairs(where) do
+   if n==1 then local one=root:GetChildren()[1]:GetChildren() for i=1,5 do for j=i+1,5 do check((one[i*5-4].Position-one[j*5-4].Position).Magnitude>2.4,"koi touch") end check((one[i*5-4].Position-one[26].Position).Magnitude>1.9,"koi under the turtle") end end end)
+  local moved=0 for _,x in ipairs(all) do if far[x]>.01 then moved+=1 end end check(moved==#all,"only "..moved.." of "..#all.." move") check(n>1 or shut,"no blinks")
+ end
++-- What the animals do about you, the weather, the night and a sky event. The pool is at 62,-228; you stand north and then south of it.
++local function parts() return root:GetChildren()[1]:GetChildren() end
++local function feel(z,sec) local tilt,frog,neck,neon,n=0,0,0,0,0
++ stay("starter",62,z,sec,function() n+=1 local o=parts() local turtle
++  for i=1,5 do tilt=math.max(tilt,o[i*5-4].CFrame.LookVector.Y) if o[i*5-3].Material==Enum.Material.Neon then neon+=1 end end
++  for i,x in ipairs(o) do if x.Size.X==2.5 then turtle=i end end
++  neck+=(o[turtle+6].Position-o[turtle].Position).Magnitude frog+=o[turtle+11].Position.Y end)
++ return tilt,frog/n,neck/n,neon end
++stay("starter",62,-160,3) local t0,f0,n0,g0=feel(-160,20) check(t0<.05 and g0==0,"busy with nobody there "..t0)
++stay("starter",62,-205,3) local t1=feel(-205,20) check(t1>.15,"koi ignore you "..t1)
++p:SetAttribute("Rain",1) stay("starter",62,-160,3) local _,f2,n2=feel(-160,20) check(f2>f0+.15,"frogs ignore the rain") check(n2<n0-.5,"turtle stays out in the rain "..n2.." "..n0)
++p:SetAttribute("Rain",0) p:SetAttribute("Moonlight",1) stay("starter",62,-160,3) local _,_,n3,g3=feel(-160,5) check(g3>0 and n3<n0-.5,"no night mood")
++p:SetAttribute("Moonlight",0) stay("starter",62,-160,3) local _,_,_,g4=feel(-160,1) check(g4==0,"still glowing by day") p:SetAttribute("SkyEvent","aurora") local _,_,_,g5=feel(-160,1) check(g5>0,"ignores a sky event") p:SetAttribute("SkyEvent","")
+ p:SetAttribute("LowFX",true) step(.05) check(#solid()==0,"light effects") p:SetAttribute("LowFX",false) stay("starter",62,-205,.2) check(#solid()>0,"did not come back")
+ stay("starter",0,119,.2) check(#solid()==0,"kept far away") stay("aurora",62,-205,.2) check(#solid()==0,"wrong world")
+ print("PASS ponds, most parts at once "..most)
+diff --git a/tools/world.py b/tools/world.py
+index 29f522c..448f438 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -209,13 +209,14 @@ def beach(g,a,tint,title):
+             disc(g,'Cap',pos(a,108,13,s*4),.57,.8,tint)
+         plaque(g,title.upper(),pos(a,107.45,11),a+pi,INK,10.5)
+         part(g,'RouteTrim',pos(a,107.45,9.15),(10.9,.52,.64),tint,yaw(a))
+-    disc(g,'ParasolPole',pos(a,100,9.3,11),.2,6.8,WHITE)
+-    for i in range(3):
+-        disc(g,'Parasol',pos(a,100,12.6+i*.64,11),5-i*1.6,.76,
+-             WHITE if i==1 else tint,shadow=True)
+-    for j in range(6):
+-        part(g,'BeachMat',pos(a,97.5+j,6.09,10),(3.3,.12,1.02),
+-             WHITE if j%2 else tint,yaw(a))
++    if title!='Lilac': # the ferry's arch stands where its umbrella was
++        disc(g,'ParasolPole',pos(a,100,9.3,11),.2,6.8,WHITE)
++        for i in range(3):
++            disc(g,'Parasol',pos(a,100,12.6+i*.64,11),5-i*1.6,.76,
++                 WHITE if i==1 else tint,shadow=True)
++        for j in range(6):
++            part(g,'BeachMat',pos(a,97.5+j,6.09,10),(3.3,.12,1.02),
++                 WHITE if j%2 else tint,yaw(a))
+     for i in range(3):
+         b = a+.35+i*.11
+         part(g,'Stone',pos(b,110+i%2*3,3.53),(3.2+i*.96,2.1+i,2.8+i*.8),'7E9EA7',yaw(b),shape='Ball',material='Slate')

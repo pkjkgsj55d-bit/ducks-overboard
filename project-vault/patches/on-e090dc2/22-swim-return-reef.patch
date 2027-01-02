@@ -1,0 +1,158 @@
+diff --git a/src/client/AreaTitles.client.luau b/src/client/AreaTitles.client.luau
+index cdf9fe1..c9c0aa6 100644
+--- a/src/client/AreaTitles.client.luau
++++ b/src/client/AreaTitles.client.luau
+@@ -112,6 +112,7 @@ local beat=Run.Heartbeat:Connect(function()
+     began=t
+     gui.Enabled=true
+     if new then chime() end
++    if Run:IsStudio() then print("[Ducks] place shown: "..at.name.." / "..more.Text) end
+ end)
+ local mute=player:GetAttributeChangedSignal("SoundOff"):Connect(function() if player:GetAttribute("SoundOff")==true then hush() end end)
+ script.Destroying:Connect(function() beat:Disconnect() mute:Disconnect() hush() gui:Destroy() end)
+diff --git a/src/client/Meadow.client.luau b/src/client/Meadow.client.luau
+index 31a2b3b..3ed6971 100644
+--- a/src/client/Meadow.client.luau
++++ b/src/client/Meadow.client.luau
+@@ -43,8 +43,8 @@ local plan={
+ local notes={1,1.125,1.25,1.5,1.6667,2,2.25,2.5} -- a five note scale: any order sounds sweet
+ local looks={
+     blue={roofs={"5B8DEF","8E6BE8","3FB6C9"},caps={"7C6BF0","4C9CF0","E06BB8"},bells={"6E9BFF","B98CFF","FF9CC8","8FE3F0"}},
+-    coral={sand={"FFD9C7","FFE9B8","FFCFD6"},caps={"FF8F7A","FFB3C7","FF9F5C"},bells={"FF7F8F","FFB45C","FF9CD0","FFE08A"}},
+-    sunken={sand={"CFEDE6","D9DDF7","FFF0CF"},caps={"8E7BF0","4FC3D9","5F9BF5"},bells={"7FD8E8","B79BFF","6FE0B0","FFE08A"}},
++    coral={sand={"F7A58C","F5C56E","F294A6"},caps={"FF8F7A","FFB3C7","FF9F5C"},bells={"FF7F8F","FFB45C","FF9CD0","FFE08A"}},
++    sunken={sand={"7FD0BE","A3ACE6","EBC26C"},caps={"8E7BF0","4FC3D9","5F9BF5"},bells={"7FD8E8","B79BFF","6FE0B0","FFE08A"}},
+     honey={roofs={"FF7A59","FFB52E","F0608A"},caps={"F0523F","FF9A2E","E8568F"},bells={"FFC93C","FF8F5C","FF7FA8","FFF08A"}},
+ }
+ local fields={}
+@@ -142,8 +142,8 @@ local function build(cell,index,onReef)
+             local pale=shell:Lerp(white,.45)
+             still(pale,V(5.2,1.7,4.4),spot*C(0,.75,0),"ball")
+             for i=-2,2 do still(shell,V(.9,.9,4),spot*C(0,.6,1.9)*A(0,-i*.3,0)*C(0,0,-2.1),"ball") end
+-            still(hex("FFB9C9"),V(4.2,.8,3.2),spot*C(0,1.35,0),"ball")
+-            still(hex("FFFDF6"),V(1.2,1.2,1.2),spot*C(0,1.95,-.3),"ball")
++            still(hex("E8698F"),V(4.2,.8,3.2),spot*C(0,1.35,0),"ball")
++            still(hex("FFF3D0"),V(1.7,1.7,1.7),spot*C(0,2.1,-.55),"ball",Enum.Material.Neon)
+             post.note=notes[(n*3)%#notes+1]
+             local list={{pale,V(5.2,1.5,4.4),C(0,.45,-1.9),"ball"}}
+             for i=-2,2 do table.insert(list,{shell,V(.9,.8,4),A(0,-i*.3,0)*C(0,.95-.06*abs(i),-2),"ball"}) end
+@@ -249,8 +249,8 @@ local function pose(f,p,t,low)
+     local at
+     if p.kind=="bubbles" or p.kind=="kite" then return swim(f,p,t,low) end
+     if p.kind=="clam" then
+-        -- Shut while nobody is near. It opens wide to say hello.
+-        p.open=if low then .6 else (p.open or 0)+((if p.inside then 1 else .12+.06*sin(t*.8+p.phase))-(p.open or 0))*.14
++        -- Always a little open, so the pearl shows. It opens wide to say hello.
++        p.open=if low then .6 else (p.open or 0)+((if p.inside then 1.35 else .34+.1*sin(t*.8+p.phase))-(p.open or 0))*.14
+         at=p.at*C(0,1.35*p.k,1.9*p.k)*A(1.0*p.open,0,0)
+     elseif p.kind=="coral" then at=p.at*A(.045*sin(t*1.2+p.phase)+.14*spring,0,.045*sin(t*.9+p.phase))
+     elseif p.kind=="jelly" then
+diff --git a/src/client/Whale.client.luau b/src/client/Whale.client.luau
+index af2b1c3..b02ec6e 100644
+--- a/src/client/Whale.client.luau
++++ b/src/client/Whale.client.luau
+@@ -12,7 +12,7 @@ local Sea=2 -- where the water's surface looks to be
+ local Every,Pass=75,56 -- seconds from one pass to the next, and how long a pass takes
+ -- Where a pass runs, from one end to the other. Even passes swim the other way, or along the other side.
+ local routes={
+-    starter={{V(-270,0,-292),V(270,0,-292)},{V(270,0,-292),V(-270,0,-292)}},
++    starter={{V(-270,0,-284),V(270,0,-284)},{V(270,0,-284),V(-270,0,-284)}},
+     outer={{V(350,0,500),V(350,0,1120)},{V(-350,0,1120),V(-350,0,500)}},
+ }
+ local root=Instance.new("Folder")
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index ad5b1be..5b2d9bc 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -475,6 +475,8 @@ end
+ -- Put them back on the last deck they verifiably stood on. They gain no distance, ducks, landing or bank from it.
+ -- since: when a wave could last have been dodged. Repeated trouble falls through to the full return.
+ local Settle,SettleMost,SettleReach=.3,8,64
++-- A swimmer got where they are in accepted steps, and nearly seven seconds of swimming goes much farther than a tumble.
++local SwimReach=220
+ -- Studio only: say exactly why someone was moved, so a playtest can report it.
+ local function explain(player,p,root,where)
+     if not Run:IsStudio() then return end
+@@ -488,7 +490,7 @@ local function settle(player,p,root,human,t,current,since)
+         or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
+     -- Being far beyond what lag, a fall or a tumble can explain is a warp, and that still goes all the way back.
+     local at=root.Position
+-    if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=SettleReach^2) then return false end
++    if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=(if since then SwimReach else SettleReach)^2) then return false end
+     if t-(p.settleFrom or -99)>8 then p.settleFrom,p.settles=t,0 end
+     if p.settles>=SettleMost or crested(current,safe,math.max(since or safe.time,t-4),t+Settle) then return false end
+     local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index f612f3c..324d3c7 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -46,6 +46,8 @@ local function sign(parent,x,y,z,title,subtitle,tint,range)
+     local gui=make(anchor,"BillboardGui",{
+         -- Sized in studs like a real sign, so signs shrink with distance instead of piling up on each other.
+         Name="Wayfinding",Size=UDim2.fromScale(21,5.4),MaxDistance=range or 90,
++        -- Up close it stops growing, so walking under a sign never covers the screen.
++        DistanceLowerLimit=42,
+         AlwaysOnTop=false,StudsOffsetWorldSpace=V(0,0,0),
+     })
+     local box=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromHex("142B42"),
+@@ -165,7 +167,9 @@ local function buildZone(zone)
+         local ground=if zone.id=="aurora" then Enum.Material.Snow elseif zone.id=="stormglass" then Enum.Material.Marble elseif isStorm then Enum.Material.Slate else Enum.Material.Sand
+         disc(island,"Walkable island",p.x,4.55,p.z,p.r,2.9,pal.edge or pal.land,true,if pal.edge then Enum.Material.SmoothPlastic else ground)
+         if pal.edge then disc(island,"Shore ground",p.x,6.015,p.z,p.r-2.4,.03,pal.land,false,ground) end
+-        disc(island,"Inland surface",p.x,6.04,p.z,p.r*.73,.08,pal.inner,false,if isStorm then ground else Enum.Material.Grass)
++        -- The big reef islands are warm sand, not tinted grass, which reads as brown gravel up close.
++        local reef=if p.id:match("^outer_rescue_") then (if p.palette=="coral" then "F2B48C" else "E3C27A") else nil
++        disc(island,"Inland surface",p.x,6.04,p.z,p.r*.73,.08,if reef then reef else pal.inner,false,if isStorm then ground elseif reef then Enum.Material.Sand else Enum.Material.Grass)
+         if p.route~=0 then
+             local d0=zone.routes[p.route]
+             local size=if d0.dx==0 then V(18,.055,p.r*1.7) else V(p.r*1.7,.055,18)
+diff --git a/src/shared/RescueCellLayout.luau b/src/shared/RescueCellLayout.luau
+index 0db7c50..91ca47b 100644
+--- a/src/shared/RescueCellLayout.luau
++++ b/src/shared/RescueCellLayout.luau
+@@ -131,7 +131,7 @@ end
+ -- and off both paths, and the scattered trees keep clear of them. Looks only.
+ L.Reef={{"clam",34,34},{"jelly",-34,34},{"clam",-34,-34},{"jelly",34,-34}}
+ for q,sign in ipairs({{1,1},{-1,1},{-1,-1},{1,-1}}) do
+-    for i,o in ipairs({{"coral",55,141},{"bubbles",78,126},{"kite",105,105},{"clam",126,78},{"jelly",141,55}}) do
++    for i,o in ipairs({{"coral",55,141},{"bubbles",78,126},{"kite",105,105},{"clam",126,78},{"jelly",141,55},{"coral",78,30},{"clam",30,80}}) do
+         table.insert(L.Reef,{if (q+i)%5==0 then "coral" else o[1],o[2]*sign[1],o[3]*sign[2]})
+     end
+ end
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index e87c6c3..570b15f 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -164,9 +164,19 @@ local function sweep(zone,list) local wrong,done,skipped=0,0,0 local P=server.ca
+ do local PZ=server.cache.MapExpansionSession
+ function place(zone,x,z) -- walk there in accepted steps from the current spot along a straight line would cross water, so hand the server a fresh accepted start instead
+  local state=dockRoster and dockRoster[p] assert(state,"no roster") local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") r.CFrame=CFrame.new(x,9,z) r.AssemblyLinearVelocity=Vector3.zero state.last={x=x,y=9,z=z,time=t,credit=11} state.motion=nil state.safeDeck={x=x,z=z,time=t,zone=zone,character=p.Character} state.settles=0 state.waitUntil=0 Jump.reset(p) step(1/30) step(1/30) end
++-- Falling in and swimming on along the deck, as anyone does: back to where you fell in, never across the world.
++local function swim(zone,x,z,out,dx,speed)
++ if zone=="starter" then place(zone,x,z) else place(zone,x,z) end wait(.3)
++ for _=1,300 do if quiet(zone,x,z) then break end step(1/30) end
++ local px=x for i=1,14 do px+=dx*speed/30 r.CFrame=CFrame.new(px,9-math.min(4.2,i*.5),z+(out-z)*i/14) step(1/30) end
++ for _=1,10*30 do local was=px px+=dx*speed/30 r.CFrame=CFrame.new(px,4.8,out) r.AssemblyLinearVelocity=Vector3.new(dx*speed,0,0) step(1/30) if r.Position.Y>8 then break end end
++ expect(r.Position.Y>8 and near(x,z,14),"swimming "..math.floor(math.abs(px-x)).." studs from "..x..","..z.." in "..zone.." put the player at "..at())
++end
++swim("starter",M.Hub.spawn.x-40,-170,-184,-1,16)
+ bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starter edges" or nil
+ -- Over by the real ferry, then the same again.
+ place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry) wait(.6) if p:GetAttribute("MapZone")~="outer" then expect(false,"the ferry did not leave: "..tostring(p:GetAttribute("MapTransitMessage"))) else
++for _,v in ipairs({6,16,24}) do swim("outer",-330,409,400.5,-1,v) swim("outer",-260,431,440,-1,v) end
+ bad[#bad+1]=sweep("outer",edges("outer",-600,600,142,1100,26))>0 and "outer edges" or nil end
+ fresh(0,9,0) wait(.8) expect(p:GetAttribute("MapZone")=="starter" and near(0,0),"not back in the starter harbor") end
+ -- 6. Waves are still waves.
+diff --git a/tools/sim/meadow.luau b/tools/sim/meadow.luau
+index 8002e3d..9c6d8c2 100644
+--- a/tools/sim/meadow.luau
++++ b/tools/sim/meadow.luau
+@@ -84,7 +84,7 @@ end
+ -- A clam opens wide when you come up to it, and moves nothing with Light effects.
+ local first=L.OuterCells[1]
+ at(first.x,first.z) local function lid() local y=-99 for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then local v=q.CFrame.Position if (v.X-first.x-34)^2+(v.Z-first.z-34)^2<49 then y=math.max(y,v.Y) end end end return y end
+-local shut=lid() at(first.x+38,first.z+30) go(2) check(lid()>shut+1.2,("the clam does not open %.2f %.2f"):format(shut,lid()))
++local shut=lid() at(first.x+38,first.z+30) go(2) check(lid()>shut+.7,("the clam does not open %.2f %.2f"):format(shut,lid()))
+ p:SetAttribute("LowFX",true) go(2) local b=places() go(2) for i,c in ipairs(places()) do check((c.Position-b[i].Position).Magnitude<1e-6,"reef moves with Light effects") end
+ p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","starter") at(100,-100) check(g:FindFirstChild("Field5") and #g:GetChildren()<=3,"starter meadow not back")
+ most=math.max(most,reefMost)

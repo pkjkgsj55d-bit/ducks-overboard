@@ -1,0 +1,63 @@
+diff --git a/src/client/FastTravelClient.client.luau b/src/client/FastTravelClient.client.luau
+index b9c9b82..444d42b 100644
+--- a/src/client/FastTravelClient.client.luau
++++ b/src/client/FastTravelClient.client.luau
+@@ -172,7 +172,7 @@ local function render()
+         local card=frame(list,0,y,inner,142,ink,10);card.Name="FastTravelDestination_"..r.id;surface(card,false)
+         table.insert(rows,card)
+         txt(card,10,5,inner-20,25,r.name,17,if r.unlocked then mint else muted,true)
+-        txt(card,10,30,inner-20,56,if r.current then "Current location" elseif r.unlocked then "Earned portal access" elseif r.reason=="VISIT_BY_PORTAL" then "Walk through its portal once to unlock it" elseif r.reason~="" then r.reason else "Unlock its preceding portal first",12,cream,true)
++        txt(card,10,30,inner-20,56,if r.current then "Current location" elseif r.unlocked and not state.owned then "Free to reach by its usual route. Instant travel needs the pass" elseif r.unlocked then "Earned portal access" elseif r.reason=="VISIT_BY_PORTAL" then "Walk through its portal once to unlock it" elseif r.reason~="" then r.reason else "Unlock its preceding portal first",12,cream,true)
+         local enabled=state.owned and r.unlocked and not r.current and not state.busy
+         local action=button(card,10,92,inner-20,44,if r.current then "YOU ARE HERE" elseif not r.unlocked then "AREA LOCKED" elseif not state.owned then "PASS REQUIRED" elseif state.busy then "WAIT" else "TRAVEL",mid)
+         action.Name="FastTravelTo_"..r.id;setEnabled(action,enabled)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 973f372..e3112c7 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -1099,8 +1099,8 @@ local function render()
+             or gui.Parent:FindFirstChild("PortalTravel") then
+             toast.Visible=false
+             covered=true
+-            -- Six seconds later it is old news.
+-            expiry=if t-unread<6 then t+.2 else t
++            -- Six seconds later it is old news. Until then it cannot run out, even when the screen freezes for a moment.
++            expiry=if t-unread<6 then math.huge else t
+         elseif covered then
+             covered=false
+             present(notice.Text,toastStripe.BackgroundColor3)
+diff --git a/tools/sim/fast_travel_ui.luau b/tools/sim/fast_travel_ui.luau
+index 27decb8..99c3147 100644
+--- a/tools/sim/fast_travel_ui.luau
++++ b/tools/sim/fast_travel_ui.luau
+@@ -98,6 +98,12 @@ wait();click(ga,"FastTravelTo_starter")
+ assert(sess[A].zone=="starter" and calls==3 and not sess[A].unlocked.aurora)
+ wait();owners[A]=false;click(ga,"FastTravelButton")
+ assert(not named(ga,"FastTravelTo_stormglass").Active and not named(ga,"FastTravelPurchase").Active)
++-- Unlocked but no pass: the place stays free to reach, only the instant trip is locked.
++do
++    local want,found="Free to reach by its usual route. Instant travel needs the pass",false
++    for _,x in ipairs(named(ga,"FastTravelDestination_stormglass"):GetDescendants()) do found=found or (x:IsA("TextLabel") and x.Text==want) end
++    assert(found and named(ga,"FastTravelTo_stormglass").Text=="PASS REQUIRED","the card hides that the place is free to reach")
++end
+ -- Existing shop row opens actual FastTravel modal through client-only GUI signal.
+ local shopRoot=Instance.new("Frame");shopRoot.Parent=ga
+ local pf=assert(loadstring(SRC.ExpeditionShopUi,"ExpeditionShopUi"))
+diff --git a/tools/sim/hud_loss_news.luau b/tools/sim/hud_loss_news.luau
+index fe5a5bf..5259708 100644
+--- a/tools/sim/hud_loss_news.luau
++++ b/tools/sim/hud_loss_news.luau
+@@ -81,4 +81,13 @@ p:SetAttribute("Tip","A small note") p:SetAttribute("LocalFastTravelOpen",true)
+ fb.OnClientEvent:Fire("Soak",80) p:SetAttribute("LocalFastTravelOpen",false) stay(3) assert(seen(Lost),"half read: cut short")
+ stay(1.4) assert(seen("A small note") and not seen(Lost) and not seen("health left"),"the small note was lost")
+ stay(4.4)
++-- 7. The screen freezes for a moment while a menu covers the message. It must still come up afterwards.
++for _,freeze in ipairs({.3,1.5,2}) do
++    calm(12)
++    p:SetAttribute("LocalFastTravelOpen",true) stay(.2)
++    fb.OnClientEvent:Fire("Wave",3) stay(.5)
++    step(freeze) stay(.3)
++    p:SetAttribute("LocalFastTravelOpen",false) stay(.2) assert(seen(Lost),freeze.." s freeze: the lost flock is never mentioned")
++    stay(4.4) assert(not seen(Lost),"the message never leaves")
++end
+ print("PASS lost flock news survives water warning, menus and hatch; quiet, queued, repeated and old news")

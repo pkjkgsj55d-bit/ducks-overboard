@@ -1,0 +1,309 @@
+diff --git a/src/client/Ambience.client.luau b/src/client/Ambience.client.luau
+index 1955db1..b9ca19a 100644
+--- a/src/client/Ambience.client.luau
++++ b/src/client/Ambience.client.luau
+@@ -9,6 +9,8 @@ local A=CFrame.Angles
+ local sin,cos=math.sin,math.cos
+ 
+ -- Sounds that ship with Roblox, slowed and softened. No uploaded audio.
++local own=Rep:WaitForChild("Shared"):FindFirstChild("SoundIds")
++local Own=if own then require(own) else nil
+ local folder,lapping,wind=nil,nil,nil
+ local roars={}
+ local function loop(parent,file,speed,low,high)
+@@ -29,6 +31,8 @@ local function startAudio(far)
+     folder.Parent=workspace
+     lapping=loop(folder,"action_swim.mp3",.42,2,-16)
+     wind=loop(folder,"action_falling.mp3",.34,3,-22)
++    local harbor=if far then nil else Own and Own.get("HarborLoop")
++    if harbor then lapping.SoundId,lapping.PlaybackSpeed=harbor,1 lapping:Play() end
+     if far then return end -- the later worlds have no breakers
+     -- Each breaker carries its own roar, so players can hear one coming.
+     for i=1,#C.Lanes do
+@@ -45,6 +49,8 @@ local function startAudio(far)
+         local splash=Instance.new("Sound")
+         splash.SoundId="rbxasset://sounds/impact_water.mp3"
+         splash.PlaybackSpeed=.55
++        local wave=Own and Own.get("WaveBreak")
++        if wave then splash.SoundId,splash.PlaybackSpeed=wave,1 end
+         splash.RollOffMode=Enum.RollOffMode.InverseTapered
+         splash.RollOffMinDistance,splash.RollOffMaxDistance=12,90
+         splash.Parent=p
+@@ -76,7 +82,7 @@ local function soundscape(t)
+             r.rolling=true
+         else
+             r.sound.Volume=0
+-            if r.rolling and on>0 then r.splash.Volume=.4; r.splash:Play() end
++            if r.rolling and on>0 then r.splash.Volume=.4; r.splash:Play() if Own and Own.get("WaveBreak") then r.splash.TimePosition=1.5 end end
+             r.rolling=false
+         end
+     end
+diff --git a/src/client/DuckLove.luau b/src/client/DuckLove.luau
+index 5f91f88..378005e 100644
+--- a/src/client/DuckLove.luau
++++ b/src/client/DuckLove.luau
+@@ -1,6 +1,8 @@
+ -- Tap a duck in your own line and it hops, quacks and tells you its name. Looks only, on your screen only.
+ -- Ocean says where each duck is. This never touches what the server knows about the flock.
+ local Tap=require(script.Parent:WaitForChild("Tap"))
++local own=game:GetService("ReplicatedStorage"):FindFirstChild("SoundIds",true)
++local Own=if own then require(own) else nil
+ local M={}
+ local V=Vector3.new
+ local gold,ink=Color3.fromHex("FFE27A"),Color3.fromHex("102B46")
+@@ -23,10 +25,11 @@ function M.start(player)
+     words.Parent=board
+     local speaker=0
+     local function say(i,text) speaker,told=i,clock words.Text=text end
+-    local function chirp(at,pitch,loud)
++    local function chirp(at,pitch,loud,peep)
+         if player:GetAttribute("SoundOff")==true then return end
+         local s=Instance.new("Sound")
+         s.SoundId,s.Volume,s.PlaybackSpeed,s.RollOffMaxDistance="rbxasset://sounds/electronicpingshort.wav",loud,pitch,60
++        if peep then s.SoundId,s.PlaybackSpeed=peep,1 end
+         s.PlayOnRemove=true
+         s.Parent=at
+         s:Destroy()
+@@ -39,7 +42,9 @@ function M.start(player)
+         count+=1
+         say(i,lines[(count-1)%#lines+1]:format(love.name[i] or "Your duck"))
+         local pitch=.72+(i%5)*.07
+-        chirp(seat,pitch,.35)
++        local peep=Own and Own.peep(i)
++        chirp(seat,pitch,.35,peep)
++        if peep then return end
+         task.delay(.13,function() if seat.Parent and last[i]==mine then chirp(seat,pitch*1.18,.3) end end)
+     end
+     for i=1,Most do
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 32937e1..a264e87 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -569,11 +569,12 @@ resize()
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+ player:GetAttributeChangedSignal("HasPet"):Connect(resize) -- the guide line moves up for the skill card
+ 
++local Own=Rep.Shared:FindFirstChild("SoundIds") Own=if Own then require(Own) else nil
+ local function play(name,pitch,volume,spatial)
+     if muted then return end
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+     local s=make(if spatial and root then root else gui,"Sound",{
+-        SoundId="rbxasset://sounds/"..name,Volume=volume,PlaybackSpeed=pitch,RollOffMinDistance=14,
++        SoundId=if name:find("://",1,true) then name else "rbxasset://sounds/"..name,Volume=volume,PlaybackSpeed=pitch,RollOffMinDistance=14,
+     })
+     s:Play()
+     Debris:AddItem(s,3)
+@@ -662,7 +663,8 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         -- Home safe: a rising run of notes, longer for a bigger flock.
+         local run={}
+         for i=1,math.clamp(math.ceil(n/4)+2,3,9) do run[i]=line5[i] end
+-        chime(run,.075,.36)
++        local home=Own and Own.get("DucksHome")
++        if home then play(home,1,.4,false) else chime(run,.075,.36) end
+         confetti()
+         if not player:GetAttribute("LowFX") then
+             wallet.TextColor3=cream
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 5e7359e..f199aaa 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -570,6 +570,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+         return
+     end
+     if current=="outer" then
++        local earlier=p.challengeContact
+         -- Every accepted sample, including grounded and water contact, is swept
+         -- through the same absolute-time crest geometry as the visible south lane.
+         -- Actual deck flight service supplies height proof and landing receipt.
+@@ -610,7 +611,8 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+                 Net.Feedback:FireClient(player,"Leap",gain,#p.flock)
+             end
+         end
+-        if grounded then p.challengeContact=nil end
++        -- A landing between two samples ends the jump it belongs to, but not a crest met on the way up again.
++        if grounded or (waveResult.ground~=nil and p.challengeContact==earlier) then p.challengeContact=nil end
+     end
+     if grounded and kind=="deck" then rememberDeck(p,root,current,t) else rememberBounce(p,waveResult,current,t) end
+     exert(player,p,human,t,at.X,at.Z,previous)
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index d806e9c..a601b84 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -44,7 +44,7 @@ local function mirror(pl,s)
+ end
+ -- When the server lowers someone's jump, their own game hears of it a moment later. A hop begun before then still has
+ -- the height they had earned, and is no reason to send them anywhere. It is good for one launch within this time, by the
+--- same body, and that launch never earns a wave receipt.
++-- same body, and that launch never earns a giant wave receipt.
+ local Late=1.5
+ local function lowering(s,power)
+     local old=if s.applied then s.applied.power else 0
+@@ -197,7 +197,7 @@ end
+ -- Jumping out of the water against a deck, the feet catch its edge halfway up and the body hops again from there.
+ -- No landing is ever seen. So when a flight breaks a rule, and the body was just low beside an edge, it is measured
+ -- again as one ordinary hop from that edge. Hanging or bobbing in the air there is still refused. It happens once
+--- per flight, until a landing is really seen, it never earns a wave receipt, and every limit still holds.
++-- per flight, until a landing is really seen, it never earns a giant wave receipt, and every limit still holds.
+ local Edge={} for _,o in ipairs(M.FootSteps) do table.insert(Edge,{x=o.x/M.FootReach*3,z=o.z/M.FootReach*3}) end
+ local function besideEdge(zone,x,z)
+     local first=M.onWalkable(zone,x,z)
+@@ -205,9 +205,9 @@ local function besideEdge(zone,x,z)
+     return false
+ end
+ local function fly(f,last,m)
+-    local before=table.clone(f)
++    local edge=f.edge
++    local before=if edge then table.clone(f) else nil
+     local ok,why=flightSample(f,last,m)
+-    local edge=before.edge
+     if not ok and edge and why~="HOVER" and not m.supported and m.t-edge<=.8 and m.t-before.policy.earliest<=1.2 then
+         local again=table.clone(before)
+         again.policy=J.beginFlight(f.policy.power,M.Floor,edge-.15,edge)
+@@ -249,7 +249,9 @@ local function bounce(s,m)
+     local dt=if climbed then math.max(m.t-from,math.min(.25,m.t-a.t+(f.slack or 0))) else m.t-from
+     -- Where a plain fall would be by now, taking the earliest possible takeoff.
+     local age=math.max(0,from-f.policy.earliest)
+-    local falling=a.feetY+(f.policy.power-J.Gravity*age)*dt-.5*J.Gravity*dt*dt
++    -- A launch allowed at the late, higher power may well have been the small one, which comes down sooner.
++    local up=if s.applied then math.min(s.applied.power,f.policy.power) else f.policy.power
++    local falling=a.feetY+(up-J.Gravity*age)*dt-.5*J.Gravity*dt*dt
+     local reach=(f.policy.power+15)*dt+1.25
+     for _,floor in ipairs({{y=M.Floor,kind="deck"},{y=1.6,kind="water"}}) do
+         local drop,rise=a.feetY-floor.y,m.feetY-floor.y
+@@ -257,7 +259,6 @@ local function bounce(s,m)
+             local k=math.clamp(math.max(drop,0)/math.max(drop+rise,.01),.05,.95)
+             local x,z=a.x+(m.x-a.x)*k,a.z+(m.z-a.z)*k
+             -- A full fall must have fitted in the time since takeoff from this floor or a higher one.
+-            local up=f.policy.power
+             local fall=J.airtime(up)*(if f.policy.ground>floor.y+1 or f.policy.ground<floor.y-1 then .5 else .8)
+             local under=if floor.kind=="deck" then M.onFooting(m.zone,x,z) else not M.onFooting(m.zone,x,z)
+             if under and (f.seeded or m.t-f.policy.earliest>=fall) then
+diff --git a/src/server/WaveHop.server.luau b/src/server/WaveHop.server.luau
+index 96d2cc0..8a4aaf8 100644
+--- a/src/server/WaveHop.server.luau
++++ b/src/server/WaveHop.server.luau
+@@ -81,6 +81,7 @@ Run.Heartbeat:Connect(function()
+                     player:SetAttribute("HopHearts",r.hearts)
+                     if r.hearts<=0 then drop(player) end
+                 end
++                if r.unseen>=H.Lost then drop(player) end
+             end
+         elseif seen=="gone" or seen=="lost" then hopped[player]=nil
+         elseif at then
+@@ -94,7 +95,7 @@ Run.Heartbeat:Connect(function()
+         if not next(team) then finish(t)
+         elseif t>=H.over(level,from)+.5 then
+             done(level)
+-            begin(level+1,t)
++            if level>=H.Most then finish(t) else begin(level+1,t) end
+         end
+         return
+     end
+diff --git a/src/shared/SoundIds.luau b/src/shared/SoundIds.luau
+new file mode 100644
+index 0000000..3a761c5
+--- /dev/null
++++ b/src/shared/SoundIds.luau
+@@ -0,0 +1,16 @@
++-- Our own sounds, once someone has uploaded them to Roblox and shared them with this game. Put the number here.
++-- While a number is 0 the game keeps using the sounds that ship with Roblox.
++local S={}
++S.Ids={
++    WaveBreak=0,    -- 4 s, the water comes down at 1.75 s
++    Peep1=0,Peep2=0,Peep3=0,Peep4=0,
++    DucksHome=0,    -- 1.3 s chime
++    HarborLoop=0,   -- 40 s, loops without a seam
++}
++function S.get(name)
++    local id=S.Ids[name]
++    return if type(id)=="number" and id>0 and id%1==0 then string.format("rbxassetid://%.0f",id) else nil
++end
++-- One of the duckling's peeps. The same duck always has the same voice.
++function S.peep(i) return S.get("Peep"..(i-1)%4+1) end
++return S
+diff --git a/src/shared/WaveHop.luau b/src/shared/WaveHop.luau
+index e9a22e9..8a0884b 100644
+--- a/src/shared/WaveHop.luau
++++ b/src/shared/WaveHop.luau
+@@ -8,6 +8,8 @@ H.Lead=7             -- studs a wave rolls before it reaches the stage, so you s
+ H.Leave=12.5         -- farther from the middle than this leaves the game
+ H.Gather=5           -- seconds friends have to join in
+ H.Hearts=3
++H.Most=30            -- the game is won after this level, so a tireless jumper cannot keep the stage forever
++H.Lost=3             -- unseen waves in one level before a player is out
+ H.Waves=6            -- in every level
+ H.Ready=2.6          -- calm seconds at the start of a level
+ H.Early,H.Late=.08,.12 -- how exact a hop has to be around the moment the wave is under you
+diff --git a/tests/sound_ids.luau b/tests/sound_ids.luau
+new file mode 100644
+index 0000000..b51a09f
+--- /dev/null
++++ b/tests/sound_ids.luau
+@@ -0,0 +1,9 @@
++local S=require("../src/shared/SoundIds")
++for name,id in pairs(S.Ids) do assert(type(id)=="number" and id>=0 and id%1==0,name) end
++local keep=table.clone(S.Ids)
++for name in pairs(S.Ids) do S.Ids[name]=0 end
++assert(S.get("WaveBreak")==nil and S.peep(1)==nil and S.get("Nope")==nil)
++S.Ids.Peep2=123456789012345 assert(S.peep(2)=="rbxassetid://123456789012345" and S.peep(6)==S.peep(2) and S.peep(3)==nil)
++S.Ids.Peep2=-1 assert(S.peep(2)==nil)
++for name,id in pairs(keep) do S.Ids[name]=id end
++print("PASS sound ids")
+diff --git a/tools/check.py b/tools/check.py
+index 9803b46..0822db0 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -10,7 +10,7 @@ def check(*cmd):
+     run(list(map(str,cmd)),check=True)
+ 
+ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
+-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/wave_hop.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/rare_ducks.luau',)
++check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/wave_hop.luau','tests/sound_ids.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/rare_ducks.luau',)
+ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
+ check('luau','tests/giants.luau')
+@@ -30,6 +30,7 @@ check('luau','tests/lantern_echo.luau')
+ check('luau','tests/pier_dash.luau')
+ check('luau','tests/firefly_glade.luau')
+ check('luau','tests/wave_hop.luau')
++check('luau','tests/sound_ids.luau')
+ check('luau','tests/secrets.luau')
+ check('luau','tests/frame_watch.luau')
+ check('luau','tests/first_trail.luau')
+diff --git a/tools/sim/jump_service.luau b/tools/sim/jump_service.luau
+index 02f0389..9ada904 100644
+--- a/tools/sim/jump_service.luau
++++ b/tools/sim/jump_service.luau
+@@ -234,6 +234,19 @@ do
+     eq(giant(true,2434),0,"a late launch was paid") check(giant(false,2498)==1,"a normal launch is paid")
+ end
+ 
++-- After a dip, held jump at the small power the server set: landings between samples must still be understood.
++do
++    local q,qr,qh=addPlayer("G",844,390,2) roots[q],humans[q]=qr,qh
++    for try=0,9 do
++        local t=2600+try*20 profiles[q]=profile("outer",15,1500) S.reset(q) pose(q,t,0,220,6,true) check(S.step(q)) eq(qh.JumpPower,145)
++        local wx,wz=0,220 repeat wz+=1 until not M.onFooting("outer",wx,wz) or wz>400 repeat wz+=8 until not M.onFooting("outer",wx,wz) or wz>420 if M.onFooting("outer",wx,wz) then wx,wz=150,220 end
++        S.reset(q) pose(q,t+.1,0,220,6,true) check(S.step(q)) pose(q,t+.2,wx,wz,1.6,true,"water") check(S.step(q)) eq(qh.JumpPower,58)
++        local air,from=2*58/196.2,t+.2
++        for i=1,40 do local age=i*.05-try*.004 local a=age%air local y=1.6+58*a-98.1*a*a
++            pose(q,from+age,wx,wz,y,y<1.66,if y<1.66 then "water" else nil) local ok,why=S.step(q) check(ok,"held jump after a dip, sample "..i.." phase "..try..": "..tostring(why)) end
++    end
++end
++
+ ready=false
+ pose(a,1363,0,220,6,true)
+ eq(S.step(a),false)
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index e47135c..db6f265 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -190,7 +190,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
+ function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
+ function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
+ local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
+-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+ local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
+  warn=function(...) print("WARN",...) end,
+  require=function(h)

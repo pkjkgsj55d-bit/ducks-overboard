@@ -1,0 +1,92 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 40c44f7..aa273a7 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -243,7 +243,7 @@ local function prepare(player,p,model)
+         end
+         p.onPart=model.DescendantAdded:Connect(noShoving)
+         for _,obj in model:GetDescendants() do noShoving(obj) end
+-        p.last,p.inAirSince=nil,nil
++        p.last,p.inAirSince,p.dropUntil=nil,nil,nil
+         p.ground=nil
+         p.motion=nil
+         p.safeDeck=nil
+@@ -1050,6 +1050,11 @@ local function update(player,p,t,frameDt)
+             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
+             if ok and seamCredit~=nil then credit=math.min(credit,seamCredit) end
+         else
++            -- Roblox drops a new character in from above the spawn point. Give it a moment to land.
++            if not grounded and feet>=Map.Floor-.65 and feet<=40 and Map.firstStarterSupport(x,z) then
++                p.dropUntil=p.dropUntil or t+12
++                if t<p.dropUntil then invalidateEvidence(player);return end
++            end
+             ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
+             credit=11
+         end
+@@ -1062,6 +1067,7 @@ local function update(player,p,t,frameDt)
+     end
+     if not ok then starterFail(player,p,root,human,t);return end
+     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
++    p.dropUntil=nil
+     local starterHits=if hasMap then {} else nil
+     if hasMap then
+         -- A server correction is not independent post-correction evidence.
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index ab87b0b..e669399 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -58,7 +58,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('arrival_garden_b','meadow_faithful','night_lamps','captains_cove','claude_ponds_visual','claude_whale_visual','frostbell_earned','locals','storage_fence','camera_deck_guard','expedition_style','harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','edge_hop_recovery','scaled_native_gap','wave_boundary','dry_jump_recovery','earned_dry_recovery','dry_jump_guards','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
++if a.scene in ('spawn_landing','arrival_garden_b','meadow_faithful','night_lamps','captains_cove','claude_ponds_visual','claude_whale_visual','frostbell_earned','locals','storage_fence','camera_deck_guard','expedition_style','harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','edge_hop_recovery','scaled_native_gap','wave_boundary','dry_jump_recovery','earned_dry_recovery','dry_jump_guards','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -103,7 +103,7 @@ if a.scene=='storage_fence':
+ game.GameId=123 methods.IsStudio=function() return false end
+ STORE={} function methods.GetDataStore() return {GetAsync=function(_,k) return STORE[k] end,UpdateAsync=function(_,k,f) STORE[k]=f(STORE[k]) return STORE[k] end} end
+ local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId=1 return p,r,h end''')
+-if a.scene in ('frostbell_earned','storage_fence','expedition_style','seam_edge_authority','edge_hop_recovery','scaled_native_gap','wave_boundary','dry_jump_recovery','earned_dry_recovery','dry_jump_guards','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
++if a.scene in ('spawn_landing','frostbell_earned','storage_fence','expedition_style','seam_edge_authority','edge_hop_recovery','scaled_native_gap','wave_boundary','dry_jump_recovery','earned_dry_recovery','dry_jump_guards','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','pet_menu_cursor','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach'):
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
+diff --git a/tools/sim/spawn_landing.luau b/tools/sim/spawn_landing.luau
+new file mode 100644
+index 0000000..fc63fb4
+--- /dev/null
++++ b/tools/sim/spawn_landing.luau
+@@ -0,0 +1,31 @@
++-- Roblox drops a new character in from above the spawn point. It must land on the plaza, not be sent to the drop-off ring.
++-- Hanging in the air, or starting anywhere else, must still be sent back.
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(.6)
++for _=1,90 do
++    local g=workspace:FindFirstChild("MapExpansionPreview")
++    if g and g:GetAttribute("PortalsWired")==true then break end
++    step(1/30)
++end
++wait(.2)
++local function join(n,x,y,z)
++    local p,r=addPlayer(n,844,390,2) r.CFrame=CFrame.new(x,y,z) Players.PlayerAdded:Fire(p)
++    return p,r
++end
++local function at(r,x,z) return math.abs(r.Position.X-x)<1 and math.abs(r.Position.Z-z)<1 end
++local function fall(r,y,x,z) for _=1,60 do if not at(r,x,z) then return end y=math.max(9,y-.35) r.CFrame=CFrame.new(x,y,z) step(1/30) end end
++local E=server.cache.AcceptedMovementEvidence
++for _,up in ipairs({0,1,3,8}) do
++    local p,r=join("Up"..up,spawnPos.X,9+up,spawnPos.Z)
++    fall(r,9+up,spawnPos.X,spawnPos.Z)
++    check(at(r,spawnPos.X,spawnPos.Z),"dropped from "..up.." studs up and sent to "..r.Position.X..","..r.Position.Z)
++    check(E.read(p) and E.read(p).supported,"landed from "..up.." but not accepted on the plaza")
++    check((p:GetAttribute("Flock") or "")=="" and p:GetAttribute("Saved")==0,"landing gave something away")
++end
++local _,hang=join("Hang",spawnPos.X,15,spawnPos.Z)
++for _=1,30*11 do hang.CFrame=CFrame.new(spawnPos.X,15,spawnPos.Z) step(1/30) end
++for _=1,30*3 do if not at(hang,spawnPos.X,spawnPos.Z) then break end hang.CFrame=CFrame.new(spawnPos.X,15,spawnPos.Z) step(1/30) end
++check(at(hang,0,0),"a player can hang in the air over the plaza forever")
++local _,far=join("Far",106,15,-192) wait(.8)
++check(at(far,0,0),"a first position far from the spawn point was accepted")
++print("PASS spawn landing: drops of 0, 1, 3 and 8 studs stay on the plaza, hanging and far starts are sent back")

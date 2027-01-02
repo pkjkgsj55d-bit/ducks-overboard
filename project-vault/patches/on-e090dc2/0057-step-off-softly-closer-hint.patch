@@ -1,0 +1,126 @@
+diff --git a/src/client/DuckBoat.client.luau b/src/client/DuckBoat.client.luau
+index 6b403ca..8728635 100644
+--- a/src/client/DuckBoat.client.luau
++++ b/src/client/DuckBoat.client.luau
+@@ -245,10 +245,10 @@ Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
+ end)
+ 
+ -- Jump beside a pier and you step off onto it. In open water a jump is only a hop.
+-local function besideDeck(x,z)
++local function besideDeck(x,z,far)
+     if not Map then return false end
+     local zone=player:GetAttribute("MapZone") or "starter"
+-    for reach=2,B.Shore-2,1 do
++    for reach=2,far,1 do
+         for i=0,15 do
+             local a=i*pi/8
+             if Map.onWalkable(zone,x+math.cos(a)*reach,z+math.sin(a)*reach) then return true end
+@@ -256,9 +256,16 @@ local function besideDeck(x,z)
+     end
+     return false
+ end
++local landed=0 -- until this time a step off the boat is a step, not a leap
+ local hopping=Input.JumpRequest:Connect(function()
+     local root=bodyOf(player)
+-    if riding and wet and root and besideDeck(root.Position.X,root.Position.Z) then wish() end
++    if not riding or not wet or not root then return end
++    local x,z,t=root.Position.X,root.Position.Z,workspace:GetServerTimeNow()
++    if besideDeck(x,z,B.Shore-2) then wish()
++    elseif t>=nextEdge and besideDeck(x,z,24) then
++        nextEdge=t+8
++        player:SetAttribute("Tip","Ride a little closer to step off")
++    end
+ end)
+ local since=0
+ local drawing=Run.RenderStepped:Connect(function(dt)
+@@ -266,7 +273,14 @@ local drawing=Run.RenderStepped:Connect(function(dt)
+     local low=player:GetAttribute("LowFX")==true
+     local root,human=bodyOf(player)
+     wet=root~=nil and C.feet(root,human)<C.WaterLine
++    local was=riding
+     riding=player:GetAttribute("DuckBoat")==true
++    if was and not riding then landed=t+.3 end
++    -- The jump that got you off would carry on from the deck, far too high.
++    if t<landed and root then
++        local v=root.AssemblyLinearVelocity
++        if v.Y>0 then root.AssemblyLinearVelocity=V(v.X,0,v.Z) end
++    end
+     local free=(player:GetAttribute("Flock") or "")=="" and player:GetAttribute("SecretObbyActive")~=true
+     gui.Enabled=root~=nil and (riding or wet and free) and not UI.blocked(player,gui,false,true)
+     if riding or not free then eager=0 elseif t<eager then wish() end
+diff --git a/src/client/EventSky.client.luau b/src/client/EventSky.client.luau
+index b316f0c..fee68dc 100644
+--- a/src/client/EventSky.client.luau
++++ b/src/client/EventSky.client.luau
+@@ -50,7 +50,7 @@ local beat=Run.RenderStepped:Connect(function()
+     -- Hidden below the horizon, and while a hatching scene borrows the camera.
+     local k=if way.Y<.04 or camera.CameraType==Enum.CameraType.Scriptable then 0 else player:GetAttribute("SkyPower") or 0
+     -- A low sun would hide behind the piers, so its disk never stands lower than about 16 degrees.
+-    if not look.night and way.Y<.28 then way=Vector3.new(way.X,0,way.Z).Unit*.96+Vector3.new(0,.28,0) end
++    if not look.night and way.Y<.28 and way.X^2+way.Z^2>1e-6 then way=Vector3.new(way.X,0,way.Z).Unit*.96+Vector3.new(0,.28,0) end
+     local eye=camera.CFrame.Position
+     for _,p in ipairs(pieces) do
+         local clear=1-(1-p.clear)*k
+diff --git a/src/client/FastTravelClient.client.luau b/src/client/FastTravelClient.client.luau
+index 8bb1ce5..b9c9b82 100644
+--- a/src/client/FastTravelClient.client.luau
++++ b/src/client/FastTravelClient.client.luau
+@@ -172,7 +172,7 @@ local function render()
+         local card=frame(list,0,y,inner,142,ink,10);card.Name="FastTravelDestination_"..r.id;surface(card,false)
+         table.insert(rows,card)
+         txt(card,10,5,inner-20,25,r.name,17,if r.unlocked then mint else muted,true)
+-        txt(card,10,30,inner-20,56,if r.current then "Current location" elseif r.unlocked then "Earned portal access" elseif r.reason~="" then r.reason else "Unlock its preceding portal first",12,cream,true)
++        txt(card,10,30,inner-20,56,if r.current then "Current location" elseif r.unlocked then "Earned portal access" elseif r.reason=="VISIT_BY_PORTAL" then "Walk through its portal once to unlock it" elseif r.reason~="" then r.reason else "Unlock its preceding portal first",12,cream,true)
+         local enabled=state.owned and r.unlocked and not r.current and not state.busy
+         local action=button(card,10,92,inner-20,44,if r.current then "YOU ARE HERE" elseif not r.unlocked then "AREA LOCKED" elseif not state.owned then "PASS REQUIRED" elseif state.busy then "WAIT" else "TRAVEL",mid)
+         action.Name="FastTravelTo_"..r.id;setEnabled(action,enabled)
+diff --git a/src/shared/SkyFinds.luau b/src/shared/SkyFinds.luau
+index 1edeaa4..ea966cc 100644
+--- a/src/shared/SkyFinds.luau
++++ b/src/shared/SkyFinds.luau
+@@ -10,7 +10,7 @@ F.Names=table.freeze({
+     meteor_shower=table.freeze({drop="fallen star",charm="Fallen Star charm",color="FFC27A"}),
+     celestial_starlight=table.freeze({drop="star crumb",charm="Starlight charm",color="C3B4FF"}),
+     solar_flare=table.freeze({drop="sun spark",charm="Sun Spark charm",color="FFDB5C"}),
+-    eclipse=table.freeze({drop="shadow shard",charm="Eclipse charm",color="A9BCFF"}),
++    eclipse=table.freeze({drop="shadow shard",charm="Eclipse charm",color="7A4DFF"}),
+ })
+ -- Dry, open deck all over the harbor. Each event uses five of them.
+ local function at(x,z) return table.freeze({x=x,z=z}) end
+diff --git a/tools/sim/duck_boat.luau b/tools/sim/duck_boat.luau
+index 4456930..55a28ac 100644
+--- a/tools/sim/duck_boat.luau
++++ b/tools/sim/duck_boat.luau
+@@ -98,6 +98,19 @@ do
+     swimTo(wetX,dryZ+4) wait(.6) check(not riding(),"still riding on the deck") press() wait(3.6) swimTo(wetX,wetZ) wait(1) check(not riding(),"an old press still counts")
+     swimTo(wetX,dryZ+4) wait(.5)
+ end
++-- A jump a little too far out says what to do. Beside the pier it gets you off.
++do
++    local UIS,told=svcget("UserInputService"),nil
++    local heard=p:GetAttributeChangedSignal("Tip"):Connect(function() told=p:GetAttribute("Tip") or told end)
++    swimTo(wetX,dryZ-16) wait(1) ask(true) check(riding(),"no ride to jump from") told=nil
++    context={player=p} UIS.JumpRequest:Fire() context=nil wait(.3) check(riding() and told=="Ride a little closer to step off","the far jump said "..tostring(told))
++    swimTo(wetX,dryZ-4) wait(.5) context={player=p} UIS.JumpRequest:Fire() context=nil wait(.5) check(not riding(),"the near jump did nothing")
++    heard:Disconnect() swimTo(wetX,dryZ+4) wait(.6)
++end
++-- The jump that gets you off does not carry on from the deck.
++swimTo(wetX,wetZ) wait(1) ask(true) check(riding(),"no ride for the step off") context={player=p} Rep.Dock.DuckBoat:FireServer(false) context=nil step(1/30)
++r.AssemblyLinearVelocity=Vector3.new(4,50,0) step(1/30) check(not riding() and r.AssemblyLinearVelocity.Y<=0 and r.AssemblyLinearVelocity.X==4,"the step off is a leap")
++wait(.5) r.AssemblyLinearVelocity=Vector3.new(4,50,0) step(1/30) check(r.AssemblyLinearVelocity.Y==50,"ordinary jumps are cut short") r.AssemblyLinearVelocity=Vector3.zero swimTo(wetX,dryZ+4) wait(.5)
+ -- Nonsense from a client changes nothing.
+ for _,v in ipairs({"yes",1,{},0/0}) do ask(v) end check(not riding(),"nonsense worked")
+ print("PASS duck boat")
+diff --git a/tools/sim/qa_boat.luau b/tools/sim/qa_boat.luau
+index 6c5bfa5..2868efa 100644
+--- a/tools/sim/qa_boat.luau
++++ b/tools/sim/qa_boat.luau
+@@ -51,7 +51,7 @@ do local b=B HZ=30
+ end
+ -- Beside the long boardwalk: getting off is a step onto the deck. In open water it is not.
+ do local b=B
+-  for x=-92,-88 do end go(b,-92,-215,17) go(b,-92,-192,17) go(b,-30,-192,17) go(b,0,-176,17) go(b,70,-192,17) go(b,70,-225,17) go(b,70,-240,17) b.h.Health=100 noDucks(b) expect(ride(b,true),"boat for the boardwalk")
++  go(b,-92,-215,17) go(b,-92,-192,17) go(b,-30,-192,17) go(b,0,-176,17) go(b,70,-192,17) go(b,70,-225,17) go(b,70,-240,17) b.h.Health=100 noDucks(b) expect(ride(b,true),"boat for the boardwalk")
+   go(b,169,-240,27,4.6) local far=b.r.Position ride(b,false) wait(.5) expect(b.r.Position.Y<6 and (b.r.Position-far).Magnitude<3,"got off in open water and moved")
+   expect(ride(b,true),"boat again") go(b,169,-184.5,27,4.6) ride(b,false) wait(.6)
+   print("ashore",b.r.Position.X,b.r.Position.Y,b.r.Position.Z) expect(b.r.Position.Y>8 and M.onWalkable("starter",b.r.Position.X,b.r.Position.Z) and math.abs(b.r.Position.X-169)<10 and b.p:GetAttribute("DuckBoat")~=true,"not on the boardwalk")

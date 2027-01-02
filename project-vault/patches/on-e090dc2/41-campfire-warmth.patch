@@ -1,0 +1,247 @@
+diff --git a/src/client/Cozy.client.luau b/src/client/Cozy.client.luau
+index 2165577..2ce172b 100644
+--- a/src/client/Cozy.client.luau
++++ b/src/client/Cozy.client.luau
+@@ -4,6 +4,7 @@ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local player=Players.LocalPlayer
+ local Config=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
++local Warmth=require(Rep.Shared:WaitForChild("Warmth"))
+ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+ local pi,sin,cos=math.pi,math.sin,math.cos
+ local ball,rod=Enum.PartType.Ball,Enum.PartType.Cylinder
+@@ -206,7 +207,7 @@ local function makeLane(index,lane,posts,key)
+     end
+     -- The larger map's walkway leaves from the end of the Lilac beach. Keep small things off that strip.
+     local function free(along,side) return lane.name~="Lilac" or along<104.5 or math.abs(side)>9.5 end
+-    campfire(at(89,12),out)
++    campfire(at(Warmth.Along,Warmth.Side),out) -- The server warms players at this spot.
+     castle(at(86,-11.5),index)
+     for i=1,5 do
+         local a=index*2.1+i*1.25
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index c193b36..564bb47 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -971,11 +971,11 @@ local function render()
+     end
+     if hub and not inWater and not lesson then
+         local d=Hub.hubDistrict(v.X,v.Z)
+-        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="vista" then "Grand Rescue Coast" elseif d=="rescue" then "Lighthouse Challenge Bridge" else "Grand Harbor Plaza"
++        title=if d=="eggs" then "Pet Egg Market" elseif d=="portals" then "Map Portals" elseif d=="vista" then "Grand Rescue Coast" elseif d=="rescue" then "Safe lighthouse walkway" else "Grand Harbor Plaza"
+         tip=if count>0 then "Bank at the nearest golden ring" elseif d=="eggs" then "Hatch with earned Rescue Tokens"
+             elseif d=="portals" then "Stormglass: earn access before travel"
+             elseif d=="vista" then "Left: Bluebell coast / Right: Honey coast"
+-            elseif d=="rescue" then "Original piers / waves / lighthouse bank"
++            elseif d=="rescue" then "Waves are harmless here"
+             else "Forward: Grand Rescue Coast / side bridges: eggs and maps"
+     end
+     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
+diff --git a/src/client/Warmth.client.luau b/src/client/Warmth.client.luau
+new file mode 100644
+index 0000000..413c1f9
+--- /dev/null
++++ b/src/client/Warmth.client.luau
+@@ -0,0 +1,37 @@
++-- Shows that a campfire is warming you up: a short message, and steam rising off your wet clothes.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local player=Players.LocalPlayer
++local feedback=Rep:WaitForChild("Dock"):WaitForChild("Feedback")
++local told=false
++local steam=nil
++local function clear()
++    if steam then steam:Destroy() steam=nil end
++end
++local function changed()
++    clear()
++    if player:GetAttribute("Warming")~=true then return end
++    player:SetAttribute("Tip","Warming up by the fire!")
++    told=true
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    if not root or player:GetAttribute("LowFX")==true then return end
++    steam=Instance.new("ParticleEmitter")
++    steam.Name="Steam"
++    steam.Texture="rbxasset://textures/particles/smoke_main.dds"
++    steam.Color=ColorSequence.new(Color3.fromHex("FFF3DC"),Color3.fromHex("FFFFFF"))
++    steam.Size,steam.Transparency=NumberSequence.new(.5,1.7),NumberSequence.new(.72,1)
++    steam.Lifetime,steam.Speed=NumberRange.new(.8,1.4),NumberRange.new(1.5,2.6)
++    steam.Rate,steam.LightEmission,steam.EmissionDirection=9,.3,Enum.NormalId.Top
++    steam.Parent=root
++end
++local a=player:GetAttributeChangedSignal("Warming"):Connect(changed)
++-- The first time the cold really bites, say where to go.
++local b=feedback.OnClientEvent:Connect(function(event,left)
++    if event=="Soak" and not told and type(left)=="number" and left<=60 then
++        told=true
++        task.delay(2.5,function()
++            if script.Parent then player:SetAttribute("Tip","Cold? Sit by a campfire on a beach to warm up fast") end
++        end)
++    end
++end)
++script.Destroying:Connect(function() a:Disconnect() b:Disconnect() clear() end)
+diff --git a/src/server/Warmth.server.luau b/src/server/Warmth.server.luau
+new file mode 100644
+index 0000000..87148ba
+--- /dev/null
++++ b/src/server/Warmth.server.luau
+@@ -0,0 +1,34 @@
++-- Warms players up on dry land, and quickly beside a campfire. Health only matters for cold water here.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Shared=Rep:WaitForChild("Shared")
++local C=require(Shared:WaitForChild("Config"))
++local W=require(Shared:WaitForChild("Warmth"))
++local Step=.25
++local dry={}
++Players.PlayerRemoving:Connect(function(player) dry[player]=nil end)
++while script.Parent do
++    local dt=task.wait(Step)
++    for _,player in ipairs(Players:GetPlayers()) do
++        local character=player.Character
++        local root=character and character:FindFirstChild("HumanoidRootPart")
++        local human=character and character:FindFirstChildOfClass("Humanoid")
++        local warm=false
++        if root and human and human.Health>0 then
++            if C.feet(root,human)<C.WaterLine then
++                dry[player]=0
++            else
++                local since=(dry[player] or 0)+dt
++                dry[player]=since
++                local at=root.Position
++                local fire=W.byFire(at.X,at.Z)
++                local most=human.MaxHealth
++                if human.Health<most then
++                    human.Health=math.min(most,human.Health+most*W.rate(since,fire)*dt)
++                    warm=fire
++                end
++            end
++        end
++        if (player:GetAttribute("Warming")==true)~=warm then player:SetAttribute("Warming",warm) end
++    end
++end
+diff --git a/src/shared/Warmth.luau b/src/shared/Warmth.luau
+new file mode 100644
+index 0000000..24b4409
+--- /dev/null
++++ b/src/shared/Warmth.luau
+@@ -0,0 +1,22 @@
++-- Getting warm again after cold water. Dry land helps a little, a campfire helps a lot.
++local scriptRef=getfenv().script
++local C=if scriptRef then require(scriptRef.Parent.Config) else require("./Config")
++local W={Reach=9,DryAfter=2,Dry=.04,Fire=.3}
++-- One campfire on each beach. The client builds them at the same spots.
++W.Along,W.Side=89,12
++W.Fires={}
++for i,l in ipairs(C.Lanes) do
++    W.Fires[i]={x=l.x*W.Along-l.z*W.Side,z=l.z*W.Along+l.x*W.Side}
++end
++function W.byFire(x,z)
++    for _,f in ipairs(W.Fires) do
++        if (x-f.x)^2+(z-f.z)^2<=W.Reach^2 then return true end
++    end
++    return false
++end
++-- Share of full health gained per second. dry = seconds since your feet were last in the water.
++function W.rate(dry,fire)
++    if dry<=0 then return 0 end
++    return if fire then W.Fire elseif dry>=W.DryAfter then W.Dry else 0
++end
++return W
+diff --git a/tests/warmth.luau b/tests/warmth.luau
+new file mode 100644
+index 0000000..2144005
+--- /dev/null
++++ b/tests/warmth.luau
+@@ -0,0 +1,15 @@
++-- A campfire warms you quickly, dry land slowly, and the water never does.
++local C=require("../src/shared/Config")
++local W=require("../src/shared/Warmth")
++assert(#W.Fires==#C.Lanes)
++for i,f in ipairs(W.Fires) do
++    local lane,along,side=C.locate(f.x,f.z)
++    assert(lane==i and math.abs(along-W.Along)<1e-6 and math.abs(math.abs(side)-W.Side)<1e-6,"fire off its beach")
++    assert(W.byFire(f.x,f.z) and W.byFire(f.x+W.Reach-.1,f.z) and not W.byFire(f.x+W.Reach+.1,f.z))
++end
++assert(not W.byFire(0,0))
++assert(W.rate(0,true)==0 and W.rate(0,false)==0)
++assert(W.rate(1,false)==0 and W.rate(W.DryAfter,false)==W.Dry and W.rate(.25,true)==W.Fire)
++-- Land must never outpace the water: one soak costs more than dry land gives in the same time.
++assert(W.Dry*C.SoakEvery<C.SoakShare)
++print("PASS warmth")
+diff --git a/tools/check.py b/tools/check.py
+index 96b60b5..717ea74 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -15,6 +15,7 @@ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
+ check('luau','tests/giants.luau')
+ check('luau','tests/wave_end.luau')
++check('luau','tests/warmth.luau')
+ check('luau','tests/pet_gallery.luau')
+ check('luau','tests/rare_ducks.luau')
+ check('luau','tests/game_rewards.luau')
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 35f5e4c..3f2a943 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -190,7 +190,7 @@ function methods.CreateDataModelContentAsync(_,c) if ASYNC then task.wait(.01) e
+ function methods.CreateMeshPartAsync(_,c,o) assert(o.CollisionFidelity) local p=make("MeshPart") p.Name="MeshPart" data[p].geo=geo[c.object] return p end
+ function methods.Clone(s) local c=make(data[s].cls) for k,v in pairs(data[s].p) do data[c].p[k]=v end data[c].geo=data[s].geo return c end
+ local function handle(name) return {__mod=name,WaitForChild=function(_,n) return handle(n) end} end
+-for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++for _,n in {"Config","Rescue","Ledger","PetCatalog","PetRules","Landscape","Stamina","PetInventoryPolicy","WorldEvents","Mission","ExpeditionEconomy","ExpeditionWearables","RoutePermitPolicy","CarryCapacity","RescueCellLayout","Secrets","GameRewards","PlaceMood","RareDucks","FireflyGlade","Locals","Places","SoundIds","Warmth"} do if SRC[n] then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
+ local function envFor(ctx,name,scriptObj) local env env=setmetatable({typeof=tyof,script=scriptObj,print=function(...) if VERBOSE then print(...) end end,
+  warn=function(...) print("WARN",...) end,
+  require=function(h)
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index e3c70bd..b5541f7 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -56,6 +56,8 @@ script_aliases = {
+     "RareDucks.server.luau": "RareDucksServer",
+     "RareDucks.client.luau": "RareDucksClient",
+     "Locals.client.luau": "LocalsClient",
++    "Warmth.server.luau": "WarmthServer",
++    "Warmth.client.luau": "WarmthClient",
+     "FireflyGlade.client.luau": "FireflyGladeClient",
+     "FireflyGlade.server.luau": "FireflyGladeServer",
+ }
+diff --git a/tools/sim/warmth.luau b/tools/sim/warmth.luau
+new file mode 100644
+index 0000000..d757784
+--- /dev/null
++++ b/tools/sim/warmth.luau
+@@ -0,0 +1,32 @@
++-- Cold water takes health away; dry land gives it back slowly and a campfire quickly. Real server and client scripts.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++local C=require("./Config")
++local p,r,h=addPlayer("P",1100,620,2)
++Players.PlayerAdded:Fire(p)
++data[h].p.MaxHealth=100
++local Rep=svcget("ReplicatedStorage")
++if not Rep:FindFirstChild("Dock") then local d=make("Folder") d.Name="Dock" d.Parent=Rep end
++if not Rep.Dock:FindFirstChild("Feedback") then local f=make("RemoteEvent") f.Name="Feedback" f.Parent=Rep.Dock end
++local server={}
++local f=assert(loadstring(SRC.WarmthServer,"WarmthServer"))
++setfenv(f,envFor(server,"WarmthServer",{Parent=make("Folder"),Destroying=signal()})) resume(coroutine.create(f),server)
++local tips={}
++p:GetAttributeChangedSignal("Tip"):Connect(function() local t=p:GetAttribute("Tip") if t then table.insert(tips,t) p:SetAttribute("Tip",nil) end end)
++local gone=signal()
++local c=assert(loadstring(SRC.WarmthClient,"WarmthClient")) setfenv(c,envFor({player=p},"WarmthClient",{Parent=make("Folder"),Destroying=gone})) context={player=p} c() context=nil
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function put(x,y,z) r.CFrame=CFrame.new(x,y,z) end
++local fire=server.cache.Warmth.Fires[2]
++put(fire.x,2,fire.z) h.Health=40 wait(2) check(h.Health==40,"warmed up in the water")
++put(0,9,0) wait(1.5) check(h.Health==40,"warm straight away on deck "..h.Health)
++wait(5.5) check(h.Health>50 and h.Health<65,"dry land rate "..h.Health) check(#tips==0,"talked about a fire that is not there")
++put(fire.x+3,2,fire.z) wait(.5) h.Health=40 put(fire.x+3,9,fire.z) wait(1)
++check(h.Health>60 and p:GetAttribute("Warming")==true,"campfire too slow "..h.Health)
++check(tips[1]=="Warming up by the fire!","no message") check(r:FindFirstChild("Steam"),"no steam")
++wait(2) check(h.Health==100 and p:GetAttribute("Warming")==false and not r:FindFirstChild("Steam"),"did not finish cleanly")
++check(#tips==1,"message repeated")
++p:SetAttribute("LowFX",true) h.Health=70 wait(.5) check(p:GetAttribute("Warming")==true and not r:FindFirstChild("Steam"),"steam with light effects") wait(2)
++h.Health=0 wait(1) check(h.Health==0,"brought back the dead")
++gone:Fire()
++print("PASS cold water recovery")

@@ -1,0 +1,742 @@
+diff --git a/src/client/ArrivalGarden.client.luau b/src/client/ArrivalGarden.client.luau
+index 264bc6a..f97dc6b 100644
+--- a/src/client/ArrivalGarden.client.luau
++++ b/src/client/ArrivalGarden.client.luau
+@@ -71,7 +71,8 @@ for _,s in ipairs({{9,44},{56,93},{107,142}}) do
+         if side<0 and s[1]==9 then
+             lawn(-19.5,-9,-180.5,-170,false)
+         else lawn(a,b,-180.5,-170,false) end
+-        if s[1]~=9 then lawn(a,b,-158,-149,true) elseif side>0 then lawn(20,44,-158,-149,true) end
++        if s[1]==56 and side<0 then lawn(-74,b,-158,-149,true) -- Wave Hop has its stage beside this one
++        elseif s[1]~=9 then lawn(a,b,-158,-149,true) elseif side>0 then lawn(20,44,-158,-149,true) end
+     end
+ end
+ 
+@@ -89,7 +90,7 @@ local function tree(x,z,size,tint)
+ end
+ local pink,peach,lilac=hex("FF9CC2"),hex("FFC08A"),hex("C9A2FF")
+ tree(21,-178,1.15,pink) tree(-15.5,-178.4,.95,lilac) tree(40,-151,1.1,peach) tree(66,-178,1.2,lilac)
+-tree(-60,-178,1.15,pink) tree(-82,-151.5,1.1,peach) tree(130,-152,1.1,pink) tree(-132,-178,1.2,lilac)
++tree(-60,-178,1.15,pink) tree(-69,-151.5,1.1,peach) tree(130,-152,1.1,pink) tree(-132,-178,1.2,lilac)
+ 
+ -- A duck drawn on a body two units wide, facing -Z.
+ local function duck(parent,u,body,wing,hat)
+diff --git a/src/client/DuckLove.luau b/src/client/DuckLove.luau
+index 71d7aca..5f91f88 100644
+--- a/src/client/DuckLove.luau
++++ b/src/client/DuckLove.luau
+@@ -34,12 +34,13 @@ function M.start(player)
+     local function pet(i)
+         if last[i] and clock-last[i]<Hop+.1 and clock>=last[i] then return end
+         last[i],who[i]=clock,love.name[i]
++        local mine=clock
+         hinted=true
+         count+=1
+         say(i,lines[(count-1)%#lines+1]:format(love.name[i] or "Your duck"))
+         local pitch=.72+(i%5)*.07
+         chirp(seat,pitch,.35)
+-        task.delay(.13,function() if seat.Parent and i<=love.n then chirp(seat,pitch*1.18,.3) end end)
++        task.delay(.13,function() if seat.Parent and last[i]==mine then chirp(seat,pitch*1.18,.3) end end)
+     end
+     for i=1,Most do
+         table.insert(links,Tap.world(45,function()
+@@ -64,7 +65,12 @@ function M.start(player)
+         if on then seat.CFrame=CFrame.new(love.at[speaker]+V(0,if speaker==1 and love.n>1 then 4.3 else 3,0)) end
+         if not seat.Parent then seat.Parent=workspace end
+     end
++    function love.clear()
++        table.clear(last)
++        speaker=0
++    end
+     function love.stop()
++        love.clear()
+         for _,off in ipairs(links) do off() end
+         table.clear(links)
+         seat:Destroy()
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 0e6ba70..3d4eb77 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -718,6 +718,8 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         local grown = isLocal and not low and #flock>#was and string.sub(flock,1,#was)==was and not string.find(string.sub(flock,#was+2),",",1,true)
+         trail.leap = if grown then {bird=#birds+1,from=t,at=root.Position} else nil
+         trail.flock = flock
++        -- Ducks left or were swapped. Two of a kind look the same from here, so nobody keeps an old hop.
++        if love and string.sub(flock,1,#was) ~= was then love.clear() end
+         local index,total = 0,0
+         for number, shine in flock:gmatch("(%d+)(g?)") do
+             local kind = config.Birds[tonumber(number)]
+diff --git a/src/client/WaveHop.client.luau b/src/client/WaveHop.client.luau
+new file mode 100644
+index 0000000..d253c43
+--- /dev/null
++++ b/src/client/WaveHop.client.luau
+@@ -0,0 +1,284 @@
++-- The stage, the rolling waves, the lifeguard duck and the card of Wave Hop. Local looks only; the server runs the game.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local UI=require(script.Parent:WaitForChild("ContextualHud"))
++local Shared=Rep:WaitForChild("Shared")
++if not Shared:FindFirstChild("MapExpansionPolicy") then return end -- this version has no Grand Rescue Coast
++local H=require(Shared:WaitForChild("WaveHop"))
++local Config=require(Shared:WaitForChild("Config"))
++local board=Rep:WaitForChild("WaveHop",10)
++if not board then return end
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local hex=Color3.fromHex
++local pi,sin,cos=math.pi,math.sin,math.cos
++local smooth,glass=Enum.Material.SmoothPlastic,Enum.Material.Glass
++local navy,cream,gold,mint,red=hex("162C48"),hex("FFF6DF"),hex("FFD65A"),hex("8CE8DA"),hex("FF6B5E")
++local up=A(0,0,pi/2)
++local floorY=Config.Floor
++local middle=V(H.Center.x,floorY,H.Center.z)
++local away=C(0,-80,0)
++local folder=Instance.new("Folder")
++folder.Name="WaveHopArt"
++folder.Parent=nil -- shown only when the player is near
++local function piece(color,size,cf,kind,material)
++    local p=Instance.new("Part")
++    p.Name="Hop"
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Material,p.Color,p.Size,p.CFrame=material or smooth,color,size,cf
++    if kind=="rod" then p.Shape=Enum.PartType.Cylinder
++    elseif kind=="ball" then local m=Instance.new("SpecialMesh") m.MeshType=Enum.MeshType.Sphere m.Parent=p end
++    p.Parent=folder
++    return p
++end
++-- The stage: painted just over the coast's own paint and under the guide arrows, with a rope of little floats around it.
++for i,q in ipairs({{H.R+.5,"FFF6DF"},{H.R,"35BBD8"}}) do
++    piece(hex(q[2]),V(.02,q[1]*2,q[1]*2),C(middle+V(0,.305+i*.02,0))*up,"rod")
++end
++local spot=piece(hex("9BEAF0"),V(.02,6.4,6.4),C(middle+V(0,.366,0))*up,"rod")
++local floats={}
++for i=1,16 do
++    local a=i*pi/8
++    floats[i]={piece(if i%2==0 then red else cream,V(.8,.8,.8),away,"ball"),middle+V((H.R+.9)*cos(a),.55,(H.R+.9)*sin(a)),i}
++end
++-- The lifeguard: a big duck on a tall chair who hops over every wave with you.
++local seat=middle+V(-H.R-3.4,0,0)
++for _,q in ipairs({{-1,-1},{-1,1},{1,-1},{1,1}}) do piece(cream,V(.3,2.6,.3),C(seat+V(q[1]*.9,1.3,q[2]*.9))) end
++piece(red,V(2.6,.3,2.6),C(seat+V(0,2.7,0)))
++local duck={}
++local function part(color,size,at,material) local p=piece(color,size,away,"ball",material) table.insert(duck,{p,at}) return p end
++part(gold,V(2.3,1.7,2.9),C(0,.85,0))
++part(gold,V(1.6,1.55,1.6),C(0,2.1,-.75))
++part(hex("FF8A3C"),V(.95,.34,.8),C(0,1.95,-1.6))
++part(gold,V(.9,.7,.9),C(0,1.2,1.45)*A(.6,0,0))
++part(red,V(1.5,.55,1.5),C(0,2.72,-.7))
++part(red,V(1.2,.16,1),C(0,2.6,-1.35))
++local eyes={part(navy,V(.24,.34,.2),C(-.42,2.25,-1.42)),part(navy,V(.24,.34,.2),C(.42,2.25,-1.42))}
++local wings={part(hex("FFC93C"),V(.4,.95,1.6),C()),part(hex("FFC93C"),V(.4,.95,1.6),C())}
++-- Waves, made once and used again. Each is a row of rounded swells with foam on top, as wide as the stage is there.
++local Across,Most=9,4
++local wide=(H.R*2)/Across
++local waves={}
++for i=1,Most do
++    local w={shown=false}
++    for k=1,Across do
++        local swell=piece(hex("1FA9DA"),V(1,1,1),away,"ball")
++        swell.Transparency=.08
++        w[k]={swell,piece(hex("EFFFFF"),V(1,1,1),away,"ball"),piece(hex("FFFFFF"),V(.5,.5,.5),away,"ball")}
++    end
++    waves[i]=w
++end
++local function hide(w)
++    if not w.shown then return end
++    w.shown=false
++    for k=1,Across do for _,p in ipairs(w[k]) do p.CFrame=away end end
++end
++local function draw(w,level,side,s,low,clock)
++    w.shown=true
++    local dx,dz=H.way(side)
++    local face=CFrame.lookAt(middle,middle+V(dx,0,dz))
++    local tall=H.height(level)
++    for k=1,Across do
++        local u=(k-.5)*wide-H.R
++        local edge=math.sqrt(H.R^2-u*u)
++        -- Rises before the stage, rolls over it at full height, and sinks behind it.
++        local grow=math.clamp((edge+H.Lead-math.abs(s))/(H.Lead*.7),0,1)
++        local q=w[k]
++        if grow<=.02 then
++            for _,p in ipairs(q) do p.CFrame=away end
++        else
++            local h=tall*grow*(1+(if low then 0 else .05*sin(clock*5+k*1.3)))
++            local at=face*C(u,0,-s)
++            q[1].Size=V(wide*1.7,h*2,1.7+h*.5)
++            q[1].CFrame=at
++            q[2].Size=V(wide*1.35,h*.42,1+h*.25)
++            q[2].CFrame=at*C(0,h*.86,-.22*h)
++            q[3].CFrame=if low then away else at*C(.5*sin(k*2.4),h*.9+.5*math.abs(sin(clock*7+k*2)),-.5*h-.3)
++        end
++    end
++end
++-- Gulls fly in a row, high enough to pass over anyone who stays down.
++local Row,High=5,7.4
++local flocks={}
++for i=1,Most do
++    local w={shown=false}
++    for k=1,Row do
++        w[k]={piece(cream,V(.8,.75,1.9),away,"ball"),piece(hex("FF8A3C"),V(.28,.24,.6),away,"ball"),
++            piece(hex("B9CBD8"),V(1.9,.12,.75),away),piece(hex("B9CBD8"),V(1.9,.12,.75),away)}
++    end
++    flocks[i]=w
++end
++local function land(w)
++    if not w.shown then return end
++    w.shown=false
++    for k=1,Row do for _,p in ipairs(w[k]) do p.CFrame=away end end
++end
++local function fly(w,side,s,low,clock)
++    w.shown=true
++    local dx,dz=H.way(side)
++    local face=CFrame.lookAt(middle,middle+V(dx,0,dz))
++    for k=1,Row do
++        local beat=if low then .2 else .15+.55*sin(clock*13+k)
++        local at=face*C((k-3)*4.1,High+(if low then 0 else .25*sin(clock*3+k*1.4)),-s)
++        w[k][1].CFrame=at
++        w[k][2].CFrame=at*C(0,.02,-1.1)
++        for j,q in ipairs({-1,1}) do w[k][j+2].CFrame=at*C(q*.25,.15,.05)*A(0,0,q*beat)*C(q*.95,0,0) end
++    end
++end
++local function text(parent,y,height,size,font,color)
++    local l=Instance.new("TextLabel")
++    l.BackgroundTransparency=1
++    l.Position,l.Size=UDim2.new(0,8,0,y),UDim2.new(1,-16,0,height)
++    l.TextSize,l.Font,l.TextColor3,l.TextWrapped=size,font,color,true
++    UI.label(l,size>=18)
++    l.Text=""
++    l.Parent=parent
++    return l
++end
++local function card(parent)
++    local f=Instance.new("Frame")
++    f.Size,f.BackgroundColor3,f.BorderSizePixel=UDim2.fromScale(1,1),navy,0
++    f.Parent=parent
++    UI.card(f,"2FB7D6")
++    return f
++end
++local sign=Instance.new("BillboardGui")
++sign.Name,sign.Size,sign.StudsOffsetWorldSpace,sign.MaxDistance="Sign",UDim2.fromOffset(240,58),V(0,11,0),110
++sign.Parent=spot
++local signCard=card(sign)
++local title=text(signCard,5,24,18,Enum.Font.GothamBold,cream)
++local detail=text(signCard,29,24,14,Enum.Font.GothamMedium,hex("CFE6F5"))
++local gui=Instance.new("ScreenGui")
++gui.Name,gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled="WaveHop",false,2,false
++gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
++gui.Parent=player:WaitForChild("PlayerGui")
++local holder=Instance.new("Frame")
++holder.Position,holder.Size,holder.BackgroundTransparency=UDim2.fromOffset(12,200),UDim2.fromOffset(238,68),1
++holder.Parent=gui
++local fits=true
++local function resize() fits=UI.place(gui,holder,238,68).visible end
++local sized=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
++resize()
++local myCard=card(holder)
++local top=text(myCard,5,24,18,Enum.Font.GothamBold,cream)
++local under=text(myCard,30,18,14,Enum.Font.GothamMedium,mint)
++local hearts={}
++for i=1,H.Hearts do
++    local d=Instance.new("Frame")
++    d.Name="Heart"..i
++    d.AnchorPoint,d.Position,d.Size=Vector2.new(.5,1),UDim2.new(.5,(i-2)*20,1,-7),UDim2.fromOffset(13,13)
++    d.BorderSizePixel=0
++    local round=Instance.new("UICorner") round.CornerRadius=UDim.new(1,0) round.Parent=d
++    d.Parent=myCard
++    hearts[i]=d
++end
++local function play(id,pitch,loud)
++    if player:GetAttribute("SoundOff")==true then return end
++    local s=Instance.new("Sound")
++    s.SoundId,s.PlaybackSpeed,s.Volume,s.PlayOnRemove=id,pitch,loud,true
++    s.Parent=gui
++    s:Destroy()
++end
++local ping,splash="rbxasset://sounds/electronicpingshort.wav","rbxasset://sounds/impact_water.mp3"
++local function get(n) return board:GetAttribute(n) or 0 end
++local wrote={}
++local function write(label,value) if wrote[label]~=value then wrote[label]=value label.Text=value end end
++local shown=false
++local wasIn,level,left,overUntil,passed,key=false,0,H.Hearts,0,0,nil
++local nextWords,clear,stay=0,true,false
++local function words(t)
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local zone=player:GetAttribute("MapZone")
++    local near=(zone==nil or zone=="starter") and root~=nil and (root.Position.X-H.Center.x)^2+(root.Position.Z-H.Center.z)^2<170^2
++    if near~=shown then shown=near folder.Parent=if near then workspace else nil end
++    local now=player:GetAttribute("HopIn")==true
++    local hp=player:GetAttribute("HopHearts") or H.Hearts
++    if now and not wasIn then play(ping,1.2,.3) level,left=1,H.Hearts end
++    if (now or wasIn) and hp<left then play(splash,1.15,.45) end
++    if wasIn and not now then overUntil=t+6 end
++    if now and get("Level")>level then level=get("Level") play(ping,1.7,.3) end
++    wasIn,left=now,hp
++    local playing,go,best=get("Level"),get("Go"),get("Best")
++    if playing>0 then
++        write(title,"Level "..playing.." is on!")
++        write(detail,"Next game when it ends")
++    elseif go>0 then
++        write(title,"Starts in "..math.max(0,math.ceil(go-t)))
++        local waiting=get("Waiting")
++        write(detail,if waiting>1 then waiting.." friends ready" else "Friends can hop on too!")
++    else
++        write(title,"Wave Hop")
++        write(detail,if best>0 then "Best: level "..best.." by "..board:GetAttribute("BestName") else "Hop on the stage to start")
++    end
++    clear=not UI.blocked(player,gui,false)
++    local over=not now and t<overUntil
++    gui.Enabled=shown and fits and clear and (now or over)
++    if now then
++        write(top,"Level "..playing)
++        write(under,if t<get("From")+H.Ready then (if playing<=2 then "Jump over every wave!" else "Gulls ahead: stay down for them!") elseif stay then "Gulls!  Stay down" else "Wave "..math.min(passed+1,H.Waves).." of "..H.Waves..":  jump!")
++    elseif over then
++        local n=player:GetAttribute("HopLevel") or 0
++        write(top,if n>0 then "You finished level "..n.."!" else "Splash! So close")
++        write(under,if (player:GetAttribute("HopBest") or 0)>n then "Your best: level "..player:GetAttribute("HopBest") else "Hop again to play")
++    end
++    for i,d in ipairs(hearts) do d.BackgroundColor3=if i<=hp then red else hex("35506F") end
++end
++local drawing=Run.RenderStepped:Connect(function()
++    local clock,t=os.clock(),workspace:GetServerTimeNow()
++    if t>=nextWords then nextWords=t+.1 words(t) end
++    if not shown then return end
++    local low=player:GetAttribute("LowFX")==true
++    local n,from,sides=get("Level"),get("From"),board:GetAttribute("Sides") or ""
++    local used,birds,soon,jump,count=0,0,false,nil,0
++    local nextIn,gulls=99,false
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    if n>0 and #sides>=H.Waves then
++        for i=1,H.Waves do
++            local side,gull=H.read(sides,i)
++            local s=(t-H.middle(n,from,i))*H.speed(n)
++            if gull then
++                if math.abs(s)<H.R+14 and birds<Most then birds+=1 fly(flocks[birds],side,s,low,clock) end
++            elseif math.abs(s)<H.R+H.Lead and used<Most then used+=1 draw(waves[used],n,side,s,low,clock) end
++            if root then
++                local wait=H.at(n,from,i,side,root.Position.X,root.Position.Z)-t
++                if wait<0 then count=i else
++                    if wait<.32 and not gull then soon=true end
++                    if wait<nextIn then nextIn,gulls=wait,gull end
++                end
++            end
++            -- The lifeguard jumps when a wave reaches the chair.
++            local mine=(t-H.at(n,from,i,side,seat.X,seat.Z)+.3)/.6
++            if mine>0 and mine<1 and not gull then jump=mine end
++        end
++    end
++    for i=used+1,Most do hide(waves[i]) end
++    for i=birds+1,Most do land(flocks[i]) end
++    stay=gulls
++    -- A small tick for every wave that passes under you while you play.
++    local now=n..":"..from
++    if now~=key then key,passed=now,0 end
++    if count>passed then
++        passed=count
++        if wasIn then play(ping,1+.06*count,.16) end
++    end
++    -- The middle turns gold at the moment to jump.
++    local color=if soon and wasIn then gold else hex("9BEAF0")
++    if spot.Color~=color then spot.Color=color end
++    local s=if low then 0 else clock
++    for _,f in ipairs(floats) do f[1].CFrame=C(f[2]+V(0,.12*sin(s*2+f[3]*.8),0)) end
++    local hop=if jump and not low then 4*jump*(1-jump) else 0
++    local base=C(seat+V(0,2.85+hop*2.6,0))*A(0,-pi/2+(if low then 0 else .25*sin(s*.7)),0)*A(0,0,if low then 0 else .05*sin(s*1.9))
++    local shut=not low and clock%3.7<.13
++    for _,q in ipairs(duck) do q[1].CFrame=base*q[2] end
++    for i,side in ipairs({-1,1}) do
++        wings[i].CFrame=base*C(side*1.1,1.15,.1)*A(0,0,side*(.15+hop*1.1))*C(0,-.1,0)
++        if shut then eyes[i].CFrame=away end
++    end
++end)
++script.Destroying:Connect(function()
++    drawing:Disconnect()
++    sized:Disconnect()
++    folder:Destroy()
++    gui:Destroy()
++end)
+diff --git a/src/server/WaveHop.server.luau b/src/server/WaveHop.server.luau
+new file mode 100644
+index 0000000..cd025ea
+--- /dev/null
++++ b/src/server/WaveHop.server.luau
+@@ -0,0 +1,121 @@
++-- Runs Wave Hop from movement the harbor has accepted. Hop on the stage to start. A wave never moves, hurts or resets
++-- anyone, takes no ducks and pays nothing: three splashes and you watch until the next game.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++if not Rep.Shared:FindFirstChild("MapExpansionPolicy") then return end -- this version has no Grand Rescue Coast
++local H=require(Rep.Shared.WaveHop)
++local M=require(Rep.Shared.MapExpansionPolicy)
++local Watch=require(script.Parent.DeckWatch)
++if not Watch.ready or not M.onVista(H.Center.x,H.Center.z) then return end
++local random=Random.new()
++local function pick(n) return random:NextInteger(1,n) end
++local board=Instance.new("Folder")
++board.Name="WaveHop"
++board:SetAttribute("Go",0)       -- when the next game starts, or 0
++board:SetAttribute("Waiting",0)
++board:SetAttribute("Sides","")   -- where each wave of this level comes from
++board:SetAttribute("From",0)     -- when this level began
++board:SetAttribute("Level",0)    -- 0 while nobody plays
++board:SetAttribute("Best",0)     -- the highest level finished on this server
++board:SetAttribute("BestName","")
++board.Parent=Rep
++local watches,hopped,team={},{},{}
++local level,from,sides,restUntil=0,0,"",0
++local function drop(player)
++    team[player]=nil
++    if player.Parent then player:SetAttribute("HopIn",false) end
++end
++local function begin(n,t)
++    level,from,sides=n,t,H.sides(n,pick)
++    for _,r in pairs(team) do H.level(r) end
++    board:SetAttribute("Sides",sides)
++    board:SetAttribute("From",from)
++    board:SetAttribute("Level",level)
++end
++local function finish(t)
++    for player in pairs(table.clone(team)) do drop(player) end
++    level,restUntil=0,t+2
++    board:SetAttribute("Level",0)
++    board:SetAttribute("Sides","")
++end
++local function lag(player)
++    local ok,ping=pcall(player.GetNetworkPing,player)
++    return .05+(if ok and type(ping)=="number" and ping==ping then math.clamp(ping,0,.3) else .05)
++end
++local function done(n)
++    local names={}
++    for player,r in pairs(team) do
++        if r.hearts>0 then
++            player:SetAttribute("HopLevel",n)
++            player:SetAttribute("HopBest",math.max(player:GetAttribute("HopBest") or 0,n))
++            table.insert(names,player.DisplayName)
++        end
++    end
++    if names[1] and n>board:GetAttribute("Best") then
++        board:SetAttribute("BestName",if #names>1 then names[1].." and friends" else names[1])
++        board:SetAttribute("Best",n)
++    end
++end
++local last=0
++Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t-last<1/40 then return end
++    last=t
++    local ready={}
++    for _,player in ipairs(Players:GetPlayers()) do
++        local w=watches[player]
++        if not w or w.character~=player.Character then
++            w=Watch.new(player,t)
++            watches[player],hopped[player]=w,nil
++            if team[player] then drop(player) end
++        end
++        local seen,at=Watch.look(w,t)
++        local r=team[player]
++        if r then
++            if seen=="gone" or at and H.away(at.x,at.z) then drop(player)
++            elseif level>0 then
++                -- Without a new place the last one still tells which wave is due, but never that someone stood still.
++                if at then w.x,w.z,w.up=at.x,at.z,at.feetY-M.Floor end
++                if w.x then
++                    local was=r.seen
++                    local result=H.look(r,level,from,sides,t,w.x,w.z,w.up,lag(player))
++                    if not at and not result then r.seen=was end
++                    if result=="splash" then
++                        player:SetAttribute("HopHearts",r.hearts)
++                        if r.hearts<=0 then drop(player) end
++                    end
++                end
++            end
++        elseif seen=="gone" or seen=="lost" then hopped[player]=nil
++        elseif at then
++            if not H.onStage(at.x,at.z) then hopped[player]=nil
++            elseif seen=="air" and at.feetY>M.Floor+2 then hopped[player]=true end
++        end
++        if hopped[player] and not team[player] then table.insert(ready,player) end
++    end
++    if board:GetAttribute("Waiting")~=#ready then board:SetAttribute("Waiting",#ready) end
++    if level>0 then
++        if not next(team) then finish(t)
++        elseif t>=H.over(level,from)+.5 then
++            done(level)
++            begin(level+1,t)
++        end
++        return
++    end
++    local go=board:GetAttribute("Go")
++    if #ready==0 or t<restUntil then
++        if go~=0 then board:SetAttribute("Go",0) end
++    elseif go==0 then board:SetAttribute("Go",t+H.Gather)
++    elseif t>=go then
++        board:SetAttribute("Go",0)
++        for _,player in ipairs(ready) do
++            team[player],hopped[player]=H.run(),nil
++            player:SetAttribute("HopHearts",H.Hearts)
++            player:SetAttribute("HopLevel",0)
++            player:SetAttribute("HopIn",true)
++        end
++        begin(1,t)
++    end
++end)
++Players.PlayerRemoving:Connect(function(player) team[player],hopped[player],watches[player]=nil,nil,nil end)
+diff --git a/src/shared/WaveHop.luau b/src/shared/WaveHop.luau
+new file mode 100644
+index 0000000..1c5b9e7
+--- /dev/null
++++ b/src/shared/WaveHop.luau
+@@ -0,0 +1,73 @@
++-- Wave Hop: a round stage on the Grand Rescue Coast. Waves roll across it and everyone hops over them.
++-- Each level they come faster, closer together, a little taller and from more sides. From level 3 a row of gulls
++-- sometimes flies over instead: stay down for those, so jumping without looking never gets far. Pure rules, no Roblox objects.
++local H={}
++H.Center=table.freeze({x=-88,z=-160})
++H.R=10               -- the stage
++H.Lead=7             -- studs a wave rolls before it reaches the stage, so you see it coming
++H.Leave=17           -- farther from the middle than this leaves the game
++H.Gather=5           -- seconds friends have to join in
++H.Hearts=3
++H.Waves=6            -- in every level
++H.Ready=2.6          -- calm seconds at the start of a level
++H.Early,H.Late=.08,.12 -- how exact a hop has to be around the moment the wave is under you
++function H.onStage(x,z) return (x-H.Center.x)^2+(z-H.Center.z)^2<=H.R^2 end
++function H.away(x,z) return (x-H.Center.x)^2+(z-H.Center.z)^2>H.Leave^2 end
++function H.speed(level) return math.min(12+1.2*(level-1),24) end
++function H.gap(level) return math.max(2.7-.17*(level-1),1.25) end
++function H.height(level) return math.min(1.7+.25*(level-1),4.4) end
++-- Eight sides, 1 to 8. Level 1 always comes from the sea, level 2 from two sides, level 3 from four, then from anywhere.
++function H.side(level,pick)
++    if level<=1 then return 1 elseif level==2 then return 1+4*(pick(2)-1) elseif level==3 then return 1+2*(pick(4)-1) end
++    return pick(8)
++end
++function H.gulls(level) return if level<3 then 0 elseif level<5 then 1 elseif level<9 then 2 else 3 end
++-- One letter for each thing that crosses: 1 to 8 a wave from that side, a to h gulls from that side. Never gulls first.
++function H.sides(level,pick)
++    local list,gull={},{}
++    local left=H.gulls(level)
++    while left>0 do
++        local n=1+pick(H.Waves-1)
++        if not gull[n] then gull[n]=true left-=1 end
++    end
++    for n=1,H.Waves do
++        local side=H.side(level,pick)
++        list[n]=if gull[n] then string.char(96+side) else tostring(side)
++    end
++    return table.concat(list)
++end
++-- The side wave n comes from, and whether it is gulls.
++function H.read(sides,n)
++    local b=string.byte(sides,n) or 49
++    return if b>96 then b-96 else b-48,b>96
++end
++function H.way(side) local a=(side-1)*math.pi/4 return math.sin(a),-math.cos(a) end
++-- When wave n of a level that began at from is over the middle, and over any other place.
++function H.middle(level,from,n) return from+H.Ready+(n-1)*H.gap(level) end
++function H.at(level,from,n,side,x,z)
++    local dx,dz=H.way(side)
++    return H.middle(level,from,n)+((x-H.Center.x)*dx+(z-H.Center.z)*dz)/H.speed(level)
++end
++function H.over(level,from) return H.middle(level,from,H.Waves)+(H.R+H.Lead)/H.speed(level)+.4 end
++-- One player's run. Feed it accepted places; lag is how late those arrive. Returns "clear", "splash" or nil.
++H.Low=1 -- feet lower than this are down for gulls
++function H.run() return {hearts=H.Hearts,next=1,seen=false,up=false} end
++function H.level(r) r.next,r.seen,r.up=1,false,false end
++function H.look(r,level,from,sides,t,x,z,height,lag)
++    if r.hearts<=0 or r.next>H.Waves then return nil end
++    local side,gull=H.read(sides,r.next)
++    local due=H.at(level,from,r.next,side,x,z)+lag
++    if t<due-H.Early then return nil end
++    if t<=due+H.Late then
++        r.seen=true
++        if (if gull then height<H.Low else height>=H.height(level)) then r.up=true end
++        return nil
++    end
++    -- Nothing heard from the player at that moment counts for them, not against them.
++    local wet=r.seen and not r.up
++    r.next+=1
++    r.seen,r.up=false,false
++    if wet then r.hearts-=1 return "splash" end
++    return "clear"
++end
++return table.freeze(H)
+diff --git a/tests/wave_hop.luau b/tests/wave_hop.luau
+new file mode 100644
+index 0000000..24b9758
+--- /dev/null
++++ b/tests/wave_hop.luau
+@@ -0,0 +1,21 @@
++local H=require("../src/shared/WaveHop")
++local M=require("../src/shared/MapExpansionPolicy")
++local C=require("../src/shared/Config")
++local function pick(n) return math.random(1,n) end
++-- The whole stage is dry coast, off the real waves and off every duck.
++for i=0,31 do local a=i*math.pi/16 for _,r in ipairs({0,5,H.R+1}) do local x,z=H.Center.x+r*math.cos(a),H.Center.z+r*math.sin(a) assert(M.onVista(x,z),"stage over water "..x..","..z) end end
++for _,s in ipairs(C.Spots) do assert((s.x-H.Center.x)^2+(s.z-H.Center.z)^2>(H.R+4)^2,"a duck on the stage") end
++for level=1,40 do
++    assert(H.gap(level)>.75,"no time to land between waves") assert(H.speed(level+1)>=H.speed(level) and H.gap(level+1)<=H.gap(level) and H.height(level+1)>=H.height(level))
++    assert(H.height(level)<58^2/(4*98)-3,"too tall to jump") assert((H.R+H.Lead)/H.speed(level)>.65,"no time to see it coming")
++    local s=H.sides(level,pick) assert(#s==H.Waves and s:match("^[1-8][1-8a-h]+$")) local _,birds=s:gsub("%a","") assert(birds==H.gulls(level),"gulls")
++    if level==1 then assert(s==("1"):rep(H.Waves)) elseif level==2 then assert(s:match("^[15]+$")) elseif level==3 then assert(s:match("^[1357aceg]+$")) end
++    -- In the middle ring, where the stage asks you to stand, waves from different sides never ask for two jumps in one.
++    for i=1,H.Waves-1 do for _=1,20 do local a,r=math.random()*6.28,math.random()*3 local x,z=H.Center.x+r*math.cos(a),H.Center.z+r*math.sin(a)
++        local d=H.at(level,0,i+1,(H.read(s,i+1)),x,z)-H.at(level,0,i,(H.read(s,i)),x,z) assert(d>.62,"two waves at once at level "..level..": "..d) end end
++end
++-- Cleared, splashed, and not heard from.
++local function one(height,hear,sides) local r=H.run() local due=H.at(1,0,1,1,H.Center.x,H.Center.z)+.1 local result for t=due-1,due+1,1/40 do if hear or math.abs(t-due)>.3 then result=result or H.look(r,1,0,sides or "111111",t,H.Center.x,H.Center.z,height,.1) end end return result,r.hearts end
++local a,h=one(3,true) assert(a=="clear" and h==3) a,h=one(0,true) assert(a=="splash" and h==2) a,h=one(0,false) assert(a=="clear" and h==3)
++a,h=one(0,true,"a11111") assert(a=="clear" and h==3) a,h=one(5,true,"a11111") assert(a=="splash" and h==2)
++print("PASS wave hop rules")
+diff --git a/tools/check.py b/tools/check.py
+index 5cffe0b..9803b46 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -10,7 +10,7 @@ def check(*cmd):
+     run(list(map(str,cmd)),check=True)
+ 
+ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
+-check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/rare_ducks.luau',)
++check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/firefly_glade.luau','tests/wave_hop.luau','tests/frame_watch.luau','tests/first_trail.luau','tests/tunes.luau','tests/giants.luau','tests/pet_gallery.luau','tests/rare_ducks.luau',)
+ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
+ check('luau','tests/giants.luau')
+@@ -29,6 +29,7 @@ check('luau','tests/mission.luau')
+ check('luau','tests/lantern_echo.luau')
+ check('luau','tests/pier_dash.luau')
+ check('luau','tests/firefly_glade.luau')
++check('luau','tests/wave_hop.luau')
+ check('luau','tests/secrets.luau')
+ check('luau','tests/frame_watch.luau')
+ check('luau','tests/first_trail.luau')
+diff --git a/tools/sim/duck_love.luau b/tools/sim/duck_love.luau
+index cf9212a..295b32d 100644
+--- a/tools/sim/duck_love.luau
++++ b/tools/sim/duck_love.luau
+@@ -38,6 +38,8 @@ p:SetAttribute("SoundOff",true) tap(eye(2)) go(0,z,10) need(board.Enabled and so
+ need(p:GetAttribute("PetTokens")==tokens and p:GetAttribute("Flock")==flock,"petting changed the game")
+ -- Another duck in its place doesn't finish the hop, or wear its words.
+ go(0,z,80) tap(eye(1)) go(0,z,4) need(board.Enabled,"no words") held="6,2,3" go(0,z,2) need(not board.Enabled,"words of a duck that left") mine=ducks() need(rise(1)<.6,"hop of a duck that left") held="1,2,3" go(0,z,80) mine=ducks()
++-- The same when the line gets shorter and another duck of the same kind moves up, and its second quack stays silent.
++held="1,1,2" go(0,z,80) mine=ducks() sounds=0 tap(eye(1)) go(0,z,1) need(board.Enabled and sounds==1,"no words or quack") held="1,2" go(0,z,2) need(not board.Enabled,"words of a duck that left") go(0,z,10) need(sounds==1,"second quack of a duck that left") held="1,2,3" go(0,z,80) mine=ducks()
+ -- Banked or lost: nothing left to tap, and no words hanging in the air.
+ go(0,z,80) local at=eye(1) tap(at) held="" go(0,z,3) need(not board.Enabled,"words without a duck") tap(at) go(0,z,5) need(not board.Enabled,"tapped a duck that is gone")
+ held="1,2,3" go(0,z,60) p:SetAttribute("LowFX",true) go(0,z,60) mine=ducks() tap(eye(1)) need(rise(1)<.1,"hops in light effects") need(board.Enabled,"no words in light effects")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index eed8278..df96be9 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -45,6 +45,8 @@ script_aliases = {
+     "PierDash.client.luau": "PierDashClient",
+     "LanternEcho.server.luau": "LanternEchoServer",
+     "LanternEcho.client.luau": "LanternEchoClient",
++    "WaveHop.server.luau": "WaveHopServer",
++    "WaveHop.client.luau": "WaveHopClient",
+     "FireflyGlade.server.luau": "FireflyGladeServer",
+     "FireflyGlade.client.luau": "FireflyGladeClient",
+     "SkyLanterns.client.luau": "SkyLanternsClient",
+diff --git a/tools/sim/wave_hop.luau b/tools/sim/wave_hop.luau
+new file mode 100644
+index 0000000..bd58fcd
+--- /dev/null
++++ b/tools/sim/wave_hop.luau
+@@ -0,0 +1,98 @@
++-- Wave Hop with real accepted movement: starting, seven levels of good jumps, splashes, blind hopping, friends, and leaving.
++if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SKIPPED: the harbor's accepted-movement source is not in this tree") return end
++local board
++do local real=methods.WaitForChild methods.WaitForChild=function(s,n) if n=="WaveHop" and s==Rep then return board end return real(s,n) end end
++VERBOSE=false
++math.randomseed(SEED)
++for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","WaveHop"}) do
++    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
++end
++local C=assert(loadstring(SRC.Config))()
++local M=assert(loadstring(SRC.MapExpansionPolicy))()
++-- Actual generated outer geometry, accurate analytic cylinder/bridge support.
++-- Starter fixture is the authored support envelope, not a native physics engine.
++local harbor=Instance.new("Model");harbor.Name="Harbor";harbor.Parent=workspace
++local base=Instance.new("Part");base.Name="Mock Harbor deck";base.Size=Vector3.new(1,1,1);base.Anchored=true;base.CanQuery=true;base.CanCollide=true;base.Parent=harbor
++RaycastParams={new=function() return {} end}
++function methods.Raycast(_,from,ray,params)
++    local root=params.FilterDescendantsInstances[1]
++    if root==harbor then
++        if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
++            return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
++        end
++        return nil
++    end
++    local best=nil
++    for _,p in ipairs(root:GetDescendants()) do
++        if p:IsA("BasePart") and p.CanCollide and p.CanQuery then
++            local x,z=from.X-p.Position.X,from.Z-p.Position.Z
++            local top,inside
++            if p.Name=="Walkable island" then
++                top=p.Position.Y+p.Size.X/2;inside=x*x+z*z<=(p.Size.Y/2)^2
++            else
++                top=p.Position.Y+p.Size.Y/2;inside=math.abs(x)<=p.Size.X/2 and math.abs(z)<=p.Size.Z/2
++            end
++            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
++                best={Instance=p,Position=Vector3.new(from.X,top,from.Z)}
++            end
++        end
++    end
++    return best
++end
++local server,parent={},{}
++for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence","DeckWatch","Rewards"}) do parent[n]={__mod=n,Parent=parent} end
++parent.WaitForChild=function(_,n) return parent[n] end
++local function serve(n)
++    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
++end
++local function check(ok,why) assert(ok,"SIM FAILED: "..why.." @"..clock) end
++serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
++serve("WaveHopServer")
++local function new(n)
++    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
++    raw[p].p.DisplayName="Captain "..n raw[h].p.MaxHealth=100 return {p=p,r=r,h=h}
++end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(.6)
++for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
++for _,x in ipairs(Rep:GetChildren()) do if x.Name=="WaveHop" then board=x end end
++check(board~=nil,"no board")
++local H=assert(loadstring(SRC.WaveHop))()
++local function now() return workspace:GetServerTimeNow() end
++function methods.GetNetworkPing() return .06 end
++local bots={}
++local function join(n) local b=new(n) b.up=nil table.insert(bots,b) wait(.6) runScript("WaveHopClient",{player=b.p}) return b end
++-- Bots jump the way a real body does: 58 studs a second up, 196 down.
++local function tick(n) for _=1,n or 1 do for _,b in ipairs(bots) do if b.p.Parent then local y=9 if b.up then local s=now()-b.up y=9+58*s-98*s*s if y<=9 and s>.1 then y,b.up=9,nil end end local q=b.r.Position b.r.CFrame=CFrame.new(q.X,y,q.Z) end end step(1/30) end end
++local function jump(b) if not b.up then b.up=now() end end
++local function walk(b,x,z) for _=1,4000 do local q=b.r.Position local dx,dz=x-q.X,z-q.Z local d=math.sqrt(dx*dx+dz*dz) if d<.05 then return end local go=math.min(d,17/30) b.r.CFrame=CFrame.new(q.X+dx/d*go,q.Y,q.Z+dz/d*go) tick() end error("never arrived") end
++local function toStage(b,ox) for _,q in ipairs({{-8,-20},{-32,-20},{-32,-160},{H.Center.x+(ox or 0),H.Center.z}}) do walk(b,q[1],q[2]) end end
++local function get(n) return board:GetAttribute(n) end
++-- What a player sees: seconds until the next wave is under them.
++local function due(b) local q,best=b.r.Position,99 if get("Level")<1 then return best end local s=get("Sides") for i=1,H.Waves do local side,gull=H.read(s,i) local w=H.at(get("Level"),get("From"),i,side,q.X,q.Z)-now() if not gull and w>-.05 and w<best then best=w end end return best end
++local function play(list,stop,seconds) for _=1,seconds*30 do for _,b in ipairs(list) do if due(b)<.24 then jump(b) end end tick() if stop() then return true end end return false end
++local A=join("A") toStage(A)
++-- Walking over the stage never starts a game. One hop does.
++tick(60) check(get("Go")==0 and get("Waiting")==0,"started without a hop")
++jump(A) tick(30) check(get("Go")>0 and get("Waiting")==1,"a hop did not start it")
++walk(A,-60,-160) check(get("Go")==0,"walking away kept the countdown") walk(A,H.Center.x,H.Center.z) jump(A)
++check(play({},function() return get("Level")==1 end,H.Gather+3),"never began") check(A.p:GetAttribute("HopIn")==true and A.p:GetAttribute("HopHearts")==3,"not in")
++-- Good jumps clear level after level, and nobody is moved, hurt or paid.
++local tokens,saved=A.p:GetAttribute("PetTokens"),A.p:GetAttribute("Saved")
++local art=workspace:FindFirstChild("WaveHopArt") check(art~=nil,"no art near the stage")
++local seen=0 check(play({A},function() local n=0 for _,p in ipairs(art:GetChildren()) do if p.Position.Y>6.5 and p.Position.Y<12 and p:FindFirstChildOfClass("SpecialMesh") and p.Size.X>3 then n+=1 end end seen=math.max(seen,n) return get("Level")>=7 end,200),"good jumps lost at level "..get("Level").." hearts "..tostring(A.p:GetAttribute("HopHearts")))
++check(seen>=7,"no waves drawn: "..seen) check(A.p:GetAttribute("HopHearts")==3,"a good jump was called a splash") check(get("Best")>=6 and get("BestName")=="Captain A","best")
++local ui=A.p.PlayerGui.WaveHop check(ui.Enabled,"no card while playing")
++-- Standing still: three splashes, then out, standing where they were.
++local at=A.r.Position check(play({},function() return not A.p:GetAttribute("HopIn") end,30),"never out") check((A.r.Position-at).Magnitude<1 and A.h.Health==100,"a splash moved or hurt someone")
++tick(3) check(get("Level")==0 and A.p:GetAttribute("HopLevel")>=6 and A.p:GetAttribute("HopBest")>=6,"result") check(A.p:GetAttribute("PetTokens")==tokens and A.p:GetAttribute("Saved")==saved,"the game paid or cost something")
++tick(30*12) check(get("Level")==0 and get("Go")==0,"began again by itself") check(not ui.Enabled,"card stays")
++-- Hopping without looking gets through the slow levels at best.
++jump(A) play({},function() return get("Level")==1 end,10) local reached=0 play({},function() jump(A) reached=math.max(reached,get("Level")) return get("Level")==0 end,200) print("blind hopping reached level",reached) check(get("Level")==0 and reached<=7,"holding jump beats the game: "..reached)
++-- Two friends: one is out, the other plays on. Then leaving, a new body and a warp.
++local B=join("B") toStage(B,4) walk(A,H.Center.x-4,H.Center.z) tick(70) jump(A) jump(B) check(play({},function() return get("Level")==1 end,10) and A.p:GetAttribute("HopIn") and B.p:GetAttribute("HopIn"),"friends not in together")
++check(play({A},function() return not B.p:GetAttribute("HopIn") end,40),"B never out") check(A.p:GetAttribute("HopIn") and get("Level")>0,"B's splashes ended it for A")
++walk(A,-60,-160) check(not A.p:GetAttribute("HopIn"),"walked off and still in") tick(4) check(get("Level")==0,"nobody left but it runs")
++walk(A,H.Center.x-4,H.Center.z) tick(70) jump(A) check(play({},function() return get("Level")==1 end,10),"no last game") A.p.Parent=nil Players.PlayerRemoving:Fire(A.p) tick(4) check(get("Level")==0,"stuck after leaving")
++for _,e in ipairs(events) do check(e[1]~="Splash" and e[1]~="Wave","the real waves reached the stage") end
++local n=0 for _,x in ipairs(art:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(x.Anchored and not x.CanCollide and not x.CanTouch and not x.CanQuery,"art collides") end end print("PASS wave hop, parts",n)

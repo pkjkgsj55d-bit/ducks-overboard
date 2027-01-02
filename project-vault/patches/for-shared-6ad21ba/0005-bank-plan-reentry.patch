@@ -1,0 +1,71 @@
+From bfcf19639c3d9658ab6d6b7ce622f44cc45cb49a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 03:30:01 +0000
+Subject: [PATCH] Bank plan: calls back into the rules from inside accept
+ change nothing
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/shared/Rescue.luau |  5 +++--
+ tests/bank_plan.luau   | 14 ++++++++++++++
+ 2 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
+index 188e797..103b986 100644
+--- a/src/shared/Rescue.luau
++++ b/src/shared/Rescue.luau
+@@ -49,7 +49,7 @@ function R.refillFor(c,active)
+ end
+ function R.release(p,c,t,success)
+     if p.pending then -- a bank of these ducks is being decided. If it is refused, they are lost after all
+-        if not success then p.owed=true end
++        if not success and not p.asking then p.owed=true end -- a call from inside accept is not a wave
+         return 0
+     end
+     local n=#p.flock
+@@ -171,7 +171,7 @@ end
+ -- same plan again. So accept must know a plan it already counted (it is the same table) and say true again without counting twice.
+ local function settleBank(p,c,team,t,accept)
+     if accept~=nil and type(accept)~="function" then p.bankError="accept is a "..type(accept) return nil end
+-    if p.asking or p.pending and not accept then return nil end -- accept called back into the rules, or nobody can answer
++    if p.pending and not accept then return nil end -- nobody can answer
+     local what=p.pending or plan(p,c,team,t)
+     if accept then
+         p.pending,p.asking=what,true
+@@ -198,6 +198,7 @@ local function settleBank(p,c,team,t,accept)
+ end
+ -- accept(plan): must not wait. false refuses a bank: the flock stays, and the next step tries again. Without it every bank counts.
+ function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
++    if p.asking then return nil end -- accept called back into the rules
+     local waiting=p.pending~=nil
+     if waiting then
+         local event,n,score=settleBank(p,c,team,t,accept)
+diff --git a/tests/bank_plan.luau b/tests/bank_plan.luau
+index 290c2c5..a9f7455 100644
+--- a/tests/bank_plan.luau
++++ b/tests/bank_plan.luau
+@@ -93,6 +93,20 @@ do
+     R.step(p,C,team,1,0,6,0,0,nil,nil,function() error(bad) end) R.step(p,C,team,1,0,6,0,0,nil,nil,function() return bad end)
+     assert(p.pending and not p.asking and R.step(p,C,team,1,0,6,0,0,nil,nil,function() return true end)=="Home")
+ end
++-- accept that calls back into the rules changes nothing: no loss is owed, nothing is caught and nothing is banked twice.
++for _,answer in ipairs({false,true}) do
++    local p,team=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0} for i=1,4 do R.capture(p,C,team,i) end
++    local calls=0
++    local function accept()
++        calls+=1
++        assert(R.step(p,C,team,1,60,2,60,0,nil,nil,function() error("asked twice") end)==nil and R.step(p,C,team,1,0,6,0,0)==nil)
++        assert(R.release(p,C,1,false)==0 and R.release(p,C,1,true)==0 and #p.flock==4 and not p.owed)
++        return answer
++    end
++    local event,n=R.step(p,C,team,1,0,6,0,0,nil,nil,accept)
++    assert(calls==1 and not p.asking and not p.pending and not p.owed)
++    if answer then assert(event=="Home" and n==4 and p.total==4 and #p.flock==0) else assert(event==nil and #p.flock==4 and p.total==0) end
++end
+ assert(R.finish==nil and R.plan==nil)
+ assert(refused>1000 and doubles>50 and golds>50)
+ print("PASS bank plan: "..refused.." refused banks change nothing, accepted ones match the saved record, unclear ones count once")
+-- 
+2.43.0
+

@@ -1,0 +1,44 @@
+diff --git a/tools/check_waterfront.py b/tools/check_waterfront.py
+index 977fb7d..970b423 100644
+--- a/tools/check_waterfront.py
++++ b/tools/check_waterfront.py
+@@ -101,6 +101,11 @@ def main():
+     assert len(solids(old_geo))==14
+     assert len(objs)<1450 and len(solids(world))==39+6+2
+     check_additive_support(world)
++    # The drop-off floor must never look like the water beside it.
++    sea=named(world["OpenSea"],"Water")[0]["$properties"]["Color"]
++    for label in ("Bank","Lagoon","Inlay"):
++        floor=named(world["RescueStation"],label)[0]["$properties"]["Color"]
++        assert floor[0]-floor[2]>.1 and sea[2]-floor[2]>.05, (label,floor)
+     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
+     for lane in LANES:
+         group = world[lane]
+diff --git a/tools/world.py b/tools/world.py
+index 448f438..04428fc 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -128,17 +128,18 @@ def home(root):
+     disc(g,'Footing',(0,3,0),23,4.6,DEEP)
+     disc(g,'Whitewall',(0,5.13,0),24.1,.6,WHITE)
+     disc(g,'Apron',(0,5.68,0),24,.64,'E2B67C',solid=True,material='Wood')
+-    disc(g,'BankLine',(0,6.02,0),18,.045,WHITE)
+-    disc(g,'Bank',(0,6.055,0),17.35,.035,'20B3B0')
+-    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'159FBA')
+-    disc(g,'Inlay',(0,6.1,0),9,.022,'58DACA')
++    # Warm floor: a teal one looked like the sea, so players took the sea for deck and walked in.
++    disc(g,'BankLine',(0,6.02,0),18,.045,DEEP)
++    disc(g,'Bank',(0,6.055,0),17.35,.035,'F2B84B')
++    disc(g,'Lagoon',(0,6.08,0),15.45,.025,'FBE6BC')
++    disc(g,'Inlay',(0,6.1,0),9,.022,'F7CF7E')
+     for i in range(12):
+         a = i*tau/12
+         part(g,'Band',pos(a,16.38,6.1),(3.35,.04,1.79),WHITE,yaw(a))
+     for i in range(4):
+         a = i*pi/2
+         for side in (-1,1):
+-            rod(g,'ReturnArrow',pos(a,11,6.13),pos(a,13.5,6.13,side*3.1),.06,WHITE,.98)
++            rod(g,'ReturnArrow',pos(a,11,6.13),pos(a,13.5,6.13,side*3.1),.06,DEEP,.98)
+     g = group(root, 'Lighthouse')
+     # Keep the whole floor accessible, even at the four diagonal legs.
+     for i in range(4):

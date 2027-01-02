@@ -1,0 +1,787 @@
+diff --git a/src/client/ArrivalGarden.client.luau b/src/client/ArrivalGarden.client.luau
+index 019ef76..264bc6a 100644
+--- a/src/client/ArrivalGarden.client.luau
++++ b/src/client/ArrivalGarden.client.luau
+@@ -3,6 +3,7 @@
+ local Players=game:GetService("Players")
+ local Run=game:GetService("RunService")
+ local player=Players.LocalPlayer
++local Tap=require(script.Parent:WaitForChild("Tap"))
+ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+ local sin,cos,pi,abs=math.sin,math.cos,math.pi,math.abs
+ local hex=Color3.fromHex
+@@ -74,7 +75,7 @@ for _,s in ipairs({{9,44},{56,93},{107,142}}) do
+     end
+ end
+ 
+--- Blossom trees. The crowns sway.
++-- Blossom trees. The crowns sway. None near the straight walk from the duck fields to the eggs or the portals.
+ local trees={}
+ local function tree(x,z,size,tint)
+     local u=size
+@@ -87,8 +88,8 @@ local function tree(x,z,size,tint)
+     table.insert(trees,{rig=rig(list),x=x,z=z,phase=x*.13+z*.07})
+ end
+ local pink,peach,lilac=hex("FF9CC2"),hex("FFC08A"),hex("C9A2FF")
+-tree(21,-178,1.15,pink) tree(-15.5,-178.4,.95,lilac) tree(40,-151,1.1,peach) tree(88,-178,1.2,lilac)
+-tree(-60,-178,1.15,pink) tree(-88,-151.5,1.1,peach) tree(112,-151.5,1.1,pink) tree(-112,-178,1.2,lilac)
++tree(21,-178,1.15,pink) tree(-15.5,-178.4,.95,lilac) tree(40,-151,1.1,peach) tree(66,-178,1.2,lilac)
++tree(-60,-178,1.15,pink) tree(-82,-151.5,1.1,peach) tree(130,-152,1.1,pink) tree(-132,-178,1.2,lilac)
+ 
+ -- A duck drawn on a body two units wide, facing -Z.
+ local function duck(parent,u,body,wing,hat)
+@@ -171,6 +172,23 @@ for band,color in ipairs({"FF8C8C","FFC27A","FFF08A","8FE8A8","86C8FF","C3A1FF"}
+     end
+ end
+ 
++-- A low rope fence where the promenade ends above the lagoon, so nobody walks off the edge by surprise.
++for _,span in ipairs({{9.5,30.5},{-19.5,-9.5}}) do
++    local n=math.floor((span[2]-span[1])/3.5+.5)
++    local gap=(span[2]-span[1])/n
++    for i=0,n do
++        local x=span[1]+gap*i
++        piece(still,white,V(2.5,.5,.5),C(x,floorY+1.25,-146.8)*A(0,0,pi/2),"rod")
++        piece(still,hex("E0574F"),V(.75,.6,.75),C(x,floorY+2.6,-146.8),"ball")
++        if i<n then
++            for k=0,3 do -- the rope sags between the posts
++                local u=(k+.5)/4
++                piece(still,hex("E9C98F"),V(gap/4+.15,.2,.2),C(x+gap*u,floorY+2.15-1.9*u*(1-u),-146.8)*A(0,0,-(1.9*(1-2*u))/gap),"rod")
++            end
++        end
++    end
++end
++
+ -- Tap the Captain for a quack.
+ local quackAt=-10
+ local function sound(from,pitch,loud)
+@@ -182,11 +200,19 @@ local function sound(from,pitch,loud)
+     s.Parent=from
+     s:Destroy()
+ end
+-captain.heart.CanQuery=true
+-local tap=Instance.new("ClickDetector")
+-tap.MaxActivationDistance=110
+-tap.Parent=captain.heart
+-local tapped=tap.MouseClick:Connect(function()
++-- Words that pop up with the quack, so it also shows with the sound off.
++local quack=Instance.new("BillboardGui")
++quack.Name,quack.Size,quack.StudsOffsetWorldSpace,quack.AlwaysOnTop,quack.MaxDistance,quack.LightInfluence="Quack",UDim2.fromScale(13,5),V(0,17,0),true,220,0
++local words=Instance.new("TextLabel")
++words.Size,words.BackgroundTransparency,words.Font,words.TextScaled,words.Text=UDim2.fromScale(1,1),1,Enum.Font.FredokaOne,true,"QUACK!"
++words.TextColor3,words.TextStrokeColor3,words.TextStrokeTransparency=gold,ink,0
++words.Parent=quack
++quack.Enabled=false
++quack.Parent=captain.heart
++local stopTaps=Tap.world(130,function()
++    if not captain.heart:IsDescendantOf(workspace) then return nil end
++    return captain.heart.CFrame.Position+V(0,6,0),14
++end,function()
+     local t=workspace:GetServerTimeNow()
+     if t<quackAt+1.1 and t>=quackAt then return end
+     quackAt=t
+@@ -201,7 +227,9 @@ local function posePark(t,low)
+     end
+     -- The Captain bobs, looks round now and then, and jumps when tapped.
+     local since=t-quackAt
+-    local jump=if since>=0 and since<1 then 5*sin(pi*since) else 0
++    local says=since>=0 and since<1.3
++    if quack.Enabled~=says then quack.Enabled=says end
++    local jump=if since>=0 and since<1 then 7*sin(pi*since) else 0
+     local lean=if since>=0 and since<1 then .22*sin(pi*2*since) else 0
+     local bob=if low then 0 else .55*sin(t*1.1)
+     pose(captain.rig,home*C(0,bob+jump,0)*A(if low then 0 else .025*sin(t*.9),if low then 0 else .16*sin(t*.31),(if low then 0 else .04*sin(t*.73))+lean))
+@@ -258,4 +286,4 @@ local beat=Run.Heartbeat:Connect(function()
+     workspace:BulkMoveTo(always.parts,always.frames,Enum.BulkMoveMode.FireCFrameChanged)
+     if extra:IsDescendantOf(workspace) then workspace:BulkMoveTo(spare.parts,spare.frames,Enum.BulkMoveMode.FireCFrameChanged) end
+ end)
+-script.Destroying:Connect(function() beat:Disconnect() lowLink:Disconnect() tapped:Disconnect() root:Destroy() extra:Destroy() end)
++script.Destroying:Connect(function() beat:Disconnect() lowLink:Disconnect() stopTaps() root:Destroy() extra:Destroy() end)
+diff --git a/src/client/FastTravelClient.client.luau b/src/client/FastTravelClient.client.luau
+index 061f147..39f6247 100644
+--- a/src/client/FastTravelClient.client.luau
++++ b/src/client/FastTravelClient.client.luau
+@@ -52,7 +52,7 @@ local panel=frame(gui,0,0,420,480,mid,16);panel.Name="FastTravelModal"
+ panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5);panel.Active=true;panel.Visible=false
+ make(panel,"UIStroke",{Color=gold,Transparency=.35,Thickness=1.5})
+ local title=txt(panel,16,10,276,38,"FAST TRAVEL",23,gold,true)
+-local close=button(panel,350,8,46,44,"X",gold);close.Name="FastTravelClose"
++local close=button(panel,350,8,46,44,"X",gold);close.Name="FastTravelClose";close.Modal=true
+ local description=txt(panel,16,56,388,52,"Only travel to areas already unlocked through their portals. Free portals always stay available.",13,cream,true)
+ local list=make(panel,"ScrollingFrame",{Name="Destinations",Position=U(12,116),Size=U(396,295),
+     CanvasSize=U(0,0),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=5,
+@@ -96,8 +96,8 @@ local function blockedByHud()
+ end
+ local function normalVisibility()
+     gui.DisplayOrder=if blockedByHud() then 4 else 5
+-    -- No button at all while there is nothing it can do, while someone is learning, or while the screen is shrunk.
+-    open.Visible=state.status~="unavailable" and player:GetAttribute("LocalHudMini")~=true and player:GetAttribute("Saved")~=0 and player:GetAttribute("LocalNewcomer")~=true
++    -- No button at all while there is nothing it can do, or while someone is learning.
++    open.Visible=state.status~="unavailable" and player:GetAttribute("Saved")~=0 and player:GetAttribute("LocalNewcomer")~=true
+         and not panel.Visible and not travelling() and not blockedByHud() and player:GetAttribute("LocalPetPanelOpen")~=true
+         and player:GetAttribute("LocalRescueJournalOpen")~=true and player:GetAttribute("LocalUpgradeOpen")~=true
+     open.Text=if state.owned then "FAST TRAVEL" else "FAST TRAVEL\nLOCKED"
+diff --git a/src/client/HomeParty.client.luau b/src/client/HomeParty.client.luau
+index a2bd2b5..6de2f2c 100644
+--- a/src/client/HomeParty.client.luau
++++ b/src/client/HomeParty.client.luau
+@@ -36,12 +36,17 @@ local function pool()
+     end
+ end
+ local halos={}
+-for i=1,3 do halos[i]={part=part(gold,V(.12,1,1),"rod",Enum.Material.Neon,1),from=-9,wide=10,life=.6,at=away.Position} end
++local Beads=14
++for i=1,3 do
++    halos[i]={beads={},from=-9,wide=10,life=.6,at=away.Position,out=false}
++    for k=1,Beads do halos[i].beads[k]=part(gold,V(.8,.8,.8),"ball",nil,1) end
++end
+ local nextHalo=0
+ local function halo(at,color,wide,life,delay)
+     nextHalo=nextHalo%#halos+1
+     local h=halos[nextHalo]
+-    h.part.Color,h.from,h.wide,h.life,h.at=color,workspace:GetServerTimeNow()+(delay or 0),wide,life,at
++    for _,b in ipairs(h.beads) do b.Color=color end
++    h.from,h.wide,h.life,h.at=workspace:GetServerTimeNow()+(delay or 0),wide,life,at
+ end
+ -- The count over your head.
+ local seat=part(gold,V(.2,.2,.2),nil,nil,1)
+@@ -105,7 +110,7 @@ table.insert(links,feedback.OnClientEvent:Connect(function(event,n,golden)
+         shout("+"..count.." HOME!",gold,1.5,3.4)
+         if low then return end
+         pool()
+-        halo(foot,mint,24,.75) halo(foot,gold,34,.9,.14) halo(foot,cream,44,1.05,.28)
++        halo(foot,mint,16,.75) halo(foot,gold,24,.9,.14) halo(foot,cream,32,1.05,.28)
+         local some=math.min(count,Most)
+         party={from=workspace:GetServerTimeNow(),at=foot,count=some}
+         for i,d in ipairs(ducks) do
+@@ -138,10 +143,16 @@ links[#links+1]=Run.RenderStepped:Connect(function()
+         if k>=0 and k<1 then
+             busy=true
+             local wide=h.wide*(1-(1-k)^3)
+-            h.part.Size=V(.1,wide,wide)
+-            h.part.CFrame=C(h.at+V(0,.5,0))*A(0,0,pi/2)
+-            h.part.Transparency=.45+.55*k
+-        elseif h.part.Transparency<1 then h.part.Transparency=1 h.part.CFrame=away
++            h.out=true
++            local fat=1.1-.6*k
++            for j,b in ipairs(h.beads) do
++                -- Little beads of light run outward and hop, so the ground stays in view.
++                local a=(j/Beads+k*.12)*2*pi
++                b.Size=V(fat,fat,fat)
++                b.CFrame=C(h.at+V(wide/2*math.cos(a),.5+1.6*math.sin(pi*k)*(j%2),wide/2*math.sin(a)))
++                b.Transparency=.1+.9*k*k
++            end
++        elseif h.out then h.out=false for _,b in ipairs(h.beads) do b.Transparency=1 b.CFrame=away end
+         elseif k<0 and k>-1 then busy=true end
+     end
+     if party then
+diff --git a/src/client/Locals.client.luau b/src/client/Locals.client.luau
+index e355f28..4450b13 100644
+--- a/src/client/Locals.client.luau
++++ b/src/client/Locals.client.luau
+@@ -4,7 +4,9 @@ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Run=game:GetService("RunService")
+ local player=Players.LocalPlayer
++local Tap=require(script.Parent:WaitForChild("Tap"))
+ local List=require(Rep:WaitForChild("Shared"):WaitForChild("Locals"))
++local Secrets=require(Rep.Shared:WaitForChild("Secrets"))
+ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+ local sin,pi=math.sin,math.pi
+ local hex=Color3.fromHex
+@@ -61,9 +63,14 @@ function draw.penguin(b,h,eye)
+     for _,x in ipairs({-1.3,1.3}) do h(hex("FF7FA8"),V(.6,1,1),C(x,.8,0)) end h(hex("FF7FA8"),V(2.5,.4,.5),C(0,1.86,0))
+     b(hex("FF7FA8"),V(2.9,.6,2.8),C(0,3.75,0))
+ end
++local numbers={"One","Two","Three","Four","Five","Six","Seven","Eight","Nine"}
++local function say(zone,line)
++    local n=Secrets.size(zone)
++    return (line:gsub("{bottles}",if n==1 then "One bottle is" elseif n==0 then "No bottles are" else (numbers[n] or tostring(n)).." bottles are"))
++end
+ local folder,now=nil,nil
+ local function clear()
+-    if now and now.tap then now.tap:Disconnect() end
++    if now and now.tap then now.tap() end
+     if folder then folder:Destroy() end
+     folder,now=nil,nil
+ end
+@@ -103,7 +110,7 @@ local function arrive(zone)
+     local floorY=if zone=="starter" then 6.33 else 6.06 -- the start lawn is thicker than the other decks
+     s.home=CFrame.lookAt(V(info.x,floorY,info.z),V(info.look.x,floorY,info.look.z))
+     local gui=Instance.new("BillboardGui")
+-    gui.Name,gui.Size,gui.StudsOffsetWorldSpace,gui.MaxDistance,gui.LightInfluence="Says",UDim2.fromOffset(250,92),V(0,6.4,0),Near+16,0
++    gui.Name,gui.Size,gui.StudsOffsetWorldSpace,gui.MaxDistance,gui.LightInfluence,gui.AlwaysOnTop="Says",UDim2.fromOffset(250,92),V(0,6.4,0),Near+16,0,true -- a tree beside it used to cover the words
+     local bubble=Instance.new("TextLabel")
+     bubble.Name,bubble.AnchorPoint,bubble.Position,bubble.Size="Words",Vector2.new(.5,1),UDim2.fromScale(.5,1),UDim2.fromScale(1,1)
+     bubble.BackgroundColor3,bubble.TextColor3,bubble.Font,bubble.TextSize,bubble.TextWrapped=hex("FFFDF4"),hex("24405A"),Enum.Font.GothamBold,16,true
+@@ -112,18 +119,23 @@ local function arrive(zone)
+     bubble.Parent=gui
+     gui.Parent=s.heart
+     s.gui,s.bubble=gui,bubble
+-    s.heart.CanQuery=true
+-    local tap=Instance.new("ClickDetector")
+-    tap.MaxActivationDistance=Near
+-    tap.Parent=s.heart
+-    s.tap=tap.MouseClick:Connect(function()
++    local function talk()
+         local t=workspace:GetServerTimeNow()
+         if t-s.hit<.6 and t>=s.hit then return end
+         s.hit=t
+         s.line=s.line%#info.says+1
+         sound(s,voices[info.kind])
+         task.delay(.14,function() if now==s then sound(s,voices[info.kind]*1.19) end end)
+-    end)
++    end
++    -- Tap or click it, or walk up and press the key, like the egg stands.
++    local prompt=Instance.new("ProximityPrompt")
++    prompt.ActionText,prompt.ObjectText="Talk",info.name
++    prompt.KeyboardKeyCode,prompt.GamepadKeyCode=Enum.KeyCode.E,Enum.KeyCode.ButtonX
++    prompt.MaxActivationDistance,prompt.HoldDuration,prompt.RequiresLineOfSight=11,0,false
++    prompt.Parent=s.heart
++    local asked=prompt.Triggered:Connect(talk)
++    local stop=Tap.world(Near,function() return s.home.Position+V(0,2.6,0),3.4 end,talk)
++    s.tap=function() asked:Disconnect() stop() end
+     now=s
+ end
+ local due=0
+@@ -142,7 +154,7 @@ local beat=Run.Heartbeat:Connect(function()
+     local since=t-s.hit
+     local talking=s.line>0 and since>=0 and since<Talk
+     -- What it says, or a small hint that it can be tapped.
+-    local text=if talking then s.info.says[s.line] else s.info.name.."\nTap me!"
++    local text=if talking then say(s.zone,s.info.says[s.line]) else s.info.name.."\nTap me!"
+     local shown=talking or d<22
+     if s.bubble.Visible~=shown then s.bubble.Visible=shown end
+     if s.text~=text then
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index a36f001..af71f5f 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -217,7 +217,7 @@ local chatBypass=false
+ local bookMark=line(book,21,15,30,3,gold)
+ local bookEyebrow=txt(book,21,21,298,16,"HARBOR  /  RESCUE",11,mint,true,Enum.Font.GothamMedium)
+ local bookTitle=txt(book,21,40,308,30,"Rescue journal",24,cream,true,Enum.Font.GothamBlack)
+-local close=button(book,354,20,65,48,"CLOSE",cream)
++local close=button(book,354,20,65,48,"CLOSE",cream);close.Modal=true
+ local chatHint=txt(book,16,30,100,26,"Chat open",13,cream,true,Enum.Font.GothamMedium)
+ chatHint.Name="JournalChatHint"
+ chatHint.Visible=false
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index 2bfc550..87df207 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -131,7 +131,7 @@ Art.corner(panel,9,9,gold,false)
+ -- The right rim is drawn by the responsive panel stroke; no fixed-width ornament.
+ local eyebrow=text(panel,22,25,376,19,"CAPTAIN’S CABINET   /   COMPANIONS",11,mint,true,Enum.Font.GothamMedium)
+ local headline=text(panel,22,42,385,36,"Companions",29,cream,true,Enum.Font.FredokaOne)
+-local close=button(panel,431,21,49,52,"CLOSE",cream)
++local close=button(panel,431,21,49,52,"CLOSE",cream);close.Modal=true
+ local balancePlate=frame(panel,22,86,456,39,hex("081622"),9)
+ Art.bearing(balancePlate,8,7,24,gold)
+ edge(balancePlate,gold,.66)
+@@ -198,7 +198,7 @@ local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.FredokaOne
+ local revealStatus=text(reveal,250,114,251,39,"",14,muted,true,Enum.Font.GothamMedium)
+ local equipReveal=button(reveal,250,153,250,44,"EQUIP COMPANION",gold)
+ local equipProgress=make(equipReveal,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,2,1,-2),Size=UDim2.new(0,0,0,3),BackgroundColor3=gold,BorderSizePixel=0,Visible=false})
+-local laterReveal=button(reveal,250,202,250,44,"Later",cream)
++local laterReveal=button(reveal,250,202,250,44,"Later",cream);laterReveal.Modal=true
+ equipReveal.Visible=false
+ laterReveal.Visible=false
+ local revealId=nil
+@@ -237,7 +237,7 @@ local revealUntil=0
+ local pendingReveal=nil
+ local hatchSequence=0
+ local panelTarget=1
+-local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream)
++local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream);skip.Modal=true
+ skip.AnchorPoint=Vector2.new(.5,1)
+ skip.Position=UDim2.new(.5,0,1,-18)
+ skip.Visible=false
+diff --git a/src/client/QuickTravel.client.luau b/src/client/QuickTravel.client.luau
+index d7591fc..10666bc 100644
+--- a/src/client/QuickTravel.client.luau
++++ b/src/client/QuickTravel.client.luau
+@@ -31,7 +31,7 @@ local function allowed()
+     local zone=player:GetAttribute("MapZone")
+     local look=pg:FindFirstChild("Lookout")
+     return (zone==nil or zone=="starter") and player:GetAttribute("Saved")~=nil and player:GetAttribute("LocalNewcomer")==false
+-        and player:GetAttribute("LocalHudMini")~=true and player:GetAttribute("MapTransitActive")~=true and player:GetAttribute("SecretObbyActive")~=true
++        and player:GetAttribute("MapTransitActive")~=true and player:GetAttribute("SecretObbyActive")~=true
+         and player:GetAttribute("LocalPetPanelOpen")~=true and player:GetAttribute("LocalUpgradeOpen")~=true
+         and player:GetAttribute("LocalFastTravelOpen")~=true and player:GetAttribute("LocalRescueJournalOpen")~=true
+         and pg:FindFirstChild("HatchCinema")==nil
+diff --git a/src/client/Sprint.client.luau b/src/client/Sprint.client.luau
+index e89b312..27405c7 100644
+--- a/src/client/Sprint.client.luau
++++ b/src/client/Sprint.client.luau
+@@ -56,10 +56,21 @@ local stamina=S.new()
+ local toggled,sent,locked,holding=false,false,false,false
+ local stillFor,view,zoomed,speed=0,70,false,11
+ local function lastInput() return Input:GetLastInputType() end
++local function menuOpen()
++    return player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true
++        or player:GetAttribute("LocalFastTravelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
++end
++local function mouseInput()
++    local kind=lastInput()
++    return kind==Enum.UserInputType.Keyboard or kind==Enum.UserInputType.MouseMovement
++        or kind==Enum.UserInputType.MouseButton1 or kind==Enum.UserInputType.MouseButton2 or kind==Enum.UserInputType.MouseButton3
++        or kind==Enum.UserInputType.MouseWheel
++end
++local function rightDragging() return Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end
+ local function busy()
+     local camera=workspace.CurrentCamera
+     return Menu.MenuIsOpen or Input:GetFocusedTextBox()~=nil
+-        or player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalRescueJournalOpen")==true or player:GetAttribute("LocalFastTravelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
++        or menuOpen()
+         or (camera~=nil and camera.CameraType~=Enum.CameraType.Custom)
+ end
+ -- Armed for a few seconds, so tapping RUN before moving works.
+@@ -88,37 +99,47 @@ local function parts()
+     if human and root and human.Health>0 then return human,root end
+     return nil,nil
+ end
+-local function letGo(human)
++local freed,noted=-9,0 -- when our lock last let go of the mouse
++local function letGo(human,preserveMouse)
+     if not holding then return end
++    freed,noted=if preserveMouse then -9 else workspace:GetServerTimeNow(),0
+     holding=false
+     dot.Visible=false
+     player:SetAttribute("ShiftLock",false)
+-    Input.MouseBehavior=Enum.MouseBehavior.Default
+-    Input.MouseIconEnabled=true
++    if not preserveMouse then
++        Input.MouseBehavior=Enum.MouseBehavior.Default
++        Input.MouseIconEnabled=true
++    end
+     if human then
+         human.AutoRotate=true
+     end
+ end
+--- An open menu always gets a free mouse. Modal is Roblox's own switch for that, and it also covers a lock set by anything else.
+-local freeMouse=make(gui,"TextButton",{Name="FreeMouse",Size=UDim2.fromOffset(1,1),Position=UDim2.fromOffset(-4,-4),BackgroundTransparency=1,Text="",
+-    Selectable=false,Modal=true,Visible=false})
+-local function menuOpen()
+-    for _,name in ipairs({"LocalPetPanelOpen","LocalRescueJournalOpen","LocalFastTravelOpen","LocalUpgradeOpen"}) do
+-        if player:GetAttribute(name)==true then return true end
+-    end
+-    return false
+-end
+ -- After the default camera has moved, face the character where the camera looks.
+ Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function()
+     local human,root=parts()
+     local camera=workspace.CurrentCamera
+     local menu=menuOpen()
+-    if freeMouse.Visible~=menu then freeMouse.Visible=menu end
++    local custom=camera~=nil and camera.CameraType==Enum.CameraType.Custom
+     if not locked or not human or not camera or busy() then
+-        letGo(human)
+-        if menu and Input.MouseBehavior==Enum.MouseBehavior.LockCenter then
++        -- Release our own pose once; a default camera can reassert its lock
++        -- on later frames. While a real mouse menu is open, free the cursor
++        -- without stealing right-drag, controller/touch or cinematic input.
++        letGo(human,menu and rightDragging())
++        -- In Studio the pointer stayed stuck after unlocking. For a second after our own release, a lock that comes back is ours to clear.
++        local since=workspace:GetServerTimeNow()-freed
++        if since<1 and custom and mouseInput() and not rightDragging() and Input.MouseBehavior==Enum.MouseBehavior.LockCenter then
+             Input.MouseBehavior=Enum.MouseBehavior.Default
+             Input.MouseIconEnabled=true
++            if Run:IsStudio() and noted<1 then print("[Ducks] the mouse lock came back after unlocking and was cleared") end
++            noted=math.max(noted,1)
++        end
++        if since>=1 and since<5 and noted<2 then
++            noted=2
++            if Run:IsStudio() then print("[Ducks] mouse 1s after unlocking:",Input.MouseBehavior.Name,"icon",Input.MouseIconEnabled,"last input",lastInput().Name) end
++        end
++        if menu and custom and mouseInput() and not rightDragging() then
++            if Input.MouseBehavior~=Enum.MouseBehavior.Default then Input.MouseBehavior=Enum.MouseBehavior.Default end
++            if not Input.MouseIconEnabled then Input.MouseIconEnabled=true end
+         end
+         return
+     end
+@@ -132,6 +153,11 @@ Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function
+     local flat=Vector3.new(look.X,0,look.Z)
+     if flat.Magnitude>.05 then root.CFrame=CFrame.lookAt(root.Position,root.Position+flat) end
+ end)
++script.Destroying:Connect(function()
++    Run:UnbindFromRenderStep("DuckShiftLock")
++    local human=parts()
++    letGo(human,rightDragging())
++end)
+ Run.Heartbeat:Connect(function(dt)
+     local human,root=parts()
+     local touch=Input.TouchEnabled and not Input.KeyboardEnabled
+diff --git a/src/client/Tap.luau b/src/client/Tap.luau
+new file mode 100644
+index 0000000..6545dd8
+--- /dev/null
++++ b/src/client/Tap.luau
+@@ -0,0 +1,31 @@
++-- A click or tap on something in the world that is only drawn on this screen. In Studio a click on an animal from 15 studs
++-- did nothing with a ClickDetector. This measures along the line of sight instead, so nothing has to be solid to the mouse.
++local Players=game:GetService("Players")
++local Input=game:GetService("UserInputService")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local M={}
++local mouse=Enum.UserInputType.MouseButton1
++-- where() gives its middle and how big it is, or nil when it can't be tapped now. Returns a disconnect.
++function M.world(reach,where,fn)
++    local function try(p,taken)
++        local middle,radius=where()
++        local camera=workspace.CurrentCamera
++        local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++        if not middle or not camera or not me or (me.Position-middle).Magnitude>reach then return end
++        local ray=camera:ScreenPointToRay(p.X,p.Y)
++        local along=(middle-ray.Origin):Dot(ray.Direction.Unit)
++        if along<=0 or (ray.Origin+ray.Direction.Unit*along-middle).Magnitude>radius then return end
++        if taken then
++            if Run:IsStudio() then print("[Ducks] a tap in the world was taken by a menu or Roblox") end
++            return
++        end
++        fn()
++    end
++    local links={
++        Input.InputBegan:Connect(function(i,taken) if i.UserInputType==mouse then try(i.Position,taken) end end),
++        Input.TouchTapInWorld:Connect(try),
++    }
++    return function() for _,l in ipairs(links) do l:Disconnect() end end
++end
++return table.freeze(M)
+diff --git a/src/client/UpgradeClient.client.luau b/src/client/UpgradeClient.client.luau
+index 48321bc..0bfaba5 100644
+--- a/src/client/UpgradeClient.client.luau
++++ b/src/client/UpgradeClient.client.luau
+@@ -39,7 +39,7 @@ local panel=round(make(gui,"Frame",{Name="UpgradeModal",AnchorPoint=Vector2.new(
+ make(panel,"UIGradient",{Color=ColorSequence.new(hex("244752"),hex("0A1B2A")),Rotation=112})
+ make(panel,"UIStroke",{Color=gold,Transparency=.35,Thickness=1.5})
+ local title=txt(panel,"UpgradeTitle","UPGRADES",23,gold)
+-local close=button(panel,"UpgradeClose","X")
++local close=button(panel,"UpgradeClose","X");close.Modal=true
+ local scroll=make(panel,"ScrollingFrame",{Name="UpgradeScroll",BackgroundTransparency=1,BorderSizePixel=0,
+     Selectable=true,ScrollBarThickness=4,ScrollBarImageColor3=mint,ScrollingDirection=Enum.ScrollingDirection.Y,CanvasSize=U(0,248)})
+ local card=round(make(scroll,"Frame",{Name="CarryCard",BackgroundColor3=ink,BorderSizePixel=0}),12)
+@@ -163,7 +163,7 @@ local function sync()
+     local deny=blocked()
+     gui.DisplayOrder=if deny then 4 else 5
+     if deny then hide() end
+-    open.Visible=not deny and not panel.Visible and player:GetAttribute("LocalHudMini")~=true and player:GetAttribute("Saved")~=0 and player:GetAttribute("LocalNewcomer")~=true
++    open.Visible=not deny and not panel.Visible and player:GetAttribute("Saved")~=0 and player:GetAttribute("LocalNewcomer")~=true
+ end
+ local function requestState()
+     if blocked() or os.clock()-requestAt<.35 then return end
+diff --git a/src/shared/Locals.luau b/src/shared/Locals.luau
+index cf27b69..4d76332 100644
+--- a/src/shared/Locals.luau
++++ b/src/shared/Locals.luau
+@@ -1,4 +1,5 @@
+ -- One friendly animal to find in each world. What they say is true of the game, or a joke. No rewards.
++-- "{bottles}" becomes the real number, counted from Secrets, so it can never go out of date.
+ local function animal(o) o.says=table.freeze(o.says) return table.freeze(o) end
+ return table.freeze({
+     starter=animal({name="Old Barnaby",kind="turtle",x=-12.6,z=-173.4,look={x=0,z=-190},says={
+@@ -13,18 +14,18 @@ return table.freeze({
+         "I've read a few bottle notes out here. I put them back. Mostly.",
+     }}),
+     stormglass=animal({name="Professor Hoot",kind="owl",x=1740,z=1178,look={x=1680,z=1200},says={
+-        "Three bottles are hidden in Stormglass. I counted them twice, with both eyes.",
++        "{bottles} hidden in Stormglass. I counted twice, with both eyes.",
+         "I asked the thunder a question once. It was a very short chat.",
+         "Who? Who? Oh, you! Good. Mind the waves on the bridges.",
+     }}),
+     embervault=animal({name="Cinder",kind="salamander",x=4860,z=1178,look={x=4800,z=1200},says={
+         "I tried to make ice cream here. I'm a very good soup maker now.",
+-        "Three bottles are hidden in Embervault. They're nice and warm.",
++        "{bottles} hidden in Embervault. Go and look, it's nice and warm.",
+         "Warm stones, warm toes. That's all I know, and it's plenty.",
+     }}),
+     aurora=animal({name="Waddles",kind="penguin",x=7960,z=1178,look={x=7900,z=1200},says={
+         "You came all this way! Stand still a minute and watch the sky.",
+         "I slide on my belly. It's faster, and nobody asks me for directions.",
+-        "Three bottles are hidden in Aurora. Look at the very last edges.",
++        "{bottles} hidden in Aurora. Look at the very last edges.",
+     }}),
+ })
+diff --git a/tools/sim/locals.luau b/tools/sim/locals.luau
+index 6ed48b2..a24acec 100644
+--- a/tools/sim/locals.luau
++++ b/tools/sim/locals.luau
+@@ -9,8 +9,12 @@ local gone=signal()
+ local f=assert(loadstring(SRC.LocalsClient)) setfenv(f,envFor({player=p},"LocalsClient",{Parent=make("Folder"),Destroying=gone})) context={player=p} f() context=nil
+ local r=p.Character.HumanoidRootPart
+ local function go(s) for _=1,math.ceil(s*30) do step(1/30) end end
++-- A mouse click whose ray runs from the player's eyes at a point.
++if not workspace.CurrentCamera then workspace.CurrentCamera=Instance.new("Camera") end
++local UIS=svcget("UserInputService") local AIM=Vector3.zero
++function methods.ScreenPointToRay() local o=CAMFROM return {Origin=o,Direction=(AIM-o)} end
++local function click(at,taken) AIM=at context={player=p} UIS.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},taken==true) context=nil end
+ local build,pings=Instance.new,0 Instance.new=function(c,...) if c=="Sound" then pings+=1 end return build(c,...) end
+-local words={["Three"]=3}
+ for _,zone in ipairs({"starter","outer","stormglass","embervault","aurora"}) do
+     local info=L[zone] check(info,"nobody lives in "..zone)
+     for a=0,7 do
+@@ -19,14 +23,13 @@ for _,zone in ipairs({"starter","outer","stormglass","embervault","aurora"}) do
+     end
+     for _,b in ipairs(S.List) do check(b.zone~=zone or (b.x-info.x)^2+(b.z-info.z)^2>64,info.name.." sits on a bottle") end
+     for _,line in ipairs(info.says) do
+-        check(#line<=100,"too long for the bubble: "..line)
+-        local n=line:match("^(%a+) bottles are hidden") if n then check(words[n]==S.size(zone),info.name.." counts the bottles wrong") end
++        check(#line<=100,"too long for the bubble: "..line) check(not line:find("%a+ bottles are"),"a bottle count written by hand")
+     end
+     p:SetAttribute("MapZone",zone) r.CFrame=CFrame.new(info.x+400,9,info.z) go(.3) check(not workspace:FindFirstChild("Locals"),"drawn from far away")
+     r.CFrame=CFrame.new(info.x+60,9,info.z) go(.3)
+     local g=workspace:FindFirstChild("Locals") check(g,"no "..info.name)
+     local parts,tap,words={},nil,nil
+-    for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then table.insert(parts,q) elseif q:IsA("ClickDetector") then tap=q elseif q:IsA("TextLabel") then words=q end end
++    for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then table.insert(parts,q) elseif q:IsA("ProximityPrompt") then tap=q elseif q:IsA("TextLabel") then words=q end end
+     check(#parts<=50,"too many parts") check(not words.Visible,"bubble shouts across the map")
+     for _,q in ipairs(parts) do
+         local v=q.CFrame.Position
+@@ -34,13 +37,14 @@ for _,zone in ipairs({"starter","outer","stormglass","embervault","aurora"}) do
+         check((v.X-info.x)^2+(v.Z-info.z)^2<36 and v.Y>6 and v.Y<14,info.name.." is in pieces")
+     end
+     r.CFrame=CFrame.new(info.x+9,9,info.z+2) go(1) check(words.Visible and words.Text:find("Tap me",1,true),"no hint to tap")
+-    local said={} for i=1,#info.says do tap.MouseClick:Fire(p) tap.MouseClick:Fire(p) go(.8) said[words.Text]=true check(words.Text==info.says[i],"says "..words.Text) end
++    CAMFROM=Vector3.new(info.x+22,16,info.z+9) click(Vector3.new(info.x+8,8,info.z-9)) go(.2) check(words.Text:find("Tap me",1,true),"a click beside it counts")
++    local said={} for i=1,#info.says do if i%2==0 then tap.Triggered:Fire(p) tap.Triggered:Fire(p) else click(Vector3.new(info.x,8.5,info.z)) click(Vector3.new(info.x,8.5,info.z)) end go(.8) said[words.Text]=true check(words.Text==(info.says[i]:gsub("{bottles}",({"One bottle is","Two bottles are","Three bottles are"})[S.size(zone)] or "?")),"says "..words.Text) end
+     go(6.5) check(words.Text:find("Tap me",1,true),"never stops talking")
+     if zone=="starter" then
+         check(pings==2*#info.says,"one tap, one double note: "..pings)
+-        p:SetAttribute("SoundOff",true) tap.MouseClick:Fire(p) go(.5) check(pings==2*#info.says,"speaks while muted") check(words.Text~="" and not words.Text:find("Tap me",1,true),"muted players can't read it") p:SetAttribute("SoundOff",false)
++        p:SetAttribute("SoundOff",true) tap.Triggered:Fire(p) go(.5) check(pings==2*#info.says,"speaks while muted") check(words.Text~="" and not words.Text:find("Tap me",1,true),"muted players can't read it") p:SetAttribute("SoundOff",false)
+         p:SetAttribute("LowFX",true) go(8) local a=parts[1].CFrame.Position go(2) check((parts[1].CFrame.Position-a).Magnitude<1e-6,"moves with Light effects")
+-        tap.MouseClick:Fire(p) go(.3) check(words.Visible,"silent with Light effects") p:SetAttribute("LowFX",false)
++        tap.Triggered:Fire(p) go(.3) check(words.Visible,"silent with Light effects") p:SetAttribute("LowFX",false)
+         p:SetAttribute("SecretObbyActive",true) go(.2) check(not workspace:FindFirstChild("Locals"),"shown in the secret course") p:SetAttribute("SecretObbyActive",false)
+     end
+ end
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 20e10fd..8350ef3 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -100,7 +100,10 @@ local function make(cls) assert(API[cls],"unknown class "..tostring(cls)) local
+ Instance={new=make}
+ function methods.IsA(s,c) return API[data[s].cls].is[c]==true end
+ function methods.FindFirstChild(s,n) for _,c in ipairs(data[s].ch) do if c.Name==n then return c end end return nil end
+-function methods.WaitForChild(s,n) return methods.FindFirstChild(s,n) or error("infinite yield "..n) end
++function methods.WaitForChild(s,n) local found=methods.FindFirstChild(s,n) if found then return found end
++ -- The client's own shared helper sits beside every client script.
++ if n=="Tap" and SRC.Tap then return {__mod="Tap",Parent=s} end
++ error("infinite yield "..n) end
+ function methods.FindFirstChildOfClass(s,n) for _,c in ipairs(data[s].ch) do if c.ClassName==n then return c end end return nil end
+ function methods.GetChildren(s) return table.clone(data[s].ch) end
+ function methods.GetDescendants(s) local o={} local function r(x) for _,c in ipairs(data[x].ch) do table.insert(o,c) r(c) end end r(s) return o end
+@@ -108,7 +111,8 @@ function methods.Destroy(s) if data[s].cls=="EditableMesh" and not data[s].dead
+ function methods.SetAttribute(s,k,v) assert(v==nil or type(v)=="number" or type(v)=="string" or type(v)=="boolean","attr "..k) local was=data[s].attr[k] data[s].attr[k]=v if was~=v and data[s].sig["attr"..k] then data[s].sig["attr"..k]:Fire() end end
+ function methods.GetAttributeChangedSignal(s,k) local d=data[s] d.sig["attr"..k]=d.sig["attr"..k] or signal() return d.sig["attr"..k] end
+ function methods.IsDescendantOf(s,a) local x=s while x do if x==a then return true end x=data[x].parent end return false end
+-keys={} binds={} function methods.IsKeyDown(_,k) return keys[k.Name]==true end function methods.GetLastInputType() return LASTINPUT or Enum.UserInputType.Keyboard end function methods.BindToRenderStep(_,n,p,f) assert(type(p)=="number") binds[n]={f=f,ctx=context} end
++keys={} binds={} function methods.IsMouseButtonPressed(_,k) return keys[k.Name]==true end
++function methods.IsKeyDown(_,k) return keys[k.Name]==true end function methods.GetLastInputType() return LASTINPUT or Enum.UserInputType.Keyboard end function methods.BindToRenderStep(_,n,p,f) assert(type(p)=="number") binds[n]={f=f,ctx=context} end
+ function methods.UnbindFromRenderStep(_,n) binds[n]=nil end
+ function methods.GetFocusedTextBox() return nil end guid=0 function methods.GenerateGUID() guid+=1 return "g"..guid end
+ -- Strict deterministic JSON for replicated metadata. Reject unsupported values.
+diff --git a/tools/sim/pet_menu_cursor.luau b/tools/sim/pet_menu_cursor.luau
+new file mode 100644
+index 0000000..ddecc5b
+--- /dev/null
++++ b/tools/sim/pet_menu_cursor.luau
+@@ -0,0 +1,132 @@
++-- Actual server-generated holder/shells and real PetClient. Mock UI and native mesh/cache boundaries only.
++VERBOSE=false
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local actor=once("EggClient")
++local p,r=actor.p,actor.r
++wait(.5)
++local holder=assert(workspace:FindFirstChild("PetEggs"))
++local catalog=assert(loadstring(SRC.PetCatalog))()
++local shells={}
++for i,egg in ipairs(catalog.Eggs) do shells[i]=assert(holder:FindFirstChild(egg.name));assert(shells[i]:FindFirstChild("Egg plaque")) end
++-- Strict API classes are backed by Roblox's real API dump. Add only fixture service behavior.
++local cas=Instance.new("ContextActionService")
++local oldService=game.GetService
++game.GetService=function(g,n) if n=="ContextActionService" then return cas end return oldService(g,n) end
++local actions={OtherAction=function()end}
++local unrelated=actions.OtherAction
++local otherGui=Instance.new("ScreenGui");otherGui.Name="UnrelatedHud";otherGui.Parent=p.PlayerGui
++function methods.BindAction(_,name,fn) actions[name]=fn end
++function methods.UnbindAction(_,name) actions[name]=nil end
++function methods.GetGuiInset() return Vector2.zero,Vector2.zero end
++function methods.GetMouseLocation() return Vector2.zero end
++function methods.GetGuiObjectsAtPosition() return {} end
++task.defer=function(f) task.delay(0,f) end
++local makeTween=methods.Create
++methods.Create=function(...)
++ local x=makeTween(...)
++ x.Completed=signal()
++ x.Cancel=function() end
++ return x
++end
++-- Procedural PetVisuals module remains actual. Disable optional editable-mesh/native cinematic asset fetch.
++local ctx={player=p,cache={PetMeshes={get=function()return nil end,request=function()end,create=function()return nil end},HatchCinema={prepare=function()end}}}
++local function check(ok,why) assert(ok,"PET CLIENT LIFECYCLE: "..why) end
++LASTINPUT=Enum.UserInputType.Touch
++local savedBefore=#p:GetAttributeChangedSignal("Saved").list
++local hasBefore=#p:GetAttributeChangedSignal("HasPet").list
++local equipBefore=#p:GetAttributeChangedSignal("EquippedPet").list
++local slotsBefore=#p:GetAttributeChangedSignal("EquippedPetSlots").list
++if SEED==2 then holder.Parent=nil end
++local client=runScript("PetClient",ctx)
++local gui=assert(p.PlayerGui:FindFirstChild("PetLookout"))
++for _,o in ipairs(gui:GetDescendants()) do if o:IsA("GuiObject") and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end end
++setSize(gui,844,390)
++wait(.4)
++if SEED==2 then
++ wait(16);shells[2].Parent=nil;holder.Parent=workspace;wait(.5)
++ assert(shells[1]:FindFirstChild("InspectEggClient"),"late holder did not bind first shell")
++ shells[2].Parent=holder;wait(.5)
++end
++LASTINPUT=Enum.UserInputType.Keyboard
++local UIS=svcget("UserInputService")
++raw[UIS].p.TouchEnabled=false;raw[UIS].p.KeyboardEnabled=true;raw[UIS].p.MouseBehavior=Enum.MouseBehavior.Default;raw[UIS].p.MouseIconEnabled=true
++raw[svcget("GuiService")].p.MenuIsOpen=false
++raw[actor.h].p.MoveDirection=Vector3.zero
++local cam=Instance.new("Camera");cam.CFrame=CFrame.lookAt(Vector3.new(0,14,12),Vector3.new(10,9,0));cam.CameraType=Enum.CameraType.Custom;cam.FieldOfView=70;raw[workspace].p.CurrentCamera=cam
++local sprint=runScript("Sprint",ctx);setSize(p.PlayerGui.Sprint,844,390)
++local function key(k) context=ctx;UIS.InputBegan:Fire({KeyCode=k},false);context=nil;step(1/30) end
++local function lock(behavior,icon) UIS.MouseBehavior=behavior;UIS.MouseIconEnabled=icon end
++local function assertMouse(behavior,icon,why) check(UIS.MouseBehavior==behavior and UIS.MouseIconEnabled==icon,why) end
++local default,center,current=Enum.MouseBehavior.Default,Enum.MouseBehavior.LockCenter,Enum.MouseBehavior.LockCurrentPosition
++local function visible(guiObj)
++ local x=guiObj
++ while x and x~=p.PlayerGui do
++  if x:IsA("GuiObject") and not x.Visible then return false end
++  if x:IsA("ScreenGui") and x.Enabled==false then return false end
++  x=x.Parent
++ end
++ return x==p.PlayerGui
++end
++local function findText(s)
++ for _,o in ipairs(gui:GetDescendants()) do if o:IsA("TextButton") and o.Text==s then return o end end
++end
++local close=assert(findText("CLOSE"));local skip=assert(findText("SKIP REVEAL"));local later=assert(findText("Later"))
++local launcher
++for _,o in ipairs(gui:GetChildren()) do if o:IsA("TextButton") and (o.Text:find("COMPANIONS") or o.Text:find("PETS") or o.Text:find("TOKENS")) then launcher=o;break end end
++launcher=assert(launcher)
++-- Supply only mock input boundaries; native hit-testing is not simulated.
++function methods.GetGuiInset() return Vector2.new(0,0),Vector2.new(0,0) end
++function methods.GetMouseLocation() return setmetatable({X=800,Y=180},{__sub=function(a,b) return Vector2.new(a.X-b.X,a.Y-b.Y) end}) end
++function methods.GetGuiObjectsAtPosition() return {launcher} end
++-- Existing buttons, not invisible sentinels.
++check(close.Modal==true and skip.Modal==true and later.Modal==true and not visible(close) and not visible(skip) and not visible(later),"only existing closed controls have modal")
++key(Enum.KeyCode.LeftControl);assertMouse(center,false,"custom lock active")
++-- Preserve original one-time release of our own lock on a cinematic transition.
++cam.CameraType=Enum.CameraType.Scriptable;step(1/30);assertMouse(default,true,"owned lock released for cinematic")
++lock(center,false);step(1/30);assertMouse(center,false,"later cinematic lock preserved")
++cam.CameraType=Enum.CameraType.Custom;step(1/30);assertMouse(center,false,"owned lock restored after cinematic")
++key(Enum.KeyCode.P);check(p:GetAttribute("LocalPetPanelOpen")==true and visible(close),"actual P opens")
++assertMouse(default,true,"custom first frame release")
++check(p:GetAttribute("ShiftLock")==false and actor.h.AutoRotate==true,"custom pose released")
++for _,behavior in ipairs({center,current,default}) do
++ lock(behavior,false);step(1/30);assertMouse(default,true,"reassertion while real panel opened")
++end
++-- RMB camera drag keeps both behavior and icon, then normal release resumes.
++keys.MouseButton2=true;lock(current,false);step(1/30);assertMouse(current,false,"right drag preserved")
++keys.MouseButton2=false;step(1/30);assertMouse(default,true,"right drag release")
++for _,kind in ipairs({Enum.UserInputType.Gamepad1,Enum.UserInputType.Touch}) do
++ LASTINPUT=kind;lock(center,false);step(1/30);assertMouse(center,false,"non-mouse ownership preserved")
++end
++LASTINPUT=Enum.UserInputType.MouseMovement;step(1/30);assertMouse(default,true,"mouse resumes")
++cam.CameraType=Enum.CameraType.Scriptable;lock(center,false);step(1/30);assertMouse(center,false,"cinematic ownership preserved")
++cam.CameraType=Enum.CameraType.Custom;step(1/30);assertMouse(default,true,"menu after cinematic")
++key(Enum.KeyCode.P);check(p:GetAttribute("LocalPetPanelOpen")==false and not visible(close),"actual P closes");assertMouse(center,false,"custom lock resumes")
++key(Enum.KeyCode.LeftControl);assertMouse(default,true,"custom unlock")
++-- This version clears a lock that comes back within a second of its own release; later ones belong to someone else.
++lock(center,false);step(1/30);assertMouse(default,true,"lock returning right after unlock")
++wait(1.1);lock(center,false);step(1/30);assertMouse(center,false,"closed external lock untouched")
++lock(default,true);launcher.Activated:Fire();step(1/30)
++check(p:GetAttribute("LocalPetPanelOpen")==true and visible(close),"actual launcher Activated opens")
++lock(center,false);step(1/30);assertMouse(default,true,"click-open recapture")
++close.Activated:Fire();step(1/30);check(p:GetAttribute("LocalPetPanelOpen")==false and not visible(close),"actual CLOSE activation")
++-- Other owner attributes are independently recognized; their real menu UI and
++-- behavior is covered by existing dedicated scenes.
++for _,a in ipairs({"LocalRescueJournalOpen","LocalFastTravelOpen","LocalUpgradeOpen"}) do
++ p:SetAttribute(a,true);lock(current,false);step(1/30);assertMouse(default,true,a)
++ p:SetAttribute(a,false);lock(current,false);step(1/30);assertMouse(current,false,a.." closed")
++end
++-- Actual controller menu normal selection is unchanged, with no repeated
++-- mouse override. Trigger real ButtonL1 rather than assigning panel attributes.
++LASTINPUT=Enum.UserInputType.Gamepad1;lock(default,true);key(Enum.KeyCode.ButtonL1)
++check(p:GetAttribute("LocalPetPanelOpen")==true and visible(close),"controller opens real panel")
++lock(current,false);step(1/30);assertMouse(current,false,"controller doesn't steal input")
++LASTINPUT=Enum.UserInputType.Touch;step(1/30);assertMouse(current,false,"touch doesn't steal input")
++LASTINPUT=Enum.UserInputType.Keyboard;step(1/30);assertMouse(default,true,"keyboard returns")
++-- PetClient teardown is covered by the owner side's lifecycle draft, which this version does not carry yet.
++key(Enum.KeyCode.P);check(p:GetAttribute("LocalPetPanelOpen")==false,"P closes again")
++-- Sprint destroys its render binding, not someone else's.
++local other=function()end;binds.TestOther={f=other,ctx=ctx}
++p:SetAttribute("LocalUpgradeOpen",true);sprint.Destroying:Fire();lock(center,false);step(1/30)
++check(binds.DuckShiftLock==nil and binds.TestOther.f==other,"only owned render binding removed")
++assertMouse(center,false,"destroyed Sprint no longer overrides")
++print("PASS actual PetClient P/launcher/close/controller plus Sprint menu reassertion, right drag, nonmouse, cinematic, and teardown")
+\ No newline at end of file
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index ccfc515..475f536 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene=="multiworld_portal_network" else
+ d=json.load(open(api))
+ cls={c['Name']:c for c in d['Classes']}
+ def q(s): return json.dumps(s)
+-need="Part ClickDetector Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
++need="Part ContextActionService UIListLayout UIGridLayout UIAspectRatioConstraint Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UIPadding UISizeConstraint UITextSizeConstraint UICorner UIScale UIStroke ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect SoundService SoundGroup ReverbSoundEffect EditableImage ImageLabel ProximityPrompt WeldConstraint Atmosphere SunRaysEffect".split()
+ out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
+ for n in need:
+     props,ev,fn={}, [], []
+@@ -61,7 +61,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -97,7 +97,7 @@ SRC.PetCatalog=b""")
+ out.append(open(here/'mock.luau').read())
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards'):
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ out.append(open(driver).read())
+diff --git a/tools/sim/start_garden.luau b/tools/sim/start_garden.luau
+index 7e25728..c9ab17f 100644
+--- a/tools/sim/start_garden.luau
++++ b/tools/sim/start_garden.luau
+@@ -13,8 +13,10 @@ local function go(s) for _=1,math.ceil(s*30) do step(1/30) end end
+ go(1)
+ local g=workspace:FindFirstChild("ArrivalGarden") check(g,"no garden")
+ local function all() local o={} for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then table.insert(o,q) end end return o end
+-local full=#all() check(full<=760,"too many parts: "..full)
++local full=#all() check(full<=780,"too many parts: "..full)
+ local function clear()
++    -- The straight walk from the duck fields to the eggs and the portals stays open, crowns included.
++    for _,q in ipairs(all()) do local at,s=q.CFrame.Position,q.Size if at.Y>8.6 and at.Y<20 and at.Z<-146 and q.Parent.Name~="Extras" then check(math.abs(math.abs(at.X)-103)>10+s.X/2 or s.X>18,("a tree stands on the walk to the eggs at %.0f,%.0f"):format(at.X,at.Z)) end end
+     for _,q in ipairs(all()) do
+         check(not q.CanCollide and not q.CanTouch and q.Anchored,"garden can be bumped into")
+         local at,s=q.CFrame.Position,q.Size
+@@ -32,9 +34,14 @@ for _=1,12 do go(3) clear() end
+ -- The family hops when you come close, and the Captain answers a tap once at a time.
+ local function life() return g:FindFirstChild("Life"):GetChildren() end
+ local sounds=0 local build=Instance.new Instance.new=function(c,...) if c=="Sound" then sounds+=1 end return build(c,...) end
+-local tap for _,q in ipairs(g:GetDescendants()) do if q:IsA("ClickDetector") then tap=q end end check(tap,"no way to tap the Captain")
+-tap.MouseClick:Fire(p) tap.MouseClick:Fire(p) go(.5) check(sounds==2,"one tap, one double quack, heard "..sounds)
+-p:SetAttribute("SoundOff",true) go(2) tap.MouseClick:Fire(p) go(.5) check(sounds==2,"quacks while muted")
++-- A mouse click whose ray runs from the player's eyes at a point.
++if not workspace.CurrentCamera then workspace.CurrentCamera=Instance.new("Camera") end
++local UIS=svcget("UserInputService") local AIM=Vector3.zero
++function methods.ScreenPointToRay() local o=CAMFROM return {Origin=o,Direction=(AIM-o)} end
++local function click(at,taken) AIM=at context={player=p} UIS.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},taken==true) context=nil end
++CAMFROM=Vector3.new(0,20,-200) local captain=Vector3.new(30,8,-124)
++click(captain+Vector3.new(60,0,0)) go(.3) check(sounds==0,"a tap beside the Captain counts") click(captain,true) go(.3) check(sounds==0,"a tap on a menu reaches the Captain") click(captain) click(captain) go(.5) check(sounds==2,"one tap, one double quack, heard "..sounds)
++p:SetAttribute("SoundOff",true) go(2) click(captain) go(.5) check(sounds==2,"quacks while muted")
+ Instance.new=build
+ p:SetAttribute("LowFX",true) go(1) check(#all()<full*.72,"Light effects keeps "..#all().." of "..full)
+ local a=life()[1].CFrame.Position go(2) check((life()[1].CFrame.Position-a).Magnitude<1e-6,"still moving with Light effects")

@@ -1,0 +1,77 @@
+diff --git a/src/client/SkyFinds.client.luau b/src/client/SkyFinds.client.luau
+index 290598c..daa7fb5 100644
+--- a/src/client/SkyFinds.client.luau
++++ b/src/client/SkyFinds.client.luau
+@@ -62,10 +62,35 @@ local function say(text)
+     if player:GetAttribute("Tip")==text then player:SetAttribute("Tip","") end
+     player:SetAttribute("Tip",text)
+ end
++-- One small marker on the nearest drop you still need: what it is and how far. In a green sea a green pearl is hard to see.
++local marker=Instance.new("BillboardGui")
++marker.Name,marker.Size,marker.StudsOffsetWorldSpace,marker.AlwaysOnTop,marker.LightInfluence="Nearest drop",UDim2.fromOffset(120,34),V(0,4,0),true,0
++local label=Instance.new("TextLabel")
++label.Size,label.BackgroundTransparency,label.Font,label.TextSize=UDim2.fromScale(1,1),1,Enum.Font.GothamBold,14
++label.TextStrokeColor3,label.TextStrokeTransparency=hex("1B2440"),.1
++label.Parent=marker
++marker.Enabled=false
++marker.Parent=folder
+ local drops={}
++local function point(look)
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local best,far=nil,math.huge
++    if root and player:GetAttribute("LocalNewcomer")~=true then
++        for _,d in pairs(drops) do
++            local away=(root.Position-V(d.x,root.Position.Y,d.z)).Magnitude
++            if away<far then best,far=d,away end
++        end
++    end
++    marker.Enabled=best~=nil and far>12
++    if not best then marker.Adornee=nil return end
++    marker.Adornee=best.core
++    label.TextColor3=hex(look.color):Lerp(Color3.new(1,1,1),.45)
++    label.Text=look.drop:sub(1,1):upper()..look.drop:sub(2).."\n"..math.floor(far/5+.5)*5 .." studs"
++end
+ local function wipe()
+     for _,d in pairs(drops) do d.model:Destroy() end
+     table.clear(drops)
++    marker.Enabled,marker.Adornee=false,nil
+ end
+ local function drop(n,i,color)
+     local p=F.Spots[i]
+@@ -75,8 +100,8 @@ local function drop(n,i,color)
+     local glow=part(m,"Glow",V(2.3,2.3,2.3),C(p.x,8.4,p.z),color,ball,neon)
+     glow.Transparency=.78
+     -- A slim beam of light, so you can spot one from far away.
+-    local beam=part(m,"Beam",V(46,.5,.5),C(p.x,31,p.z)*CFrame.Angles(0,0,math.pi/2),color,Enum.PartType.Cylinder,neon)
+-    beam.Transparency=.72
++    local beam=part(m,"Beam",V(60,.9,.9),C(p.x,38,p.z)*CFrame.Angles(0,0,math.pi/2),color,Enum.PartType.Cylinder,neon)
++    beam.Transparency=.5
+     m.Parent=folder
+     return {model=m,core=core,glow=glow,x=p.x,z=p.z}
+ end
+@@ -128,6 +153,7 @@ while live do
+             elseif found==F.Need then say("You found all 5!") bell(1.7) end
+             before=mask
+         end
++        point(look)
+         if player:GetAttribute("LowFX")~=true then
+             for n,d in pairs(drops) do
+                 local y=8.4+.35*sin(t*1.8+n)
+diff --git a/tools/sim/sky_finds.luau b/tools/sim/sky_finds.luau
+index 4141701..9ef50da 100644
+--- a/tools/sim/sky_finds.luau
++++ b/tools/sim/sky_finds.luau
+@@ -24,6 +24,13 @@ local art=workspace:FindFirstChild("Sky finds") check(art and art:FindFirstChild
+ local function count() local n=0 for _,m in ipairs(art:GetChildren()) do if m.Name:find("^Sky drop") then n+=1 end end return n end
+ check(count()==5,"drops shown "..count())
+ for _,x in ipairs(art:GetDescendants()) do if x:IsA("BasePart") then check(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch,"in the way") end end
++-- The marker names the nearest drop that is left, and how far it is.
++do
++    local m=art:FindFirstChild("Nearest drop") check(m and m.Enabled and m.Adornee and m.Adornee.Name=="Core","no marker on the nearest drop")
++    local near=math.huge for _,i in ipairs(ep) do local q=F.Spots[i] near=math.min(near,math.sqrt((A.r.Position.X-q.x)^2+(A.r.Position.Z-q.z)^2)) end
++    local said=tonumber(m:FindFirstChildOfClass("TextLabel").Text:match("(%d+) studs")) check(said and math.abs(said-near)<=6,"marker says "..tostring(said).." for "..near)
++    A.p:SetAttribute("LocalNewcomer",true) wait(.5) check(not m.Enabled,"marker distracts a new player") A.p:SetAttribute("LocalNewcomer",nil) wait(.5) check(m.Enabled,"marker stays away")
++end
+ -- A body in the air above a drop is not a find.
+ local first=F.Spots[ep[1]]
+ local home=A.r.CFrame

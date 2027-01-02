@@ -1,0 +1,351 @@
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index c319745..d9dbfb6 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -1,21 +1,25 @@
+ -- Pure safe-area layout shared by Lookout and the standalone layout assertions.
+ local H={}
+ function H.top(w,h,limit)
+-    local width=math.clamp(math.floor(w-16),300,420)
++    local width=math.clamp(math.floor(w-16),300,if H.slim(w,h) then 340 else 380)
+     local scale=math.min(1,math.max(.1,(w-6)/width))
+-    local compact=h<390
+-    local height=if compact then 100 else 108
++    local height=87
+     local slotsX=106
+     local safeX=width-81
+     local slotW=math.floor((safeX-slotsX-4)/limit)-3
+-    return {width=width,height=height,scale=scale,compact=compact,slotsX=slotsX,slotW=slotW,
+-        safeX=safeX,slotY=if compact then 53 else 59,statsY=if compact then 76 else 83,
++    return {width=width,height=height,scale=scale,slotsX=slotsX,slotW=slotW,
++        safeX=safeX,slotY=46,statsY=67,
+         toastY=7+height*scale,toastWidth=math.min(300,width),titleW=width-89}
+ end
+--- The shrunken top panel: ducks carried, the current step, and a control to open it again.
+-function H.mini(w)
+-    local width=math.clamp(math.floor(w-16),220,330)
+-    return {width=width,height=44,countW=92,titleX=100,titleW=width-100-46,foldX=width-44,toastY=55}
++-- Phones and other small screens play with the slim bar; the whole panel only visits when it is tapped.
++function H.slim(w,h) return w<940 or h<410 end
++H.Peek=6 -- seconds the whole panel stays open on a small screen
++-- The slim bar: ducks carried, the current step, a control to open the panel and the journal.
++function H.mini(w,h)
++    local width=if h and w>h then math.clamp(math.floor(w*.4),270,340) else math.clamp(math.floor(w-16),220,340)
++    local journalX=width-46
++    local foldX=journalX-22
++    return {width=width,height=44,countW=58,titleX=72,titleW=foldX-76,foldX=foldX,journalX=journalX,fillW=foldX+10,toastY=55}
+ end
+ -- First-minute line. Sits low in the middle, clear of the top panel and of the touch controls at the sides.
+ -- Low enough to clear the ducks walking behind you. docked: a pet skill button already sits at the bottom.
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index cf5034d..5d47f51 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -132,27 +132,36 @@ local function center(obj,y)
+ end
+ -- Nautical instrument plate: immediate directive, physical duck silhouettes and separate earned totals.
+ -- Never turn the HUD into a dashboard; the harbor, flock and incoming wave are the hero.
+-local top,topEdge=glass(gui,0,0,386,108,12)
++local top,topEdge=glass(gui,0,0,380,87,12)
+ center(top,5)
+ local ts=scale(top)
+-local pulse=line(top,7,8,3,45,mint)
+-local album=button(top,318,7,48,50,"",gold)
++local pulse=line(top,7,8,3,35,mint)
++local album=button(top,318,1,48,44,"",gold)
+ album.Name="RescueJournalButton"
+-box(album,13,6,21,15,cream,8)
+-box(album,9,14,28,8,cream,4)
+-box(album,31,12,8,5,red,3)
+-box(album,28,9,3,3,ink,2)
+-txt(album,0,24,48,24,"JOURNAL",10,ink,false,Enum.Font.GothamBlack)
+-local status=txt(top,17,5,298,29,"Find a duckling",20,cream,true,Enum.Font.GothamBlack)
+-local hint=txt(top,17,34,298,23,"Save 3 to light the lighthouse",12,mint,true,Enum.Font.GothamMedium)
+-local flockPlate=box(top,8,59,370,22,hex("123A5C"),8)
+-local held=txt(flockPlate,5,0,98,22,"WITH YOU  0/6",12,cream,true,Enum.Font.GothamBlack)
+-local safe=txt(flockPlate,287,0,70,22,"SAFE  0/3",11,mint,false,Enum.Font.GothamBlack)
++local function bookDuck(parent,x,y)
++    box(parent,x+4,y,21,15,cream,8)
++    box(parent,x,y+8,28,8,cream,4)
++    box(parent,x+22,y+6,8,5,red,3)
++    box(parent,x+19,y+3,3,3,ink,2)
++end
++bookDuck(album,9,5)
++txt(album,0,24,48,17,"JOURNAL",9,ink,false,Enum.Font.GothamBlack)
++-- Long steps shrink to fit their line instead of being cut off.
++local function fit(label,least,most)
++    label.TextScaled=true
++    return make(label,"UITextSizeConstraint",{MinTextSize=least,MaxTextSize=most})
++end
++local status=txt(top,17,3,298,22,"Find a duckling",18,cream,true,Enum.Font.GothamBlack)
++local hint=txt(top,17,26,298,16,"Save 3 to light the lighthouse",12,mint,true,Enum.Font.GothamMedium)
++fit(status,10,18); fit(hint,8,12)
++local flockPlate=box(top,8,46,364,20,hex("123A5C"),8)
++local held=txt(flockPlate,5,0,98,20,"WITH YOU  0/6",12,cream,true,Enum.Font.GothamBlack)
++local safe=txt(flockPlate,287,0,70,20,"SAFE  0/3",11,mint,false,Enum.Font.GothamBlack)
+ safe.Name="RepairSafeCounter"
+ local pips={}
+ local pipCount=math.min(6,C.Limit)
+ for i=1,pipCount do
+-    local cell=box(flockPlate,106+24*(i-1),2,21,18,hex("1F5C8A"),5)
++    local cell=box(flockPlate,106+24*(i-1),1,21,18,hex("1F5C8A"),5)
+     cell.Name="CarryPip"..i
+     local rim=stroke(cell,hex("6F9CB1"),.7)
+     local body=box(cell,3,9,13,7,hex("39586A"),4)
+@@ -163,7 +172,7 @@ end
+ -- More than six ducks cannot fit as individual icons on a small phone.
+ -- The exact count/cap always remains visible; show a bounded progress meter
+ -- instead of tiny misleading extra pips. Upgrades never imply pet capacity.
+-local carryMeter=box(flockPlate,106,4,170,14,hex("0B2740"),7)
++local carryMeter=box(flockPlate,106,3,170,14,hex("0B2740"),7)
+ carryMeter.Name="CarryCapacityMeter"
+ carryMeter.Visible=false
+ local carryFill=box(carryMeter,0,0,0,14,hex("5FBF3A"),7)
+@@ -175,11 +184,11 @@ local function capacity()
+     local v=player:GetAttribute("CarryLimit")
+     return if type(v)=="number" and v%1==0 and v>=C.Limit and v<=120 then v else C.Limit
+ end
+-local statRim=line(top,10,85,366,1,hex("507786"))
+-local wallet=txt(top,10,86,115,19,"Tokens  0",12,gold,true,Enum.Font.GothamBlack)
++local statRim=line(top,10,67,360,1,hex("507786"))
++local wallet=txt(top,10,67,115,19,"Tokens  0",12,gold,true,Enum.Font.GothamBlack)
+ local currencyRail=Rail.wallet(gui)
+-local stars=txt(top,136,86,110,19,"LV 1 • 0 XP",12,cream,false,Enum.Font.GothamBold)
+-local crew=txt(top,250,86,126,19,"Crew  0/24",12,mint,false,Enum.Font.GothamBold)
++local stars=txt(top,136,67,110,19,"LV 1 • 0 XP",12,cream,false,Enum.Font.GothamBold)
++local crew=txt(top,250,67,126,19,"Crew  0/24",12,mint,false,Enum.Font.GothamBold)
+ local toast,toastEdge=glass(gui,0,0,300,32,8)
+ local zs=scale(toast)
+ local toastRest=UDim2.new(.5,0,0,117)
+@@ -187,22 +196,43 @@ local toastStripe=line(toast,7,5,3,22,gold)
+ local notice=txt(toast,18,0,276,32,"",13,cream,true)
+ toast.Visible=false
+ -- Shrinking the panel. Warnings always open it again for as long as they last, so nothing dangerous is ever hidden.
+-local fold=make(top,"TextButton",{Name="ShrinkHud",Position=U(0,0),Size=U(300,57),BackgroundTransparency=1,Text="",Selectable=true,AutoButtonColor=false})
++local fold=make(top,"TextButton",{Name="ShrinkHud",Position=U(0,0),Size=U(300,45),BackgroundTransparency=1,Text="",Selectable=true,AutoButtonColor=false})
+ local foldMark=box(top,290,8,22,22,hex("123A5C"),7)
+ txt(foldMark,0,-2,22,22,"–",17,cream,false,Enum.Font.GothamBlack)
+ local mini,miniRim=glass(gui,0,0,320,44,12)
+ mini.Name="MiniHud"
+ mini.Visible=false
+ center(mini,5)
+-local miniEdge=line(mini,7,8,3,28,mint)
+-local miniCount=txt(mini,15,0,84,44,"0/30",14,cream,true,Enum.Font.FredokaOne)
+-local miniStep=txt(mini,100,0,174,44,"",13,mint,true)
+-local miniMark=box(mini,284,11,22,22,hex("123A5C"),7)
+-txt(miniMark,0,-1,22,22,"+",17,cream,false,Enum.Font.GothamBlack)
++local miniEdge=line(mini,6,7,3,30,mint)
++local miniCount=txt(mini,14,3,56,30,"0/30",15,cream,true,Enum.Font.FredokaOne)
++fit(miniCount,9,15)
++local miniStep=txt(mini,72,3,174,30,"",14,cream,true)
++miniStep.Name="MiniStep"
++fit(miniStep,9,15)
++local miniMeter=box(mini,14,35,240,4,hex("0B2740"),2)
++miniMeter.Name="MiniCarryMeter"
++local miniFill=box(miniMeter,0,0,0,4,hex("5FBF3A"),2)
++local miniMark=box(mini,272,9,18,18,hex("123A5C"),6)
++txt(miniMark,0,-1,18,18,"+",15,cream,false,Enum.Font.GothamBlack)
+ local unfold=make(mini,"TextButton",{Name="OpenHud",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="",Selectable=true,AutoButtonColor=false})
++-- A full 44 x 44 touch target around a smaller picture of the journal.
++local miniAlbum=make(mini,"TextButton",{Name="MiniJournalButton",Position=U(294,0),Size=U(44,44),BackgroundTransparency=1,Text="",Selectable=true,AutoButtonColor=false,ZIndex=2})
++local miniBook=box(miniAlbum,3,5,38,34,gold,9)
++stroke(miniBook,ink,.2,1.5)
++bookDuck(miniBook,4,9)
+ harborPlate(top,topEdge,true);harborPlate(toast,toastEdge);harborPlate(mini,miniRim,true)
+-local function shrunk() return player:GetAttribute("LocalHudMini")==true end
+-local function setShrunk(on) player:SetAttribute("LocalHudMini",on==true) end
++-- Small screens always return to the slim bar; on a computer the panel stays the way the player left it.
++local peekUntil=0
++local resize
++local function slim() return Layout.slim(gui.AbsoluteSize.X,gui.AbsoluteSize.Y) end
++local function shrunk()
++    if slim() then return now()>=peekUntil end
++    return player:GetAttribute("LocalHudMini")==true
++end
++local function setShrunk(on)
++    if slim() then peekUntil=if on then 0 else now()+Layout.Peek; resize()
++    else player:SetAttribute("LocalHudMini",on==true) end
++end
+ fold.Activated:Connect(function() setShrunk(true) end)
+ unfold.Activated:Connect(function() setShrunk(false) end)
+ -- The first minute: one short line at a time, and it changes the moment you have done it. Never a card to close.
+@@ -392,6 +422,7 @@ local function toggle()
+     setBook(not book.Visible)
+ end
+ album.Activated:Connect(toggle)
++miniAlbum.Activated:Connect(toggle)
+ close.Activated:Connect(function() setBook(false) end)
+ Input.InputBegan:Connect(function(input,consumed)
+     if consumed or Input:GetFocusedTextBox() then return end
+@@ -399,42 +430,39 @@ Input.InputBegan:Connect(function(input,consumed)
+     if k==Enum.KeyCode.F or k==Enum.KeyCode.ButtonY or (book.Visible and k==Enum.KeyCode.ButtonB) then toggle()
+     elseif k==Enum.KeyCode.H or k==Enum.KeyCode.DPadUp then setShrunk(not shrunk()) end
+ end)
+-local function resize()
++local laidShrunk
++resize=function()
+     local v=gui.AbsoluteSize
+     if v.X<24 or v.Y<24 then return end
+     local a=Layout.top(v.X,v.Y,pipCount)
+     local w=a.width
+     top.Size=U(w,a.height)
+     ts.Scale,zs.Scale=a.scale,a.scale
+-    status.Position=U(17,if a.compact then 2 else 5)
+-    status.Size=U(a.titleW,if a.compact then 26 else 29)
+-    status.TextSize=if a.compact then 18 else 20
+-    hint.Position=U(17,if a.compact then 27 else 34)
+-    hint.Size=U(a.titleW,if a.compact then 19 else 23)
+-    hint.TextSize=if a.compact then 11 else 12
++    status.Size=U(a.titleW-24,22)
++    hint.Size=U(a.titleW-4,16)
+     pulse.Size=U(3,a.slotY-11)
+-    album.Position=U(w-57,if a.compact then 1 else 5)
+-    album.Size=U(48,50)
++    album.Position=U(w-54,1)
+     fold.Size=U(w-62,a.slotY-2)
+-    foldMark.Position=U(w-84,if a.compact then 5 else 8)
+-    status.Size=U(a.titleW-24,if a.compact then 26 else 29)
+-    local m=Layout.mini(v.X)
++    foldMark.Position=U(w-81,3)
++    local m=Layout.mini(v.X,v.Y)
+     mini.Size=U(m.width,m.height)
+-    miniCount.Size=U(m.countW-8,44)
+-    miniStep.Position=U(m.titleX,0); miniStep.Size=U(m.titleW,44)
+-    miniMark.Position=U(m.foldX+8,11)
++    miniCount.Size=U(m.countW-4,30)
++    miniStep.Position=U(m.titleX,3); miniStep.Size=U(m.titleW,30)
++    miniMeter.Size=U(m.fillW,4)
++    miniMark.Position=U(m.foldX,9)
++    miniAlbum.Position=U(m.journalX,0)
+     local g=Layout.coach(v.X,v.Y,player:GetAttribute("HasPet")==true)
+     coach.Size=U(g.width,g.height)
+     coach.Position=UDim2.new(.5,0,1,-g.bottom)
+     flockPlate.Position=U(8,a.slotY)
+-    flockPlate.Size=U(w-16,22)
++    flockPlate.Size=U(w-16,20)
+     safe.Position=U(a.safeX-8,0)
+-    carryMeter.Position=U(a.slotsX+1,4)
++    carryMeter.Position=U(a.slotsX+1,3)
+     carryMeter.Size=U(a.safeX-a.slotsX-13,14)
+     carryBonus.Size=U(a.safeX-a.slotsX-13,14)
+     for i,pip in ipairs(pips) do
+         local sw=a.slotW
+-        pip[1].Position=U(a.slotsX-8+(i-1)*(sw+3),2)
++        pip[1].Position=U(a.slotsX-8+(i-1)*(sw+3),1)
+         pip[1].Size=U(sw,18)
+         local iconX=math.max(0,math.floor((sw-18)/2))
+         pip[3].Position=U(iconX,9)
+@@ -442,7 +470,7 @@ local function resize()
+         pip[4].Position=U(iconX+math.min(9,sw-9),3)
+         pip[5].Position=U(iconX+math.min(16,sw-5),7)
+     end
+-    statRim.Position=U(10,a.statsY-1); statRim.Size=U(w-20,1)
++    statRim.Position=U(10,a.statsY); statRim.Size=U(w-20,1)
+     local col=math.floor((w-20)/3)
+     for i,label in ipairs({wallet,stars,crew}) do
+         label.Position=U(10+(i-1)*col,a.statsY)
+@@ -451,7 +479,8 @@ local function resize()
+     end
+     toast.Size=U(a.toastWidth,32)
+     notice.Size=U(a.toastWidth-23,32)
+-    center(toast,if shrunk() then Layout.mini(v.X).toastY else a.toastY); toastRest=toast.Position
++    laidShrunk=shrunk()
++    center(toast,if laidShrunk then m.toastY else a.toastY); toastRest=toast.Position
+     animate(toast,0,{Position=toastRest})
+     if refreshJournal then refreshJournal(true) end
+ end
+@@ -792,6 +821,7 @@ local function render()
+     local goal,left=Mission.goal(total)
+     local otherModal=player:GetAttribute("LocalPetPanelOpen")==true or player:GetAttribute("LocalUpgradeOpen")==true
+     local small=shrunk()
++    if small~=laidShrunk then resize() end
+     top.Visible=not (otherModal or book.Visible or small)
+     mini.Visible=small and not (otherModal or book.Visible)
+     if otherModal or book.Visible then toast.Visible=false end
+@@ -809,6 +839,8 @@ local function render()
+     local showMeter=C.Limit>6 or carryLimit>C.Limit or #kinds>C.Limit
+     carryMeter.Visible=showMeter
+     carryFill.Size=UDim2.new(math.min(#kinds/carryLimit,1),0,1,0)
++    miniFill.Size=carryFill.Size
++    miniFill.BackgroundColor3=if overflow then red else hex("5FBF3A")
+     carryFill.BackgroundColor3=if overflow then red else hex("5FBF3A")
+     local upgradeLevel=player:GetAttribute("LocalCarryUpgradeLevel")
+     carryBonus.Text=if overflow then "BANK FIRST" elseif type(upgradeLevel)=="number" and upgradeLevel%1==0 and upgradeLevel>=0 and upgradeLevel<=50 and carryLimit==30+math.floor(upgradeLevel*90/50) then "CARRY LV "..upgradeLevel else "CARRY"
+@@ -997,7 +1029,7 @@ local function render()
+             else tostring(completed).."/9 distinct sites banked"
+     end
+     -- Use the existing HUD, after district copy but below water and wave alerts.
+-    if not danger and not inWater and not inRemote and top.Visible and gui.Enabled
++    if not danger and not inWater and not inRemote and (top.Visible or mini.Visible) and gui.Enabled
+         and not gui.Parent:FindFirstChild("HatchCinema") and not player:GetAttribute("SecretObbyActive")
+         and (player:GetAttribute("DashLeg") or 0)==0
+         and (hub or localCell or localTrunk) and (total==0 or player:GetAttribute("HasPet")==false) then
+@@ -1020,8 +1052,9 @@ local function render()
+     if danger then
+         local closeJournal,showHud=Layout.hazardVisibility(book.Visible,otherModal,true)
+         if closeJournal then setBook(false); lastClose=t end
+-        top.Visible=showHud
+-        mini.Visible=false
++        -- The bar is enough for the warning on a small screen: the wave behind it must stay in sight.
++        top.Visible=showHud and not slim()
++        mini.Visible=showHud and slim()
+         toast.Visible=false
+     end
+     -- PetLookout is layer 4 and can cover the upper HUD on short screens.
+@@ -1038,6 +1071,9 @@ local function render()
+     miniCount.Text=#kinds.."/"..carryLimit
+     miniCount.TextColor3=if overflow then red else cream
+     miniStep.Text=title
++    miniStep.TextColor3=if danger then gold else cream
++    miniEdge.BackgroundColor3=if danger then red else mint
++    miniRim.Color=if danger then red else hex(Rail.Palette.ink)
+     -- Until the first pet, upgrades, weather and travel stay off the screen. Someone who skips the egg gets them after ten ducks.
+     if player:GetAttribute("Storage")~="Loading" and player:GetAttribute("Saved")~=nil then
+         local new=player:GetAttribute("HasPet")==false and total<10
+@@ -1062,7 +1098,7 @@ local function render()
+     end
+     pulse.BackgroundColor3=if danger then red else mint
+     topEdge.Color=if danger then red else hex(Rail.Palette.ink)
+-    Rail.updateWallet(currencyRail,player,gui.AbsoluteSize.X,gui.AbsoluteSize.Y,not danger and top.Visible and not Rail.blocked(player,gui.Parent))
++    Rail.updateWallet(currencyRail,player,gui.AbsoluteSize.X,gui.AbsoluteSize.Y,not danger and (top.Visible or mini.Visible and slim()) and not Rail.blocked(player,gui.Parent))
+     -- The distinct danger stripe keeps jump instructions visible without dismissing queued feed.
+ end
+ task.spawn(function()
+diff --git a/tools/sim/calm_hud.luau b/tools/sim/calm_hud.luau
+index 506c40c..b11ff25 100644
+--- a/tools/sim/calm_hud.luau
++++ b/tools/sim/calm_hud.luau
+@@ -8,12 +8,23 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     r.CFrame=CFrame.new(0,9,0)
+     local ctx={player=p} runScript("Lookout",ctx) local gui=p.PlayerGui.Lookout setSize(gui,size[1],size[2])
+     local W,H=size[1],size[2]
++    local phone=W<940
+     local function go(n,x,z,y) for _=1,n do r.CFrame=CFrame.new(x,y or 9,z) step(1/30) end end
+     local coach,mini,fold=gui.Coach,gui.MiniHud,nil
+     for _,d in ipairs(gui:GetDescendants()) do if d.Name=="ShrinkHud" then fold=d end end
+     local top=fold.Parent
+     go(10,0,0)
+-    check(coach.Visible and top.Visible and not mini.Visible and string.find(coach.Line.Text,"gold arrows"),"a new player gets the full panel and the first step")
++    check(coach.Visible and top.Visible==not phone and mini.Visible==phone and string.find(coach.Line.Text,"gold arrows"),"a new player gets the panel for this screen and the first step")
++    if phone then
++        -- The header may not take over a phone: one bar, and the whole panel only for a moment after a tap.
++        check(mini.Size.Y.Offset==44 and mini.Size.X.Offset<=(if W>H then W*.41 else 340),"the bar is too big for "..W.."x"..H)
++        check(mini.MiniStep.Text~="","the bar names the step")
++        mini.OpenHud.Activated:Fire() go(4,0,0) check(top.Visible and not mini.Visible,"a tap did not open the panel")
++        go(30*7,0,0) check(mini.Visible and not top.Visible,"the panel did not close by itself")
++        mini.MiniJournalButton.Activated:Fire() go(4,0,0) check(p:GetAttribute("LocalRescueJournalOpen")==true,"the bar's journal button is dead")
++        mini.MiniJournalButton.Activated:Fire() go(4,0,0) check(p:GetAttribute("LocalRescueJournalOpen")~=true and mini.Visible,"the bar did not come back")
++        mini.OpenHud.Activated:Fire() go(4,0,0)
++    end
+     check(coach.Size.X.Offset<=W-8 and coach.Size.Y.Offset-coach.Position.Y.Offset<=H-100,"the line fits below the top panel on "..W.."x"..H)
+     -- Each step follows what the player just did, and the last one leaves by itself.
+     local was={Flock=p:GetAttribute("Flock"),Saved=p:GetAttribute("Saved")}
+@@ -31,7 +42,7 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     -- Stand on a pier until a wave comes: the full warning must open by itself, then shrink again.
+     local lane=C.Lanes[1] local warned=false
+     for _=1,60*30 do local d=C.wave(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"),1) r.CFrame=CFrame.new(lane.x*40,9,lane.z*40) r.AssemblyLinearVelocity=Vector3.zero step(1/30)
+-        if gui.DisplayOrder==5 then warned=true check(top.Visible and not mini.Visible,"a warning stayed hidden while shrunk") break end end
++        if gui.DisplayOrder==5 then warned=true check(if phone then mini.Visible and not top.Visible and (mini.MiniStep.Text:find("ave")~=nil or mini.MiniStep.Text=="JUMP NOW!") else top.Visible and not mini.Visible,"a warning stayed hidden while shrunk") break end end
+     check(warned,"no wave warning seen") go(90,0,0) check(mini.Visible and not top.Visible,"did not go back to small after the wave")
+     p:SetAttribute("MapTransitMessage","Bank your flock before crossing.") p:SetAttribute("MapTransitNotice",(p:GetAttribute("MapTransitNotice") or 0)+1) go(2,0,0)
+     local seen=false for _,d in ipairs(gui:GetDescendants()) do if d.ClassName=="TextLabel" and d.Text=="Bank your flock before crossing." then seen=d.Parent.Visible end end check(seen,"travel refusal is silent")

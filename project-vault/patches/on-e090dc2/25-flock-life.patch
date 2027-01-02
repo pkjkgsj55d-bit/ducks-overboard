@@ -1,0 +1,157 @@
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index dec184c..a8e74da 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -136,7 +136,7 @@ local function place(m, parts, frames)
+     else for i, p in parts do p.CFrame = frames[i] end end
+ end
+ -- mood: nil keeps a still pose. look is a point to watch, walk is a stride phase.
+-local function pose(m, cf, t, mood, look, walk)
++local function pose(m, cf, t, mood, look, walk, spread)
+     local r = rigs[m]
+     if not r then m:PivotTo(cf) return end
+     local head, left, right, tail = cf, cf, cf, cf
+@@ -163,6 +163,7 @@ local function pose(m, cf, t, mood, look, walk)
+             wag += ease*0.45*sin(t*30)
+             nod -= ease*0.14
+         end
++        if spread and spread > 0 then flap += spread*(0.8+0.5*sin(t*38)) end
+         r.yaw = (r.yaw or yaw)+(yaw-(r.yaw or yaw))*0.45
+         local k = r.k
+         local n, b = C(neck.Position*k), C(rump.Position*k)
+@@ -687,6 +688,24 @@ end
+ 
+ -- Keep samples at a fixed travel distance so retracing a corner is independent
+ -- of frame rate. Reuse the same short history when a new duck joins the line.
++-- What a duck does while its friend stands still: a peck at the ground, a happy spin, or a sit and a wiggle.
++-- Every third turn belongs to the whole line, which hops one after another from front to back.
++local Turn = 4
++local function pastime(t, i, since)
++    local round = math.floor(t/Turn)
++    local together = round%3 == 2
++    local from = round*Turn+(if together then i*0.13 else (i*1.37)%2.4)
++    if from < since+1 then return 0,0,0,0 end
++    local act = if together then 1 else (round+i)%4
++    local k = (t-from)/(if act == 1 then 0.45 elseif act == 2 then 0.7 else 1.3)
++    if k <= 0 or k >= 1 then return 0,0,0,0 end
++    local arc = 4*k*(1-k)
++    if act == 1 then return 0.9*arc,0,0,arc
++    elseif act == 2 then return 1.2*arc,0,2*pi*k,arc
++    elseif act == 3 then return 0,-0.42*math.abs(sin(2*pi*k)),0,0 end
++    return -0.14*arc,0,0.16*sin(k*26)*arc,0
++end
++
+ local function follow(config, trail, user, root, limit, t, folder, waves, map, isLocal, low)
+     local flock = user:GetAttribute("Flock") or ""
+     local trim = user:GetAttribute("Trim") or 1
+@@ -731,7 +750,18 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         local maxPath=if #birds>6 then 116 else 40
+         for i=maxPath,#path do path[i]=nil end
+     end
++    -- How settled the line is, from 0 on the move to 1 at rest, and when its friend last jumped.
++    local dt = math.clamp(t-(trail.at or t),0,0.25)
++    if dt > 0 then
++        local moving = (flat-trail.was).Magnitude > 2*dt
++        trail.rest = math.clamp((trail.rest or 0)+dt*(if moving then -6 else 3),0,1)
++        if moving then trail.since = t end
++        local rise = (pos.Y-trail.high)/dt -- faster than this is a lift or a move by the server, not a jump
++        if rise > 28 and rise < 110 and t-(trail.jump or -9) > 0.6 then trail.jump = t end
++    end
++    trail.at,trail.was,trail.high = t,flat,pos.Y
+     if #birds == 0 then return end
++    local rest = trail.rest or 0
+     local look = root.CFrame.LookVector
+     local forward = V(look.X,0,look.Z)
+     forward = if forward.Magnitude > 0.01 then forward.Unit else V(0,0,-1)
+@@ -761,8 +791,15 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+             lift += math.max(0, 1-((along-crest)/7)^2)*3.82
+         end
+         local gait = 11*t-i*1.4
+-        local dest = CFrame.lookAt(point, point+forward) * C(0,lift+0.11*sin(gait),0)
+-            * A(0.05+lift*0.05,0,0.13*cos(gait))
++        -- On dry deck the waddle stops with you, and a duck behind you jumps when you do.
++        local sway,hop,dip,turn,spread = if lift == 0 then 1-rest else 1,0,0,0,0
++        if lift == 0 and not low then
++            if rest == 1 then hop,dip,turn,spread = pastime(t,i,trail.since or t) end
++            local k = (t-(trail.jump or -9)-0.11*i)/0.5
++            if k > 0 and k < 1 then hop,spread = 2.1*4*k*(1-k),1 end
++        end
++        local dest = CFrame.lookAt(point, point+forward) * C(0,lift+hop+0.11*sway*sin(gait),0)
++            * A(0.05+lift*0.05+dip,turn,0.13*sway*cos(gait))
+         local leap = trail.leap
+         if leap and leap.bird==i then
+             local k = (t-leap.from)/0.55
+@@ -774,7 +811,7 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         end
+         local pace = (point-(trail.points[i] or point)).Magnitude
+         trail.points[i] = point
+-        pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
++        pose(follower,dest,t,"calm",if rest > 0.5 then pos else nil,if pace > 0.12 then gait else nil,spread)
+         show(follower,folder)
+         if i==1 and trail.badge then
+             trail.badge.CFrame=C(dest.Position+V(0,3.1,0))
+diff --git a/tests/secrets.luau b/tests/secrets.luau
+index d6b3569..1850ce1 100644
+--- a/tests/secrets.luau
++++ b/tests/secrets.luau
+@@ -35,6 +35,17 @@ for n=0,30 do
+     R.refresh(p,10+R.SwimBack)
+     for i=n-lost+1,n do assert(R.capture(p,C,team,i),"never comes back") end
+ end
++-- Falling in the water: the lost ducks stay away for exactly four seconds, for that player only. Any other loss frees them at once.
++do
++    local function carrying() local q=R.new() for i=1,3 do q.flock[i]=i q.taken[i]=math.huge end return q end
++    local team={count=0,untilTime=0,golden=nil,goldNumber=0}
++    local me,friend=carrying(),R.new()
++    assert(R.SwimBack==4 and R.release(me,C,10,false,R.SwimBack)==3 and #me.flock==0 and me.total==0)
++    R.refresh(me,13.99) for i=1,3 do assert(not R.canCapture(me,team,i),"back too early") assert(R.canCapture(friend,team,i),"a friend had to wait") end
++    R.refresh(me,14) for i=1,3 do assert(R.canCapture(me,team,i),"not back after four seconds") end
++    local other=carrying() assert(R.release(other,C,10,false)==3) for i=1,3 do assert(R.canCapture(other,team,i),"a reset made ducks wait") end
++    local home=carrying() assert(R.release(home,C,10,true,R.SwimBack)==3 and home.total==3) R.refresh(home,14) assert(C.Refill<=4 or not R.canCapture(home,team,1),"banked ducks came back early")
++end
+ local p=R.new() p.flock={5} p.taken[5]=math.huge p.carriedGold[5]=true p.lastGold=7
+ assert(R.scatter(p,C,1)==1 and p.lastGold==0 and next(p.carriedGold)==nil,"golden duck")
+ p.trip={gold=2,leaps=9} assert(R.skillTokens(p)==2*R.GoldTokens+R.LeapsPaid)
+diff --git a/tools/sim/flock_life.luau b/tools/sim/flock_life.luau
+new file mode 100644
+index 0000000..2a24454
+--- /dev/null
++++ b/tools/sim/flock_life.luau
+@@ -0,0 +1,37 @@
++-- Your ducks stand still when you do, pass the time, and jump when you jump. Light effects keeps them calm.
++VERBOSE=false math.randomseed(SEED)
++local function need(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++runScript("Dock",{}) step(1/30)
++local p,r=addPlayer("P",1280,720,2) Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++runScript("Lookout",{player=p})
++local y=9
++local function go(x,z,n,each) for i=1,n do r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if each then each(i) end end end
++-- Walk in, take three ducks, then lead them along the ring.
++go(0,-9,30)
++local old={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do old[m]=true end
++p:SetAttribute("Flock","1,2,3")
++for i=1,40 do go(0,-9+i*.4,1) p:SetAttribute("Flock","1,2,3") end
++local mine={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do if m:IsA("Model") and not old[m] and m:FindFirstChild("Eye",true) then local e=m:FindFirstChild("Eye",true).Position if (e-r.Position).Magnitude<12 then table.insert(mine,m) end end end
++need(#mine==3,"expected three ducks, saw "..#mine)
++local function pick(m) local best=nil for _,q in ipairs(m:GetDescendants()) do if q:IsA("BasePart") and (not best or q.Size.X*q.Size.Y*q.Size.Z>best.Size.X*best.Size.Y*best.Size.Z) then best=q end end return best end
++local body={} for i,m in ipairs(mine) do body[i]=pick(m) end
++local function watch(n,jump)
++    local low,high={},{} local at=r.Position local peak={}
++    go(at.X,at.Z,n,function(i)
++        if jump then local s=i/30 y=9+math.max(0,58*s-98*s*s) end
++        for k,b in ipairs(body) do local v=b.Position.Y if not low[k] or v<low[k] then low[k]=v end if not high[k] or v>high[k] then high[k]=v peak[k]=i end end
++    end)
++    y=9 local o={} for k in ipairs(body) do o[k]=high[k]-low[k] end return o,peak
++end
++watch(20)
++local calm=watch(15) for k,v in ipairs(calm) do need(v<.05,"still waddling on the spot: "..v) end
++local idle=watch(600) for k,v in ipairs(idle) do need(v>.6 and v<1.8,"no pastime, or a wild one: "..v) end
++watch(60)
++local jump,peak=watch(50,true) for k,v in ipairs(jump) do need(v>1.7 and v<2.6,"did not jump along: "..v) end
++need(peak[1]~=peak[2] and peak[2]~=peak[3],"all jumped at the same moment")
++p:SetAttribute("LowFX",true) watch(60)
++mine={} body={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local e=m:IsA("Model") and m:FindFirstChild("Eye",true) if e and (e.Position-r.Position).Magnitude<12 and not old[m] then table.insert(body,pick(m)) end end
++need(#body>=3,"ducks gone in light effects")
++for _,v in ipairs(watch(300)) do need(v<.1,"moves in light effects "..v) end
++for _,v in ipairs((watch(50,true))) do need(v<.1,"jumps in light effects "..v) end
++print("PASS flock life",calm[1],idle[1],jump[1],peak[1],peak[2],peak[3])

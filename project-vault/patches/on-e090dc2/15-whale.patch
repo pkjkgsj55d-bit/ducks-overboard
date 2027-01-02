@@ -1,0 +1,305 @@
+diff --git a/src/client/Sprint.client.luau b/src/client/Sprint.client.luau
+index 27405c7..6c6dce7 100644
+--- a/src/client/Sprint.client.luau
++++ b/src/client/Sprint.client.luau
+@@ -99,10 +99,10 @@ local function parts()
+     if human and root and human.Health>0 then return human,root end
+     return nil,nil
+ end
+-local freed,noted=-9,0 -- when our lock last let go of the mouse
++local freed,noted,reported=-9,0,0 -- when our lock last let go of the mouse
+ local function letGo(human,preserveMouse)
+     if not holding then return end
+-    freed,noted=if preserveMouse then -9 else workspace:GetServerTimeNow(),0
++    freed,noted,reported=if preserveMouse then -9 else workspace:GetServerTimeNow(),0,0
+     holding=false
+     dot.Visible=false
+     player:SetAttribute("ShiftLock",false)
+@@ -133,9 +133,12 @@ Run:BindToRenderStep("DuckShiftLock",Enum.RenderPriority.Camera.Value+1,function
+             if Run:IsStudio() and noted<1 then print("[Ducks] the mouse lock came back after unlocking and was cleared") end
+             noted=math.max(noted,1)
+         end
+-        if since>=1 and since<5 and noted<2 then
+-            noted=2
+-            if Run:IsStudio() then print("[Ducks] mouse 1s after unlocking:",Input.MouseBehavior.Name,"icon",Input.MouseIconEnabled,"last input",lastInput().Name) end
++        -- Studio only: the mouse's state 1, 2 and 3 seconds after unlocking, and where the pointer is, to see if it moves.
++        if Run:IsStudio() and since>=reported+1 and since<5 and reported<3 then
++            reported+=1
++            local at=Input:GetMouseLocation()
++            print(("[Ducks] mouse %ds after unlocking:"):format(reported),Input.MouseBehavior.Name,"icon",Input.MouseIconEnabled,
++                "menu",menu,"camera",camera and camera.CameraType.Name,("pointer %.0f,%.0f"):format(at.X,at.Y),"last input",lastInput().Name)
+         end
+         if menu and custom and mouseInput() and not rightDragging() then
+             if Input.MouseBehavior~=Enum.MouseBehavior.Default then Input.MouseBehavior=Enum.MouseBehavior.Default end
+diff --git a/src/client/Whale.client.luau b/src/client/Whale.client.luau
+new file mode 100644
+index 0000000..f68c302
+--- /dev/null
++++ b/src/client/Whale.client.luau
+@@ -0,0 +1,203 @@
++-- A whale and her calf swim past the start and the Outer Harbor islands. She blows, leaps once on every pass with a duckling
++-- on her back, and answers a tap. Local looks only, far outside every deck, and everyone sees the same pass.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local Tap=require(script.Parent:WaitForChild("Tap"))
++local player=Players.LocalPlayer
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi,abs=math.sin,math.cos,math.pi,math.abs
++local hex=Color3.fromHex
++local Sea=2 -- where the water's surface looks to be
++local Every,Pass=75,56 -- seconds from one pass to the next, and how long a pass takes
++-- Where a pass runs, from one end to the other. Even passes swim the other way, or along the other side.
++local routes={
++    starter={{V(-270,0,-292),V(270,0,-292)},{V(270,0,-292),V(-270,0,-292)}},
++    outer={{V(350,0,500),V(350,0,1120)},{V(-350,0,1120),V(-350,0,500)}},
++}
++local root=Instance.new("Folder")
++root.Name="Whale"
++local function piece(color,size,clear)
++    local p=Instance.new("Part")
++    p.Name="Whale"
++    p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++    p.Material,p.Color,p.Size,p.Transparency=Enum.Material.SmoothPlastic,color,size,clear or 0
++    local mesh=Instance.new("SpecialMesh")
++    mesh.MeshType=Enum.MeshType.Sphere
++    mesh.Parent=p
++    p.CFrame=C(0,-60,0)
++    p.Parent=root
++    return p
++end
++local parts,frames={},{}
++local function own(p) table.insert(parts,p) table.insert(frames,p.CFrame) return #parts end
++local white,ink,gold,orange=hex("FFFFFF"),hex("16304A"),hex("FFD94A"),hex("FF9A2E")
++-- She faces -Z. u is the size.
++local function whale(u,back,belly,rider)
++    local w={u=u,pieces={},eyes={},shut=false}
++    local function add(color,size,at,onBack)
++        local i=own(piece(color,size*u))
++        table.insert(w.pieces,{i=i,at=C(at.Position*u)*at.Rotation,z=at.Position.Z,rider=onBack})
++        return i
++    end
++    add(back,V(11,9,23),C(0,0,0))
++    add(back,V(10.2,8.4,14),C(0,.3,-7.5))
++    add(belly,V(9.6,6.8,21),C(0,-1.55,-3.4))
++    add(back,V(6.6,5.2,15),C(0,.7,12))
++    add(back,V(3.4,2.8,10),C(0,1.3,19))
++    for s=-1,1,2 do
++        add(back,V(7.4,.9,4.2),C(s*3.1,1.7,24.4)*A(0,-s*.55,0))
++        add(back,V(7.6,.9,3.6),C(s*6.9,-1.7,-3)*A(0,-s*.35,-s*.35))
++        local eye=add(ink,V(.9,1.25,1.05),C(s*4.75,.3,-10.3))
++        table.insert(w.eyes,{part=parts[eye],size=V(.9,1.25,1.05)*u})
++        add(white,V(.35,.45,.4),C(s*5.1,.68,-10.6))
++        add(hex("FF9EB5"),V(.7,1,1.5),C(s*4.7,-1.1,-9.8))
++        add(back:Lerp(white,.35),V(1.6,.6,2.4),C(s*2.2,4.1,3.5))
++    end
++    add(back:Lerp(white,.35),V(2,.6,2.8),C(.4,4.35,-2.5))
++    if rider then
++        local function duck(color,size,at) add(color,size,at,true) end
++        duck(gold,V(2.5,2,3.1),C(0,5.4,.2))
++        duck(gold,V(1.9,1.85,1.9),C(0,7,-.9))
++        duck(orange,V(1,.35,.9),C(0,6.8,-1.95))
++        duck(ink,V(.3,.42,.25),C(-.5,7.25,-1.68))
++        duck(ink,V(.3,.42,.25),C(.5,7.25,-1.68))
++        duck(white,V(1.6,.75,1.6),C(0,7.95,-.85))
++        duck(hex("21406E"),V(1.72,.3,1.72),C(0,7.7,-.85))
++    end
++    return w
++end
++local mother=whale(1.35,hex("4D93D9"),hex("EAF7FF"),true)
++local calf=whale(.58,hex("7DB9EE"),hex("F4FBFF"),false)
++local blow,spray,wake={},{},{}
++for _=1,16 do table.insert(blow,own(piece(hex("E6F9FF"),V(1.1,1.1,1.1),.15))) end
++for _=1,20 do table.insert(spray,own(piece(white,V(1.7,1.7,1.7),.1))) end
++for _=1,6 do table.insert(wake,own(piece(white,V(5.5,.35,3),.35))) end
++local call=Instance.new("BillboardGui")
++call.Name,call.Size,call.StudsOffsetWorldSpace,call.AlwaysOnTop,call.MaxDistance,call.LightInfluence,call.Enabled="Call",UDim2.fromScale(15,5),V(0,17,0),true,240,0,false
++local words=Instance.new("TextLabel")
++words.Size,words.BackgroundTransparency,words.Font,words.TextScaled,words.Text=UDim2.fromScale(1,1),1,Enum.Font.FredokaOne,true,"WHOOO!"
++words.TextColor3,words.TextStrokeColor3,words.TextStrokeTransparency=white,ink,0
++words.Parent=call
++call.Parent=parts[1]
++local function splash(speed,volume)
++    if player:GetAttribute("SoundOff")==true then return end
++    local s=Instance.new("Sound")
++    s.SoundId,s.PlaybackSpeed,s.Volume="rbxasset://sounds/impact_water.mp3",speed,volume
++    s.RollOffMode,s.RollOffMinDistance,s.RollOffMaxDistance=Enum.RollOffMode.InverseTapered,35,260
++    s.Parent=parts[1]
++    s:Play()
++    game:GetService("Debris"):AddItem(s,4)
++end
++local far=C(0,-60,0)
++-- Her path: k runs 0 to 1 along a pass. Under water at both ends, up in between, and one leap in the middle.
++local Leap=2.8
++local function pose(line,t)
++    local k=t/Pass
++    local way=(line[2]-line[1])
++    local dir=way.Unit
++    local side=V(-dir.Z,0,dir.X)
++    local sway=7*sin(k*2*pi)
++    local heading=dir+side*(7*2*pi*cos(k*2*pi)/way.Magnitude)
++    local under=math.clamp(math.min(t,Pass-t)/5,0,1)
++    under=under*under*(3-2*under)
++    local leap=(t-(Pass-Leap)/2)/Leap
++    local y,pitch=Sea-19+20*under+.5*sin(t*.9),.04*sin(t*.9+1)
++    local jump=nil
++    if leap>0 and leap<1 then
++        jump=leap
++        y+=18*sin(pi*leap)
++        pitch=.75*cos(pi*leap)
++    elseif leap>-.5 and leap<=0 then
++        y-=7*sin(pi*(leap+.5)*2)*.6 -- she sinks a little first
++    elseif leap>=1 and leap<1.8 then
++        y-=7*sin(pi*(leap-1)/.8)*.6
++    end
++    local at=line[1]+way*k+side*sway+V(0,y,0)
++    return CFrame.lookAt(at,at+heading)*A(pitch,0,0),jump
++end
++local function draw(w,at,t,hop)
++    local u=w.u
++    for _,q in ipairs(w.pieces) do
++        local beat=if q.z>6 then sin(t*2.1-q.z*.09)*(q.z-6)*.11*u else 0
++        frames[q.i]=at*C(0,beat+(if q.rider then hop else 0),0)*q.at
++    end
++end
++local function blink(w,shut)
++    if w.shut==shut then return end
++    w.shut=shut
++    for _,e in ipairs(w.eyes) do e.part.Size=if shut then V(e.size.X,e.size.Y*.14,e.size.Z*1.05) else e.size end
++end
++local center,tapped,heardBlow,heardLeap,due,wasLeaping=nil,-10,0,0,0,false
++local function hide()
++    if root.Parent then root.Parent=nil end
++    center,wasLeaping=nil,false
++    call.Enabled=false
++end
++local stopTap=Tap.world(150,function()
++    if not center then return nil end
++    return center,10
++end,function()
++    local t=workspace:GetServerTimeNow()
++    if t<tapped+2 and t>=tapped then return end
++    tapped=t
++    splash(1.25,.5)
++end)
++local beat=Run.Heartbeat:Connect(function()
++    local t=workspace:GetServerTimeNow()
++    if t<due and due-t<1 then return end
++    due=t+1/30
++    local zone=player:GetAttribute("MapZone") or "starter"
++    local lines=routes[zone]
++    local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local time=t%Every
++    if not lines or not me or time>=Pass or player:GetAttribute("LowFX")==true or player:GetAttribute("SecretObbyActive")==true then hide() return end
++    local line=lines[math.floor(t/Every)%2+1]
++    local at,jump=pose(line,time)
++    if (at.Position-me.Position).Magnitude>520 then hide() return end
++    if not root.Parent then root.Parent=workspace end -- first: bulk moves only reach parts that are in the world
++    center=if at.Position.Y>-3 then at.Position else nil
++    draw(mother,at,t,if jump then 3.4*sin(pi*jump) else .25*abs(sin(t*2.2)))
++    -- The calf follows at her side, a moment later, with a smaller leap of its own.
++    local late,hop=pose(line,math.max(0,time-1.7))
++    local beside=late*C(15,0,12)
++    draw(calf,C(0,if hop then -5*sin(pi*hop) else .9+.4*sin(t*1.7),0)*beside,t+1,0)
++    blink(mother,t%4.3<.16) blink(calf,(t+1.9)%3.6<.14)
++    -- She blows every eleven seconds while she is up, and when somebody taps her.
++    local since=if t>=tapped and t<tapped+2 then t-tapped elseif not jump and time>7 and time<Pass-7 then (time-7)%11 else 9
++    if since<.1 and t-heardBlow>1 and tapped~=t then heardBlow=t if t-tapped>2 then splash(1.5,.3) end end
++    local hole=(at*C(0,6.2,-7)).Position
++    for i,p in ipairs(blow) do
++        local age=since-(i%8)*.07
++        if age>0 and age<1.5 then
++            local a=i*2.4
++            frames[p]=C(hole+V(cos(a)*(.6+2.6*age),13*age-10*age*age,sin(a)*(.6+2.6*age)))
++        else frames[p]=far end
++    end
++    call.Enabled=t>=tapped and t<tapped+1.6
++    -- Out of the water and back in: a ring of spray.
++    local into=(time-(Pass-Leap)/2)/Leap
++    local ring=if into>=.05 and into<.6 then (into-.05)*Leap elseif into>=.92 and into<1.6 then (into-.92)*Leap else nil
++    if ring and not wasLeaping then splash(if into<.5 then .7 else .42,if into<.5 then .45 else .7) heardLeap=t end
++    wasLeaping=ring~=nil
++    for i,p in ipairs(spray) do
++        if ring then
++            local a=i*pi/10
++            local out=8+(7+3*(i%3))*ring
++            local y=Sea+(11+4*(i%4))*ring-9.5*ring*ring
++            frames[p]=if y>Sea-1 then C(at.Position.X+out*cos(a),y,at.Position.Z+out*sin(a)) else far
++        else frames[p]=far end
++    end
++    for i,p in ipairs(wake) do
++        if jump or at.Position.Y<Sea-6 then frames[p]=far
++        else
++            local s=if i%2==0 then 1 else -1
++            local spot=(at*C(s*(6.6+i*1.1),0,-9+i*6.5)).Position
++            frames[p]=C(spot.X,Sea+.35+.12*sin(t*2+i),spot.Z)*A(0,i*.5,0)
++        end
++    end
++    workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
++end)
++script.Destroying:Connect(function()
++    beat:Disconnect() stopTap() root:Destroy()
++end)
+diff --git a/tools/sim/whale.luau b/tools/sim/whale.luau
+new file mode 100644
+index 0000000..19e4a71
+--- /dev/null
++++ b/tools/sim/whale.luau
+@@ -0,0 +1,57 @@
++-- The whale: looks only, never near a deck, one leap a pass, answers taps, quiet when asked, and gone when not wanted.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++if not shared:FindFirstChild("MapExpansionPolicy") then local h=make("Folder");h.Name="MapExpansionPolicy";h.Parent=shared;data[h].mod="MapExpansionPolicy" end
++local M=assert(loadstring(SRC.MapExpansionPolicy))()
++local p=addPlayer("P",1100,620,2) p:SetAttribute("MapZone","starter")
++local r=p.Character.HumanoidRootPart
++if not workspace.CurrentCamera then workspace.CurrentCamera=Instance.new("Camera") end
++local AIM=Vector3.zero
++function methods.ScreenPointToRay() local o=r.Position+Vector3.new(0,4,0) return {Origin=o,Direction=AIM-o} end
++local UIS=svcget("UserInputService")
++local build,pings=Instance.new,0 Instance.new=function(c,...) if c=="Sound" then pings+=1 end return build(c,...) end
++local gone=signal()
++local f=assert(loadstring(SRC.Whale)) setfenv(f,envFor({player=p},"Whale",{Parent=clientFolder or make("Folder"),Destroying=gone})) context={player=p} f() context=nil
++local function out() return workspace:FindFirstChild("Whale") end
++local function parts() local o={} for _,q in ipairs(out():GetDescendants()) do if q:IsA("BasePart") then table.insert(o,q) end end return o end
++local function now() return workspace:GetServerTimeNow() end
++local function till(s) while now()%75>=s do step(1/30) end while now()%75<s do step(1/30) end end
++local most=0
++for _,zone in ipairs({"starter","outer"}) do
++    p:SetAttribute("MapZone",zone) r.CFrame=if zone=="starter" then CFrame.new(0,9,-192) else CFrame.new(330,9,800)
++    for pass=1,2 do
++        if zone=="outer" then r.CFrame=CFrame.new(if math.floor((now()+40)/75)%2==0 then 330 else -330,9,800) end
++        till(.5) local top=-99 local seen=0
++        while now()%75<55 do
++            step(1/6)
++            if zone=="outer" and not out() then r.CFrame=CFrame.new(-r.Position.X,9,800) step(1/6) end
++            if out() then
++                local list=parts() most=math.max(most,#list)
++                top=math.max(top,list[1].CFrame.Position.Y) seen+=1
++                for _,q in ipairs(list) do
++                    check(q.Anchored and not q.CanCollide and not q.CanTouch and not q.CanQuery,"can be bumped into")
++                    local v=q.CFrame.Position
++                    if v.Y>-20 then
++                        for a=0,7 do local x,z=v.X+6*math.cos(a*math.pi/4),v.Z+6*math.sin(a*math.pi/4)
++                            check(not (if zone=="starter" then M.onStarter(x,z) else M.onWalkable(zone,x,z)),("swims through a deck at %.0f,%.0f"):format(v.X,v.Z)) end
++                    end
++                end
++            end
++        end
++        check(seen>100,"barely shows in "..zone) check(top>12 and top<28,"no proper leap in "..zone..": "..top)
++        till(60) check(not out(),"stays after the pass")
++    end
++end
++check(most<=110,"too many parts: "..most)
++-- A tap while she is up.
++p:SetAttribute("MapZone","starter") r.CFrame=CFrame.new(0,9,-230) till(24) pings=0
++local body=parts()[1]
++local call=body:FindFirstChild("Call") check(call and not call.Enabled,"calls by herself")
++AIM=body.CFrame.Position context={player=p} UIS.InputBegan:Fire({UserInputType=Enum.UserInputType.MouseButton1,Position=Vector3.new(5,5,0)},false) context=nil
++step(1/30) step(1/30) check(call.Enabled and pings==1,"does not answer a tap "..pings) for _=1,75 do step(1/30) end check(not call.Enabled,"never stops calling")
++p:SetAttribute("SoundOff",true) till(20) pings=0 till(40) check(pings==0,"loud while muted") p:SetAttribute("SoundOff",false)
++p:SetAttribute("LowFX",true) till(25) check(not out(),"shown with Light effects") p:SetAttribute("LowFX",false)
++p:SetAttribute("MapZone","aurora") till(25) check(not out(),"follows to other worlds") p:SetAttribute("MapZone","starter") till(25) check(out(),"does not come back")
++Instance.new=build
++gone:Fire() step(1/30) check(not out(),"left behind")
++print("PASS whale",most)

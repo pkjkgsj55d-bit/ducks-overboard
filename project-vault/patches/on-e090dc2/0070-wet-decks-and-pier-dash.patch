@@ -1,0 +1,132 @@
+diff --git a/src/client/Weather.client.luau b/src/client/Weather.client.luau
+index a834143..b0079f1 100644
+--- a/src/client/Weather.client.luau
++++ b/src/client/Weather.client.luau
+@@ -118,6 +118,30 @@ local function findPuddles()
+         end
+     end
+ end
++-- Wooden decks turn dark and glossy in the rain and dry with the puddles. Ten steps, so the parts are rarely touched.
++local decks,soaked=nil,0
++local function findDecks()
++    decks={}
++    for _,p in ipairs(workspace:GetDescendants()) do
++        if p:IsA("Part") and (p.Material==Enum.Material.Wood or p.Material==Enum.Material.WoodPlanks) then
++            -- A round deck is a cylinder standing up, so its height is its X.
++            local round=p.Shape==Enum.PartType.Cylinder
++            local high,broad=if round then p.Size.X else p.Size.Y,if round then p.Size.Y else p.Size.X
++            local top=p.Position.Y+high/2
++            if top>5.7 and top<6.5 and p.Transparency<.1 and broad*p.Size.Z>6 then
++                table.insert(decks,{part=p,color=p.Color,shine=p.Reflectance})
++            end
++        end
++    end
++end
++local function soak(level)
++    if level==soaked or not decks then return end
++    soaked=level
++    for _,d in ipairs(decks) do
++        d.part.Color=d.color:Lerp(Color3.new(0,0,0),.3*level)
++        d.part.Reflectance=d.shine+.16*level
++    end
++end
+ -- A forked bolt ahead of the camera, left and right in turn so the goal panel never covers it, fading over a second.
+ -- Near enough that the lowest graphics setting still draws it.
+ local bolt={}
+@@ -233,10 +257,12 @@ Run.Heartbeat:Connect(function(dt)
+         elseif r.on then r.on=false r.part.Transparency=1 end
+     end
+     if rain>.3 and not puddles and (zone==nil or zone=="starter") then findPuddles() end
+-    if puddles then
++    if rain>.3 and not decks then findDecks() end
++    if puddles or decks then
+         local was=wet
+         wet=if hidden or own then 0 else math.clamp(wet+(if rain>.3 then step/12 else -step/45),0,1)
+-        if wet~=was then for _,p in ipairs(puddles) do p.Transparency=1-.7*wet end end
++        if wet~=was and puddles then for _,p in ipairs(puddles) do p.Transparency=1-.7*wet end end
++        soak(math.ceil(wet*10)/10)
+     end
+     -- Lightning far away, then thunder that takes its time.
+     local n,age=nil,nil
+diff --git a/src/server/PierDash.server.luau b/src/server/PierDash.server.luau
+index 177602e..3ec41ef 100644
+--- a/src/server/PierDash.server.luau
++++ b/src/server/PierDash.server.luau
+@@ -25,6 +25,7 @@ local function begin(racers,t)
+     for _,player in ipairs(racers) do
+         local run=P.new(t)
+         run.heat=heat
++        run.flag=t
+         run.hits=player:GetAttribute("WaveHits") or 0
+         runs[player]=run
+         rested[player]=false
+@@ -36,7 +37,7 @@ local function begin(racers,t)
+     end
+ end
+ local function race(player,run,t,seen,at)
+-    if seen=="gone" or t-run.start>P.Limit then stop(player) return end
++    if seen=="gone" or t-run.start>P.Limit or t-run.flag>P.Stall then stop(player) return end
+     if not at then return end
+     local start=run.start
+     -- A wave costs a racer time, so it is never faster to run straight through one.
+@@ -44,7 +45,7 @@ local function race(player,run,t,seen,at)
+     if hits>run.hits then run.start-=P.Washed*(hits-run.hits) run.hits=hits end
+     local result=P.step(run,at.x,at.z,seen=="deck")
+     if run.start~=start then player:SetAttribute("DashStart",run.start) end
+-    if result=="gate" then player:SetAttribute("DashLeg",run.leg) end
++    if result=="gate" then run.flag=t player:SetAttribute("DashLeg",run.leg) end
+     if result~="done" then return end
+     local seconds=t-run.start
+     run.heat.places+=1
+diff --git a/src/shared/PierDash.luau b/src/shared/PierDash.luau
+index ce2e5a3..b39840a 100644
+--- a/src/shared/PierDash.luau
++++ b/src/shared/PierDash.luau
+@@ -6,6 +6,7 @@ P.Along=60           -- how far out each flag stands
+ P.Early=4            -- how far before the flag line already counts
+ P.Gather=6           -- seconds friends have to step on the pad together
+ P.Limit=150          -- a race that takes longer than this simply ends
++P.Stall=45           -- seconds without reaching the next flag: this player is not racing, give their normal guide back
+ P.Home=24            -- the round deck
+ P.Jump=14            -- a longer move between two accepted positions is a trip home by wave
+ P.Washed=4           -- seconds that adds, so a wave is never a shortcut
+diff --git a/tools/sim/local_weather.luau b/tools/sim/local_weather.luau
+index 9720eec..03965d9 100644
+--- a/tools/sim/local_weather.luau
++++ b/tools/sim/local_weather.luau
+@@ -56,11 +56,14 @@ print("PASS local weather")
+ do
+  local hit=methods.Raycast methods.Raycast=function(_,from) return {Instance=roof,Position=Vector3.new(from.X,6.2,from.Z),Normal=Vector3.new(0,1,0)} end
+  local q=addPlayer("Q",844,390,2) q:SetAttribute("MapZone","starter") q:SetAttribute("Rain",1) q:SetAttribute("Weather","rain")
++ local function wood(size,y,round) local x=make("Part") x.Name="Test wood" x.Material=Enum.Material.Wood x.Shape=if round then Enum.PartType.Cylinder else Enum.PartType.Block x.Size=size x.CFrame=CFrame.new(300,y,300) x.Color=Color3.new(.8,.6,.4) x.Transparency=0 x.Reflectance=0 x.Parent=workspace return x end
++ local board,ring,post,roofing=wood(Vector3.new(13,.6,2),6,false),wood(Vector3.new(.64,48,48),5.7,true),wood(Vector3.new(5.4,1.5,1.5),3.4,true),wood(Vector3.new(13,.6,9),12,false)
+  local s2=runScript("WeatherClient",{player=q}) local function puddles() local n,wet=0,1 for _,f in ipairs(workspace:GetChildren()) do for _,x in ipairs(f:GetChildren()) do if x.Name=="Puddle" then n+=1 wet=math.min(wet,x.Transparency) end end end return n,wet end
+  for _=1,20*15 do step(1/20) end local n,clear=puddles() assert(n>=20 and n<=60 and clear<.5,"puddles "..n.." "..clear)
++ for _,x in ipairs({board,ring}) do assert(x.Color.R<.6 and x.Color.R>.5 and x.Reflectance>.1,"a dry deck in the rain") end for _,x in ipairs({post,roofing}) do assert(x.Color.R==.8 and x.Reflectance==0,"wet wood that is no deck") end
+  -- The plaza's lawn and compass end at 6.166, a meadow's lawn at 6.175. The ray finds the floor under them.
+  local lawn=0 for _,f in ipairs(workspace:GetChildren()) do for _,x in ipairs(f:GetChildren()) do if x.Name=="Puddle" and math.abs(x.Color.R-44/255)<.001 then lawn+=1 assert(x.Position.Y-6.2-.01>.175,"a puddle under the grass") end end end assert(lawn==20,"puddles on grass "..lawn)
+- q:SetAttribute("Rain",0) for _=1,20*60 do step(1/20) end n,clear=puddles() assert(n==0 or clear>.99,"never dries")
++ q:SetAttribute("Rain",0) for _=1,20*60 do step(1/20) end n,clear=puddles() assert(n==0 or clear>.99,"never dries") for _,x in ipairs({board,ring}) do assert(x.Color.R==.8 and x.Color.G==.6 and x.Reflectance==0,"a deck stays wet") end
+  q:SetAttribute("SkyEvent","slime_rain") q:SetAttribute("SkyPower",1) for _=1,40 do step(1/20) end
+  local green=false for _,f in ipairs(workspace:GetChildren()) do for _,x in ipairs(f:GetChildren()) do if x.Name=="Ripple ring" and x.Transparency<1 and x.Color.G>x.Color.B+.2 then green=true end end end assert(green,"no green rings")
+  s2.Destroying:Fire() methods.Raycast=hit print("PASS puddles and slime rings")
+diff --git a/tools/sim/pier_dash.luau b/tools/sim/pier_dash.luau
+index d1945ea..fc4a42a 100644
+--- a/tools/sim/pier_dash.luau
++++ b/tools/sim/pier_dash.luau
+@@ -85,7 +85,7 @@ check(Pet.earned(A.p,"game:dash")==10 and Pet.earned(B.p,"game:dash")==0,"actual
+ print("solo time",P.clock(get(A,"DashTime"))) wait(P.Gather+2) check(get(A,"DashLeg")==0,"standing on the pad restarted by itself") check(not gui.Enabled,"timer never went away")
+ -- Together. B stops for a rest, so A wins.
+ to(A,0,0) to(A,P.Pad.x-1,P.Pad.z) to(B,P.Pad.x+1,P.Pad.z) check(board:GetAttribute("Waiting")==2,"two not counted") wait(P.Gather) check(get(A,"DashLeg")==1 and get(B,"DashLeg")==1 and get(A,"DashStart")==get(B,"DashStart"),"not started together")
+-B.path=nil race({A},149) if get(B,"DashLeg")>0 then race({B},149) check(get(B,"DashPlace")==2 and get(A,"DashPlace")==1 and get(A,"DashSize")==2,"wrong places") end
++B.path=nil for _=1,10*30 do chase(A) tick() end race({A,B},149) check(get(A,"DashPlace")==1,"A lost to a resting B") if get(B,"DashPlace")>0 then check(get(B,"DashPlace")==2 and get(A,"DashPlace")==1 and get(A,"DashSize")==2,"wrong places") end
+ -- Going somewhere else ends the race, and leaving the game cleans up.
+ to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(A,"DashLeg")==1,"third race did not start") A.p:SetAttribute("SecretObbyActive",true) wait(.3) check(get(A,"DashLeg")==0,"race went on in the obby") A.p:SetAttribute("SecretObbyActive",false)
+ to(B,0,0) to(B,P.Pad.x,P.Pad.z) wait(P.Gather+.3) check(get(B,"DashLeg")==1,"B did not start") B.path=nil B.p.Parent=nil Players.PlayerRemoving:Fire(B.p) wait(1)
+@@ -108,5 +108,5 @@ racing(A) to(A,0,0) to(A,0,-40) A.path=nil do local n,from,old=0,get(A,"DashStar
+ racing(A) body(A) wait(.6) check(get(A,"DashLeg")==0,"a new body kept the race")
+ racing(A) A.h.Health=0 wait(2) check(get(A,"DashLeg")==0,"a dead racer kept the race") body(A) wait(.8)
+ -- Giving up: the race ends by itself.
+-to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) to(A,0,0) wait(P.Limit) check(get(A,"DashLeg")==0,"race never timed out")
++to(A,0,0) to(A,P.Pad.x,P.Pad.z) wait(P.Gather+.3) to(A,0,0) wait(P.Stall-5) check(get(A,"DashLeg")==1,"race ended too soon") wait(6) check(get(A,"DashLeg")==0,"a player who wandered off is still racing")
+ local n=0 for _,x in ipairs(workspace.PierDashArt:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(not x.CanCollide and x.Anchored,"art collides") end end print("art parts",n) print("OK")

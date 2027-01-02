@@ -1,0 +1,295 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 6821d2b..f9aa920 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -995,14 +995,14 @@ local function render()
+             title,tip="1/3   Find a duckling","Follow the gold arrows"
+         elseif step=="bank" and count>0 and total==0 then
+             title,tip="2/3   Bring it home","Lead your flock into the bank ring"
+-        elseif step=="egg" and count==0 and player:GetAttribute("HasPet")==false then
++        elseif player:GetAttribute("HasPet")==false and (step=="egg" and count==0
++            or trail and count>0 and total>0 and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost) then
++            -- Carrying another duck hides the FirstTrail arrow objective by design,
++            -- but does not invalidate an already affordable hatch.
+             local egg=FirstEgg.position
+             local near=(v-egg).Magnitude<=(Catalog.EggDistance or 18)
+             title="3/3   Hatch your first pet"
+-            tip=if near then "Open the "..FirstEgg.name.." in front of you" else "Follow the gold arrows to the eggs"
+-        elseif trail and count>0 and total>0 and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then
+-            -- Picking up more ducks on the way must not make the last step disappear.
+-            title,tip="3/3   Hatch your first pet","Drop your ducks at a gold ring on the way"
++            tip=if near then "Open the "..FirstEgg.name.." in front of you" elseif count>0 then "Head to the Egg Market" else "Follow the gold arrows to the eggs"
+         end
+     end
+     if danger then
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index 398ff45..fa16cff 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -222,8 +222,8 @@ local revealStripe=stripe(reveal,10,16,3,218,gold)
+ local revealWell=frame(reveal,20,16,216,218,ink,10)
+ Art.petPortrait(revealWell,216,218,gold,hex("294A66"),"Mythic",false)
+ local revealViewport=make(revealWell,"ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+-local revealRarity=text(reveal,250,20,251,24,"",14,gold,true,Enum.Font.GothamBlack)
+-local revealName=text(reveal,250,47,251,63,"",27,cream,true,Enum.Font.FredokaOne)
++local revealRarity=text(reveal,250,35,251,20,"",14,gold,true,Enum.Font.GothamBlack)
++local revealName=text(reveal,250,57,251,54,"",27,cream,true,Enum.Font.FredokaOne)
+ local revealStatus=text(reveal,250,114,251,39,"",14,muted,true,Enum.Font.GothamMedium)
+ local equipReveal=button(reveal,250,153,250,44,"EQUIP COMPANION",gold)
+ local equipProgress=make(equipReveal,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,2,1,-2),Size=UDim2.new(0,0,0,3),BackgroundColor3=gold,BorderSizePixel=0,Visible=false})
+@@ -499,12 +499,6 @@ end
+ local refreshHero
+ -- Nobody's first hatch should start with a table of numbers: one egg, one button, and the odds one tap away.
+ local First={odds=false} -- the simple card for a first hatch
+--- Pets always opens on pets or eggs, never on the shop or voyage page that was open before.
+-function First.pets()
+-    if panel.Visible then return end
+-    if ownedCount()>0 and ((state.equipped or "")=="" or tab=="Expedition") then setTab("Collection")
+-    elseif tab=="Expedition" then setTab("Eggs") end
+-end
+ function First.hatch() return tab=="Eggs" and ownedCount()==0 and not First.odds end
+ local refreshRows
+ function First.card()
+@@ -899,7 +893,10 @@ listen(player:GetAttributeChangedSignal("LocalRescueJournalOpen"),function()
+ end)
+ openBtn.Activated:Connect(function()
+     if Rail.blocked(player,gui.Parent) or skip.Visible or reveal.Visible then return end
+-    First.pets()
++    if not panel.Visible then
++        if ownedCount()>0 and ((state.equipped or "")=="" or tab=="Expedition") then setTab("Collection")
++        elseif tab=="Expedition" then setTab("Eggs") end
++    end
+     toggle()
+ end)
+ if Run:IsStudio() then
+@@ -1035,7 +1032,8 @@ listen(Inputs.InputBegan,function(input,processed)
+     if input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then
+         if panel.Visible then toggle(false)
+         elseif not Rail.blocked(player,gui.Parent) and not skip.Visible and not reveal.Visible then
+-            First.pets()
++            if ownedCount()>0 and ((state.equipped or "")=="" or tab=="Expedition") then setTab("Collection")
++            elseif tab=="Expedition" then setTab("Eggs") end
+             toggle(true)
+         end
+     end
+@@ -1150,7 +1148,7 @@ local function resize()
+         reveal.Size=U(520,250)
+         revealStripe.Size=U(3,218)
+         revealWell.Position=U(20,16)
+-        revealRarity.Position=U(250,35); revealRarity.Size=U(251,20) -- under the red header band
++        revealRarity.Position=U(250,35); revealRarity.Size=U(251,20)
+         revealName.Position=U(250,57); revealName.Size=U(251,54)
+         revealStatus.Position=U(250,114); revealStatus.Size=U(251,39)
+         equipReveal.Position=U(250,153); equipReveal.Size=U(250,44)
+diff --git a/src/client/SignSize.client.luau b/src/client/SignSize.client.luau
+index 7fb3ed6..71a03dc 100644
+--- a/src/client/SignSize.client.luau
++++ b/src/client/SignSize.client.luau
+@@ -12,7 +12,12 @@ local function add(gui)
+     end
+ end
+ table.insert(links,root.DescendantAdded:Connect(add))
+-table.insert(links,root.DescendantRemoving:Connect(function(gui) signs[gui]=nil end))
++table.insert(links,root.DescendantRemoving:Connect(function(gui)
++    local s=signs[gui]
++    if not s then return end
++    signs[gui]=nil
++    gui.Size=UDim2.fromScale(s.x,s.y) -- one that comes back must not be measured while it is small
++end))
+ for _,gui in ipairs(root:GetDescendants()) do add(gui) end
+ local close,due={},0
+ table.insert(links,Run.RenderStepped:Connect(function(dt)
+diff --git a/tools/check_waterfront.py b/tools/check_waterfront.py
+index 8f843cc..977fb7d 100644
+--- a/tools/check_waterfront.py
++++ b/tools/check_waterfront.py
+@@ -10,6 +10,10 @@ from world import generate
+ 
+ LANES = ("Poppy", "Honey", "Lilac", "Bluebell")
+ PHYSICS_FIELDS = ("Anchored", "CanCollide", "CanQuery", "CanTouch", "Size", "CFrame", "Shape", "TopSurface", "BottomSurface")
++# Later additive districts are not part of the original four rescue piers.
++ADDITIVE_GROUPS = ("MainSpawnHub", "HubShallows", "StarterRescueExpanse",
++                   "ExpanseShallows", "GrandRescueCoast", "FerryBypass")
++IDENTITY = [1,0,0,0,1,0,0,0,1]
+ 
+ def parts(node):
+     if node.get("$className") in ("Part", "SpawnLocation", "WedgePart"):
+@@ -36,16 +40,67 @@ def paired(a, b):
+     assert len(a)==len(b)
+     return zip(a,b)
+ 
++def exact_box(obj, center, size, solid, alpha):
++    p=obj["$properties"]
++    assert obj["$className"]=="Part" and p["Shape"]=="Block"
++    assert p["CFrame"]==list(center)+IDENTITY and p["Size"]==list(size)
++    assert p["Anchored"] and p["CanCollide"]==solid and p["CanQuery"]==solid
++    assert not p["CanTouch"] and p["Transparency"]==alpha
++
++
++def check_additive_support(world):
++    # Six legitimate ferry boards and two repaired dry corners are the only
++    # support additions since the old 39-solid waterfront fixture. Freeze the
++    # actual independent dimensions, not values imported from world.py.
++    ferry=world["FerryBypass"]
++    runs=((-24,9,24,8),(-32,27,8,44),(-38,45,20,8),
++          (-43,80,8,78),(-24,116,46,8),(-5,108.5,8,15))
++    floors=named(ferry,"FerryWalkable")
++    boards=named(ferry,"FerryBoard")
++    ribbons=named(ferry,"FerryDirection")
++    assert len(list(parts(ferry)))==38 and len(solids(ferry))==6
++    assert len(floors)==len(boards)==len(ribbons)==len(runs)
++    for floor,board,ribbon,(x,z,w,d) in zip(floors,boards,ribbons,runs):
++        exact_box(floor,(x,5.5,z),(w,1,d),True,1)
++        exact_box(board,(x,6.12,z),(w,.07,d),False,0)
++        exact_box(ribbon,(x,6.18,z),(max(.5,w-7),.04,max(.5,d-7)),False,0)
++        assert board["$properties"]["Material"]=="WoodPlanks"
++    assert sols_only(ferry,floors)
++    coast=world["GrandRescueCoast"]
++    corners=named(coast,"CornerWalkable")
++    decks=named(coast,"CornerDeck")
++    bases=named(coast,"CornerFoundation")
++    assert len(corners)==len(decks)==len(bases)==2
++    for floor,deck,base,(x,w) in zip(corners,decks,bases,((41,18),(-46,8))):
++        exact_box(floor,(x,5.5,-139),(w,1,16),True,1)
++        exact_box(deck,(x,6.231,-139),(w,.07,16),False,0)
++        exact_box(base,(x,5.19,-139),(w,.60,16),False,0)
++        assert deck["$properties"]["Material"]=="WoodPlanks"
++    vista=named(coast,"VistaWalkable")
++    assert len(vista)==1
++    exact_box(vista[0],(0,5.5,-164),(500,1,36),True,1)
++    assert len(solids(coast))==3 and sols_only(coast,vista+corners)
++    print("PASS exact six ferry and two dry corner supports; all added art cosmetic")
++
++
++def sols_only(group, expected):
++    for obj in parts(group):
++        p=obj["$properties"]
++        assert p["Anchored"] and not p["CanTouch"] and p["CanQuery"]==p["CanCollide"]
++    return sorted((physics(p) for p in expected),key=repr)==solids(group)
++
++
+ def main():
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--baseline", type=Path)
+     args = ap.parse_args()
+     world = generate()
+     objs = list(parts(world))
+-    old_geo={k:v for k,v in world.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows","GrandRescueCoast")}
++    old_geo={k:v for k,v in world.items() if k not in ADDITIVE_GROUPS}
+     assert len(list(parts(old_geo)))==713   # old spawn moved, all rescue art retained
+     assert len(solids(old_geo))==14
+-    assert len(objs)<1450 and len(solids(world))==39
++    assert len(objs)<1450 and len(solids(world))==39+6+2
++    check_additive_support(world)
+     assert sum(o["$className"] == "SpawnLocation" for o in objs) == 1
+     for lane in LANES:
+         group = world[lane]
+@@ -74,7 +129,7 @@ def main():
+     assert len(named(world["Shallows"],"Seabed"))==1
+     if args.baseline:
+         old=runpy.run_path(str(args.baseline))["generate"]()
+-        old_geo2={k:v for k,v in old.items() if k not in ("MainSpawnHub","HubShallows","StarterRescueExpanse","ExpanseShallows","GrandRescueCoast")}
++        old_geo2={k:v for k,v in old.items() if k not in ADDITIVE_GROUPS}
+         assert solids(old_geo)==solids(old_geo2),"legacy rescue collision geometry differs"
+         for label in ("DeepShoal","ShallowShoal","Reef","Keel","Hull","Deck","Spar","Sail","Burgee","Buoy","Band","Cap","Pole","Light"):
+             for before,after in paired(named(old["OpenSea"],label),named(sea,label)):
+diff --git a/tools/sim/first_trail_objective.luau b/tools/sim/first_trail_objective.luau
+index fcb70be..28e9fa6 100644
+--- a/tools/sim/first_trail_objective.luau
++++ b/tools/sim/first_trail_objective.luau
+@@ -55,8 +55,18 @@ set("Taken",string.rep("1",#C.Spots));objective(nil);set("Taken",string.rep("0",
+ at(100,9,-100);set("Flock","1");objective(nil);assert(not find("2/3   Bring it home"))
+ at(118,9,-100);objective("bank");hud("2/3   Bring it home")
+ p:SetAttribute("Flock","");p:SetAttribute("Saved",1);wait(.3);objective("egg");hud("3/3   Hatch your first pet")
+--- More ducks on the way keep the last step on screen, unless the egg cannot be paid for.
+-set("Flock","1");objective(nil);hud("3/3   Hatch your first pet");p:SetAttribute("PetTokens",39);wait(.3);assert(not find("3/3   Hatch your first pet"));p:SetAttribute("PetTokens",40);set("Flock","");objective("egg")
++-- A first-time player may already afford the egg while carrying more ducks.
++-- The server hatch action does not require an empty flock. Do not imply that
++-- banking is mandatory, or advertise arrows while the guide is intentionally hidden.
++set("Flock","1");objective(nil);hud("3/3   Hatch your first pet");hud("Head to the Egg Market")
++set("PetTokens",39);objective(nil);assert(not find("3/3   Hatch your first pet"))
++set("PetTokens",40);hud("3/3   Hatch your first pet")
++set("LocalPetPanelOpen",true);assert(not find("3/3   Hatch your first pet"));set("LocalPetPanelOpen",false);hud("3/3   Hatch your first pet")
++at(124.25,9,-182);objective(nil);hud("Head to the Egg Market")
++at(124,9,-182);objective(nil);hud("Open the Harbor Egg in front of you")
++set("MapZone","outer");assert(not find("3/3   Hatch your first pet"));set("MapZone","starter");hud("3/3   Hatch your first pet")
++at(106,4,-182);objective(nil);assert(not find("3/3   Hatch your first pet"));at(106,9,-182);hud("3/3   Hatch your first pet")
++set("Flock","");objective("egg")
+ at(124.25,9,-182);objective("egg");hud("Follow the gold arrows to the eggs")
+ at(124,9,-182);objective("egg");hud("Open the Harbor Egg in front of you")
+ at(106,9,-182);objective("egg");hud("Open the Harbor Egg in front of you")
+diff --git a/tools/sim/harbor_rail.luau b/tools/sim/harbor_rail.luau
+index b3d809c..fe2dade 100644
+--- a/tools/sim/harbor_rail.luau
++++ b/tools/sim/harbor_rail.luau
+@@ -48,7 +48,33 @@ local function key(code) context=ctx;UIS.InputBegan:Fire({KeyCode=code},false);c
+ local function closePets() for _,b in ipairs(pgui:GetDescendants()) do if b:IsA("TextButton") and b.Text=="CLOSE" then click(b);return end end error("missing real close") end
+ size(750,330);LASTINPUT=Enum.UserInputType.Touch
+ click(shop);assert(p:GetAttribute("LocalPetPanelOpen")==true,"shop did not open actual PetClient");assert(text(pgui,"PRACTICE / Earned shop / one item per slot"),"did not select real shop tab");hideRail();assert(petState.Rail.tokens==before,"shop opening spent tokens");closePets();showRail()
+-click(pets);assert(p:GetAttribute("LocalPetPanelOpen")==true);hideRail();closePets();showRail()
++-- Closed shop must never be the destination of the PETS launcher or its shortcuts.
++for _,open in ipairs({function() click(pets) end,function() key(Enum.KeyCode.P) end,function() key(Enum.KeyCode.ButtonL1) end}) do
++ click(shop);assert(text(pgui,"PRACTICE / Earned shop / one item per slot"));assert(find(pgui,"PanelTitle").Text=="Shop");closePets();showRail()
++ open();assert(p:GetAttribute("LocalPetPanelOpen")==true);assert(find(pgui,"FirstEgg"),"PETS reopened shop instead of eggs for a newcomer");assert(find(pgui,"PanelTitle").Text=="Companions");hideRail();closePets();showRail()
++end
++-- Actual Voyage tab title follows its page; returning to Pets never lands here.
++click(shop);assert(find(pgui,"PanelTitle").Text=="Shop")
++click(find(pgui,"ExpeditionVoyage"));assert(find(pgui,"PanelTitle").Text=="Voyage")
++closePets();showRail();click(pets);assert(find(pgui,"PanelTitle").Text=="Companions" and find(pgui,"FirstEgg"));closePets();showRail()
++-- Explicit local server-state projection fixture: actual PetClient handlers,
++-- not a gameplay grant. All three openers must choose the actual collection.
++local stateBefore=assert(petState.Rail)
++local owned=table.clone(stateBefore)
++local stack="sproutling|Normal|Normal"
++owned.owned={sproutling=1};owned.inventoryVersion=2
++owned.inventory={[stack]={species="sproutling",variant="Normal",tier="Normal",count=1}}
++for _,equipped in ipairs({false,true}) do
++ owned.equipped=if equipped then "sproutling" else ""
++ owned.equippedSlots=if equipped then {stack} else {}
++ for _,open in ipairs({function() click(pets) end,function() key(Enum.KeyCode.P) end,function() key(Enum.KeyCode.ButtonL1) end}) do
++  click(shop);assert(find(pgui,"PanelTitle").Text=="Shop");closePets();showRail()
++  Rep.Dock.PetState:FireClient(p,owned);wait(.1)
++  open();assert(p:GetAttribute("LocalPetPanelOpen") and find(pgui,"CompanionCollection").Visible,"owned PETS did not reopen collection")
++  assert(find(pgui,"PanelTitle").Text=="Companions");closePets();showRail()
++  Rep.Dock.PetState:FireClient(p,stateBefore);wait(.1)
++ end
++end
+ click(upgrades);assert(ug.UpgradeModal.Visible and p:GetAttribute("LocalUpgradeOpen")==true);hideRail();click(find(ug,"UpgradeClose"));showRail()
+ click(travel);assert(tg.FastTravelModal.Visible and p:GetAttribute("LocalFastTravelOpen")==true);hideRail();click(find(tg,"FastTravelClose"));showRail()
+ assert(find(travel,"HarborStatus").Visible and find(travel,"HarborStatus").Text=="LOCK")
+diff --git a/tools/sim/modal_theme.luau b/tools/sim/modal_theme.luau
+index 44514e4..77d4972 100644
+--- a/tools/sim/modal_theme.luau
++++ b/tools/sim/modal_theme.luau
+@@ -67,7 +67,19 @@ end
+ size(390,844);project(projection);p:SetAttribute("LowFX",true);wait(.15)
+ Rep.Dock.PetEffect:FireClient(p,"Hatch",p,"sproutling",Vector3.new(0,9,0),{award={species="sproutling",key=a,variant="Normal",tier="Normal"}});wait(.15)
+ local skip=button(pgui,"SKIP REVEAL");action(skip);click(skip);wait(1.5)
+-local later=button(pgui,"Later");local reveal=later.Parent;chrome(reveal);action(later);label(reveal,"Sproutling");local add=button(reveal,"ADD TO TEAM");action(add);click(later);assert(not reveal.Visible)
++local later=button(pgui,"Later");local reveal=later.Parent;chrome(reveal);action(later);label(reveal,"Sproutling");local add=button(reveal,"ADD TO TEAM");action(add)
++-- The actual header is a scaled sibling. Its bottom must sit above the
++-- rarity/name labels in both responsive orientations and leave actions 44px.
++for _,dims in ipairs({{390,844},{320,568},{844,390},{1366,768}}) do
++ size(dims[1],dims[2]);local header=reveal.HarborHeaderBand
++ local rarity=label(reveal,"DISCOVERED");local name=label(reveal,"Sproutling")
++ local bottom=(header.Position.Y.Scale+header.Size.Y.Scale)*reveal.Size.Y.Offset+header.Position.Y.Offset+header.Size.Y.Offset
++ assert(rarity.Position.Y.Offset>=bottom+2,"rarity overlaps actual header band")
++ assert(name.Position.Y.Offset>=rarity.Position.Y.Offset+rarity.Size.Y.Offset,"name overlaps rarity")
++ local sc=reveal:FindFirstChildOfClass("UIScale").Scale
++ assert(later.Size.Y.Offset*sc>=44 and add.Size.Y.Offset*sc>=44,"effective reveal action below 44px")
++end
++click(later);assert(not reveal.Visible)
+ p:SetAttribute("LowFX",false);wait(.2)
+ -- Nonempty team is an independent local projection; no equip action submitted.
+ local equipped=table.clone(projection);equipped.equippedSlots={a};equipped.equipped="sproutling";project(equipped)
+diff --git a/tools/sim/sign_size.luau b/tools/sim/sign_size.luau
+index 3bf8e5b..26a4c4a 100644
+--- a/tools/sim/sign_size.luau
++++ b/tools/sim/sign_size.luau
+@@ -17,5 +17,6 @@ for _,dir in ipairs({-1,1}) do
+     look(dir*20,dir) check(g.Size.X.Scale<1,"big behind the camera")
+ end
+ check(far.Size.X.Scale==21,"a far sign changed") look(80,-1) check(g.Size.X.Scale==21,"size not given back")
++look(10,-1) local a=late.Parent check(late.Size.X.Scale<21,"not small here") root.DescendantRemoving:Fire(late) late.Parent=nil check(late.Size.X.Scale==21,"left small when taken away") late.Parent=a look(10,-1) check(late.Size.X.Scale<21,"not followed after coming back") look(80,-1) check(late.Size.X.Scale==21,"wrong size after coming back")
+ look(10,-1) script.Destroying:Fire() check(g.Size.X.Scale==21 and late.Size.X.Scale==21,"left small when removed")
+ print("PASS sign size")

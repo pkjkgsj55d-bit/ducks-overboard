@@ -1,0 +1,414 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index c47e701..c193b36 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -944,7 +944,7 @@ local function render()
+     if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
+         local velocity=root.AssemblyLinearVelocity
+         local dir=C.Lanes[lane]
+-        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z,side)
++        local impact=C.contact(dist,r,velocity.X*dir.x+velocity.Z*dir.z,side,lane)
+         if impact then
+             if not inWater then tip="Wave approaching  /  "..math.max(0,math.floor(dist-r)).." studs" end
+             if impact<1.45 then
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 515f9ea..725ee00 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -502,6 +502,9 @@ local function makeWave(lane)
+     -- One smooth roller made of long rounded barrels: a deep swell, a lighter shoulder and a curling lip that hangs
+     -- over a dark hollow. The barrels fill the same 38 by 6.4 stud footprint and height the server checks. The ends
+     -- taper away outside it, so the wave has no square edges and never looks lower than it is.
++    -- Next to Poppy pier runs the dry walkway to the start. The wave ends short of it there instead of washing over
++    -- people who cannot be hit.
++    local function reach(side, far) return if lane.z < 0 and side == 1 then math.min(far,1.8) else far end
+     local foam, crest = Color3.fromHex("E4F1EC"), Color3.fromHex("FFFFFF")
+     local water = {}
+     for i, h in {"17607F","2786A0","49B4BF","8FDCD6","114860"} do water[i] = Color3.fromHex(h) end
+@@ -516,12 +519,12 @@ local function makeWave(lane)
+         local barrel = piece(body, q[4], V(38,q[1],q[1]), C(0,q[2],q[3]), disc, nil, q[5])
+         barrel.Reflectance = if i < 4 then .05 else 0
+         for _, side in {-1,1} do
+-            piece(body, q[4], V(q[6]*2,q[1],q[1]), C(side*19,q[2],q[3]), ball, nil, q[5]).Reflectance = barrel.Reflectance
++            piece(body, q[4], V(reach(side,q[6])*2,q[1],q[1]), C(side*19,q[2],q[3]), ball, nil, q[5]).Reflectance = barrel.Reflectance
+         end
+     end
+     -- The shaded hollow under the lip.
+     piece(body, water[5], V(38,1.5,1.5), C(0,.95,-2.02), disc)
+-    for _, side in {-1,1} do piece(body, water[5], V(13,1.5,1.5), C(side*19,.95,-2.02), ball) end
++    for _, side in {-1,1} do piece(body, water[5], V(reach(side,6.5)*2,1.5,1.5), C(side*19,.95,-2.02), ball) end
+     -- The thin part of the lip lets the light through, so the edge glows.
+     local glow = piece(body, Color3.fromHex("7DF3E2"), V(38,.34,.34), C(0,2.33,-2.66), disc, Enum.Material.Neon, .15)
+     glow.Name = "Crest glow"
+@@ -534,7 +537,7 @@ local function makeWave(lane)
+     end
+     -- A clean white line along the lip. It stays on in Light effects, so the edge to jump is always clear.
+     piece(body, crest, V(38,.52,.52), C(0,2.72,-2.30), disc)
+-    for _, side in {-1,1} do piece(body, crest, V(8,.52,.52), C(side*19,2.70,-2.29), ball) end
++    for _, side in {-1,1} do piece(body, crest, V(reach(side,4)*2,.52,.52), C(side*19,2.70,-2.29), ball) end
+     for i = -11,11 do
+         -- Broken whitewater: small uneven clumps along the lip, with a few scraps spilling down the face.
+         local x, n, k = i*1.72, math.noise(i*.73,4.2), math.noise(i*1.91,8.6)
+@@ -553,7 +556,7 @@ local function makeWave(lane)
+     end
+     for _, side in {-1,1} do
+         -- The shoulders break too, and melt into the sea.
+-        for j = 0,3 do
++        for j = 0,if reach(side,9) < 9 then -1 else 3 do
+             piece(froth, if j%2 == 0 then crest else foam, V(3.2-.35*j,.8-.13*j,1.2), C(side*(20.6+2.5*j),2.35-.62*j-.05*j*j,-2.0+.42*j), ball, nil, .05*j)
+             piece(froth, foam, V(3.6,.45,1.2), C(side*(21+2.7*j),.05,-2.7+.6*j), ball, nil, .1+.1*j)
+         end
+@@ -591,7 +594,7 @@ local sets = {{lift=0,spray=42},{lift=-.12,spray=16},{lift=.24,spray=80}}
+ local function moveWave(w, distance, eta, number, t, folder, low, eye)
+     local appeared = distance and not w.distance
+     -- Past its last stretch the wave sinks into the water and washes out. It can no longer hit anyone by then.
+-    if not distance and w.distance and w.distance < 45 then w.sinking, w.from = t, w.distance end
++    if not distance and w.distance and w.distance < 55 then w.sinking, w.from = t, w.distance end
+     if distance or (w.sinking and (t-w.sinking > .7 or t < w.sinking)) then w.sinking = nil end
+     w.distance = distance
+     if distance then
+diff --git a/src/client/PierDash.client.luau b/src/client/PierDash.client.luau
+index dc5b87c..8e6d1a3 100644
+--- a/src/client/PierDash.client.luau
++++ b/src/client/PierDash.client.luau
+@@ -100,7 +100,8 @@ local function card(parent)
+     return f
+ end
+ local sign=Instance.new("BillboardGui")
+-sign.Size,sign.StudsOffset,sign.MaxDistance=UDim2.fromOffset(230,58),V(0,5.2,0),24
++-- Hangs by its lower edge, so it stays over your head on a small screen instead of covering it.
++sign.Size,sign.StudsOffset,sign.SizeOffset,sign.MaxDistance=UDim2.fromOffset(230,58),V(0,5.4,0),Vector2.new(0,.5),24
+ sign.Parent=heart
+ local signCard=card(sign)
+ local title=text(signCard,5,24,18,Enum.Font.GothamBold,cream)
+diff --git a/src/client/WorldEvents.client.luau b/src/client/WorldEvents.client.luau
+index aa9909f..e8fc6cd 100644
+--- a/src/client/WorldEvents.client.luau
++++ b/src/client/WorldEvents.client.luau
+@@ -95,6 +95,7 @@ local hint=alertText("HatchHint","",76,49,203,20,13,jade)
+ local meter=blob(banner,"TimeRail",Color3.fromHex("255D59"),79,71,305,6,3)
+ local fill=blob(meter,"RemainingFill",jade,0,0,305,6,3)
+ local compact=false
++local tucked=false -- phones: after its first seconds the slime card shrinks to its face and the time left
+ local function resize()
+     local v=gui.AbsoluteSize
+     if v.X<24 or v.Y<24 then return end
+@@ -112,15 +113,17 @@ local function resize()
+     caption.TextSize=11
+     compact=v.X<940 or v.Y<330
+     banner.AnchorPoint=Vector2.zero;banner.Position=U(slime.x,slime.y)
+-    banner.Size=U(slime.w,60);bannerScale.Scale=1
+-    mascot.Position=U(7,8);mascotScale.Scale=.54
+-    local tw=if slime.w<210 then 54 else 65
++    local small=tucked and compact
++    banner.Size=if small then U(104,36) else U(slime.w,60);bannerScale.Scale=1
++    mascot.Position=if small then U(6,5) else U(7,8);mascotScale.Scale=.54
++    local tw=if small then 60 elseif slime.w<210 then 54 else 65
++    headline.Visible=not small
+     headline.Position=U(43,3);headline.Size=U(slime.w-43-tw-7,29)
+     headline.TextSize=if slime.w<210 then 15 else 18
+-    timerBack.Position=U(slime.w-tw-5,5);timerBack.Size=U(tw,28)
++    timerBack.Position=if small then U(39,4) else U(slime.w-tw-5,5);timerBack.Size=U(tw,28)
+     countdown.Position=timerBack.Position;countdown.Size=timerBack.Size;countdown.TextSize=19
+     hint.Position=U(7,32);hint.Size=U(slime.w-14,18);hint.TextSize=if slime.w<190 then 11 else 13
+-    hint.Visible=true
++    hint.Visible=not small
+     meter.Position=U(8,53);meter.Size=U(slime.w-16,5);meter.Visible=not compact
+ end
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+@@ -128,6 +131,7 @@ resize()
+ 
+ -- Mounted only when full effects are allowed. Restrict motion to the outer
+ -- edges of the screen so the player's route, waves and skill targets stay clear.
++local joined=workspace:GetServerTimeNow()
+ local function slimeOverlay(mode,showCard,showFX,now)
+     local active=mode.active and mode.event.id=="slime_rain"
+     banner.Visible=active and showCard and slimeFits
+@@ -140,6 +144,8 @@ local function slimeOverlay(mode,showCard,showFX,now)
+         end
+         return
+     end
++    local tuck=compact and now-math.max(mode.startTime,joined)>12
++    if tuck~=tucked then tucked=tuck;resize() end
+     local digits=Presentation.clock(mode.remaining)
+     if countdown.Text~=digits then
+         countdown.Text=digits
+@@ -273,7 +279,7 @@ local function danger(now,hrp)
+     local distance=C.wave(now-epoch,lane)
+     local dir=C.Lanes[lane]
+     local velocity=hrp.AssemblyLinearVelocity
+-    local impact=C.contact(distance,r,velocity.X*dir.x+velocity.Z*dir.z,side)
++    local impact=C.contact(distance,r,velocity.X*dir.x+velocity.Z*dir.z,side,lane)
+     return impact~=nil and impact<1.45
+ end
+ local neutral=Color3.fromHex("6B91B2")
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index 3705e33..ef0160f 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -204,6 +204,15 @@ local function besideEdge(zone,x,z)
+     for _,o in ipairs(Edge) do if M.onWalkable(zone,x+o.x,z+o.z)~=first then return true end end
+     return false
+ end
++-- A late pose can show the feet resting at deck height just past the edge they already left. That counts as a
++-- landing once, until the feet are really seen on a floor again.
++local Graze=.8
++local function grazing(zone,x,z)
++    for _,o in ipairs(M.FootSteps) do
++        if M.onFooting(zone,x+o.x/M.FootReach*Graze,z+o.z/M.FootReach*Graze) then return true end
++    end
++    return false
++end
+ local function fly(f,last,m)
+     local edge=f.edge
+     local before=if edge then table.clone(f) else nil
+@@ -261,8 +270,9 @@ local function bounce(s,m)
+             -- A full fall must have fitted in the time since takeoff from this floor or a higher one.
+             local fall=J.airtime(up)*(if f.policy.ground>floor.y+1 or f.policy.ground<floor.y-1 then .5 else .8)
+             local under=if floor.kind=="deck" then M.onFooting(m.zone,x,z) else not M.onFooting(m.zone,x,z)
+-            if under and (f.seeded or m.t-f.policy.earliest>=fall) then
+-                return {x=x,z=z,feetY=floor.y,t=a.t+(m.t-a.t)*k,supported=true,supportKind=floor.kind,supportY=floor.y,character=m.character,zone=m.zone}
++            local graze=not under and floor.kind=="deck" and not s.grazed and math.abs(drop)<=.3 and grazing(m.zone,a.x,a.z)
++            if (under or graze) and (f.seeded or m.t-f.policy.earliest>=fall) then
++                return {x=x,z=z,feetY=floor.y,t=a.t+(m.t-a.t)*k,supported=true,supportKind=floor.kind,supportY=floor.y,character=m.character,zone=m.zone,graze=graze}
+             end
+         end
+     end
+@@ -295,12 +305,14 @@ function S.step(pl)
+             if s.flight.tracker then s.flight.tracker=W.new(m.zone,s.flight.id) end
+         elseif dy>.05 or m.supported then f.guess=nil end
+     end
++    if m.supported then s.grazed=nil end
+     local ground=if m.zone~="obby" then bounce(s,m) else nil
+     if not ground then return advance(pl,s,e,m,hum) end
+     local falling=table.clone(s.flight)
+     falling.guess=nil
+     local ok,reason,landed=advance(pl,s,e,ground,hum)
+     if not ok then return ok,reason,landed end
++    s.grazed=ground.graze or nil
+     local again,reason2,rising=advance(pl,s,e,m,hum)
+     if again and s.flight then s.flight.guess=falling end
+     for _,c in ipairs(rising.contacts) do table.insert(landed.contacts,c) end
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index b55e1fa..9cbca0c 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -140,8 +140,11 @@ function C.nearest(spots,x,z,radius,limit,available)
+ end
+ 
+ -- Staggered forecasts. The long calm after each third breaker is a full-route window.
+--- Waves break and fade before the round deck (radius 24), so the drop off ring and the middle always stay dry.
+-C.WaveStop = 29.5
++-- Waves break and fade before the round deck (radius 24) and the safe walkway beside it (which starts 30 out),
++-- so a wave never rolls over anyone it cannot touch.
++C.WaveStop = 35
++-- The walkway turns toward the ring across the edge of Bluebell pier, so waves end further out there.
++C.WaveStops = {C.WaveStop,C.WaveStop,C.WaveStop,46}
+ function C.wave(t, lane)
+     local start = 10 + (lane-1)*3
+     if t < start then return nil, start-t, 0 end
+@@ -149,7 +152,7 @@ function C.wave(t, lane)
+     local u = a%48
+     local index = if u < 15 then 1 elseif u < 28 then 2 else 3
+     local dist = 115 - (u-({0,15,28})[index])*C.WaveSpeed
+-    return if dist >= C.WaveStop then dist else nil, ({15,28,48})[index]-u, math.floor(a/48)*3+index
++    return if dist >= C.WaveStops[lane] then dist else nil, ({15,28,48})[index]-u, math.floor(a/48)*3+index
+ end
+ -- One golden duckling at a time, on a fixed public schedule. Same place for the whole crew,
+ -- but every player can rescue their own. Never the starter spot or the same pier twice running.
+@@ -203,14 +206,14 @@ function C.feet(root,human)
+     return root.Position.Y-root.Size.Y/2-human.HipHeight-(if human.RigType.Name=="R6" then 2 else 0)
+ end
+ -- Time until the FRONT edge reaches the player, not the wave's center.
+-function C.contact(distance,along,outwardSpeed,side)
++function C.contact(distance,along,outwardSpeed,side,lane)
+     -- Same lateral reach as Rescue.breaker. A parallel meadow is outside the pier.
+     if side and side>19 then return nil end
+     if not distance or along<=C.Bank then return nil end
+     local speed=C.WaveSpeed+outwardSpeed
+     if speed<=0 or distance<along-3.2 then return nil end
+     local seconds=math.max(0,distance-along-3.2)/speed
+-    if distance-C.WaveSpeed*seconds<C.WaveStop then return nil end
++    if distance-C.WaveSpeed*seconds<(lane and C.WaveStops[lane] or C.WaveStop) then return nil end
+     return seconds
+ end
+ return C
+diff --git a/tests/run.luau b/tests/run.luau
+index 97d3c93..09985cc 100644
+--- a/tests/run.luau
++++ b/tests/run.luau
+@@ -147,10 +147,10 @@ test("phase sweep includes successful and failed unassisted full routes",functio
+                 success+=1
+             end
+         end
+-        equal(success,if lane==3 then 15 else 21) -- waves stop sooner in this version: three more clear departures each
++        equal(success,({21,21,15,27})[lane]) -- waves stop sooner in this version: three more clear departures each, and six more on Bluebell, where they end at 46
+         assert(success>0 and success<48)
+     end
+-    print("  deterministic full-trip departure phases clear: 21/21/15/21 of 48")
++    print("  deterministic full-trip departure phases clear: 21/21/15/27 of 48")
+ end)
+ 
+ test("breaker schedule, lane phase and cadence over repeated cycles",function()
+diff --git a/tests/wave_end.luau b/tests/wave_end.luau
+new file mode 100644
+index 0000000..500ad93
+--- /dev/null
++++ b/tests/wave_end.luau
+@@ -0,0 +1,16 @@
++-- A wave may only roll where it can also hit: it ends before the round deck and the dry walkway beside Poppy pier.
++local C=require("../src/shared/Config")
++local M=require("../src/shared/MapExpansionPolicy")
++local n=0
++for i,lane in ipairs(C.Lanes) do
++    for side=-19,19 do
++        -- The swell is 6.4 studs deep, and its front leans 3 studs further while it sinks.
++        for r=C.WaveStops[i]-3.2,112,.8 do
++            local x,z=lane.x*r+lane.z*side,lane.z*r+lane.x*side
++            local d=M.hubDistrict(x,z)
++            assert(not (d=="rescue" and M.onHubSafe(x,z)),"wave "..lane.name.." rolls over the safe walkway at "..x..","..z) n+=1
++        end
++    end
++end
++for t=0,400,.05 do for lane=1,4 do local d=C.wave(t,lane) assert(not d or d>=C.WaveStops[lane]) end end
++print("PASS waves end before the safe walkway and the round deck",n)
+diff --git a/tools/check.py b/tools/check.py
+index 0822db0..96b60b5 100644
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -14,6 +14,7 @@ check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau'
+ check('luau','tests/run.luau')
+ check('luau','tests/tunes.luau')
+ check('luau','tests/giants.luau')
++check('luau','tests/wave_end.luau')
+ check('luau','tests/pet_gallery.luau')
+ check('luau','tests/rare_ducks.luau')
+ check('luau','tests/game_rewards.luau')
+diff --git a/tools/sim/accepted_movement_evidence.luau b/tools/sim/accepted_movement_evidence.luau
+index 880704d..96da084 100644
+--- a/tools/sim/accepted_movement_evidence.luau
++++ b/tools/sim/accepted_movement_evidence.luau
+@@ -230,9 +230,9 @@ fresh=deck(A,"starter");check(fresh.generation>previous.generation,"return fresh
+ -- Actual starter crest loses flock and invalidates immediately, even
+ -- though the pre-crest sample was fresh; no hazard pose is ever exposed.
+ local start=10+48*math.ceil((clock+12-10)/48)
+-wait(start-3-clock);walk(B,0,-29)
++wait(start-3-clock);walk(B,0,-38)
+ check(B.p:GetAttribute("Flock")~="","B actual carrying")
+-wait(start+(115-36)/14-clock)
++wait(start+(115-45)/14-clock)
+ local bFresh=deck(B,"starter")
+ local waves=eventCount(B,"Wave")
+ wait(.4)
+diff --git a/tools/sim/lag_hitch.luau b/tools/sim/lag_hitch.luau
+index 001e075..f47f34a 100644
+--- a/tools/sim/lag_hitch.luau
++++ b/tools/sim/lag_hitch.luau
+@@ -240,10 +240,10 @@ local hh=Instance.new("Humanoid");hh.Name="Humanoid";raw[hh].p.Health=100;raw[hh
+ raw[B.p].p.Character=m;B.p.CharacterAdded:Fire(m);B.r=rr;B.h=hh;wait(.5);oldB:Destroy()
+ eq(Transit.zone(B.p),"starter","B new character recovers")
+ local start=10+48*math.ceil((clock+12-10)/48)
+-wait(start-3-clock);walk(B,0,-29)
++wait(start-3-clock);walk(B,0,-38)
+ check(count(B)>0,"B resumes ordinary gameplay after fault")
+ local oldBMoney=snapshot(B)
+-wait(start+(115-36)/14-clock)
++wait(start+(115-45)/14-clock)
+ local heldB=count(B)
+ check(heldB>0,"B retains flock before true starter crest")
+ step(.3);wait(.1)
+diff --git a/tools/sim/larger_wave_clearance.luau b/tools/sim/larger_wave_clearance.luau
+index 928d232..6275073 100644
+--- a/tools/sim/larger_wave_clearance.luau
++++ b/tools/sim/larger_wave_clearance.luau
+@@ -146,14 +146,14 @@ local function starterLeap(expectedPower)
+     local at=nil
+     for cycle=math.floor(now/48)-1,math.floor(now/48)+3 do
+         for _,phase in ipairs({0,15,28}) do
+-            local q=10+48*cycle+phase+(115-29-3.2)/14
++            local q=10+48*cycle+phase+(115-38-3.2)/14
+             if q>=now+4 and (not at or q<at) then at=q end
+         end
+     end
+     check(at,"next legacy crest")
+     local epoch=Rep.Dock:GetAttribute("Epoch")
+     untilTime(epoch+at-3)
+-    walk(A,0,-29)
++    walk(A,0,-38)
+     local old=eventCount(A,"Leap")
+     local before=credits(A)
+     check(#(A.p:GetAttribute("Flock") or "")>0,"starter duck before wave")
+@@ -163,7 +163,7 @@ local function starterLeap(expectedPower)
+         local t=i/30
+         local y=math.max(0,expectedPower*t-98.1*t*t)
+         peak=math.max(peak,y)
+-        A.r.CFrame=CFrame.new(0,9+y,-29)
++        A.r.CFrame=CFrame.new(0,9+y,-38)
+         A.r.AssemblyLinearVelocity=Vector3.zero
+         step(1/30)
+         check(A.r.Position.Z<-20,"legitimate leap not reset")
+diff --git a/tools/sim/slime_alert.luau b/tools/sim/slime_alert.luau
+index 80d3410..f69a650 100644
+--- a/tools/sim/slime_alert.luau
++++ b/tools/sim/slime_alert.luau
+@@ -35,6 +35,12 @@ for _,d in {{750,330},{844,390},{390,844},{320,480},{1024,768},{1366,768},{1920,
+     assert(alert.HatchHint.Text==(if compact then "20% SLIME HATCH ODDS" else "20% SLIME HATCH CHANCE"))
+     assert(alert.HatchHint.Position.Y.Offset+alert.HatchHint.Size.Y.Offset<=alert.Size.Y.Offset)
+ end
++-- A phone keeps only the face and the time once the news has been read. A computer keeps the whole card.
++local began=clock clock=began+13 setSize(gui,844,390) step(0)
++assert(alert.Visible and alert.Size.X.Offset<=110 and alert.Size.Y.Offset<=40 and not alert.HatchHint.Visible and not alert.Headline.Visible and alert.Remaining.Text:find("^%d%d:%d%d$"),"slime card stays large on a phone")
++setSize(gui,1366,768) step(0)
++assert(alert.Size.X.Offset>110 and alert.HatchHint.Visible and alert.Headline.Visible,"slime card shrank on a computer")
++clock=began step(0)
+ player:SetAttribute("LowFX",true)
+ step(0)
+ assert(alert.Visible and not spray.Visible and alert.Jelly.Rotation==0)
+diff --git a/tools/sim/starter_jump_upgrade.luau b/tools/sim/starter_jump_upgrade.luau
+index a734925..058a2c0 100644
+--- a/tools/sim/starter_jump_upgrade.luau
++++ b/tools/sim/starter_jump_upgrade.luau
+@@ -168,14 +168,14 @@ local function starterLeap(expectedPower)
+     local at=nil
+     for cycle=math.floor(now/48)-1,math.floor(now/48)+3 do
+         for _,phase in ipairs({0,15,28}) do
+-            local q=10+48*cycle+phase+(115-29-3.2)/14
++            local q=10+48*cycle+phase+(115-38-3.2)/14
+             if q>=now+4 and (not at or q<at) then at=q end
+         end
+     end
+     check(at,"next legacy crest")
+     local epoch=Rep.Dock:GetAttribute("Epoch")
+     untilTime(epoch+at-3)
+-    walk(A,0,-29)
++    walk(A,0,-38)
+     local old=eventCount(A,"Leap")
+     local before=credits(A)
+     check(#(A.p:GetAttribute("Flock") or "")>0,"starter duck before wave")
+@@ -185,7 +185,7 @@ local function starterLeap(expectedPower)
+         local t=i/30
+         local y=math.max(0,expectedPower*t-98.1*t*t)
+         peak=math.max(peak,y)
+-        A.r.CFrame=CFrame.new(0,9+y,-29)
++        A.r.CFrame=CFrame.new(0,9+y,-38)
+         A.r.AssemblyLinearVelocity=Vector3.zero
+         step(1/30)
+         check(A.r.Position.Z<-20,"legitimate leap not reset")
+diff --git a/tools/sim/weather.luau b/tools/sim/weather.luau
+index 38ac568..cd8f8c9 100644
+--- a/tools/sim/weather.luau
++++ b/tools/sim/weather.luau
+@@ -54,10 +54,10 @@ player:SetAttribute("LowFX",true); step(1/30); equal(card.Visible,true); equal(f
+ player:SetAttribute("LowFX",false); step(1/30); equal(fx(),same)
+ root.CFrame=CFrame.new(0,5,0); step(1/30); equal(card.Visible,false); equal(fx(),nil)
+ root.CFrame=CFrame.new(0,9,0); step(1/30); equal(card.Visible,true); equal(fx(),same)
+--- Actual urgent on-pier wave cue, not just water: time 16 seconds after epoch,
++-- Actual urgent on-pier wave cue, not just water: time 15.6 seconds after epoch,
+ -- lane 1 crest approaching near its current position; maintain safe height.
+-Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow()-16)
+-root.CFrame=CFrame.new(0,9,-31); root.AssemblyLinearVelocity=Vector3.zero
++Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow()-15.6)
++root.CFrame=CFrame.new(0,9,-36); root.AssemblyLinearVelocity=Vector3.zero
+ step(1/30); equal(card.Visible,false); equal(fx(),nil)
+ root.CFrame=CFrame.new(0,9,0); step(1/30); equal(card.Visible,true); equal(fx(),same)
+ -- Actual layout entrypoint, including deliberately hidden tiny extreme screen.

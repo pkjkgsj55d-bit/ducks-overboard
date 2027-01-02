@@ -1,0 +1,152 @@
+diff --git a/src/client/PhotoMode.client.luau b/src/client/PhotoMode.client.luau
+new file mode 100644
+index 0000000..c727911
+--- /dev/null
++++ b/src/client/PhotoMode.client.luau
+@@ -0,0 +1,25 @@
++-- Studio only, for taking pictures: the workspace attribute TestPhoto hides menus, floating signs, guide arrows and the parade flag.
++-- The server side gives a flock of twenty that nothing scatters. Turn it off by stopping the test.
++local Run=game:GetService("RunService")
++if not Run:IsStudio() then return end
++local player=game:GetService("Players").LocalPlayer
++local Hide={FirstTrail=true,["Flock parade"]=true}
++local screens,parts,looked={},{},0
++local function look()
++    table.clear(screens) table.clear(parts)
++    for _,x in ipairs(workspace:GetDescendants()) do
++        if x:IsA("BillboardGui") then table.insert(screens,x)
++        elseif Hide[x.Name] then
++            for _,p in ipairs(x:GetDescendants()) do if p:IsA("BasePart") then table.insert(parts,p) end end
++        end
++    end
++    for _,x in ipairs(player.PlayerGui:GetDescendants()) do if x:IsA("LayerCollector") then table.insert(screens,x) end end
++end
++-- After everything else in the frame, because the menus switch themselves back on.
++Run:BindToRenderStep("PhotoMode",Enum.RenderPriority.Last.Value+10,function(dt)
++    if workspace:GetAttribute("TestPhoto")~=true then return end
++    looked-=dt
++    if looked<=0 then looked=1 look() end
++    for _,x in ipairs(screens) do if x.Enabled then x.Enabled=false end end
++    for _,p in ipairs(parts) do if p.LocalTransparencyModifier~=1 then p.LocalTransparencyModifier=1 end end
++end)
+diff --git a/src/client/SeeThrough.client.luau b/src/client/SeeThrough.client.luau
+new file mode 100644
+index 0000000..d6b771a
+--- /dev/null
++++ b/src/client/SeeThrough.client.luau
+@@ -0,0 +1,43 @@
++-- The boards around the start turn see-through while they stand between the camera and you. Looks only.
++local Players=game:GetService("Players")
++local player=Players.LocalPlayer
++-- Each is folder, model (if any) and the boards inside it.
++local Where={{"SecretsArt","Captain's Log","Board"},{"Sky finds","Sky Charms","Board"},{"Harbor goals",nil,"Goal board","Goal rim"}}
++local boards={}
++local function look()
++    table.clear(boards)
++    for _,w in ipairs(Where) do
++        local at=workspace:FindFirstChild(w[1])
++        if at and w[2] then at=at:FindFirstChild(w[2]) end
++        for i=3,#w do
++            local p=at and at:FindFirstChild(w[i])
++            if p then table.insert(boards,p) end
++        end
++    end
++end
++-- Does the line from a to b cross this upright board, or pass within a stud of its edge?
++local function between(p,a,b)
++    local c,size=p.CFrame,p.Size
++    local da,db=(a-c.Position):Dot(c.LookVector),(b-c.Position):Dot(c.LookVector)
++    if da*db>=0 then return false end
++    local hit=a+(b-a)*(da/(da-db))-c.Position
++    return math.abs(hit:Dot(c.RightVector))<=size.X/2+1 and math.abs(hit.Y)<=size.Y/2+1
++end
++local live,looked=true,-math.huge
++script.Destroying:Connect(function() live=false end)
++while live do
++    local t=workspace:GetServerTimeNow()
++    if t-looked>3 then looked=t look() end
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local camera=workspace.CurrentCamera
++    for _,p in ipairs(boards) do
++        local blocks=root~=nil and camera~=nil and between(p,camera.CFrame.Position,root.Position+Vector3.new(0,1,0))
++        local clear=if blocks then .8 else 0
++        if p.LocalTransparencyModifier~=clear then
++            p.LocalTransparencyModifier=clear
++            local face=p:FindFirstChildOfClass("SurfaceGui")
++            if face then face.Enabled=not blocks end
++        end
++    end
++    task.wait(.1)
++end
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index e207f0a..8a32b52 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -1051,6 +1051,15 @@ local function update(player,p,t,frameDt)
+         else p.inAirSince=nil end
+     end
+     Pet.tick(player,p,sync)
++    -- Pictures only: in Studio, workspace attribute TestPhoto keeps twenty ducks with you, and nothing banks or scatters them.
++    if Run:IsStudio() and workspace:GetAttribute("TestPhoto")==true then
++        if #p.flock<20 then
++            for i in ipairs(C.Spots) do if #p.flock<20 then R.capture(p,C,crew,i) end end
++            sync(player,p)
++        end
++        publishEvidence(player,p,root,human)
++        return
++    end
+     local shield=function() return Pet.shield(player,p) end
+     local _,along,side=C.locate(x,z)
+     local event,value,score
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index ac97d2c..41f51d1 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -70,7 +70,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','qa_save','qa_gear','qa_sky','qa_boat','qa_cheat','qa_games','qa_client','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','see_through','saving_on','duck_boat','qa_save','qa_gear','qa_sky','qa_boat','qa_cheat','qa_games','qa_client','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -113,7 +113,7 @@ local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId
+ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','qa_save','qa_gear','qa_sky','qa_boat','qa_cheat','qa_games','qa_client','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','see_through','saving_on','duck_boat','qa_save','qa_gear','qa_sky','qa_boat','qa_cheat','qa_games','qa_client','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
+     if a.scene=='qa_sky': out.append('NOSKY=true')
+     if a.scene.startswith('qa_'): out.append('local nq SRC.Dock,nq=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(nq==1) dockRoster={} dockShare=function() return dockRoster end')
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+diff --git a/tools/sim/see_through.luau b/tools/sim/see_through.luau
+new file mode 100644
+index 0000000..eae3feb
+--- /dev/null
++++ b/tools/sim/see_through.luau
+@@ -0,0 +1,24 @@
++-- Boards clear the view while they stand between the camera and the player, and only then. The picture switch does nothing unless it is on.
++local function check(ok,why) assert(ok,"SEE THROUGH FAILED: "..why) end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local A=once("SeeA") local p,r=A.p,A.r
++p:SetAttribute("MapZone","starter")
++runScript("SecretsClient",{player=p}) wait(.5) runScript("SeeThrough",{player=p}) wait(.5)
++local board=workspace:FindFirstChild("SecretsArt"):FindFirstChild("Captain's Log"):FindFirstChild("Board") check(board,"no board")
++local face=board:FindFirstChildOfClass("SurfaceGui")
++local c=board.CFrame local y=c.Position.Y
++local cam=workspace.CurrentCamera or make("Camera") workspace.CurrentCamera=cam
++local function stand(at,eye) for _=1,12 do r.CFrame=CFrame.new(at.X,y-1,at.Z) cam.CFrame=CFrame.lookAt(Vector3.new(eye.X,y+2,eye.Z),Vector3.new(at.X,y,at.Z)) step(1/30) end return board.LocalTransparencyModifier or 0 end
++local front,side=c.LookVector,c.RightVector
++check(stand(c.Position+front*6,c.Position-front*8)==.8 and face.Enabled==false,"the back blocks the view")
++check(stand(c.Position+front*6,c.Position+front*18)==0 and face.Enabled,"hidden while reading it")
++check(stand(c.Position+front*6+side*20,c.Position-front*8+side*20)==0,"hidden from far beside it")
++check(stand(c.Position-front*6,c.Position+front*8)==.8,"the front blocks the view") stand(c.Position+front*6,c.Position+front*18) check(face.Enabled,"still hidden")
++-- Pictures: nothing without the switch. With it twenty ducks follow, waves pass, and the floating signs go.
++local function ducks() local n=0 for _ in string.gmatch(p:GetAttribute("Flock") or "","[^,;|]+") do n+=1 end return n end
++local sign=make("BillboardGui") sign.Name="Lantern Echo sign" sign.Enabled=true sign.Parent=workspace
++runScript("PhotoMode",{player=p})
++wait(1) check(ducks()<20 and sign.Enabled,"pictures without the switch")
++workspace:SetAttribute("TestPhoto",true) wait(2) check(ducks()==20,"flock "..ducks().." "..tostring(p:GetAttribute("Flock"))) check(not sign.Enabled,"signs in the picture")
++wait(40) check(ducks()==20,"the flock went "..ducks())
++print("PASS boards clear the view")

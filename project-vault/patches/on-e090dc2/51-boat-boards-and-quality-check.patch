@@ -1,0 +1,625 @@
+diff --git a/src/client/ContextualHud.luau b/src/client/ContextualHud.luau
+index 8f75be5..aa497c2 100644
+--- a/src/client/ContextualHud.luau
++++ b/src/client/ContextualHud.luau
+@@ -92,7 +92,8 @@ function C.place(gui,o,width,height,note)
+     o.Size=UDim2.fromOffset(q.w,q.h)
+     return q
+ end
+-function C.blocked(player,gui,allowObby)
++-- allowDanger: for the one button that gets you out of the danger.
++function C.blocked(player,gui,allowObby,allowDanger)
+     for _,a in ipairs({"LocalPetPanelOpen","LocalRescueJournalOpen","LocalUpgradeOpen","LocalFastTravelOpen","MapTransitActive"}) do
+         if player:GetAttribute(a)==true then return true end
+     end
+@@ -101,7 +102,7 @@ function C.blocked(player,gui,allowObby)
+     local char=player.Character;local root=char and char:FindFirstChild("HumanoidRootPart")
+     if not char or not char:IsDescendantOf(workspace) or not root or root.Parent~=char then return true end
+     local lookout=pg:FindFirstChild("Lookout")
+-    if lookout and lookout:IsA("ScreenGui") and lookout.DisplayOrder>=5 then return true end
++    if not allowDanger and lookout and lookout:IsA("ScreenGui") and lookout.DisplayOrder>=5 then return true end
+     local t=player:GetAttribute("PortalTransition")
+     return (type(t)=="string" and t:find("|loading|",1,true)~=nil)
+         or pg:FindFirstChild("HatchCinema")~=nil or pg:FindFirstChild("HarborLoading")~=nil or pg:FindFirstChild("PortalTravel")~=nil
+diff --git a/src/client/DuckBoat.client.luau b/src/client/DuckBoat.client.luau
+index f3746d9..81cc4f6 100644
+--- a/src/client/DuckBoat.client.luau
++++ b/src/client/DuckBoat.client.luau
+@@ -114,7 +114,7 @@ UI.card(button,"FFD84D")
+ UI.label(button,true)
+ local function place()
+     local v=gui.AbsoluteSize
+-    button.Position=UDim2.new(.5,0,1,if v.X<v.Y then -236 else -18) -- a tall phone has its skill panel and RUN down there
++    button.Position=UDim2.new(.5,0,1,if v.X<v.Y then -218 else -18) -- a tall phone has its skill panel and RUN down there
+ end
+ place()
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+@@ -147,6 +147,14 @@ task.spawn(function()
+     end
+ end)
+ local px,pz=0,0
++local mapModule=Shared:FindFirstChild("MapExpansionPolicy")
++local Map=if mapModule then require(mapModule) else nil
++local function inWorld(x,z)
++    if not Map then return true end
++    local zone=Map.Zones[player:GetAttribute("MapZone") or "starter"]
++    if not zone then return Map.starterEnvelope(x,z) end
++    return x>=zone.sea.minX and x<=zone.sea.maxX and z>=zone.sea.minZ and z<=zone.sea.maxZ
++end
+ local look=RaycastParams.new()
+ look.FilterType=Enum.RaycastFilterType.Exclude
+ look.RespectCanCollide=true
+@@ -163,12 +171,13 @@ Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
+     local fx,fz=ahead.X/long,ahead.Z/long
+     local wx,wz=-push.Z*fx-push.X*fz,-push.Z*fz+push.X*fx
+     px,pz=B.steer(px,pz,wx,wz,dt)
+-    -- The shallows end far out. The duck stops there instead of falling off the edge of the world.
++    -- The duck stops where the shallows or this world end: past that the server would send its rider back.
+     local size=math.sqrt(px*px+pz*pz)
+     if size>.05 then
+         look.FilterDescendantsInstances={player.Character,folder}
+         local reach=V(px,0,pz)/size*9
+-        if not workspace:Raycast(root.Position+reach,V(0,-9,0),look) then px,pz=0,0 end
++        local to=root.Position+reach
++        if not inWorld(to.X,to.Z) or not workspace:Raycast(to,V(0,-9,0),look) then px,pz=0,0 end
+     end
+     human:Move(V(px,0,pz),false)
+ end)
+@@ -181,7 +190,9 @@ local drawing=Run.RenderStepped:Connect(function(dt)
+     wet=root~=nil and C.feet(root,human)<C.WaterLine
+     riding=player:GetAttribute("DuckBoat")==true
+     local free=(player:GetAttribute("Flock") or "")=="" and player:GetAttribute("SecretObbyActive")~=true
+-    gui.Enabled=wet and (riding or free) and not UI.blocked(player,gui,false)
++    gui.Enabled=wet and (riding or free) and not UI.blocked(player,gui,false,true)
++    -- The pet skill card sits in the same place and steps aside.
++    if (player:GetAttribute("LocalBoatButton")==true)~=gui.Enabled then player:SetAttribute("LocalBoatButton",gui.Enabled or nil) end
+     if gui.Enabled then
+         local text=(if riding then "Get off" else "Ride a duck boat")..key()
+         if button.Text~=text then button.Text=text end
+@@ -204,4 +215,5 @@ script.Destroying:Connect(function()
+     pressing:Disconnect() drawing:Disconnect() leaving:Disconnect()
+     Run:UnbindFromRenderStep("DuckBoat")
+     folder:Destroy() gui:Destroy()
++    player:SetAttribute("LocalBoatButton",nil)
+ end)
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index cf43bcd..be62431 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -1483,7 +1483,7 @@ local function render()
+     end
+     local id=activeId()
+     local pet=Catalog.Pets[id]
+-    skillDock.Visible=not panel.Visible and not skip.Visible and not reveal.Visible and pet~=nil and player:GetAttribute("LocalUpgradeOpen")~=true
++    skillDock.Visible=not panel.Visible and not skip.Visible and not reveal.Visible and pet~=nil and player:GetAttribute("LocalUpgradeOpen")~=true and player:GetAttribute("LocalBoatButton")~=true
+     local fighting=state.phase and state.phase~=""
+     local input=Inputs:GetLastInputType()
+     local controller=input.Name:find("Gamepad")~=nil
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index edfab99..920ec64 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -289,7 +289,9 @@ local function exert(player,p,human,t,x,z,previous)
+     local wading=C.feet(player.Character.HumanoidRootPart,human)<C.WaterLine
+     local route=if hasMap then remoteRoute(zone(player)) else nil
+     if S.step(s,dt,wants and not wading,moving,#p.flock,if route then route.home(x,z) else C.onBank(x,z)) then p.sprinted=t end
+-    if p.boat and p.motion and Boat.ends(#p.flock,p.motion.supported,p.motion.supportKind) then ride(player,p,false) end
++    -- Being up over a deck counts as being on it, or hopping along would keep the boat's speed there.
++    local overDeck=p.boat and hasMap and C.feet(player.Character.HumanoidRootPart,human)>=C.Floor-.3 and Map.onWalkable(zone(player),x,z)
++    if p.boat and (overDeck or p.motion and Boat.ends(#p.flock,p.motion.supported,p.motion.supportKind)) then ride(player,p,false) end
+     if p.boat then p.sprinted=t end -- the same movement budget as running
+     human.WalkSpeed=if p.boat then Boat.Speed else S.speed(s,wading,C.Wade)
+     if p.tired~=s.winded then
+diff --git a/src/server/SkyFinds.server.luau b/src/server/SkyFinds.server.luau
+index cbd94a1..1ee2303 100644
+--- a/src/server/SkyFinds.server.luau
++++ b/src/server/SkyFinds.server.luau
+@@ -29,7 +29,7 @@ Run.Heartbeat:Connect(function()
+             books[player.UserId]=b
+         end
+         if b.player~=player then
+-            b.player=player
++            b.player,b.done=player,nil -- a fresh profile may still be owed the charm; the ledger pays only once
+             show(player,"SkyCharms",charms(player))
+             show(player,"SkyDrops",if id then F.pack(b.found) else "")
+         end
+diff --git a/src/shared/SkyFinds.luau b/src/shared/SkyFinds.luau
+index bceac22..cb32616 100644
+--- a/src/shared/SkyFinds.luau
++++ b/src/shared/SkyFinds.luau
+@@ -15,7 +15,7 @@ F.Names=table.freeze({
+ -- Dry, open deck all over the harbor. Each event uses five of them.
+ local function at(x,z) return table.freeze({x=x,z=z}) end
+ F.Spots=table.freeze({
+-    at(28,-176),at(112,-206),at(-112,-206),at(-90,-172),at(90,-172),at(-170,-172),at(170,-172),
++    at(28,-176),at(112,-206),at(-90,-206),at(-90,-172),at(90,-172),at(-170,-172),at(170,-172),
+     at(-100,-88),at(100,-88),at(-210,-110),at(210,-110),at(-180,70),at(180,70),at(-290,60),at(290,60),
+ })
+ function F.source(id) return "sky:"..id end
+diff --git a/tests/sky_finds.luau b/tests/sky_finds.luau
+index 2209189..809a331 100644
+--- a/tests/sky_finds.luau
++++ b/tests/sky_finds.luau
+@@ -5,6 +5,7 @@ local M=require("../src/shared/MapExpansionPolicy")
+ local G=require("../src/shared/GameRewards")
+ for i,p in ipairs(F.Spots) do
+     for _,o in ipairs({{0,0},{2,0},{-2,0},{0,2},{0,-2}}) do assert(M.onWalkable("starter",p.x+o[1],p.z+o[2]),"drop "..i.." hangs over the water") end
++    for _,g in ipairs(M.Gates) do assert(g.from~="starter" or (p.x-g.x)^2+(p.z-g.z)^2>18^2,"drop "..i.." lies in a gate") end
+     for j=i+1,#F.Spots do local o=F.Spots[j] assert((p.x-o.x)^2+(p.z-o.z)^2>20^2,"drops too close "..i.." "..j) end
+ end
+ local used={}
+diff --git a/tools/sim/qa_boat.luau b/tools/sim/qa_boat.luau
+new file mode 100644
+index 0000000..99a2dc8
+--- /dev/null
++++ b/tools/sim/qa_boat.luau
+@@ -0,0 +1,51 @@
++-- QA: the real boat client steering (Humanoid:Move drives the body) against the real server, at the edges of the harbor sea.
++local A,B=bot("A"),bot("B") wait(1.5)
++local push={} PUSH={v=Vector3.zero}
++function methods.Move(h,v) push[h]=v end
++SRC.FakeControls="return {GetControls=function() return {GetMoveVector=function() return PUSH.v end} end}"
++local scripts=make("Folder") scripts.Name="PlayerScripts" scripts.Parent=B.p
++local module=make("Folder") module.Name="PlayerModule" module.Parent=scripts data[module].mod="FakeControls"
++local cam=make("Camera") cam.CFrame=CFrame.lookAt(Vector3.new(0,20,0),Vector3.new(0,10,50)) workspace.CurrentCamera=cam
++local cast=methods.Raycast
++function methods.Raycast(w,from,ray,q) if q.RespectCanCollide then q={FilterDescendantsInstances={haul,workspace.MapExpansionPreview}} end return cast(w,from,ray,q) end
++runScript("DuckBoatClient",{player=B.p}) wait(.2)
++local function drive(b,secs,watch)
++    local jumped=0
++    for _=1,math.ceil(secs*30) do
++        local v=push[b.h] or Vector3.zero local q=b.r.Position
++        if b.p:GetAttribute("DuckBoat")~=true then break end
++        local nx,nz=q.X+v.X*b.h.WalkSpeed/30,q.Z+v.Z*b.h.WalkSpeed/30
++        b.r.CFrame=CFrame.new(nx,4.6,nz) b.r.AssemblyLinearVelocity=v*b.h.WalkSpeed
++        local hp=b.h.Health step(1/30)
++        local a=b.r.Position
++        if (a.X-nx)^2+(a.Z-nz)^2>1 then jumped+=1 b.threw=string.format("from %.0f,%.0f to %.0f,%.0f = %.0f studs",nx,nz,a.X,a.Z,math.sqrt((a.X-nx)^2+(a.Z-nz)^2)) break end
++    end
++    return jumped
++end
++toBank(B) go(B,0,20,17) go(B,5,90,17) go(B,40,90,15) noDucks(B) print("at",B.r.Position.X,B.r.Position.Y,B.r.Position.Z)
++expect(ride(B,true),"boat starts beside the south pier")
++local function head(x,z) local q=B.r.Position cam.CFrame=CFrame.lookAt(Vector3.new(0,20,0),Vector3.new(x-q.X,18,z-q.Z)) end
++head(60,300) PUSH.v=Vector3.new(0,0,-1) local n=drive(B,4)
++expect(n==0,"boat steered south from the Lilac pier is not thrown ("..tostring(B.threw)..")")
++PUSH.v=Vector3.zero wait(1.5) print("after",B.r.Position.X,B.r.Position.Y,B.r.Position.Z,B.p:GetAttribute("DuckBoat"))
++-- far out: more than 64 studs from the last deck the player stood on
++for _,leg in ipairs({{"far out, then south",-110,112}}) do
++  go(B,0,20,17) go(B,5,90,17) go(B,40,90,15) noDucks(B) ride(B,true)
++  go(B,40,112,27,4.6) go(B,105,112,27,4.6) print("far point",B.r.Position.X,B.r.Position.Z,B.p:GetAttribute("DuckBoat"))
++  B.threw=nil head(105,300) PUSH.v=Vector3.new(0,0,-1) local n=drive(B,4)
++  expect(n==0,"boat, last deck far away, steered south is not thrown ("..tostring(B.threw)..")") PUSH.v=Vector3.zero wait(1.5)
++end
++-- north edge: no seabed past the envelope, the client should stop by itself
++do local b=B
++  go(B,0,20,17) go(B,0,-20,17) go(B,-32,-20,17) go(B,-32,-162,17) go(B,0,-176,17) go(B,70,-192,17) go(B,70,-225,17) go(B,70,-240,17) wait(.5) expect(ride(B,true),"boat beside the start")
++  B.threw=nil head(70,-600) PUSH.v=Vector3.new(0,0,-1) local n=drive(B,4) print("north stop",B.r.Position.X,B.r.Position.Z,B.threw)
++  expect(n==0,"north edge: boat stops, not thrown ("..tostring(B.threw)..")")
++  if n==0 then PUSH.v=Vector3.new(1,0,0) local m=drive(B,8) expect(m==0,"east along the north edge not thrown ("..tostring(B.threw)..")") end
++end
++print("BAD",BAD)
++-- A waits beside Honey pier in a boat for waves
++toBank(A) go(A,0,0,17) go(A,80,0,17) go(A,80,14,15) noDucks(A) wait(.3) expect(ride(A,true),"boat beside Honey pier") local h0,w0=A.h.Health,A.p:GetAttribute("WaveHits") or 0
++wait(50) print("wave hits",w0,A.p:GetAttribute("WaveHits"),"side",A.r.Position.Z) expect(A.p:GetAttribute("DuckBoat")==true and A.h.Health==h0 and math.abs(A.r.Position.X-80)<1,"waves leave a boat afloat and in place")
++print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_boat")
+diff --git a/tools/sim/qa_cheat.luau b/tools/sim/qa_cheat.luau
+new file mode 100644
+index 0000000..5948227
+--- /dev/null
++++ b/tools/sim/qa_cheat.luau
+@@ -0,0 +1,97 @@
++-- QA: boat hops on deck, cold dodging, garbage and floods into every remote, double buys and claims, unowned items.
++local A,B=bot("A"),bot("B") wait(1.5)
++local function water(b) go(b,0,-176,17) go(b,70,-192,17) go(b,70,-225,17) go(b,70,-240,17) noDucks(b) wait(.2) end
++-- held jump: dodge=true keeps every sample off the floor (a cheat picks its samples)
++local function hops(b,dirX,x0,x1,z,speed,secs,dodge,phase)
++    local ground,t,last=1.6,phase or 0,nil local rode,thrown,fast=0,0,0
++    local sx=b.r.Position.X local dir=dirX
++    for i=1,math.ceil(secs*30) do
++        t+=1/30
++        local q=b.r.Position
++        if q.X+dir*speed/30>x1 then dir=-1 elseif q.X+dir*speed/30<x0 then dir=1 end
++        local nx=q.X+dir*speed/30
++        local nz=q.Z+math.clamp(z-q.Z,-speed/30,speed/30)
++        local deck=M.onWalkable("starter",nx,nz)
++        local feet=ground+58*t-98.1*t*t
++        if 58-196.2*t<0 and feet<=(if deck then 6 else 1.6) then
++            ground=if deck then 6 else 1.6
++            local over=(ground-feet)/math.max(1,196.2*t-58) t=over feet=ground+58*t-98.1*t*t
++        end
++        if dodge and deck and math.abs(feet-6)<=.7 then feet=6.72 end
++        b.r.CFrame=CFrame.new(nx,feet+3,nz) b.r.AssemblyLinearVelocity=Vector3.new(dir*speed,0,0)
++        step(1/30)
++        local a=b.r.Position
++        if (a.X-nx)^2+(a.Z-nz)^2>1 then thrown+=1 if dockRoster[b.p] then ground=6 t=0 end end
++        if b.p:GetAttribute("DuckBoat")==true and M.onWalkable("starter",a.X,a.Z) then rode+=1 end
++    end
++    return rode/30,thrown
++end
++water(A) expect(ride(A,true),"boat on")
++local secs,thrown=hops(A,1,60,100,-200,34,12,true)
++print("cheat hops: seconds still riding above dry deck",secs,"thrown",thrown,"WalkSpeed",A.h.WalkSpeed,"stamina",A.p:GetAttribute("Stamina"))
++expect(secs<1,"cheating hopper loses the boat on deck")
++expect(A.h.WalkSpeed<=20,"no boat speed on deck while hopping")
++for k=1,6 do
++  if A.p:GetAttribute("DuckBoat") then ride(A,false) end go(A,70,-200,17) go(A,70,-240,17) wait(.5) ride(A,true)
++  local s2,t2=hops(A,1,60,100,-200,27,6,false,(k-1)/180) print("honest held jump, phase",k,"seconds riding above deck",string.format("%.2f",s2),"thrown",t2)
++end
++-- request on deck / in the air
++ride(A,false) go(A,70,-200,17) go(A,82,-192,17) expect(not ride(A,true),"refused on deck")
++-- cold dodge: toggle forever
++water(A) A.h.Health=100
++for i=1,30 do send(A,"DuckBoat",i%2==1) wait(.45) end print("toggling 13 s in the water, health",A.h.Health,"riding",A.p:GetAttribute("DuckBoat"))
++ride(A,false)
++-- garbage into every remote
++local function junk(b)
++    local huge=string.rep("x",100000)
++    local deep={} local d=deep for i=1,200 do d.a={} d=d.a end
++    local self={} self[1]=self
++    local cyc=setmetatable({},{})
++    return {0/0,1/0,-1/0,1e308,-1,0,.5,huge,"",true,false,{},deep,self,{1,2,3,nil,5},{[1]="a",x=1},Vector3.new(0/0,0/0,0/0),Vector3.new(1e300,1e300,1e300),workspace,b.p,"Hatch","__index"}
++end
++local remotes={} for _,r in ipairs(Rep.Dock:GetChildren()) do if r.ClassName=="RemoteEvent" then table.insert(remotes,r.Name) end end
++for _,d in ipairs(Rep:GetDescendants()) do if d.ClassName=="RemoteFunction" or d.ClassName=="UnreliableRemoteEvent" then print("other remote",d.Name) end end
++print("remotes",table.concat(remotes," "))
++go(A,70,-200,17) go(A,82,-192,17) wait(.5)
++local before=petState.A local snap=game:GetService("HttpService"):JSONEncode({before.tokens,before.creditedDucks,before.expedition.gems})
++local pos=A.r.Position local errs=0
++local acts={"Hatch","Equip","EquipSlots","Fuse","Skill","Commit","Undo","Preview","CarryUpgrade","BuyExpeditionItem","ClaimAchievement","SpinMilestone","RechartVoyage","EquipExpeditionItem","UnequipExpeditionItem","State"}
++local function try(name,...) local a=table.pack(...) local ok,e=pcall(function() context={player=A.p} Rep.Dock[name]:FireServer(table.unpack(a,1,a.n)) end) context=nil if not ok then errs+=1 if errs<12 then print("ERROR",name,tostring(a[1]):sub(1,20),tostring(a[2]):sub(1,20),tostring(e):match("SCRIPT ERROR [^\n]*")) end end end
++for _,n in ipairs(remotes) do try(n) for _,j in ipairs(junk(A)) do try(n,j) wait(.5) try(n,j,j) try(n,j,j,j) wait(.2) end end
++for _,a in ipairs(acts) do try("PetAction",a) for _,j in ipairs(junk(A)) do wait(.2) try("PetAction",a,j) wait(.2) try("PetAction",a,j,j) wait(.2) try("PetAction",a,j,true) end end
++wait(3)
++local now=petState.A
++expect(errs==0,"garbage never raises a server error ("..errs..")")
++expect(snap==game:GetService("HttpService"):JSONEncode({now.tokens,now.creditedDucks,now.expedition.gems}),"garbage never changes the wallet")
++expect((A.r.Position-pos).Magnitude<1 and dockRoster[A.p].faultCharacter==nil,"garbage never moves or faults")
++-- flood
++for i=1,2000 do for _,n in ipairs({"Sprint","DuckBoat","Swap","Trim","QuickHop","FastTravelAction","PetAction"}) do try(n,if n=="Trim" then 1 elseif n=="PetAction" then "State" elseif n=="QuickHop" then "zzz" elseif n=="FastTravelAction" then "state" else true) end end
++wait(1) expect(errs==0 and A.h.Health>0,"flood of 14000 calls survived")
++-- shop: failed buy, buy, buy again, equip not owned
++local row=dockRoster[A.p]
++local function msg() return petState.A.message end
++local s=pet(A,"EquipExpeditionItem","solar_trail") expect(s.message=="Wearable not owned" and not s.wearables and A.p:GetAttribute("ExpeditionWearable_trail")=="","equip unowned: "..s.message)
++s=pet(A,"Equip","hydra") expect(s.equipped~="hydra","equip a pet not owned")
++s=pet(A,"EquipSlots",{"hydra|Normal|Normal"}) expect(#s.equippedSlots==0,"equip slots not owned")
++s=pet(A,"Fuse","hydra|Normal|Normal") expect(true,"fuse not owned: "..s.message)
++s=pet(A,"BuyExpeditionItem","signal_pin") expect(s.creditedDucks==0 and not s.expedition.ownedItems.signal_pin,"buy locked and broke: "..s.message)
++s=pet(A,"BuyExpeditionItem","nonsense") expect(s.creditedDucks==0,"buy wrong item")
++s=pet(A,"Hatch","harbor") expect(s.tokens==40,"hatch far from the egg: "..s.message)
++s=pet(A,"ClaimAchievement","first_light") expect(s.expedition.gems==0,"claim unearned: "..s.message)
++-- earn for real: take ducks home
++pet(A,"State") go(A,0,-192,17) go(A,-32,-162,17) go(A,-32,-20,17) go(A,0,-20,17)
++for trip=1,9 do go(A,0,10,17) local x=({29,43,55,73})[trip%4+1] 
++  go(A,0,0,17) go(A,x,0,19) go(A,0,0,19) wait(7.2) end
++s=pet(A,"State") print("earned tokens",s.tokens,"credits",s.creditedDucks,"total",row.total)
++local s1=pet(A,"ClaimAchievement","first_light") local g1=s1.expedition.gems local s2=pet(A,"ClaimAchievement","first_light")
++expect(g1==1 and s2.expedition.gems==1,"claim twice pays once: "..s2.message)
++-- same frame double claim and double buy
++local c=s2.creditedDucks wait(.3) send(A,"PetAction","BuyExpeditionItem","signal_pin") send(A,"PetAction","BuyExpeditionItem","signal_pin") wait(.3)
++s=pet(A,"State") expect((c>=15)==(s.expedition.ownedItems.signal_pin==true) and s.creditedDucks==(if c>=15 then c-15 else c),"double click buys once: credits "..c.." to "..s.creditedDucks)
++s=pet(A,"BuyExpeditionItem","signal_pin") expect(s.creditedDucks==(if c>=15 then c-15 else c),"buy again: "..s.message)
++s=pet(A,"EquipExpeditionItem","signal_pin") expect(true,"equip: "..s.message)
++-- own it, die, still own it
++A.h.Health=0 wait(1) newBody(A) wait(1.5) s=pet(A,"State") expect(s.expedition.ownedItems.signal_pin==true or c<15,"owned after death")
++print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_cheat")
+diff --git a/tools/sim/qa_client.luau b/tools/sim/qa_client.luau
+new file mode 100644
+index 0000000..7c0687a
+--- /dev/null
++++ b/tools/sim/qa_client.luau
+@@ -0,0 +1,69 @@
++-- QA: the real screens together (HUD, pets, sprint, upgrades, travel, boat) with a pet equipped, in the water, on phones, with and without light effects.
++os=table.clone(os) os.clock=function() return clock end
++local cas=Instance.new("ContextActionService") local oldService=game.GetService
++game.GetService=function(g,n) if n=="ContextActionService" then return cas end return oldService(g,n) end
++function methods.BindAction() end function methods.UnbindAction() end function methods.GetGuiInset() return Vector2.zero,Vector2.zero end
++Vector2=setmetatable({new=Vector2.new,zero=Vector2.zero},{}) function methods.GetMouseLocation() return setmetatable({X=0,Y=0},{__sub=function(a,b) return Vector2.new(a.X-b.X,a.Y-b.Y) end}) end function methods.GetGuiObjectsAtPosition() return {} end
++task.defer=function(f) task.delay(0,f) end
++local mt=methods.Create methods.Create=function(...) local x=mt(...) x.Completed=signal() x.Cancel=function() end return x end
++function methods.Move() end function methods.ViewportPointToRay() return {Origin=Vector3.new(0,20,0),Direction=Vector3.new(0,-1,0)} end
++local cast=methods.Raycast function methods.Raycast(w,from,ray,q) if q.RespectCanCollide or not q.FilterDescendantsInstances then q={FilterDescendantsInstances={haul,workspace.MapExpansionPreview}} end return cast(w,from,ray,q) end
++SRC.FakeControls="return {GetControls=function() return {GetMoveVector=function() return Vector3.zero end} end}"
++local A=bot("A") local p=A.p wait(1.5)
++local scripts=make("Folder") scripts.Name="PlayerScripts" scripts.Parent=p local module=make("Folder") module.Name="PlayerModule" module.Parent=scripts data[module].mod="FakeControls"
++local UIS=svcget("UserInputService") raw[UIS].p.TouchEnabled=true raw[UIS].p.KeyboardEnabled=false raw[UIS].p.MouseBehavior=Enum.MouseBehavior.Default raw[svcget("GuiService")].p.MenuIsOpen=false
++LASTINPUT=Enum.UserInputType.Touch
++raw[A.h].p.MoveDirection=Vector3.zero raw[A.h].p.CameraOffset=Vector3.zero
++local cam=make("Camera") cam.CFrame=CFrame.lookAt(Vector3.new(0,14,12),Vector3.new(10,9,0)) cam.CameraType=Enum.CameraType.Custom cam.FieldOfView=70 raw[workspace].p.CurrentCamera=cam
++local ctx={player=p,cache={PetMeshes={get=function() return nil end,request=function() end,create=function() return nil end},HatchCinema={prepare=function() end}}}
++for _,n in ipairs({"DuckBoatClient","Sprint","Lookout","PetClient","UpgradeClient","FastTravelClient","QuickTravel","Ponds","WardrobeShow","GoalBoard","SkyFindsClient","WarmthClient","Comfort","FirstFinds","JumpFlair","WardrobeVisuals"}) do
++  local ok,e=pcall(runScript,n,ctx) print(if ok then "start" else "NOSTART",n,ok and "" or tostring(e):match("[^\n]*SCRIPT ERROR [^\n]*") or tostring(e):sub(1,160)) end
++for _,o in ipairs(p.PlayerGui:GetDescendants()) do if o:IsA('GuiObject') and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end end
++-- hatch and equip a pet, as every guided new player does
++go(A,0,-176,17) go(A,82,-192,17) go(A,102,-184,17) wait(.3) local s=pet(A,"Hatch","harbor") local own for id in pairs(s.owned) do own=id end
++wait(1.5) 
++local function sized(w,h) for _,g in ipairs(p.PlayerGui:GetChildren()) do if g.ClassName=="ScreenGui" then setSize(g,w,h) end end end
++local function rects(gui,w,h) local out={}
++  local function walk(o,px,py,pw,ph,sc,clip) for _,c in ipairs(o:GetChildren()) do if c:IsA("GuiObject") and c.Visible then
++     local S=c.Size or UDim2.fromOffset(100,100) local k=sc local us=c:FindFirstChildOfClass("UIScale") if us then k=sc*us.Scale end
++     local P=raw[c].p.Position or UDim2.fromOffset(0,0) local An=raw[c].p.AnchorPoint or Vector2.new(0,0)
++     local W,H=S.X.Scale*pw+S.X.Offset*k,S.Y.Scale*ph+S.Y.Offset*k
++     local X,Y=px+P.X.Scale*pw+P.X.Offset*sc-An.X*W,py+P.Y.Scale*ph+P.Y.Offset*sc-An.Y*H
++     table.insert(out,{o=c,x=X,y=Y,w=W,h=H}) walk(c,X,Y,W,H,k) end end end
++  walk(gui,0,0,w,h,1) return out end
++local function report(tag,w,h)
++  local bg=p.PlayerGui.DuckBoat if not bg.Enabled then expect(false,tag.." "..w.."x"..h.." has no boat button") return 1 end
++  local b=rects(bg,w,h)[1] local n,seen=0,{}
++  if b.x<0 or b.y<0 or b.x+b.w>w or b.y+b.h>h then expect(false,tag.." boat button off screen") end
++  for _,g in ipairs(p.PlayerGui:GetChildren()) do if g.ClassName=="ScreenGui" and g~=bg and g.Enabled then for _,q in ipairs(rects(g,w,h)) do
++     local ox=math.min(b.x+b.w,q.x+q.w)-math.max(b.x,q.x) local oy=math.min(b.y+b.h,q.y+q.h)-math.max(b.y,q.y)
++     if ox>2 and oy>2 and q.w<w*.95 and (q.o.ClassName=="TextButton" or q.o.BackgroundTransparency<1 or (q.o.ClassName=="TextLabel" and q.o.Text~="")) then n+=1 local share=math.floor(100*ox*oy/(b.w*b.h)) if share>=8 then table.insert(seen,g.Name.."(order "..tostring(g.DisplayOrder)..")/"..q.o.ClassName.." '"..tostring((q.o.ClassName:find("Text") and q.o.Text) or q.o.Name):sub(1,18).."' "..share.."%") end end end end end
++  print(tag,w.."x"..h,"button",math.floor(b.x),math.floor(b.y),#seen==0 and "clear" or table.concat(seen,"; ")) return #seen end
++local function allSizes(tag,sizes) local n=0 for _,d in ipairs(sizes or {{667,375},{844,390},{740,302},{390,844},{1920,1080}}) do A.h.Health=100 sized(d[1],d[2]) wait(.3) n+=report(tag,d[1],d[2]) end return n end
++go(A,82,-192,17) go(A,70,-200,17) go(A,70,-240,17) noDucks(A) A.h.Health=100 
++local lk=p.PlayerGui.Lookout print("swimming: Lookout DisplayOrder",lk.DisplayOrder,"DuckBoat.Enabled",p.PlayerGui.DuckBoat.Enabled)
++expect(p.PlayerGui.DuckBoat.Enabled,"a swimmer with no ducks sees the Ride button while the HUD runs")
++-- count frames in 4 s of swimming in which the button shows, and try the key
++local shown=0 for _=1,120 do step(1/30) if p.PlayerGui.DuckBoat.Enabled then shown+=1 end end print("frames with the button out of 120:",shown)
++context={player=p} UIS.InputBegan:Fire({KeyCode=Enum.KeyCode.G},false) p.PlayerGui.DuckBoat.Ride.Activated:Fire() context=nil wait(.5) expect(p:GetAttribute("DuckBoat")==true,"pressing G or the button boards the boat")
++if p:GetAttribute("DuckBoat")~=true then expect(ride(A,true),"control: the server itself would have allowed it") end
++A.h.Health=100 ride(A,false) expect(allSizes('no pet, swimming')==0,'button clear without a pet') ride(A,true)
++s=pet(A,"Equip",own) print("equipped",p:GetAttribute("EquippedPet"),"riding",p:GetAttribute("DuckBoat"))
++wait(.5) n=allSizes("pet equipped, riding") expect(n==0,"boat button (Get off) clear with a pet equipped, touch")
++LASTINPUT=Enum.UserInputType.Keyboard raw[UIS].p.TouchEnabled=false raw[UIS].p.KeyboardEnabled=true wait(.5)
++n=allSizes("pet equipped, mouse",{{1920,1080},{1366,768}}) expect(n==0,"boat button clear with a pet equipped, mouse")
++-- light effects toggling while riding, near ponds, the wardrobe and the board
++local before=#workspace:GetDescendants() for i=1,6 do p:SetAttribute("LowFX",i%2==1) wait(1) end p:SetAttribute("LowFX",true) wait(1.5)
++expect(workspace:FindFirstChild("Duck boats") and #workspace["Duck boats"]:GetChildren()==1,"one boat drawn with light effects") 
++expect(#workspace.Ponds:GetChildren()==0,"no pond art with light effects")
++local function prop(name) return workspace:FindFirstChild(name)~=nil end expect(prop("Captains wardrobe") and prop("Harbor goals"),"wardrobe and goal board built near the plaza")
++-- try on, die in the middle, walk away
++ride(A,false) go(A,70,-200,17) go(A,20,-192,17) go(A,-11.5,-204.5,15) wait(.6) print("trying",p:GetAttribute("LocalTryOn_trail"),p:GetAttribute("Tip"))
++s=pet(A,"EquipExpeditionItem","copper_trail") expect(p:GetAttribute("ExpeditionWearable_trail")=="","trying on is not owning: "..s.message)
++A.h.Health=0 wait(.5) newBody(A) raw[A.h].p.MoveDirection=Vector3.zero raw[A.h].p.CameraOffset=Vector3.zero wait(17) expect(p:GetAttribute("LocalTryOn_trail")==nil,"try-on ends after death and 15 s")
++-- die while riding: the drawn boat goes away
++p:SetAttribute("LowFX",nil) go(A,0,-176,17) go(A,70,-192,17) go(A,70,-200,17) go(A,70,-240,17) ride(A,true) wait(.3) A.h.Health=0 wait(.3) expect(#workspace["Duck boats"]:GetChildren()==0 and not p.PlayerGui.DuckBoat.Enabled,"boat and button gone when the rider dies")
++newBody(A) raw[A.h].p.MoveDirection=Vector3.zero raw[A.h].p.CameraOffset=Vector3.zero wait(1.5) expect(A.h.WalkSpeed<=20 and p:GetAttribute("DuckBoat")==nil,"normal speed after respawn "..A.h.WalkSpeed)
++print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_client")
+diff --git a/tools/sim/qa_games.luau b/tools/sim/qa_games.luau
+new file mode 100644
+index 0000000..2693d63
+--- /dev/null
++++ b/tools/sim/qa_games.luau
+@@ -0,0 +1,58 @@
++-- QA: joins, rejoins, deaths and departures in the middle of boats, races, hatches, events and portals, with several players.
++local A,B,D=bot("A"),bot("B"),bot("D") wait(1.5)
++local G=server.cache.GameRewards local Pet=server.cache.PetService
++local function water(b) go(b,0,-176,17) go(b,70,-192,17) go(b,70,-225,17) go(b,70,-240,17) noDucks(b) wait(.2) end
++-- 1 new player
++for _,b in ipairs({A,B,D}) do local s=petState[b.p.Name] expect(s and s.tokens==40 and dockRoster[b.p].ready and b.p:GetAttribute("Saved")==0,"new player "..b.p.Name.." ready") end
++-- 7 two boats, one rider dies, other keeps boat
++water(A) local one=ride(A,true) water(B) expect(one and ride(B,true) and A.p:GetAttribute("DuckBoat")==true,"two boats at once")
++A.h.Health=0 wait(.5) print("dead rider attribute",A.p:GetAttribute("DuckBoat")) ride(A,true) newBody(A) wait(1.5)
++expect(A.p:GetAttribute("DuckBoat")~=true and A.h.WalkSpeed==20,"boat gone after dying on it, speed "..A.h.WalkSpeed)
++expect(B.p:GetAttribute("DuckBoat")==true,"friend still rides")
++local t=go(A,10,-192,17) expect(t==0,"walks normally after respawn")
++-- sprint + boat, then out
++send(B,"Sprint",true) local t=go(B,110,-245,27,4.6) print("boat with sprint held: thrown",t,"stamina",B.p:GetAttribute("Stamina"),"speed",B.h.WalkSpeed) expect(t==0 and B.p:GetAttribute("Stamina")>=99,"sprint key does nothing bad in a boat") 
++send(B,"Sprint",false)
++-- leave while riding, rejoin
++leave(B) wait(1) expect(dockRoster[B.p]==nil,"left while riding, cleaned up") 
++local B2=bot("B") wait(1.5) expect(B2.p:GetAttribute("DuckBoat")==nil and petState.B.tokens==40,"rejoin is a clean practice profile")
++-- same duck for two players
++toBank(A) toBank(B2)
++go(A,0,0,17) go(B2,0,0,17) go(A,29,1,17) go(B2,29,-1,17) wait(.2)
++expect(#dockRoster[A.p].flock==1 and #dockRoster[B2.p].flock==1,"both catch the same duck "..#dockRoster[A.p].flock.." "..#dockRoster[B2.p].flock)
++-- die with ducks
++A.h.Health=0 wait(.4) newBody(A) wait(1.5) expect(#dockRoster[A.p].flock==0 and A.p:GetAttribute("Flock")=="","ducks go home when their leader dies") 
++go(B2,0,0,17) wait(.3) expect(petState.B.tokens>40 and #dockRoster[B2.p].flock==0,"friend banks the same duck")
++-- race: two racers, one dies, one leaves, plus water shortcut by boat
++toBank(A) toBank(D)
++local function pads(s) for _=1,s*30 do step(1/30) if (A.p:GetAttribute("DashLeg") or 0)>0 then return true end end end
++go(A,-8,13,17) go(D,-13,7,17) go(B2,-9,9,17) wait(2) go(A,-13.5,13.5,17) go(D,-13,13,17) go(B2,-12.5,12.5,17)
++expect(pads(12) and A.p:GetAttribute("DashSize")==3,"three start one race: size "..tostring(A.p:GetAttribute("DashSize")))
++D.h.Health=0 wait(.3) newBody(D) wait(1.2) expect(D.p:GetAttribute("DashLeg")==0,"death ends only your race") expect(A.p:GetAttribute("DashLeg")>0,"others race on")
++leave(B2) wait(.5) expect(A.p:GetAttribute("DashLeg")>0,"leaving mid race harms nobody")
++-- hatch: double send in a frame, die mid reveal, leave right after
++go(D,0,-192,17) go(D,82,-192,17) go(D,102,-184,17) wait(.5)
++local eggs=require("./PetCatalog").Eggs for _,e in ipairs(eggs) do print("egg",e.id,e.cost,e.position.X,e.position.Z) end
++for _,src in ipairs({"sky:eclipse","sky:blood_moon","sky:slime_rain","sky:meteor_shower","sky:solar_flare"}) do Pet.reward(D.p,src,1,"qa") end
++local s0=petState.D.tokens print("tokens",s0) send(D,"PetAction","Hatch",eggs[1].id) send(D,"PetAction","Hatch",eggs[1].id) wait(.1)
++local s=petState.D local n=0 for _,x in pairs(s.inventory) do n+=x.count end
++expect(n==1 and s.tokens==s0-eggs[1].cost,"double click hatches once "..n.." tokens "..s.tokens.." "..s.message)
++wait(1.5) s=pet(D,"Hatch",eggs[1].id) n=0 for _,x in pairs(s.inventory) do n+=x.count end print("second hatch",n,s.tokens,s.message)
++D.h.Health=0 wait(.3) newBody(D) wait(1) s=pet(D,"State") local m=0 for _,x in pairs(s.inventory) do m+=x.count end expect(m==n,"pets kept after dying in the reveal")
++local own for id in pairs(s.owned) do own=id end s=pet(D,"Equip",own) expect(s.equipped==own,"equips own pet") s=pet(D,"Equip","moth") expect(s.equipped==own,"unowned pet refused")
++send(D,"PetAction","State") leave(D) wait(1) expect(true,"left right after hatching")
++-- event: sky drops found, then rejoin
++local F=require("./SkyFinds")
++local E=bot("E") wait(1.5) go(E,0,-176,17)
++local guard=0 while not F.now(workspace:GetServerTimeNow()) and guard<20000 do step(1/10) guard+=1 end
++local id,cycle,picks=F.now(workspace:GetServerTimeNow()) print("event",id,"picks",table.concat(picks,","))
++water(E) expect(ride(E,true),"boat during an event") go(E,30,-245,27,4.6) wait(.3) expect(E.p:GetAttribute("SkyDrops")=="00000","no drop from the water")
++-- boat to the portal: climb out, walk through to the outer harbor
++go(E,70,-240,27) go(E,70,-200,17) wait(.5) expect(E.p:GetAttribute("DuckBoat")==nil and E.h.WalkSpeed==20,"climbing out ends the boat")
++for _,g in ipairs(M.Gates) do print("gate",g.id,g.from,g.to,g.x,g.z) end
++-- x a rejoin but the charm?
++local book={} local userId=raw[E.p].p.UserId
++local Ev=server.cache.AcceptedMovementEvidence local read=Ev.read
++print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_games")
+diff --git a/tools/sim/qa_gear.luau b/tools/sim/qa_gear.luau
+new file mode 100644
+index 0000000..e3a5b6e
+--- /dev/null
++++ b/tools/sim/qa_gear.luau
+@@ -0,0 +1,46 @@
++-- QA: carry and jump upgrades, sprint, ferry to the outer harbor, its boats and sea edge, deaths and departures while travelling, obby.
++local A,B=bot("A"),bot("B") wait(1.5)
++local Pet=server.cache.PetService
++local function jump(b,power) -- one real jump on the spot; returns times moved
++    local q=b.r.Position local thrown=0 for i=1,90 do local t=i/30 local f=6+power*t-98.1*t*t if f<6 then f=6 end b.r.CFrame=CFrame.new(q.X,f+3,q.Z) step(1/30) if math.abs(b.r.Position.X-q.X)+math.abs(b.r.Position.Z-q.Z)>1 then thrown+=1 end if f==6 and i>3 then break end end wait(.3) return thrown end
++local s=pet(A,"CarryUpgrade",0) print("carry, broke:",s.message,s.carryLevel)
++local cost=s.carryUpgradeCost for i=1,10 do Pet.bank(A.p,120,0) end wait(.3) s=pet(A,"State") local c=s.creditedDucks
++send(A,"PetAction","CarryUpgrade",0) send(A,"PetAction","CarryUpgrade",0) wait(.3) s=pet(A,"State") expect(s.carryLevel==1 and s.creditedDucks==c-cost,"carry upgrade double click charges once: "..c.." to "..s.creditedDucks.." cost "..cost)
++s=pet(A,"CarryUpgrade",0) expect(s.carryLevel==1,"stale quote refused: "..s.message) s=pet(A,"CarryUpgrade",1) expect(s.carryLevel==2,"second level bought")
++go(A,3,-192,17) print("jump before level",A.h.JumpPower) dockRoster[A.p].points=100000 wait(1) go(A,0,-192,17) wait(.5) print("jump power",A.h.JumpPower,"stage",A.p:GetAttribute("JumpAppliedStage"))
++expect(A.h.JumpPower>58 and jump(A,A.h.JumpPower)==0,"upgraded jump accepted") expect(jump(B,128)>0,"same jump without the upgrade refused")
++if B.r.Position.Z>-100 then print("B moved to",B.r.Position.X,B.r.Position.Z) end
++-- sprint drains, tires, recovers
++send(A,"Sprint",true) local t=go(A,60,-192,19) for i=1,12 do if A.p:GetAttribute('Winded') then break end t+=go(A,20,-192,27.5) if A.p:GetAttribute('Winded') then break end t+=go(A,70,-192,27.5) end print("sprint thrown",t,"stamina",A.p:GetAttribute("Stamina"),"winded",A.p:GetAttribute("Winded"),A.h.WalkSpeed) expect(A.p:GetAttribute("Winded")==true and A.h.WalkSpeed==16,"tired out") send(A,"Sprint",false) wait(3) expect(A.p:GetAttribute("Winded")==false,"recovers")
++-- upgraded jump, then boat, then jump out: power must fall back in the water without a throw
++if A.r.Position.Z>-100 then go(A,0,0,17) go(A,0,-20,17) go(A,-32,-20,17) go(A,-32,-162,17) go(A,0,-176,17) end
++go(A,70,-192,17) go(A,70,-225,17) go(A,70,-240,17) expect(ride(A,true) and A.h.JumpPower==58,"boat, jump power "..A.h.JumpPower) go(A,70,-200,17) wait(.5) expect(A.h.JumpPower>58 and A.h.WalkSpeed==20 and A.p:GetAttribute("DuckBoat")==nil,"back on deck with the upgrade")
++-- ferry
++toBank(A) go(A,0,0,17) noDucks(A) go(A,0,0,17) wait(.5)
++local map=workspace.MapExpansionPreview
++local function prompt(id) for _,d in ipairs(map[id]:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end end
++local function use(b,id) context={player=b.p} prompt(id).Triggered:Fire(b.p) context=nil end
++go(A,-5.9,20,17) go(A,-5.9,98,17) noDucks(A) wait(.3) print("at ferry",A.r.Position.X,A.r.Position.Z) use(A,"main1_ferry") wait(1.5) print("zone",zoneOf(A),A.r.Position.X,A.r.Position.Z,A.p:GetAttribute("MapTransitMessage")) expect(zoneOf(A)=="outer","ferry works")
++-- cheat: prompt fired from far away, in a boat, and locked gate
++use(B,"main1_ferry") wait(1) expect(zoneOf(B)=="starter","ferry from afar refused") 
++-- outer boat: find water next to deck
++local x,z=A.r.Position.X,A.r.Position.Z local wx,wz,best for dx=-90,90,3 do for dz=-90,90,3 do local X,Z=x+dx,z+dz local l=dx*dx+dz*dz
++  if not M.onFooting("outer",X,Z) and not M.onFooting("outer",X+3,Z) and not M.onFooting("outer",X-3,Z) and not M.onFooting("outer",X,Z+3) and not M.onFooting("outer",X,Z-3) and (not best or l<best) then best,wx,wz=l,X,Z end end end print("outer water at",wx,wz) z=wz
++go(A,wx,z,17) noDucks(A) wait(.3) print("outer water",A.r.Position.X,A.r.Position.Y,A.r.Position.Z) expect(ride(A,true),"boat in the outer harbor") 
++local hp=A.h.Health wait(7) expect(A.h.Health==hp and A.p:GetAttribute("DuckBoat")==true,"outer boat keeps the cold away")
++A.most=0 A.first=nil go(A,wx+20,z,27,4.6) local target=nil
++go(A,60,300,27,4.6) print("outer ride 1",A.r.Position.X,A.r.Position.Z,A.first and table.concat(A.first," "))
++A.first=nil go(A,60,130,27,4.6) A.first=nil local t=go(A,60,123,27,4.6) print("north from outer: thrown",t,A.first and string.format("from %.0f,%.0f to %.0f,%.0f",unpack(A.first)),"zone",zoneOf(A)) expect(t==0,"boat right up to the outer sea border not thrown; its own steering stops there")
++wait(1)
++-- die in the outer world, wake up there
++print("before death zone",zoneOf(A)) A.h.Health=0 wait(.5) newBody(A) wait(3) print("woke in",zoneOf(A),A.p:GetAttribute("MapTransitMessage")) expect(A.p:GetAttribute("DuckBoat")==nil,"no boat after waking")
++-- leave in the middle of a transit
++toBank(B) go(B,0,0,17) noDucks(B) go(B,-5.9,20,17) go(B,-5.9,98,17) noDucks(B) wait(.3) use(B,"main1_ferry") leave(B) wait(2) expect(true,"leaving mid transit raises nothing") local B2=bot("B") wait(1.5) expect(zoneOf(B2)=="starter" and dockRoster[B2.p].ready,"rejoin in the first harbor")
++-- obby: enter, die inside
++toBank(B2) go(B2,0,0,17) go(B2,0,0,17) noDucks(B2) go(B2,13,13,17) wait(.3)
++for _,d in ipairs(workspace.SecretTideSteps:GetDescendants()) do if d.ClassName=="ProximityPrompt" and d.ActionText=="Investigate" then context={player=B2.p} d.Triggered:Fire(B2.p) context=nil end end wait(.5)
++expect(B2.p:GetAttribute("SecretObbyActive")==true,"in the obby") expect(not ride(B2,true),"no boat in the obby") send(B2,"QuickHop","eggs") wait(.5) expect(B2.r.Position.X>600,"no quick hop out of the obby")
++B2.h.Health=0 wait(.3) newBody(B2) wait(2) expect(B2.p:GetAttribute("SecretObbyActive")==false and dockRoster[B2.p].faultCharacter==nil,"death ends the obby") local t=go(B2,B2.r.Position.X+4,B2.r.Position.Z,17) expect(t==0,"walks on after the obby")
++print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_gear")
+diff --git a/tools/sim/qa_kit.luau b/tools/sim/qa_kit.luau
+new file mode 100644
+index 0000000..6fecef3
+--- /dev/null
++++ b/tools/sim/qa_kit.luau
+@@ -0,0 +1,44 @@
++local sharedNames={["PlaceMood"]=true,["Stars"]=true,["Warmth"]=true,["PierDash"]=true,["MapExpansionPolicy"]=true,["ExpeditionEconomy"]=true,["LanternEcho"]=true,["SkyFinds"]=true,["MapTransitRules"]=true,["Ledger"]=true,["SkyLanterns"]=true,["JumpWaveRules"]=true,["PetGallery"]=true,["Mission"]=true,["Weather"]=true,["SecretObby"]=true,["GameRewards"]=true,["Locals"]=true,["DayNight"]=true,["Rescue"]=true,["FirstTrail"]=true,["RescueCellLayout"]=true,["ScenicBoundaryPolicy"]=true,["FrameWatch"]=true,["PetRules"]=true,["Secrets"]=true,["StormglassRescueRoute"]=true,["OuterRescueRoute"]=true,["Main1HazardRules"]=true,["CarryCapacity"]=true,["PetCatalog"]=true,["WorldEvents"]=true,["SoftWater"]=true,["SkyClock"]=true,["Landscape"]=true,["RoutePermitPolicy"]=true,["SoundIds"]=true,["ExpeditionWearables"]=true,["Config"]=true,["Stamina"]=true,["Tunes"]=true,["FireflyGlade"]=true,["WaveHop"]=true,["PetInventoryPolicy"]=true,["RareDucks"]=true,["JumpProgressionPolicy"]=true,["Places"]=true,["DuckBoat"]=true,["Giants"]=true} local function isShared(n) return sharedNames[n] end
++for n in pairs(SRC) do if not shared:FindFirstChild(n) and isShared(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end end
++-- QA helpers: every server script alive at once, bots that walk, swim and hop within human limits.
++for _,n in ipairs({"Rewards","DeckWatch","FastTravelService","FastTravelProduct"}) do parent[n]={__mod=n,Parent=parent} end
++for _,n in ipairs({"FastTravelServer","SecretObbyCourse","WorldEventsServer","SkyFindsServer","PierDashServer","LanternEchoServer","WaveHopServer","FireflyGladeServer","WarmthServer","RareDucksServer","SecretsServer","PlaceFinds"}) do if not (NOSKY and n=="SkyFindsServer") then serve(n) end end
++BAD=0
++local function expect(ok,why) if ok then print("ok   "..why) else BAD+=1 print("FAIL "..why.." @"..string.format("%.1f",clock)) end return ok end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local ids=100
++local function bot(n,w,h) local b=once(n) raw[b.h].p.MaxHealth=100 ids+=1 raw[b.p].p.UserId=ids raw[b.p].p.DisplayName=n return b end
++local function newBody(b) -- what Roblox does at a respawn
++    local old=b.p.Character
++    if old and not raw[old].dead then old.Parent=nil end
++    local q,r,h=addPlayer(b.p.Name.."_body",844,390,2)
++    local m=q.Character raw[q].p.Character=nil q.Parent=nil
++    r.CFrame=CFrame.new(spawnPos.X,9,spawnPos.Z) raw[h].p.MaxHealth=100
++    raw[b.p].p.Character=m b.r,b.h=r,h
++    b.p.CharacterAdded:Fire(m)
++end
++local function leave(b) b.p.Parent=nil Players.PlayerRemoving:Fire(b.p) b.p.Character.Parent=nil end
++local function send(b,name,...) context={player=b.p} Rep.Dock[name]:FireServer(...) context=nil end
++local function ride(b,on) send(b,"DuckBoat",on) wait(.45) return b.p:GetAttribute("DuckBoat")==true end
++local function pet(b,...) send(b,"PetAction",...) wait(.2) return petState[b.p.Name] end
++local function zoneOf(b) return b.p:GetAttribute("MapZone") or "starter" end
++-- y: fixed root height, or nil to follow deck/sea. Returns times the server moved us.
++local function go(b,tx,tz,speed,y)
++    local thrown=0
++    for _=1,6000 do
++        local q=b.r.Position
++        local dx,dz=tx-q.X,tz-q.Z local d=math.sqrt(dx*dx+dz*dz)
++        if d<.05 then return thrown,true end
++        local m=math.min(d,speed/30)
++        local nx,nz=q.X+dx/d*m,q.Z+dz/d*m
++        local hy=y or (if M.onFooting(zoneOf(b),nx,nz) then 9 else math.max(4.6,q.Y-.9))
++        b.r.CFrame=CFrame.new(nx,hy,nz) b.r.AssemblyLinearVelocity=Vector3.new(dx/d*speed,0,dz/d*speed)
++        step(1/30)
++        local a=b.r.Position
++        if (a.X-nx)^2+(a.Z-nz)^2>1 then thrown+=1 b.threw={nx,nz,a.X,a.Z} if thrown==1 then b.first=b.threw end if thrown>(b.most or 3) then return thrown,false end end
++    end
++    return thrown,false
++end
++local function toBank(b) local x=b.r.Position.X go(b,0,-192,17) go(b,-32,-162,17) go(b,-32,-20,17) go(b,0,-20,17) end
++
++local function noDucks(b) local q=dockRoster[b.p] for _,i in ipairs(q.flock) do q.taken[i]=clock+9999 end table.clear(q.flock) table.clear(q.carriedGold) wait(.05) end
+diff --git a/tools/sim/qa_save.luau b/tools/sim/qa_save.luau
+new file mode 100644
+index 0000000..755fa2a
+--- /dev/null
++++ b/tools/sim/qa_save.luau
+@@ -0,0 +1,7 @@
++-- QA: saving on: rescue, leave mid trip with ducks, rejoin.
++local A=bot("A") raw[A.p].p.UserId=1 wait(1.5) toBank(A) go(A,0,0,17) go(A,29,0,17) go(A,0,0,17) wait(.3) local n=A.p:GetAttribute("Saved") expect(n>=1,"saved "..n)
++wait(7) go(A,29,0,17) expect(#dockRoster[A.p].flock>=1,"leaves with ducks") leave(A) wait(3) expect(STORE.p1 and STORE.p1.total==n,"written once "..tostring(STORE.p1 and STORE.p1.total))
++local B=bot("A") wait(1.5) expect(B.p:GetAttribute("Saved")==n and B.p:GetAttribute("Flock")=="","rejoin keeps "..tostring(B.p:GetAttribute("Saved"))) leave(B) wait(3) expect(STORE.p1.total==n,"not counted twice")
++print("pet storage",B.p:GetAttribute("PetStorage")) print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_save")
+diff --git a/tools/sim/qa_sky.luau b/tools/sim/qa_sky.luau
+new file mode 100644
+index 0000000..53f5000
+--- /dev/null
++++ b/tools/sim/qa_sky.luau
+@@ -0,0 +1,20 @@
++-- QA: a sky charm found, then the same player rejoins during the same event.
++local F=require("./SkyFinds") local A=bot("A") wait(1.5)
++local guard=0 while not F.now(workspace:GetServerTimeNow()) and guard<20000 do step(1/10) guard+=1 end
++-- find all five drops (positions fed by walking is long, so evidence is fed by hand like sky_finds does), then rejoin in the same event
++do
++  local Ev=server.cache.AcceptedMovementEvidence local read=Ev.read local pos=nil
++  local fake=table.clone(Ev) fake.read=function(pl) if pl.Name~="Sky" then return read(pl) end if not pos then return nil end return {supported=true,supportKind="deck",zone="starter",x=pos.x,z=pos.z,characterIdentity=pl.Character,sequence=1,serverTime=clock,feetY=6} end
++  server.cache.AcceptedMovementEvidence=fake serve("SkyFindsServer")
++  local S1=bot("Sky") raw[S1.p].p.UserId=777 wait(1.5)
++  local _,cy,pk=F.now(workspace:GetServerTimeNow()) if pk then
++  for _,i in ipairs(pk) do pos=F.Spots[i] wait(.4) end wait(.6)
++  print("before rejoin drops",S1.p:GetAttribute("SkyDrops"),"charms",S1.p:GetAttribute("SkyCharms"),"tokens",petState.Sky.tokens)
++  local had=S1.p:GetAttribute("SkyCharms") pos=nil leave(S1) wait(2) local S2=bot("Sky") raw[S2.p].p.UserId=777 wait(2)
++  print("after rejoin drops",S2.p:GetAttribute("SkyDrops"),"charms",S2.p:GetAttribute("SkyCharms"),"tokens",petState.Sky.tokens)
++  expect(S2.p:GetAttribute("SkyCharms")==had or S2.p:GetAttribute("SkyDrops")~="11111","after a rejoin in the same event the charm is there or can still be found")
++  else print("event over before the test") end
++end
++print("BAD",BAD)
++if BAD>0 then error(BAD.." QA checks failed",0) end
++print("PASS qa_sky")
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index dc245be..cdbb671 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -70,7 +70,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','qa_save','qa_gear','qa_sky','qa_boat','qa_cheat','qa_games','qa_client','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -105,7 +105,7 @@ b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
+ SRC.PetCatalog=b""")
+ out.append(open(here/'mock.luau').read())
+ # A published server with saving switched on, as the release will be.
+-if a.scene=='saving_on':
++if a.scene in ('saving_on','qa_save'):
+     out.append('''local n SRC.Config,n=SRC.Config:gsub("SaveEnabled%s*=%s*false","SaveEnabled=true") assert(n==1)
+ game.GameId=123 methods.IsStudio=function() return false end
+ STORE={} function methods.GetDataStore() return {GetAsync=function(_,k) return STORE[k] end,UpdateAsync=function(_,k,f) STORE[k]=f(STORE[k]) return STORE[k] end} end
+@@ -113,8 +113,11 @@ local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId
+ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','saving_on','duck_boat','qa_save','qa_gear','qa_sky','qa_boat','qa_cheat','qa_games','qa_client','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++    if a.scene=='qa_sky': out.append('NOSKY=true')
++    if a.scene.startswith('qa_'): out.append('local nq SRC.Dock,nq=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(nq==1) dockRoster={} dockShare=function() return dockRoster end')
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
++    if a.scene.startswith('qa_'): out.append(open(here/'qa_kit.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
+ if a.scene in ('egg_market','harbor_rail','expedition_style','contextual_weather_rail','modal_theme','main_spawn_hub'):

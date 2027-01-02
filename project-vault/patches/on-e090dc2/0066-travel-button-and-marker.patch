@@ -1,0 +1,136 @@
+diff --git a/src/client/GateHints.client.luau b/src/client/GateHints.client.luau
+new file mode 100644
+index 0000000..3e22412
+--- /dev/null
++++ b/src/client/GateHints.client.luau
+@@ -0,0 +1,27 @@
++-- A gate won't take you while ducks follow you. Say so on its Travel button, before you hold it and nothing seems to happen.
++local Players=game:GetService("Players")
++local player=Players.LocalPlayer
++local root=workspace:WaitForChild("MapExpansionPreview")
++local M=require(game:GetService("ReplicatedStorage").Shared.MapExpansionPolicy)
++local plain={}
++local function apply(prompt)
++    local carrying=(player:GetAttribute("Flock") or "")~=""
++    local text=if carrying then "Bank your ducks first" else plain[prompt]
++    if prompt.ActionText~=text then prompt.ActionText=text end
++end
++local function watch(d)
++    if d.Name=="VerifiedTransit" and d:IsA("ProximityPrompt") and not plain[d] then
++        plain[d]=d.ActionText
++        apply(d)
++    end
++end
++local function forget(d) plain[d]=nil end
++local links={
++    root.DescendantAdded:Connect(watch),root.DescendantRemoving:Connect(forget),
++    player:GetAttributeChangedSignal("Flock"):Connect(function() for prompt in pairs(plain) do apply(prompt) end end),
++}
++for _,gate in ipairs(M.Gates) do
++    local g=root:FindFirstChild(gate.id)
++    if g then for _,d in ipairs(g:GetDescendants()) do watch(d) end end
++end
++script.Destroying:Connect(function() for _,l in ipairs(links) do l:Disconnect() end end)
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 6f4f30f..73c9816 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -944,6 +944,11 @@ function Ocean.start(config, player, epoch)
+         if gold.body then drop(gold.body) end
+         gold.beam:Destroy()
+         for _,bird in ipairs(lagoon) do drop(bird) end
++        -- Parked ducks and markers sit outside the folder, so they need their own clearing.
++        for _,list in parked do for _,m in list do drop(m) end end
++        table.clear(parked);parkedCount=0
++        for _,art in spare do art.marker:Destroy();art.glint:Destroy() end
++        table.clear(spare)
+         folder:Destroy()
+         if activeStop==stop then activeStop=nil end
+     end
+diff --git a/src/client/SkyFinds.client.luau b/src/client/SkyFinds.client.luau
+index 3632040..8211c8c 100644
+--- a/src/client/SkyFinds.client.luau
++++ b/src/client/SkyFinds.client.luau
+@@ -72,11 +72,10 @@ label.Parent=marker
+ marker.Enabled=false
+ marker.Parent=folder
+ local drops={}
+-local function point(look,found)
++local function point(look)
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+     local best,far=nil,math.huge
+-    -- A new player follows the gold arrows first, unless they have already started picking these up.
+-    if root and (found>0 or player:GetAttribute("LocalNewcomer")~=true) then
++    if root then
+         for _,d in pairs(drops) do
+             local away=(root.Position-V(d.x,root.Position.Y,d.z)).Magnitude
+             if away<far then best,far=d,away end
+@@ -154,7 +153,7 @@ while live do
+             elseif found==F.Need then say("You found all 5!") bell(1.7) end
+             before=mask
+         end
+-        point(look,found)
++        point(look)
+         if player:GetAttribute("LowFX")~=true then
+             for n,d in pairs(drops) do
+                 local y=8.4+.35*sin(t*1.8+n)
+diff --git a/tools/sim/duck_reuse.luau b/tools/sim/duck_reuse.luau
+index 42d5ccb..0ed2549 100644
+--- a/tools/sim/duck_reuse.luau
++++ b/tools/sim/duck_reuse.luau
+@@ -58,6 +58,8 @@ line("1,2,3,4,5") line("") before=created line("1,2,3,4,5") local again=created-
+ p:SetAttribute("MapZone","outer") wait(.3) p:SetAttribute("MapZone","starter") wait(.5) check(waiting()>10,"no ducks after coming back")
+ gone:Fire() wait(.2)
+ local left=0 for _,d in pairs(raw) do if d.attr and d.attr.SupplyExtraSpot and not d.dead then left+=1 end end
++for m,d in pairs(raw) do if not d.dead and d.cls=="Model" and (d.p.Name=="Rescue marker" or d.p.Name=="Glint") then left+=1 end end
++for m,d in pairs(raw) do if not d.dead and d.cls=="Model" and not d.parent then for _,b in ipairs(C.Birds) do if d.p.Name==b.name then left+=1 end end end end
+ check(left==0 and not workspace:FindFirstChild("LocalSurf"),"ducks left behind "..left)
+ check(second<1000,"walking past the ducks again builds "..second.." objects")
+ print("PASS duck reuse: objects built on a second tour of "..#cells.." fields "..second..", for the same flock again "..again)
+diff --git a/tools/sim/main1_slice.luau b/tools/sim/main1_slice.luau
+index 9f32f8e..f8266c6 100644
+--- a/tools/sim/main1_slice.luau
++++ b/tools/sim/main1_slice.luau
+@@ -135,6 +135,15 @@ check(Jump.snapshot(A.p).appliedStage==1 and A.h.JumpPower==58,"initial outer ju
+ -- Actual local presentation, not rendered pixels.
+ local client=runScript("OuterRescue",{player=A.p})
+ runScript("Lookout",{player=A.p})
++-- The Travel button says why it would refuse, before you hold it. It follows the flock both ways and never touches the server's text for later.
++do
++    local hints=runScript("GateHints",{player=A.p})
++    local was=A.p:GetAttribute("Flock")
++    A.p:SetAttribute("Flock","") wait(.1) check(ferry.ActionText=="Travel","plain ferry button")
++    A.p:SetAttribute("Flock","1,2") wait(.1) check(ferry.ActionText=="Bank your ducks first" and main2.ActionText=="Bank your ducks first","button hides why it refuses")
++    A.p:SetAttribute("Flock","") wait(.1) check(ferry.ActionText=="Travel" and main2.ActionText=="Travel (or walk through)","button text not restored")
++    A.p:SetAttribute("Flock",was) wait(.1)
++end
+ setSize(A.p.PlayerGui.Lookout,844,390)
+ local function hudText(needle)
+     for _,d in ipairs(A.p.PlayerGui.Lookout:GetDescendants()) do
+diff --git a/tools/sim/sky_finds.luau b/tools/sim/sky_finds.luau
+index 3e549c4..3e54269 100644
+--- a/tools/sim/sky_finds.luau
++++ b/tools/sim/sky_finds.luau
+@@ -29,7 +29,7 @@ do
+     local m=art:FindFirstChild("Nearest drop") check(m and m.Enabled and m.Adornee and m.Adornee.Name=="Core","no marker on the nearest drop")
+     local near=math.huge for _,i in ipairs(ep) do local q=F.Spots[i] near=math.min(near,math.sqrt((A.r.Position.X-q.x)^2+(A.r.Position.Z-q.z)^2)) end
+     local said=tonumber(m:FindFirstChildOfClass("TextLabel").Text:match("(%d+) studs")) check(said and math.abs(said-near)<=6,"marker says "..tostring(said).." for "..near)
+-    A.p:SetAttribute("LocalNewcomer",true) wait(.5) check(not m.Enabled,"marker distracts a new player") A.p:SetAttribute("LocalNewcomer",nil) wait(.5) check(m.Enabled,"marker stays away")
++    A.p:SetAttribute("LocalNewcomer",true) wait(.5) check(m.Enabled,"no marker for a new player") A.p:SetAttribute("LocalNewcomer",nil)
+ end
+ -- A body in the air above a drop is not a find.
+ local first=F.Spots[ep[1]]
+@@ -82,13 +82,6 @@ do
+     else error("no rewards module "..tostring(R)) end
+ end
+ local reward=Pet.reward Pet.reward=function() return false end
+--- A new player who picks one up has started hunting, so the marker then helps them too.
+-do
+-    local mark=art:FindFirstChild("Nearest drop") local kept=A.p:GetAttribute("SkyDrops")
+-    A.p:SetAttribute("LocalNewcomer",true) A.p:SetAttribute("SkyDrops","00000") wait(.5) check(not mark.Enabled,"marker distracts a new player")
+-    A.p:SetAttribute("SkyDrops","10000") wait(.5) check(mark.Enabled,"no marker for a new player who is hunting")
+-    A.p:SetAttribute("LocalNewcomer",nil) A.p:SetAttribute("SkyDrops",kept) wait(.3)
+-end
+ for n,i in ipairs(ep) do local s=F.Spots[i] pos={kind="deck",zone="starter",x=s.x+2,z=s.z} wait(.8) check(A.p:GetAttribute("SkyDrops")==string.rep("1",n)..string.rep("0",5-n),"drop "..n.." "..tostring(A.p:GetAttribute("SkyDrops"))) check(count()==5-n,"drop still shown") end
+ check(tokens(A)==base and A.p:GetAttribute("SkyCharms")=="000000","a failed save shows a charm")
+ Pet.reward=reward wait(1)

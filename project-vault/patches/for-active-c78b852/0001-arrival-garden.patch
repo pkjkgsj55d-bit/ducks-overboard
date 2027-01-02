@@ -1,0 +1,526 @@
+From b7333c9ae8ba0ee2edfcfc24f5bce6f5f90a3936 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 03:08:52 +0000
+Subject: [PATCH 1/2] Arrival garden on the shared plaza: blossom trees, lawns,
+ fountains, duck family
+
+Owner picked option B for the start plaza. Cosmetic only: no taps, rewards,
+boat, travel or collision. Skipper, the life ring, the compass and every path
+stay. Replaces the smaller beds and trees in CaptainsCove.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/client/ArrivalGarden.client.luau | 243 +++++++++++++++++++++++++++
+ src/client/CaptainsCove.client.luau  |  53 +-----
+ tools/sim/arrival_garden.luau        |  69 ++++++++
+ tools/sim/captains_cove.luau         |  30 ----
+ tools/sim/locals.luau                |   3 +
+ tools/sim/run.py                     |   2 +-
+ tools/world.py                       |   2 +-
+ 7 files changed, 318 insertions(+), 84 deletions(-)
+ create mode 100644 src/client/ArrivalGarden.client.luau
+ create mode 100644 tools/sim/arrival_garden.luau
+
+diff --git a/src/client/ArrivalGarden.client.luau b/src/client/ArrivalGarden.client.luau
+new file mode 100644
+index 0000000..5247ae3
+--- /dev/null
++++ b/src/client/ArrivalGarden.client.luau
+@@ -0,0 +1,243 @@
++-- The start area's garden: lawns, flower beds, blossom trees, a duck family out for a walk, fountains beside Skipper,
++-- drifting duck balloons and a rainbow. Local looks only. Nothing here can be walked into, stood on or tapped.
++-- Skipper and the life ring stay in CaptainsCove.
++local Players=game:GetService("Players")
++local Run=game:GetService("RunService")
++local player=Players.LocalPlayer
++local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
++local sin,cos,pi,abs=math.sin,math.cos,math.pi,math.abs
++local hex=Color3.fromHex
++local smooth,grassy,neon=Enum.Material.SmoothPlastic,Enum.Material.Grass,Enum.Material.Neon
++local white=Color3.new(1,1,1)
++local ink,gold,orange=hex("22243A"),hex("FFD23F"),hex("FF8A3C")
++local floorY=6
++local root=Instance.new("Folder") root.Name="ArrivalGarden"
++local still=Instance.new("Model") still.Name="Garden" still.Parent=root
++local moving=Instance.new("Model") moving.Name="Life" moving.Parent=root
++local extra=Instance.new("Model") extra.Name="Extras" extra.Parent=root -- left out with Light effects
++local function piece(parent,color,size,at,kind,material,clear)
++    local p=Instance.new("Part")
++    p.Name,p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow="Garden",true,false,false,false,false
++    p.Color,p.Material,p.Size,p.CFrame,p.Transparency=color,material or smooth,size,at,clear or 0
++    if kind=="ball" then
++        local m=Instance.new("SpecialMesh") m.MeshType=Enum.MeshType.Sphere m.Parent=p
++    elseif kind=="rod" then p.Shape=Enum.PartType.Cylinder end
++    p.Parent=parent
++    return p
++end
++-- Everything that moves is posed in one bulk call per group. A bulk move may only name parts that are in the world,
++-- so the extras, which Light effects takes out, have a list of their own.
++local always={parts={},frames={}}
++local spare={parts={},frames={}}
++local function rig(list)
++    local group=if list[1].part.Parent==extra then spare else always
++    local r={group=group,first=#group.parts+1,rest={}}
++    for i,q in ipairs(list) do group.parts[r.first+i-1]=q.part r.rest[i]=q.rest group.frames[r.first+i-1]=q.rest end
++    return r
++end
++local function pose(r,at) for i,rest in ipairs(r.rest) do r.group.frames[r.first+i-1]=at*rest end end
++
++-- Lawns beside the promenade. The crossing ribbon, the walkway and every sign foot stay clear.
++local blooms={hex("FF7FA8"),hex("FFE15C"),hex("FFFFFF"),hex("B98CFF"),hex("FF9A5C")}
++local grass,deep,stem=hex("7FD069"),hex("4FB45C"),hex("3E9A52")
++local seed=7
++local function roll() seed=(seed*1103515245+12345)%2147483648 return seed/2147483648 end
++-- The second cream path across the plaza lawn. The first is part of the built deck.
++piece(still,hex("EBCB94"),V(10,.05,86),C(0,floorY+.105,-192),nil,Enum.Material.Marble)
++local function lawn(x1,x2,z1,z2,far)
++    local w,d=x2-x1,z2-z1
++    local mid=V((x1+x2)/2,floorY+.31,(z1+z2)/2)
++    piece(still,hex("FFF1D2"),V(w+1,.05,d+1),C(mid-V(0,.005,0)),nil,smooth)
++    piece(still,grass,V(w,.07,d),C(mid+V(0,.01,0)),nil,grassy)
++    -- Flowers grow along the edge away from the path.
++    local edge=if far then z2-1.3 else z1+1.3
++    local n=math.floor(w/3.1)
++    for i=0,n do
++        local x=x1+1.4+(w-2.8)*i/n
++        local z=edge+(roll()-.5)*1.2
++        local high=.9+.7*roll()
++        local color=blooms[(i+math.floor(x1))%#blooms+1]
++        local parent=if i%2==0 then still else extra
++        piece(parent,stem,V(.14,high,.14),C(x,floorY+.34+high/2,z))
++        piece(parent,color,V(1.15,.55,1.15),C(x,floorY+.4+high,z),"ball")
++        piece(parent,hex("FFC93C"),V(.42,.5,.42),C(x,floorY+.55+high,z),"ball")
++        if i%3==1 then piece(still,deep,V(2.6,1.5,1.9),C(x+1.3,floorY+.7,z),"ball",grassy) end
++    end
++end
++for _,s in ipairs({{9,44},{56,93},{107,142}}) do
++    for side=-1,1,2 do
++        local a,b=s[1],s[2]
++        if side<0 then a,b=-s[2],-s[1] end
++        -- The Pier Challenge walkway comes ashore at x -42 to -22, and your pet's stand keeps its place.
++        if side<0 and s[1]==9 then
++            lawn(-19.5,-9,-180.5,-170,false)
++        else lawn(a,b,-180.5,-170,false) end
++        if s[1]==56 and side<0 then lawn(-74,b,-158,-149,true) -- Wave Hop has its stage beside this one
++        elseif s[1]~=9 then lawn(a,b,-158,-149,true) elseif side>0 then lawn(20,44,-158,-149,true) end
++    end
++end
++
++-- Blossom trees. The crowns sway, high enough that the camera passes under them. None near the straight walk from the duck fields to the eggs or the portals.
++local trees={}
++local function tree(x,z,size,tint)
++    local u=size
++    piece(still,hex("8A5A3C"),V(11.4*u,1.1*u,1.1*u),C(x,floorY+5.7*u,z)*A(0,0,pi/2),"rod",Enum.Material.Wood)
++    local list={}
++    for _,q in ipairs({{0,9.2,0,7.4,5.4},{-2.8,7.7,.7,5,3.9},{2.9,8,-.6,5.2,4},{.4,7.7,2.6,4.8,3.7},{-.3,8.1,-2.6,4.9,3.8}}) do
++        local shade=tint:Lerp(white,.06+.28*((#list%3)/2))
++        table.insert(list,{part=piece(moving,shade,V(q[4],q[5],q[4])*u,C(0,-50,0),"ball",Enum.Material.SmoothPlastic),rest=C(q[1]*u,(q[2]+4.4)*u,q[3]*u)})
++    end
++    table.insert(trees,{rig=rig(list),x=x,z=z,phase=x*.13+z*.07})
++end
++local pink,peach,lilac=hex("FF9CC2"),hex("FFC08A"),hex("C9A2FF")
++tree(21,-178,1.15,pink) tree(-15.5,-178.4,.95,lilac) tree(40,-151,1.1,peach) tree(66,-178,1.2,lilac)
++tree(-60,-178,1.15,pink) tree(-69,-151.5,1.1,peach) tree(130,-152,1.1,pink) tree(-132,-178,1.2,lilac)
++
++-- A duck drawn on a body two units wide, facing -Z.
++local function duck(parent,u,body,wing)
++    local list,eyes={},{}
++    local function add(color,size,rest,kind,material)
++        local p=piece(parent,color,size*u,C(0,-50,0),kind or "ball",material)
++        table.insert(list,{part=p,rest=C(rest.Position*u)*rest.Rotation})
++        return p
++    end
++    add(body,V(2,1.55,2.7),C(0,.95,.1))
++    add(body,V(.9,.8,1),C(0,1.45,1.35)*A(.6,0,0))
++    add(body,V(1.5,1.45,1.5),C(0,2.35,-.85))
++    for s=-1,1,2 do
++        add(wing,V(.5,1,1.7),C(s*.95,1.1,.25)*A(0,0,s*.18))
++        table.insert(eyes,{part=add(ink,V(.24,.34,.2),C(s*.42,2.55,-1.5)),size=V(.24,.34,.2)*u})
++        add(white,V(.09,.11,.08),C(s*.38,2.64,-1.59))
++        add(hex("FF9EB5"),V(.3,.18,.14),C(s*.6,2.22,-1.44))
++    end
++    add(orange,V(.85,.26,.75),C(0,2.2,-1.72))
++    return {rig=rig(list),eyes=eyes,shut=false}
++end
++local function blink(d,shut)
++    if d.shut==shut then return end
++    d.shut=shut
++    for _,e in ipairs(d.eyes) do e.part.Size=if shut then V(e.size.X*1.1,e.size.Y*.15,e.size.Z) else e.size end
++end
++
++-- Skipper's place in the lagoon, the same as in CaptainsCove.
++local home=CFrame.lookAt(V(25,0,-117),V(0,0,-192))
++-- Two jets of water arc up beside the life ring.
++local jets={}
++do
++    local list={}
++    for i=1,22 do table.insert(list,{part=piece(extra,hex("DDF7FF"),V(.95,.95,.95),C(0,-50,0),"ball",smooth,.2),rest=C()}) end
++    jets=rig(list)
++end
++
++-- The family walks round the plaza's rim all day.
++local family={}
++for i=0,5 do
++    family[i+1]=duck(moving,if i==0 then .95 else .5,if i==0 then white else hex("FFE066"),if i==0 then hex("E4ECF5") else hex("FFC93C"))
++end
++local hop={}
++
++-- Hot-air balloons shaped like ducks' rubber rings, far up and slow.
++local balloons={}
++for i,b in ipairs({{70,74,-60,"FF6F7D"},{-95,92,-30,"6FC7FF"},{8,112,40,"B98CFF"},{150,104,10,"FFB83F"}}) do
++    local tint=hex(b[4])
++    local list={}
++    local function add(color,size,rest,kind,material) table.insert(list,{part=piece(if i>2 then extra else moving,color,size,C(0,-50,0),kind,material),rest=rest}) end
++    add(tint,V(19,21,19),C(0,0,0),"ball")
++    add(white,V(19.3,5,19.3),C(0,1.4,0),"ball")
++    add(tint:Lerp(ink,.18),V(3,7,7),C(0,-9.6,0)*A(0,0,pi/2),"rod")
++    add(hex("9B603E"),V(4.4,3.2,4.4),C(0,-16.4,0),nil,Enum.Material.Wood)
++    for s=-1,1,2 do add(ink,V(.25,5.4,.25),C(s*1.9,-12.6,0)) end
++    add(gold,V(2.5,2.2,2.5),C(0,-14,0),"ball")
++    table.insert(balloons,{rig=rig(list),x=b[1],y=b[2],z=b[3],phase=i*1.7})
++end
++
++-- A soft rainbow beyond the lighthouse. It needs daylight and a clear sky, so it is gone soon after sunset, behind clouds and while an event changes the sky.
++local bow={}
++for band,color in ipairs({"FF8C8C","FFC27A","FFF08A","8FE8A8","86C8FF","C3A1FF"}) do
++    local r=196-band*5
++    for i=0,15 do
++        local a=(i+.5)*pi/16
++        bow[#bow+1]=piece(extra,hex(color),V(r*pi/16+1.2,5.2,.6),C(r*cos(a),r*sin(a)-26,150)*A(0,0,a+pi/2),nil,neon,.72)
++    end
++end
++
++-- A low rope fence where the promenade ends above the lagoon, so nobody walks off the edge by surprise.
++for _,span in ipairs({{9.5,30.5},{-19.5,-9.5}}) do
++    local n=math.floor((span[2]-span[1])/3.5+.5)
++    local gap=(span[2]-span[1])/n
++    for i=0,n do
++        local x=span[1]+gap*i
++        piece(still,white,V(2.5,.5,.5),C(x,floorY+1.25,-146.8)*A(0,0,pi/2),"rod")
++        piece(still,hex("E0574F"),V(.75,.6,.75),C(x,floorY+2.6,-146.8),"ball")
++        if i<n then
++            for k=0,3 do -- the rope sags between the posts
++                local u=(k+.5)/4
++                piece(still,hex("E9C98F"),V(gap/4+.15,.2,.2),C(x+gap*u,floorY+2.15-1.9*u*(1-u),-146.8)*A(0,0,-(1.9*(1-2*u))/gap),"rod")
++            end
++        end
++    end
++end
++
++local function posePark(t,low)
++    for _,q in ipairs(trees) do
++        local sway=if low then 0 else .035*sin(t*.9+q.phase)+.015*sin(t*2.3+q.phase*2)
++        pose(q.rig,C(q.x,floorY,q.z)*A(sway*.6,0,sway))
++    end
++    if not low then
++        for i,_ in ipairs(jets.rest) do
++            local side=if i%2==0 then 1 else -1
++            local k=(t*.55+i/22)%1
++            jets.group.frames[jets.first+i-1]=home*C(side*(13+9*k),30*k*(1-k)*1.6,-2)
++        end
++    end
++    for i,b in ipairs(balloons) do
++        local drift=if low then 0 else t*.02+b.phase
++        pose(b.rig,C(b.x+22*sin(drift),b.y+(if low then 0 else 2.4*sin(t*.3+b.phase)),b.z+14*cos(drift)))
++    end
++end
++local function walkFamily(t,low,at)
++    for i,d in ipairs(family) do
++        local back=if i==1 then 0 else 2.6+(i-2)*1.75
++        local a=(if low then .9 else t*.045)-back/37
++        local x,z=37*sin(a),-192-37*cos(a)
++        -- They hop for a passer-by.
++        local near=at and (at.X-x)^2+(at.Z-z)^2<81
++        if near and not low and t-(hop[i] or -9)>1.2+i*.11 then hop[i]=t end
++        local since=t-(hop[i] or -9)
++        local up=if since>=0 and since<.45 then 1.7*sin(pi*since/.45) else 0
++        local step=if low then 0 else sin(t*9+i*1.3)
++        -- Round the rim, facing the way they walk: forward is -Z.
++        pose(d.rig,C(x,floorY+.17+up+.07*abs(step),z)*A(0,-a-pi/2,0)*A(0,0,.11*step))
++        blink(d,not low and (t+i*.83)%3.9<.14)
++    end
++end
++local nextWalk,nextPark,was=0,0,nil
++local function rainbow()
++    local gone=math.max(math.min(1,(player:GetAttribute("Moonlight") or 0)*6),player:GetAttribute("SkyPower") or 0,math.min(1,(player:GetAttribute("Cloudy") or 0)*1.4))
++    for _,p in ipairs(bow) do p.Transparency=.72+.28*gone end
++end
++local bowLinks={player:GetAttributeChangedSignal("Moonlight"):Connect(rainbow),player:GetAttributeChangedSignal("SkyPower"):Connect(rainbow),player:GetAttributeChangedSignal("Cloudy"):Connect(rainbow)}
++rainbow()
++local function light() extra.Parent=if player:GetAttribute("LowFX")==true then nil else root end
++local lowLink=player:GetAttributeChangedSignal("LowFX"):Connect(function() light() was=nil nextPark=0 end)
++light()
++local beat=Run.Heartbeat:Connect(function()
++    local zone=player:GetAttribute("MapZone")
++    local here=(zone==nil or zone=="starter") and player:GetAttribute("SecretObbyActive")~=true
++    root.Parent=if here then workspace else nil
++    if not here then was=nil return end
++    local t=workspace:GetServerTimeNow()
++    local low=player:GetAttribute("LowFX")==true
++    if low and was==low then return end
++    local me=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    local at=me and me.Position
++    local close=at==nil or at.X*at.X+(at.Z+170)^2<190^2
++    if was~=nil and t<nextWalk and nextWalk-t<1 then return end
++    nextWalk=t+(if close then 1/30 else 1/6)
++    was=low
++    if close or t>=nextPark or nextPark-t>1 then nextPark=t+.3 posePark(t,low) end
++    walkFamily(t,low,at)
++    workspace:BulkMoveTo(always.parts,always.frames,Enum.BulkMoveMode.FireCFrameChanged)
++    if extra:IsDescendantOf(workspace) then workspace:BulkMoveTo(spare.parts,spare.frames,Enum.BulkMoveMode.FireCFrameChanged) end
++end)
++script.Destroying:Connect(function() for _,l in ipairs(bowLinks) do l:Disconnect() end beat:Disconnect() lowLink:Disconnect() root:Destroy() extra:Destroy() end)
+diff --git a/src/client/CaptainsCove.client.luau b/src/client/CaptainsCove.client.luau
+index 2fdd4d3..b354e41 100644
+--- a/src/client/CaptainsCove.client.luau
++++ b/src/client/CaptainsCove.client.luau
+@@ -1,5 +1,5 @@
+ -- The harbor welcome, adapted from the ArrivalGarden concept in Claude's
+--- start-garden patch. Decorations stay local and never become pickup targets.
++-- start-garden patch. The beds and trees around it are in ArrivalGarden. Decorations stay local and never become pickup targets.
+ local Players=game:GetService("Players")
+ local Run=game:GetService("RunService")
+ local player=Players.LocalPlayer
+@@ -16,7 +16,6 @@ local function group(name,parent)
+     return m
+ end
+ local park=group("CaptainsCove")
+-local garden=group("BlossomBeds",park)
+ local detail=group("Petals",park)
+ local captain=group("Skipper",park)
+ local function piece(parent,name,color,size,cf,shape)
+@@ -107,55 +106,6 @@ local function makeBuoy()
+     end
+ end
+ 
+--- Hand-placed beds leave the crosswalk, first-rescue turn, turtle and signposts clear.
+-local jade,leaf,lime=hex("187D64"),hex("36AD66"),hex("89DD61")
+-local function bed(x,z,wide,flower)
+-    local cf=C(x,6.30,z)
+-    piece(garden,"Border",hex("F8D29B"),V(wide,.35,5.8),cf)
+-    piece(garden,"Lawn",leaf,V(wide-.42,.4,5.38),cf*C(0,.12,0))
+-    for i=-1,1 do
+-        local pos=cf*C((wide*.5-2.5)*i,0,if i==0 then -.35 else .12)
+-        piece(garden,"Hedge",if i==0 then lime else jade,V(5.2,2.65,4.64),pos*C(0,.49,0),"round")
+-        piece(garden,"Leaf",leaf,V(1.52,3.7,1.48),pos*C(1,1.51,.2)*A(-.23,0,-.69),"round")
+-        piece(garden,"Leaf",lime,V(1.32,3.34,1.38),pos*C(-.76,1.48,0)*A(.16,0,.66),"round")
+-        local bud=pos*C(.16,1.98,-1.39)*A(.43,0,i*.67)
+-        for n=1,5 do
+-            piece(detail,"Petal",flower,V(.78,1.12,.47),bud*A(0,0,n*pi*.4)*C(0,.57,0),"round")
+-        end
+-        piece(garden,"Bud",if flower==cream then gold else cream,V(.88,.89,.61),bud*C(0,0,-.16),"round")
+-    end
+-end
+-local function tree(x,z,s,tint)
+-    local at=C(x,6.30,z)
+-    local wood=hex("904932")
+-    piece(garden,"Stem",wood,V(7*s,1.27*s,1.27*s),at*C(0,3.5*s,0)*A(0,0,pi/2+.1),"disc")
+-    for side=-1,1,2 do
+-        piece(garden,"Bough",wood,V(4*s,.7*s,.7*s),at*C((side*1.09-.33)*s,4.7*s,0)*A(0,0,side*.87),"disc")
+-    end
+-    for i,d in ipairs({{0,7.49,0,6.8,5.8},{-2.8,6,.3,5,4},{2.91,6.2,-.42,5,4.6},
+-        {.6,6.3,2.5,4.9,4.2},{-.8,6.37,-2.2,5.24,4},{1.7,8.6,-1.55,3.9,3.22}}) do
+-        piece(garden,"Blossom",tint:Lerp(cream,({.22,.06,.28,.12,.16,.42})[i]),
+-            V(d[4],d[5],d[4])*s,at*C(d[1]*s,d[2]*s,d[3]*s),"round")
+-    end
+-    for i=1,5 do
+-        local a=i*1.2566
+-        piece(detail,"Fruit",cream,V(.52,.51,.51)*s,at*C((cos(a)*1.61-.8)*s,(sin(a)*1.17+6.3)*s,-4.16*s),"round")
+-    end
+-end
+-local function plant()
+-    bed(17,-177.1,15,hex("F8546A"))
+-    bed(-18,-177.1,7.2,cream)
+-    -- Stay inside the true 52-stud disk and clear of the authored planter at (28,-157).
+-    bed(14,-154,13,cream)
+-    tree(14,-154,.96,hex("FF77A9"))
+-    tree(-18.45,-151,.91,hex("AD84FF"))
+-    for s=-1,1,2 do
+-        local base=C(-18.45+s*1.14,7.08,-151.1)
+-        piece(garden,"Shrub",if s==1 then leaf else jade,V(3.4,2.36,4.7),base,"round")
+-        piece(detail,"Shrub",lime,V(2.6,1.9,3.4),base*C(.32,.44,-.5),"round")
+-    end
+-end
+-
+ local function animate(t,low)
+     -- Ease in and out of a greeting, with two short beats at the raised wrist.
+     local phase=t%8.8
+@@ -191,7 +141,6 @@ local connection=Run.Heartbeat:Connect(function()
+     if not built then
+         buildCaptain()
+         makeBuoy()
+-        plant()
+         built=true
+     end
+     if lastLow~=low then detail.Parent=if low then nil else park end
+diff --git a/tools/sim/arrival_garden.luau b/tools/sim/arrival_garden.luau
+new file mode 100644
+index 0000000..8e55592
+--- /dev/null
++++ b/tools/sim/arrival_garden.luau
+@@ -0,0 +1,69 @@
++-- The start garden: looks only, off the walkways, bounded, and gone when not wanted.
++VERBOSE=false
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++local p=addPlayer("P",1100,620,2) p:SetAttribute("MapZone","starter") p:SetAttribute("Flock","")
++local gone=signal()
++local function mount(name,stop) local f=assert(loadstring(SRC[name])) setfenv(f,envFor({player=p},name,{Parent=make("Folder"),Destroying=stop})) context={player=p} f() context=nil end
++-- Roblox only bulk-moves parts that are in the world. Be strict about it.
++local move=methods.BulkMoveTo
++function methods.BulkMoveTo(w,parts,frames,...) for _,q in ipairs(parts) do if not q:IsDescendantOf(workspace) then error("SIM FAILED: bulk move of a part outside the world",0) end end return move(w,parts,frames,...) end
++mount("ArrivalGarden",gone)
++local r=p.Character.HumanoidRootPart r.CFrame=CFrame.new(0,9,-192)
++local function go(s) for _=1,math.ceil(s*30) do step(1/30) end end
++go(1)
++local g=workspace:FindFirstChild("ArrivalGarden") check(g,"no garden")
++local function all() local o={} for _,q in ipairs(g:GetDescendants()) do if q:IsA("BasePart") then table.insert(o,q) end end return o end
++local full=#all() check(full<=780,"too many parts: "..full)
++local function clear()
++    -- The straight walk from the duck fields to the eggs and the portals stays open, crowns included.
++    for _,q in ipairs(all()) do local at,s=q.CFrame.Position,q.Size if at.Y>8.6 and at.Y<20 and at.Z<-146 and q.Parent.Name~="Extras" then check(math.abs(math.abs(at.X)-103)>10+s.X/2 or s.X>18,("a tree stands on the walk to the eggs at %.0f,%.0f"):format(at.X,at.Z)) end end
++    for _,q in ipairs(all()) do
++        check(not q.CanCollide and not q.CanTouch and q.Anchored,"garden can be bumped into")
++        local at,s=q.CFrame.Position,q.Size
++        -- The crossing ribbon, the gold walkway and both bridges: nothing between knee and head height.
++        if at.Y>6.6 and at.Y<13 and (q.Parent.Name~="Life" or s.X>=4) then -- the little family may waddle across
++            local x,z=math.abs(at.X),at.Z
++            check(not(z>-167.5 and z<-160.5 and x<250 and s.X<20),"something stands on the crossing at "..at.X..","..z)
++            check(not(x<6.5 and z>-182 and z<-146),"something stands on the gold walkway")
++            check(not(at.X>-41 and at.X<-23 and z>-160 and z<-25),"something stands on the challenge bridge at "..at.X..","..z)
++        end
++        if at.Y<6.5 and s.Y<.2 then check(at.Y+s.Y/2<6.38,"a lawn would hide the guide arrows") end
++    end
++end
++for _=1,12 do go(3) clear() end
++local function life() return g:FindFirstChild("Life"):GetChildren() end
++-- Everything planted stands on the real decks, clear of the real lamps, planters and sign posts.
++local decks,posts={},{}
++for _,a in ipairs(HARBOR) do
++    if a[10] and (a[1]=="MainSpawnHub" or a[1]=="GrandRescueCoast") and math.abs(a[5][2]+(if a[8]=="Cylinder" then a[4][1] else a[4][2])/2-6)<.1 then table.insert(decks,a) end
++    if a[1]=="MainSpawnHub" and (a[2]:match("^Planter_") or a[2]:match("^WayfindingPost")) then table.insert(posts,a) end
++end
++check(#decks>=4 and #posts>=8,"real plaza missing: "..#decks.." decks, "..#posts.." posts")
++local function onDeck(x,z)
++    for _,a in ipairs(decks) do
++        local dx,dz=x-a[5][1],z-a[5][3]
++        if a[8]=="Cylinder" then if dx*dx+dz*dz<=(a[4][2]/2)^2 then return true end
++        elseif math.abs(dx)<=a[4][1]/2 and math.abs(dz)<=a[4][3]/2 then return true end
++    end
++    return false
++end
++for _,q in ipairs(g.Garden:GetChildren()) do
++    local at,s=q.CFrame.Position,q.Size
++    if at.Y-s.Y/2<7 then check(onDeck(at.X,at.Z),("planted over water at %.1f,%.1f"):format(at.X,at.Z)) end
++    if s.Y>.9 or s.X>9 and s.Y<1.6 and q.Shape==Enum.PartType.Cylinder then
++        for _,a in ipairs(posts) do
++            local reach=if a[2]:match("^Planter") then a[4][2]/2 else 1
++            check((at.X-a[5][1])^2+(at.Z-a[5][3])^2>reach^2,("something grows inside %s at %.1f,%.1f"):format(a[2],at.X,at.Z))
++        end
++    end
++end
++-- Barnaby the turtle keeps his corner.
++for _,q in ipairs(all()) do local at=q.CFrame.Position if at.Y>6.6 and at.Y<12 and q.Parent.Name~="Life" then check((at.X+12.6)^2+(at.Z+173.4)^2>3.2^2,("too near Barnaby at %.1f,%.1f"):format(at.X,at.Z)) end end
++p:SetAttribute("LowFX",true) go(1) check(#all()<full*.72,"Light effects keeps "..#all().." of "..full)
++local a=life()[1].CFrame.Position go(2) check((life()[1].CFrame.Position-a).Magnitude<1e-6,"still moving with Light effects")
++p:SetAttribute("MapZone","outer") go(.5) check(g.Parent==nil,"garden follows to other worlds")
++p:SetAttribute("MapZone","starter") p:SetAttribute("LowFX",false) go(.5) check(g.Parent==workspace and #all()==full,"garden does not come back whole")
++for _=1,6 do p:SetAttribute("LowFX",true) go(.1) p:SetAttribute("LowFX",false) go(.1) end
++for _,q in ipairs(g.Extras:GetChildren()) do check(q.CFrame.Position.Y>-40,"an extra comes back before it is posed") end
++gone:Fire() go(.2) check(not workspace:FindFirstChild("ArrivalGarden"),"garden left behind")
++print("PASS start garden",full)
+diff --git a/tools/sim/captains_cove.luau b/tools/sim/captains_cove.luau
+index 510cbc3..bccd316 100644
+--- a/tools/sim/captains_cove.luau
++++ b/tools/sim/captains_cove.luau
+@@ -21,40 +21,10 @@ local function count()
+             assert(o.Anchored and not o.CanCollide and not o.CanQuery and not o.CanTouch and not o.CastShadow)
+             local v=o.Position
+             assert(v.Y>2.5 and v.Y<33 and v.Z< -100 and v.Z> -182,"out of harbor: "..o.Name)
+-            if o:IsDescendantOf(park.BlossomBeds) then
+-                assert(math.abs(v.X)-o.Size.X/2>6,"forward ribbon overlap")
+-                assert(math.abs(v.Z+164)-o.Size.Z/2>4,"crossing overlap")
+-                assert((v.X+12.6)^2+(v.Z+173.4)^2>3.7^2,"too near Barnaby")
+-            end
+         end
+     end
+     return n
+ end
+--- Actual generated support and existing planters, not a guessed map radius.
+-local deck,planters=nil,{}
+-for _,a in ipairs(HARBOR) do
+-    if a[1]=="MainSpawnHub" and a[2]=="GrandWalkable_003" then deck=a
+-    elseif a[1]=="MainSpawnHub" and a[2]:match("^Planter_") then table.insert(planters,a) end
+-end
+-assert(deck and deck[8]=="Cylinder" and deck[10] and deck[11],"actual spawn support missing")
+-local function onDeck(x,z)
+-    return (x-deck[5][1])^2+(z-deck[5][3])^2<=(deck[4][2]/2)^2
+-end
+-for _,o in ipairs(park.BlossomBeds:GetChildren()) do
+-    if o.Name=="Border" then
+-        local v,s=o.Position,o.Size
+-        for sx=-1,1,2 do for sz=-1,1,2 do
+-            assert(onDeck(v.X+sx*s.X/2,v.Z+sz*s.Z/2),"blossom bed over water")
+-        end end
+-        for _,a in ipairs(planters) do
+-            local dx=math.max(0,math.abs(v.X-a[5][1])-s.X/2)
+-            local dz=math.max(0,math.abs(v.Z-a[5][3])-s.Z/2)
+-            assert(dx*dx+dz*dz>(a[4][2]/2+.2)^2,"blossom bed overlaps authored planter")
+-        end
+-    elseif o.Name=="Stem" then
+-        assert(onDeck(o.Position.X,o.Position.Z),"tree trunk over water")
+-    end
+-end
+ local normal=count()
+ local duck=park.Skipper
+ local lowY,highY=math.huge,-math.huge
+diff --git a/tools/sim/locals.luau b/tools/sim/locals.luau
+index 64a37cd..72039bb 100644
+--- a/tools/sim/locals.luau
++++ b/tools/sim/locals.luau
+@@ -21,6 +21,7 @@ local L=assert(loadstring(SRC.Locals))()(S)
+ local p=addPlayer("P",1100,620,2)
+ runScript("OuterLife",{player=p})
+ if SRC.CaptainsCove then runScript("CaptainsCove",{player=p}) end
++if SRC.ArrivalGarden then runScript("ArrivalGarden",{player=p}) end
+ local gone=signal()
+ local f=assert(loadstring(SRC.LocalsClient)) setfenv(f,envFor({player=p},"LocalsClient",{Parent=make("Folder"),Destroying=gone})) context={player=p} f() context=nil
+ local r=p.Character.HumanoidRootPart
+@@ -84,6 +85,8 @@ for _,zone in ipairs({"starter","outer","stormglass","embervault","aurora"}) do
+         local containers={hub,workspace.MapExpansionPreview,workspace.OuterLife}
+         local cove=workspace:FindFirstChild("CaptainsCove")
+         if cove then table.insert(containers,cove) end
++        local planted=workspace:FindFirstChild("ArrivalGarden")
++        if planted then table.insert(containers,planted.Garden) end
+         for _,container in ipairs(containers) do
+             for _,q in ipairs(container:GetDescendants()) do
+                 if q:IsA("BasePart") and q.Transparency<1 then
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index 39e2874..67df22b 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -58,7 +58,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('night_lamps','captains_cove','claude_ponds_visual','claude_whale_visual','frostbell_earned','locals','storage_fence','camera_deck_guard','expedition_style','harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','edge_hop_recovery','wave_boundary','dry_jump_recovery','earned_dry_recovery','dry_jump_guards','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
++if a.scene in ('night_lamps','captains_cove','arrival_garden','claude_ponds_visual','claude_whale_visual','frostbell_earned','locals','storage_fence','camera_deck_guard','expedition_style','harbor_plate','loading_screen','beaches_lifecycle','seam_edge_authority','edge_hop_recovery','wave_boundary','dry_jump_recovery','earned_dry_recovery','dry_jump_guards','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','firefly_glade','firefly_glade_rewards','passive_pets_current','pet_menu_cursor','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+diff --git a/tools/world.py b/tools/world.py
+index 00bfe86..b46f4a4 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -336,7 +336,7 @@ def main_hub(root):
+         disc(g,'CompassBoss',(0,y,-192),r,.022,tint)
+     disc(g,'WelcomePlinth',(0,6.26,-222),8,.46,'148F9F')
+     disc(g,'WelcomeRim',(0,6.57,-222),7,.14,GOLD)
+-    disc(g,'WelcomeColumn',(0,12.5,-222),1.35,11.8,INK,material='Metal')
++    disc(g,'WelcomeColumn',(0,12.5,-222),.5,11.8,INK,material='Metal') # slim: a camera inside a thick one turned the whole screen dark
+     disc(g,'WelcomeCrown',(0,19,-222),3.6,1.6,GOLD)
+     part(g,'CompassGem',(0,23,-222),(5,5,5),'72FFF4',yaw(pi/4),material='Neon')
+     plaque(g,'DUCKS OVERBOARD',(0,17,-221),pi,DEEP,22)
+-- 
+2.43.0
+

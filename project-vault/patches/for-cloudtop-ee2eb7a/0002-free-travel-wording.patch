@@ -1,0 +1,30 @@
+diff --git a/src/client/FastTravelClient.client.luau b/src/client/FastTravelClient.client.luau
+index d7faf29..586cff2 100644
+--- a/src/client/FastTravelClient.client.luau
++++ b/src/client/FastTravelClient.client.luau
+@@ -174,7 +174,8 @@ local function render()
+         txt(card,10,5,inner-20,25,r.name,17,if r.unlocked then mint else muted,true)
+         -- MapExpansionSession's locked-destination enum is server evidence,
+         -- not player-facing prose. Current/unlocked labels take precedence.
+-        local access=if r.current then "Current location" elseif r.unlocked then "Earned portal access"
++        local access=if r.current then "Current location" elseif r.unlocked and not state.owned then "Free to reach by its usual route. Instant travel needs the pass"
++            elseif r.unlocked then "Earned portal access"
+             elseif r.reason=="VISIT_BY_PORTAL" then "Walk through its portal once to unlock it"
+             elseif r.reason~="" then r.reason else "Unlock its preceding portal first"
+         txt(card,10,30,inner-20,56,access,12,cream,true)
+diff --git a/tools/sim/fast_travel_ui.luau b/tools/sim/fast_travel_ui.luau
+index 409888a..ff35f21 100644
+--- a/tools/sim/fast_travel_ui.luau
++++ b/tools/sim/fast_travel_ui.luau
+@@ -102,6 +102,11 @@ assert(named(gb,"FastTravelModal").Visible and not named(gb,"FastTravelTo_outer"
+ assert(not named(gb,"FastTravelPurchase").Active)
+ cardCopy(gb,"outer","Walk through its portal once to unlock it")
+ cardCopy(gb,"aurora","Unlock through its earned portal")
++-- A place you already unlocked stays free to reach. Only the instant trip needs the pass.
++sess[B].unlocked.outer=true wait(1.2) context={player=B} named(gb,"FastTravelRefresh").Activated:Fire() context=nil wait(1.2)
++cardCopy(gb,"outer","Free to reach by its usual route. Instant travel needs the pass")
++assert(named(gb,"FastTravelTo_outer").Text=="PASS REQUIRED" and not named(gb,"FastTravelTo_outer").Selectable,"free access became a free instant trip")
++sess[B].unlocked.outer=nil wait(1.2) context={player=B} named(gb,"FastTravelRefresh").Activated:Fire() context=nil wait(1.2)
+ assert(named(gb,"FastTravelTo_outer").Text=="AREA LOCKED" and not named(gb,"FastTravelTo_outer").Selectable)
+ -- Disabled buttons never trigger a client request; spoofed direct server action
+ -- still fails independent entitlement or sequence.

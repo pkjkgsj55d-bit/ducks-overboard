@@ -16,4 +16,4 @@ For a new assistant session. Read this, then the newest comments on issues #6 an
 
 ## Notes
 
-[Core loop](CORE_LOOP.md) · [Goals and rules](CREW_GOALS.md) · [Pets and hatch](ART_02.md) · [Landscape](LANDSCAPE.md) · [First review](testing/QA-01.md) · [Playtest script](testing/PLAYTEST.md)
+[Core loop](CORE_LOOP.md) · [Goals and rules](CREW_GOALS.md) · [Pets and hatch](ART_02.md) · [Landscape](LANDSCAPE.md) · [Cozy harbor](COZY_HARBOR.md) · [First review](testing/QA-01.md) · [Playtest script](testing/PLAYTEST.md)

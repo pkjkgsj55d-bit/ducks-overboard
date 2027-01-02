@@ -1,0 +1,889 @@
+diff --git a/src/client/AuroraSky.client.luau b/src/client/AuroraSky.client.luau
+index ac0e527..3468fe5 100644
+--- a/src/client/AuroraSky.client.luau
++++ b/src/client/AuroraSky.client.luau
+@@ -10,12 +10,15 @@ local V=Vector3.new
+ local sin,cos,pi=math.sin,math.cos,math.pi
+ local hex=Color3.fromHex
+ local curtains={
+-    {from=-.72,to=.3,far=540,low=42,tall=150,count=22,a="17F0A0",b="6B4DFF"},
+-    {from=.24,to=1.24,far=590,low=52,tall=165,count=22,a="1FE8C8",b="B04DFF"},
++    {from=-.72,to=.3,far=540,low=46,tall=190,count=34},
++    {from=.3,to=1.24,far=590,low=58,tall=210,count=34},
+ }
+--- Each ribbon is three bands high and fades as it rises: share of the height, transparency, color mix.
+-local bands={{.2,.3,0},{.32,.5,.45},{.48,.72,1}}
+--- Glowing see-through panels, because beams this far away did not show up in Studio.
++-- Green at the foot, violet at the top, and both edges melt into the sky.
++local color=ColorSequence.new({ColorSequenceKeypoint.new(0,hex("A45CFF")),ColorSequenceKeypoint.new(.38,hex("5C7BFF")),
++    ColorSequenceKeypoint.new(.68,hex("2FE6B8")),ColorSequenceKeypoint.new(1,hex("6BFF9E"))})
++local fade=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.35,.82),
++    NumberSequenceKeypoint.new(.74,.42),NumberSequenceKeypoint.new(.88,.5),NumberSequenceKeypoint.new(1,1)})
++-- Each ray is one clear part with a gradient on the side that faces the island. Solid glowing parts showed as blocks.
+ local sky=nil
+ local strips={}
+ local stopped=false
+@@ -23,15 +26,21 @@ local function build()
+     sky=Instance.new("Folder");sky.Name="Aurora sky"
+     for c,k in ipairs(curtains) do
+         for i=1,k.count do
+-            local s={k=k,i=i,phase=c*2.1,panels={}}
+-            for _,band in ipairs(bands) do
+-                local p=Instance.new("Part");p.Name="Curtain"
+-                p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
+-                p.Material,p.Color,p.Transparency=Enum.Material.Neon,hex(k.a):Lerp(hex(k.b),band[3]),band[2]
+-                p.Size=V(1,k.tall*band[1],.25);p.Parent=sky
+-                table.insert(s.panels,p)
+-            end
+-            table.insert(strips,s)
++            local p=Instance.new("Part");p.Name="Curtain"
++            p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=true,false,false,false,false
++            p.Color,p.Transparency,p.Size=hex("2FE6B8"),1,V(10,k.tall,.2);p.Parent=sky
++            local face=Instance.new("SurfaceGui")
++            face.Face,face.SizingMode,face.CanvasSize=Enum.NormalId.Back,Enum.SurfaceGuiSizingMode.FixedSize,Vector2.new(32,256)
++            face.LightInfluence,face.Brightness,face.MaxDistance=0,1.6,0
++            local ray=Instance.new("Frame")
++            ray.Size,ray.BorderSizePixel,ray.BackgroundColor3=UDim2.fromScale(1,1),0,hex("FFFFFF")
++            local g=Instance.new("UIGradient")
++            g.Color,g.Transparency,g.Rotation=color,fade,90
++            g.Parent=ray;ray.Parent=face;face.Parent=p
++            -- Rays of uneven height; the ends of each curtain thin out instead of stopping like a wall.
++            local u=(i-.5)/k.count
++            table.insert(strips,{k=k,i=i,phase=c*2.1,part=p,ray=ray,
++                rise=.62+.38*math.abs(sin(i*2.7+c)*cos(i*1.3)),ends=math.clamp(math.min(u,1-u)*6,0,1)})
+         end
+     end
+ end
+@@ -46,29 +55,15 @@ local function drift(t)
+         local k=s.k
+         local x0,z0=edge(k,s.i-1,s.phase,t)
+         local x1,z1=edge(k,s.i,s.phase,t)
+-        -- Both neighbors sample the same wave at their common edge.
+-        -- Sloping centerlines avoid the original staircase of vertical panels.
+-        local function profile(i)
+-            local u=i/k.count
+-            return k.low+18*sin(u*6-t*.09+s.phase),k.tall*(.80+.20*sin(u*9+t*.08+s.phase))
+-        end
+-        local y0,h0=profile(s.i-1)
+-        local y1,h1=profile(s.i)
+-        -- Brighter folds wander along the ribbon.
+-        local dim=.07*(1-sin(s.i*.8-t*.5+s.phase))
+-        local share=0
+-        for j,p in ipairs(s.panels) do
+-            local amount=bands[j][1]
+-            local mid=share+amount*.5
+-            local a=V(x0,y0+h0*mid,z0)
+-            local b=V(x1,y1+h1*mid,z1)
+-            local right=(b-a).Unit
+-            local up=(V(0,1,0)-right*right.Y).Unit
+-            p.Size=V((b-a).Magnitude+.22,(h0+h1)*amount*.5+.16,.25)
+-            p.CFrame=CFrame.fromMatrix((a+b)/2,right,up)
+-            p.Transparency=math.min(.9,bands[j][2]+dim)
+-            share+=amount
+-        end
++        local a,b=V(x0,0,z0),V(x1,0,z1)
++        local u=s.i/k.count
++        local low=k.low+20*sin(u*6-t*.09+s.phase)
++        local tall=k.tall*s.rise*(.85+.15*sin(u*9+t*.16+s.phase))
++        s.part.Size=V((b-a).Magnitude+.1,tall,.2)
++        s.part.CFrame=CFrame.fromMatrix((a+b)/2+V(0,low+tall/2,0),(b-a).Unit,V(0,1,0))
++        -- Brightness wanders along the curtain, with dark gaps that let the sky through.
++        local glow=.5+.5*sin(s.i*.55-t*.35+s.phase)
++        s.ray.BackgroundTransparency=1-s.ends*(.25+.75*glow)
+     end
+ end
+ local function clear()
+diff --git a/src/client/FirstTrail.client.luau b/src/client/FirstTrail.client.luau
+index b5bdd1f..31ff444 100644
+--- a/src/client/FirstTrail.client.luau
++++ b/src/client/FirstTrail.client.luau
+@@ -70,7 +70,7 @@ local function goal(x,z,t)
+             -- Start at the new near bank, not the distant original small pier.
+             -- The existing lighthouse remains a separate signed challenge.
+             local choices={Map.RescueCells.StarterCells[3],Map.RescueCells.StarterCells[5]}
+-            local chosen=choices[if x<0 then 1 else 2]
++            local chosen=choices[if x<-12 then 1 else 2] -- arriving, everyone is led the way they already face
+             local picked=target and C.Spots[target]
+             if picked and (picked.cell==choices[1].id or picked.cell==choices[2].id) and string.sub(taken,target,target)=="0" then
+                 return picked.x,picked.z,gold,true
+diff --git a/src/client/HatchCinema.luau b/src/client/HatchCinema.luau
+index 422d4ae..facef06 100644
+--- a/src/client/HatchCinema.luau
++++ b/src/client/HatchCinema.luau
+@@ -67,7 +67,7 @@ local function make(parent,class,props)
+     return i
+ end
+ local function sound(file,speed,volume)
+-    if player:GetAttribute("PetMuted")==true then return nil end
++    if player:GetAttribute("PetMuted")==true or player:GetAttribute("SoundOff")==true then return nil end
+     local s=make(workspace,"Sound",{SoundId="rbxasset://sounds/"..file,PlaybackSpeed=speed,Volume=volume})
+     s:Play()
+     Debris:AddItem(s,4)
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index 18bbd80..badc910 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -18,9 +18,10 @@ function H.mini(w)
+     return {width=width,height=44,countW=92,titleX=100,titleW=width-100-46,foldX=width-44,toastY=55}
+ end
+ -- First-minute line. Sits low in the middle, clear of the top panel and of the touch controls at the sides.
+-function H.coach(w,h)
++-- Low enough to clear the ducks walking behind you. docked: a pet skill button already sits at the bottom.
++function H.coach(w,h,docked)
+     local short=h<430
+-    return {width=math.min(if short then 400 else 620,w-16),height=if short then 46 else 58,bottom=if short then 12 elseif w<600 then 150 else 84}
++    return {width=math.min(if short then 400 else 620,w-16),height=if short then 46 else 58,bottom=if short then (if docked then 66 else 8) elseif w<600 then 150 elseif docked then 84 else 22}
+ end
+ function H.journal(w,h,chatCompact)
+     -- Reflow instead of shrinking touch targets on phones. Chat coexistence
+diff --git a/src/client/JumpFlair.client.luau b/src/client/JumpFlair.client.luau
+index e99ed9e..d6cea07 100644
+--- a/src/client/JumpFlair.client.luau
++++ b/src/client/JumpFlair.client.luau
+@@ -1,10 +1,12 @@
+ -- Clearing a wave should feel great: a big CLEAN!, a splash where you crossed it, and a streak that climbs.
+--- Looks and sound only. The server decides what counts as a clean jump.
++-- Picking a duck up sparkles in its color, and bringing the flock home sends up a golden shower.
++-- Looks and sound only. The server decides what counts as a clean jump, a find or a safe trip.
+ local Players=game:GetService("Players")
+ local Rep=game:GetService("ReplicatedStorage")
+ local Tween=game:GetService("TweenService")
+ local Sounds=game:GetService("SoundService")
+ local player=Players.LocalPlayer
++local Config=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
+ local feedback=Rep:WaitForChild("Dock"):WaitForChild("Feedback")
+ local hex=Color3.fromHex
+ local gui=Instance.new("ScreenGui")
+@@ -50,7 +52,7 @@ local function clean()
+     word.TextColor3=colors[math.min(streak,#colors)]
+     word.TextTransparency,word.TextStrokeTransparency,word.Visible=0,.1,true
+     jump.PlaybackSpeed=1.4+.08*math.min(streak,6)
+-    jump:Play()
++    if player:GetAttribute("SoundOff")~=true then jump:Play() end
+     local calm=player:GetAttribute("LowFX")==true
+     grow.Scale=if calm then 1 else .55
+     if not calm then
+@@ -65,8 +67,38 @@ local function clean()
+         if mine==turn then word.Visible=false end
+     end)
+ end
+-feedback.OnClientEvent:Connect(function(event)
++-- One reused emitter for every sparkle, so quick pickups in a row cost nothing extra.
++local glitter,sparks
++local function sparkle(color,count,speed)
++    if player:GetAttribute("LowFX")==true then return end
++    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
++    if not root then return end
++    if not glitter then
++        glitter=Instance.new("Part")
++        glitter.Name="Duck sparkle"
++        glitter.Anchored,glitter.CanCollide,glitter.CanTouch,glitter.CanQuery,glitter.CastShadow=true,false,false,false,false
++        glitter.Transparency,glitter.Size=1,Vector3.new(3,.2,3)
++        sparks=Instance.new("ParticleEmitter")
++        sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
++        sparks.LightEmission=.7
++        sparks.Size,sparks.Transparency=NumberSequence.new(.55,.1),NumberSequence.new(.05,1)
++        sparks.Lifetime=NumberRange.new(.45,.95)
++        sparks.SpreadAngle,sparks.Acceleration=Vector2.new(65,65),Vector3.new(0,-16,0)
++        sparks.Enabled=false
++        sparks.Parent=glitter
++        glitter.Parent=workspace
++    end
++    sparks.Color=ColorSequence.new(color,hex("FFF6DC"))
++    sparks.Speed=NumberRange.new(speed*.55,speed)
++    glitter.CFrame=CFrame.new(root.Position-Vector3.new(0,1.6,0))
++    sparks:Emit(count)
++end
++feedback.OnClientEvent:Connect(function(event,n,golden)
+     if event=="Leap" then clean()
++    elseif event=="Found" then
++        local bird=Config.Birds[n]
++        if golden then sparkle(hex("FFD45C"),30,15) elseif bird then sparkle(hex(bird.color),12,10) end
++    elseif event=="Home" then sparkle(hex("FFD45C"),math.clamp(14+2*(tonumber(n) or 0),16,44),19)
+     -- A streak is for one outing: getting hit or falling in ends it.
+     elseif event=="Wave" or event=="Splash" then streak=0 end
+ end)
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 360d270..b87c9a2 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -198,7 +198,7 @@ local function coachFor(total,count)
+     local pet=player:GetAttribute("HasPet")
+     if total==0 and count==0 then return "find","Follow the gold arrows to a lost duckling!","Waves cross the piers. Jump when you see JUMP NOW!" end
+     if total==0 then return "home","You found one! Bring it to the glowing ring","Catch more on the way if you like" end
+-    if pet==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then return "egg","Your first egg is on us! Follow the arrows","Pets help you carry and earn more" end
++    if pet==false and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost then return "egg","You can hatch your first pet! Follow the arrows","It costs "..FirstEgg.cost.." tokens, and you have enough" end
+     return "done","You know the way. Have fun out there!","Press H or tap the top panel to shrink it"
+ end
+ local shade=make(gui,"Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=hex("05101A"),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,Active=false})
+@@ -371,7 +371,7 @@ local function resize()
+     miniCount.Size=U(m.countW-8,44)
+     miniStep.Position=U(m.titleX,0); miniStep.Size=U(m.titleW,44)
+     miniMark.Position=U(m.foldX+8,11)
+-    local g=Layout.coach(v.X,v.Y)
++    local g=Layout.coach(v.X,v.Y,player:GetAttribute("HasPet")==true)
+     coach.Size=U(g.width,g.height)
+     coach.Position=UDim2.new(.5,0,1,-g.bottom)
+     flockPlate.Position=U(8,a.slotY)
+@@ -629,6 +629,7 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         chime({7,12,16},.09,.36)
+     elseif event=="Buddy" then
+         pop("Home together!     +"..n.." XP",hex("FF8194"))
++        chime({7,11,14},.1,.34)
+     elseif event=="Rank" then
+         pop("Level "..Mission.level(C.Ranks[n].need)..": "..C.Ranks[n].name.."!",hex(C.Ranks[n].color))
+         chime({0,4,7,12,16},.1,.38)
+@@ -647,7 +648,7 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+         pop(if n>0 then n..(if n==1 then " duck" else " ducks").." swam off! Catch them again" else "Splashed! Jump the next one",red,"now")
+         play("impact_water.mp3",1.18,.4,true)
+     elseif event=="Splash" then
+-        pop(if n>0 then "Washed back! Flock scattered" else "Back on dry land!",red,"now")
++        pop(if n>0 then "Too cold! Back on deck, but your ducks swam off" else "Too cold! Back on deck",red,"now")
+         play("impact_water.mp3",1.18,.4,true)
+     end
+ end)
+@@ -954,9 +955,12 @@ local function render()
+             if step~=coachStep then
+                 coachStep=step
+                 coachLine.Text,coachMore.Text=words,more
++                coach.Position=UDim2.new(.5,0,1,-Layout.coach(gui.AbsoluteSize.X,gui.AbsoluteSize.Y,step=="done").bottom)
+             end
+         end
+-        coach.Visible=ready and coachStep~="over" and not danger and not inWater and not otherModal and not book.Visible and player:GetAttribute("MapTransitActive")~=true
++        local away=player:GetAttribute("MapZone")
++        -- The arrows to the eggs only exist in the first harbor.
++        coach.Visible=ready and (coachStep~="egg" or away==nil or away=="starter") and coachStep~="over" and not danger and not inWater and not otherModal and not book.Visible and player:GetAttribute("MapTransitActive")~=true
+     end
+     pulse.BackgroundColor3=if danger then red else mint
+     topEdge.Color=if danger then red else hex("6F9CB1")
+diff --git a/src/client/MapExpansionWaves.client.luau b/src/client/MapExpansionWaves.client.luau
+index 0421e9a..4aa9691 100644
+--- a/src/client/MapExpansionWaves.client.luau
++++ b/src/client/MapExpansionWaves.client.luau
+@@ -71,6 +71,28 @@ local function prepare(id,live)
+         end
+     end
+ end
++-- A rumble that grows as it comes, and a splash as it lands. Built-in sounds.
++local function roar(w,spec,fallen)
++    local off=player:GetAttribute("SoundOff")==true or not spec
++    if not w.rumble then
++        local function make(file,speed)
++            local s=Instance.new("Sound")
++            s.SoundId,s.PlaybackSpeed,s.Volume="rbxasset://sounds/"..file,speed,0
++            s.RollOffMode,s.RollOffMinDistance,s.RollOffMaxDistance=Enum.RollOffMode.InverseTapered,40,260
++            s.Parent=w.list[w.body]
++            return s
++        end
++        w.rumble,w.crash=make("action_falling.mp3",.45),make("impact_water.mp3",.42)
++        w.rumble.Looped=true
++        w.rumble:Play()
++    end
++    w.rumble.Volume=if off then 0 else .75*(1-(fallen or 0))
++    if fallen and not w.landed then
++        w.landed=true
++        w.crash.Volume=if off then 0 else .8
++        w.crash:Play()
++    elseif not fallen then w.landed=nil end
++end
+ local function hide(w)
+     if w.key=="hidden" then return end
+     w.key="hidden"
+@@ -164,16 +186,61 @@ local function shape(w,spec,low)
+         end
+     end
+ end
+-local function pose(w,spec,low,t)
++-- After the crest lands it slides a little further, sinks and breaks up, instead of blinking out. Nothing can be hit by then.
++local Crash,CrashSlide=1.3,9
++local function pose(w,spec,low,t,fallen)
+     local key=table.concat({spec.color,spec.height,spec.width,spec.span,tostring(low)},"|")
+-    if w.key~=key then w.key=key; shape(w,spec,low); w.mist.Enabled=not low end
++    if w.key~=key then w.key=key; shape(w,spec,low) end
++    w.mist.Enabled=not low
++    w.mist.Rate=if fallen then 160 else 60
+     local origin=V(spec.x,0,spec.z)
+-    -- side runs along the crest, front is toward the direction of travel
+-    local base=CFrame.lookAt(origin,origin+V(spec.dx,0,spec.dz))
++    -- Routes point out to sea and the wave comes in along them, so its face looks back toward the island.
++    local base=CFrame.lookAt(origin,origin-V(spec.dx,0,spec.dz))
++    if fallen then base*=C(0,-(spec.height+5)*fallen^1.6,-CrashSlide*(1-(1-fallen)^2)) end
+     local churn=if low then base else base*C(.35*sin(2.3*t),-.12-.12*cos(3.1*t),.14*sin(1.9*t))
+     for i,rest in ipairs(w.rest) do w.frames[i]=(if w.froth[i] then churn else base)*rest end
+     workspace:BulkMoveTo(w.list,w.frames,Enum.BulkMoveMode.FireCFrameChanged)
+ end
++-- The live wave comes about once a minute, so a board where it lands counts down to it.
++local board,boardTitle,boardTime=nil,nil,nil
++local boardShown=""
++local function countdown(time)
++    if not board then
++        board=block("Big wave board")
++        board.Size=V(1,1,1)
++        local route=M.Zones.outer.routes[H.Lane]
++        board.CFrame=C(M.Zones.outer.x+route.dx*64+route.dz*18,17,M.Zones.outer.z+route.dz*64-route.dx*18)
++        local gui=Instance.new("BillboardGui")
++        gui.Name,gui.Size,gui.MaxDistance,gui.LightInfluence="Countdown",UDim2.fromScale(20,8),260,0
++        local function words(y,h,color)
++            local l=Instance.new("TextLabel")
++            l.Position,l.Size,l.BackgroundTransparency=UDim2.fromScale(0,y),UDim2.fromScale(1,h),1
++            l.Font,l.TextScaled,l.TextColor3=Enum.Font.FredokaOne,true,Color3.fromHex(color)
++            l.TextStrokeColor3,l.TextStrokeTransparency=Color3.fromHex("0B2233"),0
++            l.Parent=gui
++            return l
++        end
++        boardTitle,boardTime=words(0,.42,"FFF4D7"),words(.42,.58,"FFD45C")
++        gui.Parent=board
++        board.Parent=workspace
++    end
++    local spec=M.waveAt(H.Zone,H.Lane,time)
++    local title,line
++    if spec then title,line=spec.height.." STUDS TALL","HERE IT COMES!"
++    else
++        local wait=(((H.Lane-1)*9-time)%M.WavePeriod)
++        local following=M.waveAt(H.Zone,H.Lane,time+wait+.05)
++        title,line="NEXT BIG WAVE"..(if following then ": "..following.height.." STUDS" else ""),"IN "..math.ceil(wait).."s"
++    end
++    if title..line~=boardShown then
++        boardShown=title..line
++        boardTitle.Text,boardTime.Text=title,line
++        boardTime.TextColor3=Color3.fromHex(if spec then "FF8A7A" else "FFD45C")
++    end
++end
++local function noBoard()
++    if board then board:Destroy();board=nil;boardShown="" end
++end
+ local last=0
+ local connection=Run.Heartbeat:Connect(function()
+     local time=workspace:GetServerTimeNow()
+@@ -187,6 +254,7 @@ local connection=Run.Heartbeat:Connect(function()
+     local inStorm=player:GetAttribute("MapZone")=="stormglass"
+     local live=inOuter and root and root:GetAttribute("HazardsWired")==true
+     local id=if live and cam then "outer" elseif not inOuter and not inStorm and p and cam.CameraType~=Enum.CameraType.Scriptable and not low and not (root and root:GetAttribute("HazardsWired")==true) then M.visualZone(p.X,p.Z) else nil
++    if live then countdown(time) else noBoard() end
+     if not id then
+         if folder then cleanup() end
+         return
+@@ -194,7 +262,20 @@ local connection=Run.Heartbeat:Connect(function()
+     if id..(if live then ":live" else ":preview")~=shown then prepare(id,live) end
+     for i,w in pairs(waves) do
+         local spec=M.waveAt(id,i,time)
+-        if spec then pose(w,spec,low,time) else hide(w) end
++        local fallen=nil
++        if not spec then
++            -- The same wave as it was on landing, for a moment longer.
++            local route=M.Zones[id].routes[i]
++            local phase=(time-(i-1)*9)%M.WavePeriod
++            local before=M.waveAt(id,i,time-phase+.01)
++            local over=if before then phase-(route.start-route.finish)/before.speed else math.huge
++            if over>=0 and over<Crash then
++                spec=M.waveAt(id,i,time-over-.02)
++                fallen=over/Crash
++            end
++        end
++        if spec then pose(w,spec,low,time,fallen) else hide(w) end
++        if live then roar(w,spec,fallen) end
+     end
+ end)
+-script.Destroying:Connect(function() connection:Disconnect(); cleanup() end)
++script.Destroying:Connect(function() connection:Disconnect(); cleanup(); noBoard() end)
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index 99c0be0..86058a5 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -469,7 +469,27 @@ local function requestHatch(egg)
+     send("Hatch",egg.id)
+ end
+ local refreshHero
+-local function refreshRows()
++-- Nobody's first hatch should start with a table of numbers: one egg, one button, and the odds one tap away.
++local oddsOpen=false
++local function firstHatch() return tab=="Eggs" and ownedCount()==0 and not oddsOpen end
++local refreshRows
++local function firstEggCard()
++    local egg=Catalog.Eggs[1]
++    local g=Policy.firstEgg(panelWidth-51,scroller.Size.Y.Offset)
++    local card=row(g.high,1,gold)
++    card.Name="FirstEgg"
++    eggArt(card,egg,gold,12,10,g.art,g.high-20)
++    text(card,g.left,8,g.room,24,"Your first egg",20,cream,true,Enum.Font.FredokaOne)
++    local distance=text(card,g.left,33,g.room,17,"",12,cream,true,Enum.Font.GothamMedium)
++    local b=button(card,g.hatch.x,g.hatch.y,g.hatch.w,g.hatch.h,"HATCH  /  "..egg.cost,gold)
++    b.Name="FirstHatch"
++    local odds=button(card,g.odds.x,g.odds.y,g.odds.w,g.odds.h,"SEE ODDS",cream)
++    odds.Name="SeeOdds"
++    eggButtons[1]={button=b,distance=distance,egg=egg,accent=gold}
++    b.Activated:Connect(function() requestHatch(egg) end)
++    odds.Activated:Connect(function() oddsOpen=true; refreshRows() end)
++end
++refreshRows=function()
+     local wasGamepad=Inputs:GetLastInputType().Name:find("Gamepad")~=nil
+     local expSelection=if wasGamepad and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(scroller) then GuiService.SelectedObject.Name else nil
+     clearRows()
+@@ -479,7 +499,7 @@ local function refreshRows()
+     local sideEggs=not portrait and panelWidth>=620
+     local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool,landscape,sideEggs)
+     local eggHeight=eggRows.height
+-    if sideEggs and tab=="Eggs" then
++    if sideEggs and tab=="Eggs" and not firstHatch() then
+         list.Parent=nil
+         if not grid then grid=make(scroller,"UIGridLayout",{CellSize=U(215,272),CellPadding=U(10,10),SortOrder=Enum.SortOrder.LayoutOrder,FillDirectionMaxCells=2}) else grid.Parent=scroller end
+         local columns=2
+@@ -490,7 +510,8 @@ local function refreshRows()
+     else
+         list.Parent=scroller
+     end
+-    if tab=="Eggs" then
++    if firstHatch() then firstEggCard()
++    elseif tab=="Eggs" then
+         for i,egg in ipairs(Catalog.Eggs) do
+             local color=if egg.id=="harbor" then gold else hex("BBAAFF")
+             local card=row(eggHeight,i,color)
+@@ -865,7 +886,7 @@ task.spawn(function()
+     for i,egg in ipairs(Catalog.Eggs) do
+         local shell=holder:WaitForChild(egg.name,10)
+         if shell and shell:IsA("BasePart") then
+-            local prompt=make(shell,"ProximityPrompt",{Enabled=false,Name="InspectEggClient",ActionText="Inspect odds",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=15,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
++            local prompt=make(shell,"ProximityPrompt",{Enabled=false,Name="InspectEggClient",ActionText="Open egg",ObjectText=egg.name.."  /  "..egg.cost.." tokens",MaxActivationDistance=15,RequiresLineOfSight=false,HoldDuration=0,KeyboardKeyCode=Enum.KeyCode.E,GamepadKeyCode=Enum.KeyCode.ButtonR3})
+             -- Do not draw a duplicate floating plaque behind the focused prompt.
+             local plaque=shell:FindFirstChild("Egg plaque")
+             local function promptVisible(shown)
+@@ -883,6 +904,7 @@ task.spawn(function()
+             prompt.PromptHidden:Connect(function() promptVisible(false) end)
+             prompt.Triggered:Connect(function()
+                 if skip.Visible then return end
++                oddsOpen=i>1 -- the simple first card is for the egg a new player can afford
+                 setTab("Eggs")
+                 toggle(true)
+                 if i>1 and (portrait or panelWidth<620) then task.defer(function() if panel.Visible and tab=="Eggs" then scroller.CanvasPosition=Vector2.new(0,if portrait then 250 else 226) end end) end
+@@ -1292,7 +1314,7 @@ local function render()
+                 local event=Weather.at(server).event
+                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end
+             end
+-            sectionTitle.Text=if ownedCount()==0 then "At the egg market • "..promptKey().." nearby | "..oddsText else oddsText
++            sectionTitle.Text=if firstHatch() then "Every egg holds a pet. They follow you and help you earn more" elseif ownedCount()==0 then "At the egg market • "..promptKey().." nearby | "..oddsText else oddsText
+         elseif tab=="Collection" then
+             local chosen=selectedPet and Catalog.Pets[selectedPet]
+             local learned=selectedPet and ((state.owned or {})[selectedPet] or 0)>0
+diff --git a/src/client/PetStands.client.luau b/src/client/PetStands.client.luau
+index 6f908af..fdc6634 100644
+--- a/src/client/PetStands.client.luau
++++ b/src/client/PetStands.client.luau
+@@ -23,6 +23,14 @@ local function disc(parent,name,color,wide,tall,y,at,material)
+     p.Parent=parent
+     return p
+ end
++-- A big paw print says what an empty stand is for.
++local function paw(wide,at)
++    local f=Instance.new("Folder");f.Name="Paw print"
++    for _,toe in ipairs({{0,.75,2.5},{-1.75,-.55,1.15},{-.65,-1.5,1.2},{.65,-1.5,1.2},{1.75,-.55,1.15}}) do
++        disc(f,"Paw","2FA7A0",toe[3]*wide,.06,G.Floor+G.Height+.03,{x=at.x-toe[1]*wide,z=at.z-toe[2]*wide})
++    end
++    return f
++end
+ local function stand(i)
+     local s=stands[i]
+     if s then return s end
+@@ -43,7 +51,7 @@ local function stand(i)
+     text.TextColor3,text.TextStrokeColor3,text.TextStrokeTransparency=hex("FFF4D7"),hex("22304A"),.7
+     text.Parent=board
+     local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,8);corner.Parent=text
+-    s={model=model,text=text,trim=trim,home=CFrame.lookAt(V(at.x,G.Floor+G.Height,at.z),V(0,G.Floor+G.Height,-192)),animated=false}
++    s={model=model,text=text,board=board,wide=wide,paw=paw(wide,at),trim=trim,home=CFrame.lookAt(V(at.x,G.Floor+G.Height,at.z),V(0,G.Floor+G.Height,-192)),animated=false}
+     stands[i]=s
+     return s
+ end
+@@ -55,7 +63,7 @@ local function clearStand(s)
+     clearPet(s);s.owner=nil;s.model.Parent=nil
+ end
+ local function cleanup()
+-    for _,s in pairs(stands) do clearPet(s);s.model:Destroy() end
++    for _,s in pairs(stands) do clearPet(s);s.paw:Destroy();s.model:Destroy() end
+     table.clear(stands)
+     if root then root:Destroy();root=nil end
+ end
+@@ -63,7 +71,7 @@ local function show(i,id,plr,desc)
+     local s=stand(i)
+     local info=desc and Catalog.Pets[desc.species]
+     local label=if info then G.label(plr.DisplayName or plr.Name,info.name,desc.tier,desc.variant,plr==player)
+-        else "Your companion here\nEquip one to display it"
++        else "YOUR PET STANDS HERE\nHatch one and equip it"
+     if s.text.Text~=label then s.text.Text=label end
+     local key=info and table.concat({tostring(id),desc.species,desc.key,desc.tier,desc.variant},"|")
+     if s.key~=key or (s.pet and not s.pet.sculpted and Visuals.sculptReady(desc.species)) then
+@@ -72,6 +80,9 @@ local function show(i,id,plr,desc)
+         s.key=key
+     end
+     s.owner=id
++    -- Empty: a paw print, and the label low enough to read under the top panel.
++    s.paw.Parent=if info then nil else s.model
++    s.board.StudsOffset=V(0,(if info then 7 else 2.6)*s.wide,0)
+     local color=if info then variants[desc.variant] or tiers[desc.tier] or "FFD36A" else "88C9CB"
+     if s.color~=color then s.color=color;s.trim.Color=hex(color) end
+     if s.model.Parent~=root then s.model.Parent=root end
+diff --git a/src/client/PetUiPolicy.luau b/src/client/PetUiPolicy.luau
+index 3abc5b0..0322a8c 100644
+--- a/src/client/PetUiPolicy.luau
++++ b/src/client/PetUiPolicy.luau
+@@ -37,6 +37,17 @@ function Policy.eggRows(count,landscape,sideEggs)
+     local height=start+count*rowH+126
+     return {start=start,rowH=rowH,height=height,rosterY=rosterY,hatchY=height-49,distanceY=height-72}
+ end
++-- The first egg card: picture on the left, one big HATCH, and the odds beside it or, on a narrow phone, above it.
++function Policy.firstEgg(wide,space)
++    local high=math.clamp(space-8,116,200)
++    local art=math.min(118,math.floor(wide*.34))
++    local left=art+26
++    local room=wide-left-12
++    local stacked=room<228
++    local hatch={x=left,y=high-62,w=if stacked then room else room-104,h=52}
++    local odds=if stacked then {x=left,y=high-112,w=room,h=44} else {x=left+room-96,y=high-58,w=96,h=44}
++    return {high=high,art=art,left=left,room=room,hatch=hatch,odds=odds}
++end
+ function Policy.firstStep(saved,owned,equipped,used)
+     if owned==0 then return if saved then "hatch" else "rescue" end
+     if equipped==nil or equipped=="" then return "equip" end
+diff --git a/src/client/PetVisuals.luau b/src/client/PetVisuals.luau
+index 79b684d..429de5c 100644
+--- a/src/client/PetVisuals.luau
++++ b/src/client/PetVisuals.luau
+@@ -1022,7 +1022,7 @@ local function tween(obj,d,props)
+     Tween:Create(obj,TweenInfo.new(d,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+ end
+ local function snd(f,pos,k,beat)
+-    if player:GetAttribute("PetMuted") then return end
++    if player:GetAttribute("PetMuted") or player:GetAttribute("SoundOff") then return end
+     local note=({Leviathan={.65,.91},Jackal={1.6,2},Moth={.86,1.15},Hydra={1.15,1.48},Common={1.35,1.55}})[k]
+     local s=Instance.new("Sound")
+     s.SoundId="rbxasset://sounds/volume_slider.ogg"
+diff --git a/src/client/RareDucks.client.luau b/src/client/RareDucks.client.luau
+index db11aa1..e10edd3 100644
+--- a/src/client/RareDucks.client.luau
++++ b/src/client/RareDucks.client.luau
+@@ -167,6 +167,16 @@ round.Parent=card
+ local edge=Instance.new("UIStroke")
+ edge.ApplyStrokeMode,edge.Thickness=Enum.ApplyStrokeMode.Border,3
+ edge.Parent=card
++-- Beside the duck, never over it. Only a tall, narrow screen has no room at the side.
++local function place()
++    local wide=gui.AbsoluteSize.X>=600
++    card.AnchorPoint=if wide then Vector2.new(0,.5) else Vector2.new(.5,1)
++    card.Position=if wide then UDim2.new(0,16,.45,0) else UDim2.new(.5,0,1,-112)
++    card.Size=if wide then UDim2.fromOffset(math.min(300,math.floor(gui.AbsoluteSize.X*.33)),118) else UDim2.new(.86,0,0,96)
++    limit.MaxSize=Vector2.new(400,118)
++end
++place()
++gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+ card.Activated:Connect(function() gui.Enabled=false end)
+ local function mask() return player:GetAttribute("RareDucks") or "" end
+ local before,shown=mask(),0
+diff --git a/src/shared/JumpProgressionPolicy.luau b/src/shared/JumpProgressionPolicy.luau
+index c57eda3..3331c89 100644
+--- a/src/shared/JumpProgressionPolicy.luau
++++ b/src/shared/JumpProgressionPolicy.luau
+@@ -136,7 +136,8 @@ function J.sampleFlight(flight,feet,t)
+  if maxAge>2.4 or delta>upper or delta<lower then return false,"FLIGHT_ENVELOPE" end
+  return true
+ end
+--- Horizontal replication burst budget is unchanged from Rescue.validStep.
++-- A lag hiccup can deliver over half a second of ordinary walking at once (12 studs seen in Studio), so up to 15 may pass.
++J.Burst=15
+ -- Bounds MUST be selected from a server-authorized region (including spawn,
+ -- portals and return), never from a client map hint. Ground/flight checks separate.
+ function J.horizontal(last,x,z,t,allowance,bounds)
+@@ -147,9 +148,9 @@ function J.horizontal(last,x,z,t,allowance,bounds)
+  end
+  if not last then return false,"REQUIRES_VERIFIED_SPAWN" end
+  if not finite(last.x) or not finite(last.z) or not finite(last.time) or not finite(last.credit)
+-  or last.credit<0 or last.credit>11 or t<last.time then return false,"BAD_HISTORY" end
++  or last.credit<0 or last.credit>J.Burst or t<last.time then return false,"BAD_HISTORY" end
+  local elapsed=math.min(t-last.time,1)
+- local credit=math.min(11,last.credit+elapsed*allowance)-math.sqrt((last.x-x)^2+(last.z-z)^2)
++ local credit=math.min(J.Burst,last.credit+elapsed*allowance)-math.sqrt((last.x-x)^2+(last.z-z)^2)
+  if credit<0 then return false,"MOVE_BUDGET" end
+  return true,credit
+ end
+diff --git a/src/shared/RescueCellLayout.luau b/src/shared/RescueCellLayout.luau
+index 5a5e057..434c08e 100644
+--- a/src/shared/RescueCellLayout.luau
++++ b/src/shared/RescueCellLayout.luau
+@@ -11,6 +11,8 @@ local outerTitles={"Coral Anchorage","Coral Gardens","Coral Keys","Coral Shoals"
+ local starterAt={{-200,-100},{-300,58},{-100,-100},{-180,58},
+     {100,-100},{180,58},{200,-100},{300,58}}
+ L.Vista=table.freeze({x=0,z=-164,w=500,d=36})
++-- Inside corners where the vista meets the coasts, filled so a shortcut with ducks stays dry.
++L.Corners=table.freeze({table.freeze({x=41,z=-139,w=18,d=16}),table.freeze({x=-46,z=-139,w=8,d=16})})
+ -- Pickup-free dry ferry approach outside the old Lilac rescue line.
+ -- Gate remains at (-5,101); no new bank, reward, or transit permission.
+ L.FerryWalks=table.freeze({
+@@ -57,7 +59,11 @@ end
+ local function disk(cell,x,z,r)
+     return (x-cell.x)^2+(z-cell.z)^2<=r*r
+ end
+-function L.onVista(x,z) return rect(L.Vista,x,z) end
++function L.onVista(x,z)
++    if rect(L.Vista,x,z) then return true end
++    for _,c in ipairs(L.Corners) do if rect(c,x,z) then return true end end
++    return false
++end
+ function L.onFerryWalk(x,z)
+     for _,d in ipairs(L.FerryWalks) do if rect(d,x,z) then return true end end
+     return false
+diff --git a/tests/expanded_rarity_ui.luau b/tests/expanded_rarity_ui.luau
+index 24040fa..a2206d0 100644
+--- a/tests/expanded_rarity_ui.luau
++++ b/tests/expanded_rarity_ui.luau
+@@ -21,3 +21,24 @@ assert(I.creditLabel(299980000,true)=="29,998x")
+ assert(I.creditLabel(10001,true)=="1.0001x")
+ assert(I.creditLabel(10000,true)=="1x" and I.creditLabel(0,false)=="Credit pending")
+ print("Exact species credit labels preserve four decimal BPS and grouped large values")
++-- The first egg card at every screen size: nothing off the card, no overlap, both buttons big enough to tap.
++do
++    local n=0
++    for w=320,1920,8 do for h=300,1080,12 do
++        local landscape,portrait,panelW,panelH=P.measure(w,h)
++        -- Same room for rows as PetClient's resize.
++        local space=panelH-(if landscape then 162 elseif portrait then 267 else 293)
++        if space<60 then continue end
++        local wide=panelW-51
++        local g=P.firstEgg(wide,space)
++        for _,b in ipairs({g.hatch,g.odds}) do
++            assert(b.x>=g.left and b.x+b.w<=wide-10 and b.y>=50 and b.y+b.h<=g.high-8,"button off the card at "..w.."x"..h)
++            assert(b.w>=90 and b.h>=44,"button too small at "..w.."x"..h)
++        end
++        local a,b=g.hatch,g.odds
++        assert(a.x+a.w<=b.x or b.y+b.h<=a.y,"buttons overlap at "..w.."x"..h)
++        n+=1
++    end end
++    assert(n>3000)
++    print("PASS first egg card at "..n.." screen sizes")
++end
+diff --git a/tools/build.py b/tools/build.py
+index f42ed37..ca0d7c4 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -26,7 +26,7 @@ def main():
+             x,y,z,*rot=p['CFrame']
+             top=y+sum(abs(a*b) for a,b in zip(rot[3:6],p['Size']))/2
+             assert min(abs(top-1.6),abs(top-6))<.01, (x,top,z)
+-    assert len(solids)==45     # 39 physical decks (six ferry), six seabeds
++    assert len(solids)==47     # 41 physical decks (six ferry, two vista corners), six seabeds
+     assert sum(abs(p['CFrame'][1]+sum(abs(a*b) for a,b in zip(p['CFrame'][6:9],p['Size']))/2-1.6)<.01 for p in solids)==6
+     Path('Harbor.project.json').write_text(json.dumps({'name':'Harbor','tree':harbor},separators=(',',':'))+'\n')
+     print(f'Harbor verified • {len(objs)} parts, {len(solids)-6} walkable, 6 seabeds',flush=True)
+diff --git a/tools/check_main1_expanse.py b/tools/check_main1_expanse.py
+index c28ae33..11b75fb 100644
+--- a/tools/check_main1_expanse.py
++++ b/tools/check_main1_expanse.py
+@@ -24,7 +24,7 @@ def main():
+     supports=solid(rows)
+     assert len(supports)==12
+     vista=solid(parts(w['GrandRescueCoast']))
+-    assert len(vista)==1 and vista[0][1]['$properties']['Size']==[500,1,36]
++    assert sorted(p[1]['$properties']['Size'] for p in vista)==[[8,1,16],[18,1,16],[500,1,36]]
+     cells=[(-200,-100),(-300,58),(-100,-100),(-180,58),(100,-100),(180,58),(200,-100),(300,58)]
+     for i,(x,z) in enumerate(cells,1):
+         k,o=next((k,o) for k,o in supports if k.startswith('RescueCell%dWalkable_'%i))
+diff --git a/tools/sim/aurora_sky.luau b/tools/sim/aurora_sky.luau
+index 9633e8a..6754d0e 100644
+--- a/tools/sim/aurora_sky.luau
++++ b/tools/sim/aurora_sky.luau
+@@ -18,11 +18,13 @@ local a=sky() assert(a)
+ local panels,up=0,nil
+ for _,x in ipairs(a:GetChildren()) do panels+=1 up=up or x
+  assert(not x.CanCollide and not x.CanQuery and x.Anchored,"curtain in the way")
+- assert(x.Transparency>=.25 and x.Transparency<=.9,"curtain solid or invisible")
++ local g=x:FindFirstChildOfClass("SurfaceGui") assert(x.Transparency==1 and g and g.MaxDistance==0 and g.LightInfluence==0,"curtain is a solid block")
++ local f=g:FindFirstChildOfClass("Frame") assert(f.BackgroundTransparency>=0 and f.BackgroundTransparency<=1 and f:FindFirstChildOfClass("UIGradient"))
++ local toward=Vector3.new(7900-x.Position.X,0,1200-x.Position.Z) assert(-x.CFrame.LookVector:Dot(toward)>0,"the lit side faces away")
+  local d=Vector3.new(x.Position.X-7900,0,x.Position.Z-1200).Magnitude
+  assert(d>480 and d<650,"curtain too near or far "..d)
+  assert(x.Position.Y-x.Size.Y/2>15,"curtain touches the ground") end
+-assert(panels==132,panels.." panels")
++assert(panels==68,panels.." panels")
+ local before=up.Position wait(3) assert((up.Position-before).Magnitude>.05,"curtains drift")
+ p:SetAttribute("LowFX",true) wait(.2) before=up.Position wait(3) assert((up.Position-before).Magnitude==0,"still under Light effects")
+ p:SetAttribute("LowFX",false) p:SetAttribute("MapZone","stormglass") r.CFrame=CFrame.new(1680,9,1200) wait(3)
+diff --git a/tools/sim/calm_hud.luau b/tools/sim/calm_hud.luau
+index 79815ea..f8d7ee8 100644
+--- a/tools/sim/calm_hud.luau
++++ b/tools/sim/calm_hud.luau
+@@ -19,7 +19,7 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700}}) do
+     local was={Flock=p:GetAttribute("Flock"),Saved=p:GetAttribute("Saved")}
+     local function says(want) go(4,0,0) check(coach.Visible and string.find(coach.Line.Text,want,1,true),"guide says "..coach.Line.Text.." not "..want) end
+     p:SetAttribute("Flock","3") says("Bring it to the glowing ring")
+-    p:SetAttribute("Flock","") p:SetAttribute("Saved",1) p:SetAttribute("HasPet",false) p:SetAttribute("PetTokens",500) says("first egg is on us")
++    p:SetAttribute("Flock","") p:SetAttribute("Saved",1) p:SetAttribute("HasPet",false) p:SetAttribute("PetTokens",500) says("hatch your first pet")
+     p:SetAttribute("HasPet",true) says("You know the way") go(200,0,0) check(not coach.Visible,"the guide never leaves")
+     p:SetAttribute("Saved",was.Saved) p:SetAttribute("Flock",was.Flock) go(10,0,0) check(not coach.Visible,"the guide came back")
+     fold.Activated:Fire() go(4,0,0)
+diff --git a/tools/sim/earned_full_carry_expanse.luau b/tools/sim/earned_full_carry_expanse.luau
+index e411eb9..006b1ea 100644
+--- a/tools/sim/earned_full_carry_expanse.luau
++++ b/tools/sim/earned_full_carry_expanse.luau
+@@ -30,7 +30,7 @@ local cachedHarborSupport={}
+ for _,p in ipairs(haul:GetDescendants()) do
+     if p:IsA("BasePart") and p.CanCollide and p.CanQuery then table.insert(cachedHarborSupport,p) end
+ end
+-assert(#cachedHarborSupport==45) -- original39 plus six real ferry deck rectangles
++assert(#cachedHarborSupport==47) -- original39 plus six real ferry deck rectangles
+ local ferrySolids=0
+ for _,part in ipairs(haul.FerryBypass:GetDescendants()) do
+  if part:IsA("BasePart") and part.CanCollide and part.CanQuery then ferrySolids+=1 end
+diff --git a/tools/sim/first_egg.luau b/tools/sim/first_egg.luau
+new file mode 100644
+index 0000000..c88edfd
+--- /dev/null
++++ b/tools/sim/first_egg.luau
+@@ -0,0 +1,14 @@
++-- Runs the real first egg card code from PetClient with stand-in widgets.
++local f=SRC.PetClient
++local a=f:find("local oddsOpen=false",1,true) local b=f:find("refreshRows=function()",1,true)
++local made,sent,fresh={},0,0
++local function w(kind) return function(parent,x,y,...) local o={kind=kind,parent=parent,args={x,y,...},Activated={}} function o.Activated:Connect(g) o.press=g end table.insert(made,o) return o end end
++local env=setmetatable({tab="Eggs",owned=0,ownedCount=function() return OWN end,Catalog={Eggs={{id="harbor",cost=40}}},Policy=assert(loadstring(SRC.PetUiPolicy))(),panelWidth=680,scroller={Size={Y={Offset=130}}},
++ row=function(h) return {h=h} end,eggArt=function() end,text=w("text"),button=w("button"),eggButtons={},requestHatch=function(e) sent=e end,gold=1,cream=2},{__index=getfenv()})
++OWN=0
++local chunk=assert(loadstring(f:sub(a,b-1).."\nrefreshRows=function() FRESH=(FRESH or 0)+1 end return firstHatch,firstEggCard")) setfenv(chunk,env)
++local first,card=chunk() assert(first()) card()
++local hatch,odds for _,o in ipairs(made) do if o.Name=="FirstHatch" then hatch=o elseif o.Name=="SeeOdds" then odds=o end end
++assert(hatch.args[5]=="HATCH  /  40" and env.eggButtons[1].button==hatch) hatch.press() assert(sent.id=="harbor")
++odds.press() assert(env.FRESH==1 and not first(),"odds must open the full table")
++OWN=1 assert(not first()) print("PASS first egg card")
+diff --git a/tools/sim/jump_flair.luau b/tools/sim/jump_flair.luau
+index 114e9b9..91e34cb 100644
+--- a/tools/sim/jump_flair.luau
++++ b/tools/sim/jump_flair.luau
+@@ -12,5 +12,11 @@ say("Leap",3,3) assert(word.Text=="CLEAN x2!",word.Text)
+ local seats=0 for _,x in ipairs(workspace:GetChildren()) do if x.Name=="Jump splash" then seats+=1 assert(x.Anchored and not x.CanCollide and not x.CanQuery and not x.CanTouch) end end assert(seats==1,"one splash, reused")
+ for _=1,60 do step(1/30) end assert(not word.Visible,"the word never leaves")
+ say("Wave",2) say("Leap",0,0) assert(word.Text=="CLEAN!","a hit ends the streak")
++p:SetAttribute("SoundOff",true) say("Leap",0,0) assert(word.Visible)
++local function glitters() local t={} for _,x in ipairs(workspace:GetChildren()) do if x.Name=="Duck sparkle" then table.insert(t,x) end end return t end
++assert(#glitters()==0)
++say("Found",1) say("Found",2,true) say("Home",9,40) say("Home",1,2) local g=glitters()
++assert(#g==1 and g[1].Anchored and not g[1].CanCollide and not g[1].CanQuery and not g[1].CanTouch,"one sparkle, reused")
++say("Found",999) assert(#glitters()==1,"an unknown duck is no error")
+ p:SetAttribute("LowFX",true) say("Leap",0,0) assert(word.Visible and word.UIScale.Scale==1)
+ print("PASS clean jump streak, reuse, leaving and Light effects")
+diff --git a/tools/sim/larger_wave_clearance.luau b/tools/sim/larger_wave_clearance.luau
+index 8798ab0..2986708 100644
+--- a/tools/sim/larger_wave_clearance.luau
++++ b/tools/sim/larger_wave_clearance.luau
+@@ -420,7 +420,29 @@ challenge("tsunami",104,false)
+ earn(4,495,128)
+ challenge("tsunami",128,true)
+ challenge("tsunami",128,true,true)
++if Transit.zone(A.p)~="outer" then getFerry(A) end
++for _=1,10 do step(1/30) end
++do
++    local b=workspace:FindFirstChild("Big wave board") check(b and b.CanCollide==false and b.CanQuery==false,"no countdown board")
++    A.p:SetAttribute("LowFX",false)
++    local f=workspace.LocalLargeWaveScalePreview local faced,crashed,rested=0,0,0
++    local function waves(w)
++        local foot,body=f:FindFirstChild("Foot foam"),f:FindFirstChild("Swell body")
++        local r=M.Zones.outer.routes[3]
++        -- Foam at the foot must be on the island's side of the water: the side players see.
++        if w and w.front<260 then
++            check((foot.Position.X-body.Position.X)*r.dx+(foot.Position.Z-body.Position.Z)*r.dz<-2,"the wave shows its back") faced+=1
++        elseif not w then if body.Transparency<1 then crashed+=1 else rested+=1 end end
++    end
++    local seen={} for _=1,70*30 do step(1/30) waves(M.waveAt("outer",3,workspace:GetServerTimeNow())) local l=b.Countdown:GetChildren() local w=M.waveAt("outer",3,workspace:GetServerTimeNow())
++        local s=l[2].Text seen[s:match("^%a+")]=true
++        if w and w.front<260 then check(s=="HERE IT COMES!","board says "..s) end
++        local left=tonumber(s:match("IN (%d+)s")) if left and left>1 then check(not w,"board counts while the wave runs") check(left<=64,"countdown "..left) end end
++    check(seen.HERE and seen.IN,"board never changed")
++    check(faced>60 and crashed>=30 and crashed<=45 and rested>600,"crash lasts "..crashed.." frames of "..rested)
++end
+ waveClient.Destroying:Fire()
++check(not workspace:FindFirstChild("Big wave board"),"board left behind")
+ -- Beginner second player takes an explicitly calm north route while the
+ -- actual southern tsunami is active. No fake hazard or award across lanes.
+ local aBefore=saved(A)
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index bced78f..02fec13 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -37,7 +37,7 @@ function Color3.new(r,g,b) return mk("Color3",Colm,{R=r,G=g,B=b}) end
+ function Color3.fromHex(h) assert(#h==6) local n=function(i) return assert(tonumber(h:sub(i,i+1),16))/255 end return Color3.new(n(1),n(3),n(5)) end
+ function Color3.fromRGB(r,g,b) return Color3.new(r/255,g/255,b/255) end
+ ColorSequence={new=function(a,b) return mk("ColorSequence",{},{a=a,b=b}) end}
+-local function tagged(n) return {new=function(...) return mk(n,{},{...}) end} end NumberSequence=tagged("NumberSequence") NumberRange=tagged("NumberRange") NumberSequenceKeypoint=tagged("NumberSequenceKeypoint")
++local function tagged(n) return {new=function(...) return mk(n,{},{...}) end} end NumberSequence=tagged("NumberSequence") ColorSequenceKeypoint=tagged("ColorSequenceKeypoint") NumberRange=tagged("NumberRange") NumberSequenceKeypoint=tagged("NumberSequenceKeypoint")
+ Random={new=function() return {NextInteger=function(_,a,b) return math.random(a,b) end,NextNumber=function() return math.random() end} end}
+ Colm.__index={Lerp=function(a,b,t) return Color3.new(a.R+(b.R-a.R)*t,a.G+(b.G-a.G)*t,a.B+(b.B-a.B)*t) end}
+ UDim={new=function(s,o) return mk("UDim",{},{Scale=s,Offset=o}) end}
+diff --git a/tools/sim/passive_pets_current.luau b/tools/sim/passive_pets_current.luau
+index 7bb801a..5120377 100644
+--- a/tools/sim/passive_pets_current.luau
++++ b/tools/sim/passive_pets_current.luau
+@@ -32,7 +32,7 @@ local cachedHarborSupport={}
+ for _,p in ipairs(haul:GetDescendants()) do
+     if p:IsA("BasePart") and p.CanCollide and p.CanQuery then table.insert(cachedHarborSupport,p) end
+ end
+-assert(#cachedHarborSupport==45) -- exact union: old39 + six physical ferry decks
++assert(#cachedHarborSupport==47) -- exact union: old39 + six physical ferry decks + two vista corners
+ local ferrySolids=0
+ for _,part in ipairs(haul.FerryBypass:GetDescendants()) do
+  if part:IsA("BasePart") and part.CanCollide and part.CanQuery then ferrySolids+=1 end
+diff --git a/tools/sim/pet_gallery.luau b/tools/sim/pet_gallery.luau
+index 41d5460..a688964 100644
+--- a/tools/sim/pet_gallery.luau
++++ b/tools/sim/pet_gallery.luau
+@@ -110,7 +110,7 @@ local function at(i) return assert(gallery():FindFirstChild("Companion stand "..
+ local function label(i)
+     for _,d in ipairs(at(i):GetDescendants()) do if d.Name=="Who" then return d.Text end end
+ end
+-assert(#gallery():GetChildren()==7 and label(1)=="Your companion here\nEquip one to display it")
++assert(#gallery():GetChildren()==7 and label(1)=="YOUR PET STANDS HERE\nHatch one and equip it")
+ assert(label(2):find("Peer1",1,true))
+ local oldPeer=at(2):FindFirstChild("Pet statue")
+ publish(me,"oracle","Prismatic","crimson");wait(.6)
+diff --git a/tools/sim/rare_ducks.luau b/tools/sim/rare_ducks.luau
+index fe11c54..255ff45 100644
+--- a/tools/sim/rare_ducks.luau
++++ b/tools/sim/rare_ducks.luau
+@@ -138,6 +138,12 @@ for _=1,3 do r.CFrame=CFrame.new(124,9,-160) step(1/30) end wait(.5) check(mask(
+ fresh(0,9,-192) wait(1.2) local had=tokens() walk(A,20,-164) walk(A,118,-164) wait(.8)
+ check(mask():sub(1,1)=="1" and tokens()==had+R.Each,"Captain Quack: "..mask().." tokens "..tokens()-had)
+ check(p.PlayerGui.RareDuckCard.Enabled and string.find(p.PlayerGui.RareDuckCard:FindFirstChildOfClass("TextButton").Text,"Captain Quack",1,true),"no card")
++do
++    local g=p.PlayerGui.RareDuckCard local c=g:FindFirstChildOfClass("TextButton")
++    setSize(g,844,390) check(c.Position.X.Scale==0 and c.Position.X.Offset+c.Size.X.Offset<844*.4,"the card covers the duck")
++    setSize(g,390,844) check(c.Position.X.Scale==.5 and c.Size.X.Scale>.8,"no room at the side of a tall screen")
++    setSize(g,844,390)
++end
+ check(string.find(B.p:GetAttribute("Tip") or "","met Captain Quack in Home harbor!",1,true),"friends never hear: "..tostring(B.p:GetAttribute("Tip"))) check(p:GetAttribute("Tip")==nil or not string.find(p:GetAttribute("Tip"),"met Captain"),"told yourself")
+ wait(2) check(tokens()==had+R.Each,"paid twice")
+ -- Gone when its time is up.
+diff --git a/tools/world.py b/tools/world.py
+index 26ba441..02cae05 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -316,7 +316,7 @@ def main_hub(root):
+             a=i*tau/12
+             part(g,label+'Paver',(x+sin(a)*(r-8),6.15,z-cos(a)*(r-8)),(4,.045,1.4),
+                  tint,yaw(a),material='Marble')
+-    spawn=part(g,'GrandSpawn',(0,5.82,-192),(12,.36,12),WHITE,yaw(pi),alpha=1,cls='SpawnLocation')
++    spawn=part(g,'GrandSpawn',(0,5.82,-192),(12,.36,12),WHITE,yaw(pi+.44),alpha=1,cls='SpawnLocation') # turned toward the first duck
+     spawn['$properties'].update(Neutral=True,Duration=0,Enabled=True)
+ 
+     # Functional districts have distinctive colors but a single accessible y6 deck.
+@@ -377,12 +377,18 @@ def main_hub(root):
+     part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
+ 
+ 
++CORNERS=[(41,18),(-46,8)] # mirrored in RescueCellLayout.Corners
+ def near_vista(root):
+     """A real 500-wide shoreline promenade only 10 studs from the spawn,
+     connecting four genuine pickup banks rather than an empty distant island.
+     Iconic art is noncolliding and does not fill the original Poppy channel."""
+     g=group(root,'GrandRescueCoast')
+     part(g,'VistaWalkable',(0,5.5,-164),(500,1,36),BEAM,solid=True,alpha=1)
++    # Inside corners beside the two coasts: people cut across here with ducks in tow.
++    for x,w in CORNERS:
++        part(g,'CornerWalkable',(x,5.5,-139),(w,1,16),BEAM,solid=True,alpha=1)
++        part(g,'CornerFoundation',(x,5.19,-139),(w,.60,16),'9B603E',material='Wood')
++        part(g,'CornerDeck',(x,6.231,-139),(w,.07,16),'E8C28A',material='WoodPlanks')
+     part(g,'VistaFoundation',(0,5.19,-164),(500,.60,36),'9B603E',material='Wood')
+     part(g,'VistaDeck',(0,6.237,-164),(500,.07,36),'E8C28A',material='WoodPlanks')
+     # Visually broad cross promenade and forward access from the Grand Plaza.

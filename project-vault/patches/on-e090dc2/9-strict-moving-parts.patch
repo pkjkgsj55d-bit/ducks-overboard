@@ -1,0 +1,180 @@
+diff --git a/src/client/ArrivalGarden.client.luau b/src/client/ArrivalGarden.client.luau
+index 0482e55..019ef76 100644
+--- a/src/client/ArrivalGarden.client.luau
++++ b/src/client/ArrivalGarden.client.luau
+@@ -24,14 +24,17 @@ local function piece(parent,color,size,at,kind,material,clear)
+     p.Parent=parent
+     return p
+ end
+--- Everything that moves is posed in one bulk call.
+-local parts,frames={},{}
++-- Everything that moves is posed in one bulk call per group. A bulk move may only name parts that are in the world,
++-- so the extras, which Light effects takes out, have a list of their own.
++local always={parts={},frames={}}
++local spare={parts={},frames={}}
+ local function rig(list)
+-    local r={first=#parts+1,rest={}}
+-    for i,q in ipairs(list) do parts[r.first+i-1]=q.part r.rest[i]=q.rest frames[r.first+i-1]=q.rest end
++    local group=if list[1].part.Parent==extra then spare else always
++    local r={group=group,first=#group.parts+1,rest={}}
++    for i,q in ipairs(list) do group.parts[r.first+i-1]=q.part r.rest[i]=q.rest group.frames[r.first+i-1]=q.rest end
+     return r
+ end
+-local function pose(r,at) for i,rest in ipairs(r.rest) do frames[r.first+i-1]=at*rest end end
++local function pose(r,at) for i,rest in ipairs(r.rest) do r.group.frames[r.first+i-1]=at*rest end end
+ 
+ -- Lawns beside the promenade. The crossing ribbon, the walkway and every sign foot stay clear.
+ local blooms={hex("FF7FA8"),hex("FFE15C"),hex("FFFFFF"),hex("B98CFF"),hex("FF9A5C")}
+@@ -208,7 +211,7 @@ local function posePark(t,low)
+         for i,_ in ipairs(jets.rest) do
+             local side=if i%2==0 then 1 else -1
+             local k=(t*.55+i/22)%1
+-            frames[jets.first+i-1]=home*C(side*(9+9*k),30*k*(1-k)*1.6,-2)
++            jets.group.frames[jets.first+i-1]=home*C(side*(9+9*k),30*k*(1-k)*1.6,-2)
+         end
+     end
+     for i,b in ipairs(balloons) do
+@@ -234,7 +237,7 @@ local function walkFamily(t,low,at)
+ end
+ local nextWalk,nextPark,was=0,0,nil
+ local function light() extra.Parent=if player:GetAttribute("LowFX")==true then nil else root end
+-local lowLink=player:GetAttributeChangedSignal("LowFX"):Connect(function() light() was=nil end)
++local lowLink=player:GetAttributeChangedSignal("LowFX"):Connect(function() light() was=nil nextPark=0 end)
+ light()
+ local beat=Run.Heartbeat:Connect(function()
+     local zone=player:GetAttribute("MapZone")
+@@ -252,6 +255,7 @@ local beat=Run.Heartbeat:Connect(function()
+     was=low
+     if close or t>=nextPark or nextPark-t>1 then nextPark=t+.3 posePark(t,low) end
+     walkFamily(t,low,at)
+-    workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
++    workspace:BulkMoveTo(always.parts,always.frames,Enum.BulkMoveMode.FireCFrameChanged)
++    if extra:IsDescendantOf(workspace) then workspace:BulkMoveTo(spare.parts,spare.frames,Enum.BulkMoveMode.FireCFrameChanged) end
+ end)
+ script.Destroying:Connect(function() beat:Disconnect() lowLink:Disconnect() tapped:Disconnect() root:Destroy() extra:Destroy() end)
+diff --git a/src/client/Beaches.client.luau b/src/client/Beaches.client.luau
+index 7342c8b..12bcdd8 100644
+--- a/src/client/Beaches.client.luau
++++ b/src/client/Beaches.client.luau
+@@ -194,7 +194,7 @@ Run.Heartbeat:Connect(function(dt)
+         end
+     end
+     wait+=dt
+-    if low or not near or wait<1/24 then return end
++    if low or not near or near.low or wait<1/24 then return end -- near.low: its flowers are not back in the world yet
+     wait%=1/24
+     move(near,workspace:GetServerTimeNow()%3600)
+ end)
+diff --git a/src/client/HomeParty.client.luau b/src/client/HomeParty.client.luau
+index 28d6ef7..9b788da 100644
+--- a/src/client/HomeParty.client.luau
++++ b/src/client/HomeParty.client.luau
+@@ -71,9 +71,25 @@ links[1]=player:GetAttributeChangedSignal("Flock"):Connect(remember)
+ local function root()
+     return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+ end
+-links[2]=feedback.OnClientEvent:Connect(function(event,n,golden)
++-- Leaving the place, falling or hatching ends the moment at once.
++local function stop()
++    party,say.from=nil,-9
++    for _,h in ipairs(halos) do h.from=-9 end
++    for _,d in ipairs(ducks) do for _,q in ipairs(d) do q.CFrame=away end end
++end
++local function elsewhere()
++    local gui=player:FindFirstChild("PlayerGui")
++    return player:GetAttribute("SecretObbyActive")==true or player:GetAttribute("LocalPetPanelOpen")==true
++        or (gui~=nil and (gui:FindFirstChild("HatchCinema")~=nil or gui:FindFirstChild("PortalTravel")~=nil))
++end
++for _,a in ipairs({"MapZone","SecretObbyActive","LocalPetPanelOpen"}) do
++    table.insert(links,player:GetAttributeChangedSignal(a):Connect(stop))
++end
++table.insert(links,player.CharacterRemoving:Connect(stop))
++table.insert(links,feedback.OnClientEvent:Connect(function(event,n,golden)
++    if event=="Wave" or event=="Splash" then stop() return end
+     local me=root()
+-    if not me then return end
++    if not me or elsewhere() then return end
+     local low=player:GetAttribute("LowFX")==true
+     local foot=me.Position-V(0,2.7,0)
+     if event=="Found" then
+@@ -97,10 +113,10 @@ links[2]=feedback.OnClientEvent:Connect(function(event,n,golden)
+             if i>some then for _,q in ipairs(d) do q.CFrame=away end end
+         end
+     end
+-end)
++end))
+ local parts,frames={},{}
+ local asleep=true
+-links[3]=Run.RenderStepped:Connect(function()
++links[#links+1]=Run.RenderStepped:Connect(function()
+     local t=workspace:GetServerTimeNow()
+     local busy=false
+     local talk=t-say.from
+diff --git a/tools/sim/first_trail_earned.luau b/tools/sim/first_trail_earned.luau
+index 1818936..8fba6b4 100644
+--- a/tools/sim/first_trail_earned.luau
++++ b/tools/sim/first_trail_earned.luau
+@@ -109,6 +109,10 @@ local E=server.cache.AcceptedMovementEvidence
+ local initial=petState[p.Name].tokens
+ check(initial==40 and p:GetAttribute("Saved")==0 and not p:GetAttribute("HasPet"),"actual new earned-practice state")
+ local script=runScript("FirstTrailClient",{player=p})
++-- The pickup and bank moments, driven by the server's own messages.
++runScript("HomeParty",{player=p})
++local said={}
++do local fire=step step=function(dt) fire(dt) local f=workspace:FindFirstChild("HomeParty") if f then for _,q in ipairs(f:GetDescendants()) do if q:IsA("TextLabel") and q.Text~="" then said[q.Text]=true end end end end end
+ local trail=workspace:FindFirstChild("FirstTrail")
+ check(trail~=nil,"actual local trail")
+ local function follow(limit,done)
+@@ -158,4 +162,5 @@ check(count==1,"exact one actual hatched species")
+ check(not workspace:FindFirstChild("FirstTrail"),"actual owned pet makes guide cleanup")
+ check(p:GetAttribute("Saved")==physical,"hatch no physical change")
+ check(petState[B.p.Name].tokens==40 and not B.p:GetAttribute("HasPet"),"second player state unaffected")
++check((said["+1 DUCK!"] or said["GOLDEN!"]) and said["+1 HOME!"],"real pickup and bank celebrated")
+ print("PASS actual FirstTrail wait15, accepted first rescue",found,"home",home,"earned bank",physical,"real Harbor hatch40, cleanup and independent peer")
+diff --git a/tools/sim/mock.luau b/tools/sim/mock.luau
+index 02fec13..9a1db97 100644
+--- a/tools/sim/mock.luau
++++ b/tools/sim/mock.luau
+@@ -147,7 +147,7 @@ function methods.GetPropertyChangedSignal(s,k) local d=data[s] d.sig["prop"..k]=
+ function methods.PivotTo(s,to) local d=data[s] assert(tyof(to)=="CFrame") assert(to.X==to.X and to.Y==to.Y,"NaN pivot") 
+  d.rel=d.rel or {} local n=0 for _,p in ipairs(s:GetDescendants()) do if API[p.ClassName].is.BasePart then n+=1 if not d.rel[p] then d.rel[p]=p.CFrame end p.CFrame=to*d.rel[p] end end pivots=(pivots or 0)+n end
+ function methods.ScaleTo(s,k) for _,p in ipairs(s:GetDescendants()) do if API[p.ClassName].is.BasePart then local c=p.CFrame p.CFrame=cf(c.X*k,c.Y*k,c.Z*k,c.r) p.Size=p.Size*k end end end
+-function methods.BulkMoveTo(_,p,c,m) assert(#p==#c and m) for i,x in ipairs(p) do if x:IsDescendantOf(workspace) then x.CFrame=c[i] end end bulk=(bulk or 0)+1 end function methods.Play() end function methods.Emit(_,n) assert(n%1==0) end function methods.Stop() end
++function methods.BulkMoveTo(_,p,c,m) assert(#p==#c and m) for i,x in ipairs(p) do if not x:IsDescendantOf(workspace) then error("SIM FAILED: bulk move names a part outside the world: "..x.Name,0) end x.CFrame=c[i] end bulk=(bulk or 0)+1 end function methods.Play() end function methods.Emit(_,n) assert(n%1==0) end function methods.Stop() end
+ function methods.Create(_,obj,info,goal) for k,v in pairs(goal) do check(data[obj].cls,k,v) end return {Play=function() for k,v in pairs(goal) do obj[k]=v end end} end
+ function methods.AddItem(_,o,t) local ctx=context resume(coroutine.create(function() task.wait(t) if not data[o].dead then o:Destroy() end end),ctx) end
+ function methods.GetServerTimeNow() return 1000+clock end
+diff --git a/tools/sim/start_garden.luau b/tools/sim/start_garden.luau
+index febda8e..044a385 100644
+--- a/tools/sim/start_garden.luau
++++ b/tools/sim/start_garden.luau
+@@ -4,6 +4,9 @@ local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
+ local p=addPlayer("P",1100,620,2) p:SetAttribute("MapZone","starter") p:SetAttribute("Flock","")
+ local gone,gone2=signal(),signal()
+ local function mount(name,stop) local f=assert(loadstring(SRC[name])) setfenv(f,envFor({player=p},name,{Parent=make("Folder"),Destroying=stop})) context={player=p} f() context=nil end
++-- Roblox only bulk-moves parts that are in the world. Be strict about it.
++local move=methods.BulkMoveTo
++function methods.BulkMoveTo(w,parts,frames,...) for _,q in ipairs(parts) do if not q:IsDescendantOf(workspace) then error("SIM FAILED: bulk move of a part outside the world",0) end end return move(w,parts,frames,...) end
+ mount("ArrivalGarden",gone)
+ local r=p.Character.HumanoidRootPart r.CFrame=CFrame.new(0,9,-192)
+ local function go(s) for _=1,math.ceil(s*30) do step(1/30) end end
+@@ -37,6 +40,8 @@ p:SetAttribute("LowFX",true) go(1) check(#all()<full*.72,"Light effects keeps ".
+ local a=life()[1].CFrame.Position go(2) check((life()[1].CFrame.Position-a).Magnitude<1e-6,"still moving with Light effects")
+ p:SetAttribute("MapZone","outer") go(.5) check(g.Parent==nil,"garden follows to other worlds")
+ p:SetAttribute("MapZone","starter") p:SetAttribute("LowFX",false) go(.5) check(g.Parent==workspace and #all()==full,"garden does not come back whole")
++for _=1,6 do p:SetAttribute("LowFX",true) go(.1) p:SetAttribute("LowFX",false) go(.1) end
++for _,q in ipairs(g.Extras:GetChildren()) do check(q.CFrame.Position.Y>-40,"an extra comes back before it is posed") end
+ gone:Fire() go(.2) check(not workspace:FindFirstChild("ArrivalGarden"),"garden left behind")
+ -- Pickups and coming home.
+ mount("HomeParty",gone2)
+@@ -51,6 +56,10 @@ p:SetAttribute("Flock","") hear("Home",30,60) go(.6) check(text.Text=="+30 HOME!
+ local up=0 for _,q in ipairs(shown():GetDescendants()) do if q:IsA("BasePart") and q.CFrame.Position.Y>8 then up+=1 end end check(up>=30,"ducks do not leap: "..up)
+ local made=#shown():GetDescendants() go(4) check(not shown(),"party never ends")
+ for _=1,4 do hear("Home",5,9) go(.3) end check(#shown():GetDescendants()==made,"parties pile up parts") go(4)
++for _,end_ in ipairs({function() p:SetAttribute("MapZone","outer") end,function() hear("Wave",2) end,function() p:SetAttribute("LocalPetPanelOpen",true) end}) do
++    hear("Home",5,9) go(.3) check(shown(),"no party") end_() go(.1) check(not shown(),"party goes on after leaving, a wave or a menu")
++end
++hear("Found",1) go(.1) check(not shown(),"pops over an open menu") p:SetAttribute("LocalPetPanelOpen",false)
+ p:SetAttribute("LowFX",true) hear("Home",5,9) go(.3) up=0 for _,q in ipairs(shown():GetDescendants()) do if q:IsA("BasePart") and q.Name=="Party" and q.Transparency<1 and q.CFrame.Position.Y>0 then up+=1 end end check(up==0,"Light effects still throws ducks: "..up)
+ gone2:Fire() go(.2) check(not shown(),"party left behind")
+ print("PASS start garden and home party",full)

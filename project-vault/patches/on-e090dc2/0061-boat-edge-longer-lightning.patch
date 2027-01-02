@@ -1,0 +1,104 @@
+diff --git a/src/client/DuckBoat.client.luau b/src/client/DuckBoat.client.luau
+index 8728635..3c72686 100644
+--- a/src/client/DuckBoat.client.luau
++++ b/src/client/DuckBoat.client.luau
+@@ -212,6 +212,12 @@ end
+ local look=RaycastParams.new()
+ look.FilterType=Enum.RaycastFilterType.Exclude
+ look.RespectCanCollide=true
++local function clear(from,x,z)
++    local size=math.sqrt(x*x+z*z)
++    if size==0 then return false end
++    local to=from+V(x,0,z)/size*13 -- room to stop at full speed
++    return inWorld(to.X,to.Z) and workspace:Raycast(to+V(0,9,0),V(0,-18,0),look)~=nil
++end
+ Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
+     local root,human=bodyOf(player)
+     if not riding or not root then px,pz=0,0 return end
+@@ -226,16 +232,15 @@ Run:BindToRenderStep("DuckBoat",Enum.RenderPriority.Input.Value+1,function(dt)
+     local fx,fz=ahead.X/long,ahead.Z/long
+     local wx,wz=-push.Z*fx-push.X*fz,-push.Z*fz+push.X*fx
+     px,pz=B.steer(px,pz,wx,wz,dt)
+-    -- The duck stops where the shallows or this world end: past that the server would send its rider back.
+-    local size=math.sqrt(px*px+pz*pz)
+-    if size>0 then
++    -- Where the shallows or this world end, the duck slides along the edge: past it the server would send its rider back.
++    if px~=0 or pz~=0 then
+         look.FilterDescendantsInstances={player.Character,folder}
+-        local reach=V(px,0,pz)/size*13 -- room to stop at this speed
+-        local to=root.Position+reach
+-        if not inWorld(to.X,to.Z) or not workspace:Raycast(to+V(0,9,0),V(0,-18,0),look) then
+-            px,pz=0,0
++        if not clear(root.Position,px,pz) then
++            if clear(root.Position,px,0) then pz=0
++            elseif clear(root.Position,0,pz) then px=0
++            else px,pz=0,0 end
+             local t=workspace:GetServerTimeNow()
+-            if t>=nextEdge and size>.3 then
++            if t>=nextEdge and wx*wx+wz*wz>.09 then
+                 nextEdge=t+5
+                 player:SetAttribute("Tip","The duck boat turns back here")
+             end
+diff --git a/src/client/Weather.client.luau b/src/client/Weather.client.luau
+index 559c603..a834143 100644
+--- a/src/client/Weather.client.luau
++++ b/src/client/Weather.client.luau
+@@ -118,7 +118,7 @@ local function findPuddles()
+         end
+     end
+ end
+--- A forked bolt ahead of the camera, left and right in turn so the goal panel never covers it, fading over half a second.
++-- A forked bolt ahead of the camera, left and right in turn so the goal panel never covers it, fading over a second.
+ -- Near enough that the lowest graphics setting still draws it.
+ local bolt={}
+ for i=1,7 do
+@@ -136,7 +136,7 @@ local function strike(n,from,look)
+         local start=if i==6 then bolt[2].Position else at
+         y=if i>5 then start.Y-15 else y-21
+         local to=V(start.X+random:NextNumber(-9,9)+(if i>5 then 12 else 0),y,start.Z+random:NextNumber(-9,9))
+-        p.Size=V(if i>5 then .8 else 1.5,if i>5 then .8 else 1.5,(to-start).Magnitude)
++        p.Size=V(if i>5 then 1 else 2,if i>5 then 1 else 2,(to-start).Magnitude)
+         p.CFrame=CFrame.lookAt((start+to)/2,to)
+         at=if i<=5 then to else at
+     end
+@@ -248,7 +248,7 @@ Run.Heartbeat:Connect(function(dt)
+         strike(n,eye,camera.CFrame.LookVector)
+         rumble=now+2.2
+     end
+-    local lit=if n and n==lastStrike and age<.55 then .05+.95*(age/.55)^2 else 1
++    local lit=if n and n==lastStrike and age<1.1 then .05+.95*(age/1.1)^3 else 1
+     if bolt[1].Transparency~=lit then for _,p in ipairs(bolt) do p.Transparency=lit end end
+     if rumble and now>=rumble then
+         rumble=nil
+diff --git a/tools/sim/duck_boat.luau b/tools/sim/duck_boat.luau
+index 55a28ac..65ed488 100644
+--- a/tools/sim/duck_boat.luau
++++ b/tools/sim/duck_boat.luau
+@@ -68,6 +68,27 @@ local look=workspace.CurrentCamera.CFrame.LookVector
+ PUSH=Vector3.new(0,0,-1) step(1/30) local first=moved.Magnitude wait(2)
+ check(first<.3 and moved.Magnitude>.9 and moved.Unit:Dot(Vector3.new(look.X,0,look.Z).Unit)>.95,"steering "..first.." then "..moved.Magnitude)
+ PUSH=Vector3.zero step(1/30) check(moved.Magnitude>.8,"stopped dead") wait(4) check(moved.Magnitude==0,"never stopped")
++-- At the end of the world it slides along the edge instead of stopping dead, and says why.
++do
++    local back,heard,told=r.CFrame,nil,nil
++    local wasEye=eye.CFrame
++    heard=p:GetAttributeChangedSignal("Tip"):Connect(function() told=p:GetAttribute("Tip") or told end)
++    local old=methods.Raycast
++    function methods.Raycast() return {Position=Vector3.zero} end
++    local function push(x,z,ax,az)
++        PUSH=Vector3.zero moved=Vector3.zero
++        for i=1,45 do
++            r.CFrame=CFrame.new(x,4.6,z) eye.CFrame=CFrame.lookAt(Vector3.new(x,20,z),Vector3.new(x+ax,20,z+az)) PUSH=Vector3.new(0,0,-1)
++            binds.DuckBoat.f(1/30)
++        end
++        PUSH=Vector3.zero
++        return moved
++    end
++    local m=push(-75,-321,.93,-.37) check(m.X>.7 and -321+m.Z/m.Magnitude*13>=-325.01,"stuck at the edge, or over it") check(told=="The duck boat turns back here","the edge said "..tostring(told))
++    m=push(-75,-321,0,-1) check(m.Magnitude<.15,"left the world "..m.X.." "..m.Z)
++    m=push(-75,-321,0,1) check(m.Z>.7,"could not turn back "..m.X.." "..m.Z)
++    heard:Disconnect() methods.Raycast=old eye.CFrame=wasEye r.CFrame=back
++end
+ -- The rider sits on the saddle, above the duck's back, and everything is put back afterwards.
+ do
+     local hips=make("Part") hips.Name="LowerTorso" hips.Parent=p.Character

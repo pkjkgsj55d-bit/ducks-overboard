@@ -1,0 +1,120 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 1ffda4f..1b2e091 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -496,18 +496,18 @@ local function seedRemote(player,p,root,human,t,current)
+     Jump.placed(player,current,arrival.x,arrival.z)
+     return true
+ end
+--- Did a wave cross this spot, or is one about to? Then a correction must not become a way to dodge it.
++-- Did a wave cross this spot, or is one about to? Then a correction must not become a way to dodge it. Says which wave.
+ local function crested(current,safe,from,to)
+     for i=0,math.ceil((to-from)/.05) do
+         local at=math.min(to,from+i*.05)
+         if current=="starter" then
+             for lane,dir in ipairs(C.Lanes) do
+-                local front=C.wave(at,lane)
+-                if front and math.abs(safe.x*dir.x+safe.z*dir.z-front)<=5.2 and math.abs(safe.x*dir.z-safe.z*dir.x)<=19 then return true end
++                local front,_,number=C.wave(at,lane)
++                if front and math.abs(safe.x*dir.x+safe.z*dir.z-front)<=5.2 and math.abs(safe.x*dir.z-safe.z*dir.x)<=19 then return lane,number end
+             end
+         elseif current=="outer" then
+             local w=Map.waveAt("outer",Hazard.Lane,epoch+at)
+-            if w and math.abs(safe.z-Map.Zones.outer.z-w.front)<=Map.WaveBand/2+2 and math.abs(safe.x-Map.Zones.outer.x)<=w.span/2 then return true end
++            if w and math.abs(safe.z-Map.Zones.outer.z-w.front)<=Map.WaveBand/2+2 and math.abs(safe.x-Map.Zones.outer.x)<=w.span/2 then return "outer",w.cycle end
+         end
+     end
+     return false
+@@ -533,7 +533,10 @@ local function settle(player,p,root,human,t,current,since,how)
+     local at=root.Position
+     if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=math.max(if since then SwimReach else SettleReach,if p.late then p.late.room else 0)^2) then return false end
+     if t-(p.settleFrom or -99)>8 then p.settleFrom,p.settles=t,0 end
+-    if p.settles>=SettleMost or not p.late and crested(current,safe,math.max(since or safe.time,t-4),t+Settle) then return false end
++    if p.settles>=SettleMost then return false end
++    local lane,number
++    if not p.late then lane,number=crested(current,safe,math.max(since or safe.time,t-4),t+Settle) end
++    if lane and (since or how) then return false end
+     local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
+     if not (offset==offset and offset>=1 and offset<=8) then return false end
+     local feet=Map.Floor+.18
+@@ -567,6 +570,15 @@ local function settle(player,p,root,human,t,current,since,how)
+     p.inAirSince,p.ground=nil,nil
+     p.waitUntil=t+Settle
+     Jump.placed(player,current,safe.x,safe.z)
++    -- The wave here costs what it always does, once, and never the whole flock. One already jumped or paid for is over.
++    if lane and number~=(if lane=="outer" then p.crestHit else p.lastWave[lane]) and not (lane=="outer" and p.crestOver==number) then
++        if lane=="outer" then p.crestHit=number else p.lastWave[lane]=number end
++        local lost=R.scatter(p,All,t)
++        signal(player,p,"Wave")
++        player:SetAttribute("WaveHits",(player:GetAttribute("WaveHits") or 0)+1)
++        sync(player,p)
++        Net.Feedback:FireClient(player,"Wave",lost)
++    end
+     return true
+ end
+ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
+@@ -695,7 +707,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+             for _,hit in ipairs(hits) do
+                 -- A crest can only hit once. It scatters part of the flock and leaves the player standing.
+                 if p.crestHit~=hit.cycle then
+-                    if Hazard.clear(hit,waveResult.contacts) then p.challengeContact=hit.cycle
++                    if Hazard.clear(hit,waveResult.contacts) then p.challengeContact,p.crestOver=hit.cycle,hit.cycle
+                     else
+                         p.crestHit,p.challengeContact=hit.cycle,nil
+                         Pet.cancel(player)
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 6f80e7b..05ac99f 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -232,6 +232,20 @@ do local away,bare,tried,waited=0,0,0,0 local sea,wide=SEABED,SEA SEABED,SEA=tru
+  expect(waited>0,"no wave came by at the right moment")
+  expect(away==0 and bare==0,"cold water while a wave rolls by: "..away.." of "..tried.." sent to the lighthouse, "..bare.." lost first-trip ducks")
+ end
++-- A jump the rules cannot explain while a wave rolls by: it costs what the wave costs, once, and you stay where you are.
++do local away,all,twice,hits=0,0,0,0
++ for phase=0,59 do
++  place("starter",0,-170) wait(.1) place("starter",45,0) local st=dockRoster[p] st.total,st.flock=5,{1,2,3,4,5}
++  wait(phase*.25) local before,paid=#st.flock,eventCount(A,"Wave")
++  r.CFrame=CFrame.new(45,40,0) step(1/30) wait(3)
++  if not near(45,0,6) then away+=1 end
++  if before==5 and #st.flock==0 then all+=1 end
++  if #st.flock<before then hits+=1 end
++  if before==5 and eventCount(A,"Wave")-paid>1 then twice+=1 end
++ end
++ print("put back beside a wave: sent away",away,"lost everything",all,"paid twice",twice,"paid",hits)
++ expect(away==0 and all==0 and twice==0 and hits>0,"a put-back beside a wave: "..away.." sent away, "..all.." lost everything, "..twice.." paid twice, "..hits.." paid")
++end
+ -- Hopping with the toes on an edge: the remembered spot must be one a body can stand on. With its middle past the
+ -- edge a body hangs there by the chest, counts as hovering and is put back on the same spot until it is sent away.
+ for _,q in ipairs({{33,edge+.8,33,edge-.2},{33,-edge-.8,33,-edge+.2}}) do
+@@ -242,6 +256,21 @@ bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starte
+ -- Over by the real ferry, then the same again.
+ place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry) wait(.6) if p:GetAttribute("MapZone")~="outer" then expect(false,"the ferry did not leave: "..tostring(p:GetAttribute("MapTransitMessage"))) else expect(r.CFrame.LookVector.Z>.9 and p:GetAttribute("FaceAhead")==1,"the ferry set you down facing the way back: "..r.CFrame.LookVector.Z.." "..tostring(p:GetAttribute("FaceAhead")))
+ do do place("outer",0,420) for i=1,10 do r.CFrame=CFrame.new(0,9,420+i*.66) step(1/30) end r.CFrame=CFrame.new(0,9,546) step(6) wait(.3) expect(near(0,546,3),"a stall in the outer harbor put the player at "..at()) end end
++-- The same in the outer harbor, whose wave is remembered its own way: caught just ahead of the crest, at the crest and just behind it.
++do local Hz=server.cache.MapExpansionPolicy local away,all,wrong,hits=0,0,0,0
++ for _,ahead in ipairs({20,12,8,5,0,-5}) do
++  place("outer",0,546) wait(.2) local w repeat step(1/30) w=Hz.waveAt("outer",3,workspace:GetServerTimeNow()) until w and w.front-126<=ahead+2 and w.front-126>=ahead-2
++  local st=dockRoster[p] st.total=5 if ahead>=5 then st.flock={1,2,3,4,5} end local before,paid=#st.flock,eventCount(A,"Wave")
++  r.CFrame=CFrame.new(0,40,546) step(1/30) wait(2.5)
++  if not near(0,546,6) then away+=1 end
++  if before>0 and #st.flock==0 then all+=1 end
++  if #st.flock<before then hits+=1 end
++  if eventCount(A,"Wave")-paid>1 or before==5 and #st.flock<3 then wrong+=1 end
++  st.flock={} wait(8)
++ end
++ print("outer, put back beside a wave: sent away",away,"lost everything",all,"paid twice",wrong,"paid",hits)
++ expect(away==0 and all==0 and wrong==0 and hits>0,"an outer put-back beside a wave: "..away.." sent away, "..all.." lost everything, "..wrong.." paid twice, "..hits.." paid")
++end
+ for _,v in ipairs({6,16,24}) do swim("outer",-330,409,400.5,-1,v) swim("outer",-260,431,440,-1,v) end
+ bad[#bad+1]=sweep("outer",edges("outer",-600,600,142,1100,26))>0 and "outer edges" or nil end
+ fresh(0,9,0) wait(.8) expect(p:GetAttribute("MapZone")=="starter" and near(0,0),"not back in the starter harbor") end
+@@ -279,7 +308,7 @@ local function ledges(style,secs,inside,outside,z,M)
+         local k=if b and style.smooth then math.clamp((t-a.t)/math.max(b.t-a.t,1e-3),0,1) else 0 b=b or a
+         if #packets>40 then table.remove(packets,1) end
+         r.CFrame=CFrame.new(z,9+a.y+(b.y-a.y)*k,a.x+(b.x-a.x)*k) step(1/60)
+-        if SENT.n>s0 then if SENT.why then put+=1 why[SENT.why]=(why[SENT.why] or 0)+1 end SENT.why=nil wait(.35) -- without a reason it is the rescue from cold water
++        if SENT.n>s0 then if SENT.why then put+=1 why[SENT.why]=(why[SENT.why] or 0)+1 end SENT.why=nil if r.Position.Y<6 then r.CFrame=CFrame.new(r.Position.X,4.6,r.Position.Z) end wait(.35) -- without a reason it is the rescue from cold water; while that waits for a wave, the body stands on the sea floor
+             c.x,c.y,c.v,c.rest,c.way,c.t=inside,0,0,.02,-1,t place("starter",z,inside) wait(.3) packets={{t=t,x=inside,y=0},{t=t,x=inside,y=0}} sendAt=t s0=SENT.n end
+     end
+     local w="" for n,k in pairs(why) do w..=n.."="..k.." " end return put,c.caught,w end

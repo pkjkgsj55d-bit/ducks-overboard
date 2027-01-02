@@ -1,0 +1,587 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 4d62c6f..4d19e75 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -239,7 +239,7 @@ local function prepare(player,p,model)
+         end
+         p.onPart=model.DescendantAdded:Connect(noShoving)
+         for _,obj in model:GetDescendants() do noShoving(obj) end
+-        p.last,p.inAirSince=nil,nil
++        p.last,p.inAirSince,p.dropUntil=nil,nil,nil
+         p.ground=nil
+         p.motion=nil
+         p.safeDeck=nil
+@@ -299,8 +299,21 @@ local function supportAt(at,feet,current)
+         cast={model=model,linked=linked,params=params}
+         supportCasts[current]=cast
+     end
+-    local hit=workspace:Raycast(at,Vector3.new(0,-math.max(.25,at.Y-feet+.85),0),cast.params)
+-    if not hit or not hit.Instance.CanCollide or math.abs(feet-hit.Position.Y)>.65 then return false,"air",nil end
++    local down=Vector3.new(0,-math.max(.25,at.Y-feet+.85),0)
++    local hit=workspace:Raycast(at,down,cast.params)
++    if feet-Map.Floor<=.65 and Map.Floor-feet<=Jump.Dip and not (hit and hit.Instance.CanCollide and math.abs(hit.Position.Y-Map.Floor)<=.15) then
++        -- Standing on the edge: the feet are on real deck, the middle of the body is not.
++        for _,o in ipairs(Map.FootSteps) do
++            local x,z=at.X+o.x,at.Z+o.z
++            if Map.onWalkable(current,x,z) then
++                local edge=workspace:Raycast(Vector3.new(x,at.Y,z),down,cast.params)
++                if edge and edge.Instance.CanCollide and math.abs(edge.Position.Y-Map.Floor)<=.15 and feet-edge.Position.Y<=.65 and edge.Position.Y-feet<=Jump.Dip then
++                    return true,"deck",edge.Position.Y
++                end
++            end
++        end
++    end
++    if not hit or not hit.Instance.CanCollide or feet-hit.Position.Y>.65 or hit.Position.Y-feet>Jump.Dip then return false,"air",nil end
+     local y=hit.Position.Y
+     if math.abs(y-Map.Floor)<=.15 and Map.onWalkable(current,at.X,at.Z) then return true,"deck",y end
+     if math.abs(y-1.6)<=.15 then return true,"water",y end
+@@ -309,12 +322,26 @@ end
+ local function support(root,human,current)
+     return supportAt(root.Position,C.feet(root,human),current)
+ end
++-- Only a spot with deck all around it: being put back on the very edge would mean sliding straight off again.
++local function roomy(current,x,z)
++    return Map.onWalkable(current,x+1.6,z) and Map.onWalkable(current,x-1.6,z)
++        and Map.onWalkable(current,x,z+1.6) and Map.onWalkable(current,x,z-1.6)
++end
+ local function rememberDeck(p,root,current,t)
+     local at=root.Position
++    local old=p.safeDeck
++    if old and old.zone==current and old.character==p.character and not roomy(current,at.X,at.Z)
++        and (old.x-at.X)^2+(old.z-at.Z)^2<12^2 then return end
+     local safe=p.safeDeck or {}
+     safe.x,safe.z,safe.time,safe.zone,safe.character=at.X,at.Z,t,current,p.character
+     p.safeDeck=safe
+ end
++-- Hopping along with jump held down never shows a standing sample, so keep the spot of each verified landing.
++local function rememberBounce(p,result,current,t)
++    local g=result and result.ground
++    if not g or g.supportKind~="deck" then return end
++    p.safeDeck={x=g.x,z=g.z,time=t,zone=current,character=p.character}
++end
+ -- Server Heartbeat duration is not client-controlled. A missing replicated
+ -- pose on ordinary Heartbeats is deliberately NOT a server hitch.
+ -- Bound every possible intervening path, not just the claimed endpoints.
+@@ -401,10 +428,71 @@ local function seedRemote(player,p,root,human,t,current)
+     p.waitUntil=t+.1
+     p.inAirSince,p.ground=nil,nil
+     p.stamina,p.sprinted,p.pace=S.new(),nil,0
+-    Jump.reset(player)
++    Jump.placed(player,current,arrival.x,arrival.z)
++    return true
++end
++-- Did a wave cross this spot, or is one about to? Then a correction must not become a way to dodge it.
++local function crested(current,safe,from,to)
++    for i=0,math.ceil((to-from)/.05) do
++        local at=math.min(to,from+i*.05)
++        if current=="starter" then
++            for lane,dir in ipairs(C.Lanes) do
++                local front=C.wave(at,lane)
++                if front and math.abs(safe.x*dir.x+safe.z*dir.z-front)<=5.2 and math.abs(safe.x*dir.z-safe.z*dir.x)<=19 then return true end
++            end
++        elseif current=="outer" then
++            local w=Map.waveAt("outer",Hazard.Lane,epoch+at)
++            if w and math.abs(safe.z-Map.Zones.outer.z-w.front)<=Map.WaveBand/2+2 and math.abs(safe.x-Map.Zones.outer.x)<=w.span/2 then return true end
++        end
++    end
++    return false
++end
++-- Lag, a pier edge or a tumble the rules cannot explain is not a reason to send anyone across the map.
++-- Put them back on the last deck they verifiably stood on. They gain no distance, ducks, landing or bank from it.
++-- since: when a wave could last have been dodged. Repeated trouble falls through to the full return.
++local Settle,SettleMost,SettleReach=.3,8,64
++-- Studio only: say exactly why someone was moved, so a playtest can report it.
++local function explain(player,p,root,where)
++    if not Run:IsStudio() then return end
++    local at,last=root.Position,p.last
++    print(string.format("[Ducks] %s: %s at %.1f, %.1f, %.1f%s",where,hasMap and Jump.why(player) or "position",at.X,at.Y,at.Z,
++        if last then string.format(" (last %.1f, %.1f, %.1f, credit %.1f)",last.x,last.y,last.z,last.credit or 0) else ""))
++end
++local function settle(player,p,root,human,t,current,since)
++    local safe=p.safeDeck
++    if not hasMap or not safe or safe.zone~=current or safe.character~=player.Character or p.challengeContact~=nil
++        or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
++    -- Being far beyond what lag, a fall or a tumble can explain is a warp, and that still goes all the way back.
++    local at=root.Position
++    if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=SettleReach^2) then return false end
++    if t-(p.settleFrom or -99)>8 then p.settleFrom,p.settles=t,0 end
++    if p.settles>=SettleMost or crested(current,safe,math.max(since or safe.time,t-4),t+Settle) then return false end
++    local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
++    if not (offset==offset and offset>=1 and offset<=8) then return false end
++    local feet=Map.Floor+.18
++    local target=Vector3.new(safe.x,feet+offset,safe.z)
++    local grounded,kind=supportAt(target,feet,current)
++    if not grounded or kind~="deck" then return false end
++    p.settles+=1
++    explain(player,p,root,"put back on deck")
++    invalidateEvidence(player)
++    Pet.cancel(player)
++    root.AssemblyLinearVelocity=Vector3.zero
++    root.AssemblyAngularVelocity=Vector3.zero
++    root.CFrame=CFrame.new(target)
++    human.UseJumpPower=true
++    human.JumpPower=58
++    -- The wait lets the correction reach the player. Whatever they do meanwhile is still measured from the safe spot.
++    p.last={x=safe.x,y=target.Y,z=safe.z,time=t+Settle,credit=7}
++    p.motion=nil
++    p.inAirSince,p.ground=nil,nil
++    p.waitUntil=t+Settle
++    Jump.placed(player,current,safe.x,safe.z)
+     return true
+ end
+ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
++    if not reason and not forceHarbor and settle(player,p,root,human,t,current) then return end
++    explain(player,p,root,"sent to the arrival")
+     invalidateEvidence(player)
+     Pet.cancel(player)
+     local lost=R.release(p,All,t,false)
+@@ -420,6 +508,13 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
+     if event=="Wave" then signal(player,p,event) end
+     Net.Feedback:FireClient(player,event,lost)
+ end
++-- Too long in cold water: the ducks swim off, but you climb out where you fell in.
++local function soaked(player,p,root,human,t,current)
++    if not settle(player,p,root,human,t,current,t) then return remoteFail(player,p,root,human,t,current,"Splash") end
++    local lost=R.release(p,All,t,false)
++    sync(player,p)
++    Net.Feedback:FireClient(player,"Splash",lost)
++end
+ local function updateRemote(player,p,root,human,t,current,frameDt)
+     local route=remoteRoute(current)
+     if not route then return end
+@@ -455,21 +550,33 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
+             local hits,good=Hazard.sweep(priorMotion,p.motion)
+             if not good then remoteFail(player,p,root,human,t,current); return end
+             for _,hit in ipairs(hits) do
+-                if not Hazard.clear(hit,waveResult.contacts) then
+-                    remoteFail(player,p,root,human,t,current,"Wave");return
++                -- A crest can only hit once. It scatters part of the flock and leaves the player standing.
++                if p.crestHit~=hit.cycle then
++                    if Hazard.clear(hit,waveResult.contacts) then p.challengeContact=hit.cycle
++                    else
++                        p.crestHit,p.challengeContact=hit.cycle,nil
++                        Pet.cancel(player)
++                        local lost=R.scatter(p,All,t)
++                        signal(player,p,"Wave")
++                        player:SetAttribute("WaveHits",(player:GetAttribute("WaveHits") or 0)+1)
++                        sync(player,p)
++                        Net.Feedback:FireClient(player,"Wave",lost)
++                    end
+                 end
+-                p.challengeContact=hit.cycle
+             end
+         end
++        -- With jump held, a landing can fall between two samples. The jump rules already checked it was on real deck.
++        local landed=(grounded and kind=="deck") or (waveResult.ground~=nil and waveResult.ground.supportKind=="deck")
+         for _,receipt in ipairs(waveResult.receipts) do
+             if receipt.zone=="outer" and receipt.lane==Hazard.Lane and receipt.cycle==p.challengeContact
+-                and receipt.cycle>(p.challengeRewardCycle or -1) and grounded and kind=="deck" then
++                and receipt.cycle>(p.challengeRewardCycle or -1) and landed then
+                 p.challengeRewardCycle=receipt.cycle
+                 p.jumps+=1
+                 -- Existing capped physical-bank XP bonus; no synthesized duck,
+                 -- token, credit, hatch roll or repeatable direct wallet grant.
+                 local gain=math.min(#p.flock,C.DaringCap-p.daring)
+                 p.daring+=gain
++                if #p.flock>0 then p.leaps=(p.leaps or 0)+1 end
+                 R.progress(p,C,"Leap",#p.flock)
+                 signal(player,p,"Leap")
+                 sync(player,p)
+@@ -478,7 +585,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
+         end
+         if grounded then p.challengeContact=nil end
+     end
+-    if grounded and kind=="deck" then rememberDeck(p,root,current,t) end
++    if grounded and kind=="deck" then rememberDeck(p,root,current,t) else rememberBounce(p,waveResult,current,t) end
+     exert(player,p,human,t,at.X,at.Z,previous)
+     -- Same ordinary water/soak policy in either expanded zone; Stormglass
+     -- is a calm route foundation until its own real hazards are implemented.
+@@ -487,7 +594,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
+         local left=human.Health-human.MaxHealth*C.SoakShare
+         if left<=human.MaxHealth*.12 then
+             human.Health=human.MaxHealth
+-            remoteFail(player,p,root,human,t,current); return
++            soaked(player,p,root,human,t,current); return
+         end
+         human.Health=left
+         Net.Feedback:FireClient(player,"Soak",math.floor(100*left/human.MaxHealth+.5))
+@@ -496,7 +603,7 @@ local function updateRemote(player,p,root,human,t,current,frameDt)
+     if not event then publishEvidence(player,p,root,human);return end
+     if event=="Home" then
+         publishCrew()
+-        Pet.bank(player,value)
++        Pet.bank(player,value,if p.trip then R.skillTokens(p) else 0)
+         p.trips+=1
+         if p.trips==2 then signal(player,p,"SecondBank") end
+         if value>=R.capacity(p,C) then signal(player,p,"FullFlock") end
+@@ -547,6 +654,8 @@ if hasMap then
+             skillIdle=e.skillIdle,physical=p.total,xp=p.points,lifetimeCreditedDucks=e.lifetimeCreditedDucks,
+             inventory=e.inventory,rarities=e.rarities,unlockedJumpStage=j.unlockedStage,
+             appliedJumpStage=if freshDeck then j.appliedStage else 1,
++            -- Testing only: in Studio, workspace attribute TestUnlock opens every portal. Never true in a live server.
++            studioUnlock=Run:IsStudio() and workspace:GetAttribute("TestUnlock")==true,
+             expedition=e.expedition,routeMarks={stormglass=Storm.beaconCount(Storm.beaconBits(p)),
+                 embervault=if Storm.Extras then Storm.Extras.embervault.markCount(p) else 0}}
+         -- Validated immutable private PetService proof; no client grant.
+@@ -634,6 +743,8 @@ if hasMap then
+     })
+ end
+ local function starterFail(player,p,root,human,t)
++    if settle(player,p,root,human,t,"starter") then return end
++    explain(player,p,root,"sent to the drop off")
+     Pet.cancel(player)
+     local lost=R.release(p,All,t,false)
+     dock(player,p,root,human,t)
+@@ -782,6 +893,11 @@ local function update(player,p,t,frameDt)
+         if previous then
+             ok,credit=JPolicy.horizontal(previous,x,z,t,allowance,StarterMovementBounds)
+         else
++            -- Roblox drops a new character in from above the spawn point. Give it a moment to land.
++            if not grounded and feet>=Map.Floor-.65 and feet<=40 and Map.firstStarterSupport(x,z) then
++                p.dropUntil=p.dropUntil or t+12
++                if t<p.dropUntil then invalidateEvidence(player);return end
++            end
+             ok=x==x and z==z and Map.firstStarterSupport(x,z) and grounded and kind=="deck"
+             credit=11
+         end
+@@ -794,11 +910,13 @@ local function update(player,p,t,frameDt)
+     end
+     if not ok then starterFail(player,p,root,human,t);return end
+     p.last={x=x,y=y,z=z,time=t,credit=credit or 11}
++    p.dropUntil=nil
+     if hasMap then
+         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
+             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY}
+-        if not Jump.step(player) then starterFail(player,p,root,human,t);return end
+-        if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
++        local valid,_,result=Jump.step(player)
++        if not valid then starterFail(player,p,root,human,t);return end
++        if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) else rememberBounce(p,result,"starter",t) end
+     end
+     exert(player,p,human,t,x,z,previous)
+     local jump=feet-C.Floor
+@@ -830,6 +948,13 @@ local function update(player,p,t,frameDt)
+                 value=math.floor(100*left/human.MaxHealth+.5)
+             else
+                 human.Health=human.MaxHealth
++                if settle(player,p,root,human,t,"starter",t) then
++                    value=R.release(p,All,t,false)
++                    signal(player,p,"Splash")
++                    sync(player,p)
++                    Net.Feedback:FireClient(player,"Splash",value)
++                    return
++                end
+                 event,value="Splash",R.release(p,All,t,false)
+             end
+         end
+@@ -837,10 +962,11 @@ local function update(player,p,t,frameDt)
+         event,value,score=R.step(p,C,crew,t,x,y,z,jump,previous,shield)
+     end
+     if not event then publishEvidence(player,p,root,human);return end
+-    if event=="Splash" or event=="Wave" then Pet.cancel(player); dock(player,p,root,human,t) end
++    if event=="Splash" then Pet.cancel(player); dock(player,p,root,human,t)
++    elseif event=="Wave" then Pet.cancel(player); player:SetAttribute("WaveHits",(player:GetAttribute("WaveHits") or 0)+1) end
+     if event=="Home" then
+         publishCrew()
+-        Pet.bank(player,value)
++        Pet.bank(player,value,if p.trip then R.skillTokens(p) else 0)
+         p.trips+=1
+         if p.trips==2 then signal(player,p,"SecondBank") end
+         if value>=R.capacity(p,C) then signal(player,p,"FullFlock") end
+@@ -851,7 +977,7 @@ local function update(player,p,t,frameDt)
+     if event=="Home" then R.buddy(p,C,crew,t,value) end
+     sync(player,p)
+     Net.Feedback:FireClient(player,event,value,score)
+-    if event~="Splash" and event~="Wave" then publishEvidence(player,p,root,human) end
++    if event~="Splash" then publishEvidence(player,p,root,human) end
+ end
+ Net.Trim.OnServerEvent:Connect(function(player,index)
+     local p=roster[player]
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index f5cf44e..06ef340 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -44,6 +44,7 @@ local function mirror(pl,s)
+ end
+ local function clearMotion(s)
+     s.last,s.flight,s.applied=nil,nil,nil
++    s.placed,s.seeded,s.poseAt=nil,nil,nil
+ end
+ function S.reset(pl)
+     local s=get(pl)
+@@ -51,6 +52,24 @@ function S.reset(pl)
+     s.character,s.zone=nil,nil
+     mirror(pl,s)
+ end
++-- The harbor itself just stood this player on a checked deck spot. They may well be mid-hop when their next pose
++-- arrives, so that spot counts as the takeoff. It is good for one ordinary flight and nothing else.
++function S.placed(pl,zone,x,z)
++    local s=get(pl)
++    clearMotion(s)
++    s.character,s.zone=pl.Character,zone
++    s.applied=baseline
++    s.last={x=x,z=z,feetY=M.Floor,t=0,supported=true,supportKind="deck",supportY=M.Floor}
++    s.placed=true
++    mirror(pl,s)
++end
++-- The reason for the last refused jump sample, once. For the Studio log only.
++function S.why(pl)
++    local s=get(pl)
++    local why=s.why
++    s.why=nil
++    return why
++end
+ function S.leave(pl) states[pl]=nil end
+ function S.snapshot(pl)
+     local s=get(pl)
+@@ -58,6 +77,7 @@ function S.snapshot(pl)
+         power=if s.applied then s.applied.power else 58,flightActive=s.flight~=nil,flightId=if s.flight then s.flight.id else nil})
+ end
+ local function reject(pl,s,why)
++    s.why=why
+     s.last,s.flight=nil,nil
+     mirror(pl,s)
+     return false,why,{contacts={},receipts={}}
+@@ -88,6 +108,8 @@ local function apply(hum,s,ent)
+     if hum.JumpPower~=ent.power then hum.JumpPower=ent.power end
+     s.applied=ent
+ end
++-- A hard landing presses the body into the deck for a moment. That is still standing on it.
++S.Dip=1.6
+ local function validBody(pl,m,e)
+     if type(m)~="table" or type(e)~="table" or e.ready~=true or e.movementReady~=true or type(e.activeObby)~="boolean" or m.accepted~=true or m.zone~=e.zone then return nil,"AUTHORITY_NOT_READY" end
+     local char=pl.Character
+@@ -110,11 +132,11 @@ local function validBody(pl,m,e)
+         if m.x<b.minX or m.x>b.maxX or m.z<b.minZ or m.z>b.maxZ or m.feetY< -2 or m.feetY>78 then return nil,"BAD_REGION" end
+     elseif zone~="obby" then return nil,"WRONG_ZONE" end
+     if m.supported then
+-        if not finite(m.supportY) or math.abs(m.feetY-m.supportY)>.85 then return nil,"BAD_SUPPORT" end
++        if not finite(m.supportY) or m.feetY-m.supportY>.85 or m.supportY-m.feetY>S.Dip+.05 then return nil,"BAD_SUPPORT" end
+         if zone=="obby" then
+             if m.supportKind~="obby" then return nil,"BAD_SUPPORT" end
+         elseif m.supportKind=="deck" then
+-            if math.abs(m.supportY-M.Floor)>.15 or not M.onWalkable(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
++            if math.abs(m.supportY-M.Floor)>.15 or not M.onFooting(zone,m.x,m.z) then return nil,"BAD_SUPPORT" end
+         elseif m.supportKind=="water" then
+             if math.abs(m.supportY-1.6)>.4 then return nil,"BAD_SUPPORT" end
+         else return nil,"BAD_SUPPORT" end
+@@ -124,14 +146,15 @@ end
+ local function copySample(m)
+     return {x=m.x,z=m.z,feetY=m.feetY,t=m.t,supported=m.supported,supportKind=m.supportKind,supportY=m.supportY}
+ end
+-local function flightSample(f,last,m)
++local function flightSample(f,last,m,since)
+     if not last or m.t<=last.t or m.t-last.t>.25 then return false,"BAD_ORDER" end
+     local ok,why=J.sampleFlight(f.policy,m.feetY,m.t)
+     if not ok then return false,why end
+     local dy=m.feetY-last.feetY
+     local age=m.t-f.policy.earliest
+     local speed=math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15
+-    if math.abs(dy)>speed*(m.t-last.t)+1.25 then return false,"VERTICAL_BURST" end
++    -- When packets arrive in clumps the pose stands still and then catches up, so measure from its last change.
++    if math.abs(dy)>speed*math.clamp(m.t-(since or last.t),m.t-last.t,.25)+2.25 then return false,"VERTICAL_BURST" end
+     if not m.supported then
+         if math.abs(dy)<.035 then
+             f.stationarySince=f.stationarySince or last.t
+@@ -159,6 +182,36 @@ end
+ -- Called exactly once per verified accepted-motion sample by Dock. No
+ -- self-running update loop and no RemoteEvent. Returns evidence only:
+ -- {contacts, receipts}; owner decides actual hazard/reward/ledger separately.
++-- Holding jump lands and takes off again between two samples, so the ground is never seen. When a falling body
++-- could only have come back up off a real floor right here, fill in that landing. Everything else is checked as usual.
++local function bounce(s,m)
++    local f,a=s.flight,s.last
++    if not f or not a or a.supported or m.supported then return nil end
++    if m.t<=a.t or m.t-a.t>.25 then return nil end
++    -- The time since the pose last changed, not since it was last read: packets can arrive in clumps.
++    local from=math.max(s.poseAt or a.t,m.t-.25)
++    local dt=m.t-from
++    -- Where a plain fall would be by now, taking the earliest possible takeoff.
++    local age=math.max(0,from-f.policy.earliest)
++    local falling=a.feetY+(f.policy.power-J.Gravity*age)*dt-.5*J.Gravity*dt*dt
++    local reach=(f.policy.power+15)*dt+1.25
++    for _,floor in ipairs({{y=M.Floor,kind="deck"},{y=1.6,kind="water"}}) do
++        local drop,rise=a.feetY-floor.y,m.feetY-floor.y
++        if drop>-.65 and rise>-.65 and drop+rise<=reach and falling<floor.y and (f.descending or drop<=.65) then
++            local k=math.clamp(math.max(drop,0)/math.max(drop+rise,.01),.05,.95)
++            local x,z=a.x+(m.x-a.x)*k,a.z+(m.z-a.z)*k
++            -- A full fall must have fitted in the time since takeoff from this floor or a higher one.
++            local up=f.policy.power
++            local fall=J.airtime(up)*(if f.policy.ground>floor.y+1 or f.policy.ground<floor.y-1 then .5 else .8)
++            local under=if floor.kind=="deck" then M.onFooting(m.zone,x,z) else not M.onFooting(m.zone,x,z)
++            if under and (f.seeded or m.t-f.policy.earliest>=fall) then
++                return {x=x,z=z,feetY=floor.y,t=a.t+(m.t-a.t)*k,supported=true,supportKind=floor.kind,supportY=floor.y,character=m.character,zone=m.zone}
++            end
++        end
++    end
++    return nil
++end
++local advance
+ function S.step(pl)
+     local s=get(pl)
+     if not S.ready() then return reject(pl,s,"NOT_BOUND") end
+@@ -170,11 +223,28 @@ function S.step(pl)
+         clearMotion(s)
+         s.character,s.zone=m.character,m.zone
+     end
++    if s.placed then
++        s.placed=nil
++        s.seeded=not m.supported
++        s.last.t,s.poseAt=m.t-.2,m.t-.2
++    end
+     if s.last and m.t<=s.last.t then return reject(pl,s,"BAD_ORDER") end
++    local ground=if m.zone~="obby" then bounce(s,m) else nil
++    if not ground then return advance(pl,s,e,m,hum) end
++    local ok,reason,landed=advance(pl,s,e,ground,hum)
++    if not ok then return ok,reason,landed end
++    local again,reason2,rising=advance(pl,s,e,m,hum)
++    for _,c in ipairs(rising.contacts) do table.insert(landed.contacts,c) end
++    for _,c in ipairs(rising.receipts) do table.insert(landed.receipts,c) end
++    landed.ground=ground
++    return again,reason2,if again then landed else rising
++end
++function advance(pl,s,e,m,hum)
+     if m.zone=="obby" then
+         s.flight=nil
+         if m.supported then apply(hum,s,baseline) end
+-        s.last=copySample(m); mirror(pl,s)
++        if not s.last or m.supported or math.abs(m.feetY-s.last.feetY)>=.035 then s.poseAt=m.t end
++    s.last=copySample(m); mirror(pl,s)
+         return true,"OBBY_BASELINE",{contacts={},receipts={}}
+     end
+     local contacts,receipts={},{}
+@@ -192,10 +262,10 @@ function S.step(pl)
+             local policy,reason=J.beginFlight(s.applied.power,s.last.feetY,s.last.t,m.t)
+             if not policy then return reject(pl,s,reason) end
+             local id=Http:GenerateGUID(false)
+-            s.flight={id=id,policy=policy,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
++            s.flight={id=id,policy=policy,seeded=s.seeded,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+         end
+         local f=s.flight
+-        local ok,reason=flightSample(f,s.last,m)
++        local ok,reason=flightSample(f,s.last,m,s.poseAt)
+         if not ok then return reject(pl,s,reason) end
+         -- Correct only to the already verified launch power; never calculate
+         -- or apply a new entitlement while airborne.
+@@ -214,9 +284,10 @@ function S.step(pl)
+                 apply(hum,s,ent)
+                 receipts=collect(s,W.landed(f.tracker,true))
+             else apply(hum,s,baseline) end
+-            s.flight=nil
++            s.flight,s.seeded=nil,nil
+         end
+     end
++    if not s.last or m.supported or math.abs(m.feetY-s.last.feetY)>=.035 then s.poseAt=m.t end
+     s.last=copySample(m)
+     mirror(pl,s)
+     return true,"OK",{contacts=contacts,receipts=receipts}
+diff --git a/src/shared/MapExpansionPolicy.luau b/src/shared/MapExpansionPolicy.luau
+index e2d58ab..97ef3ba 100644
+--- a/src/shared/MapExpansionPolicy.luau
++++ b/src/shared/MapExpansionPolicy.luau
+@@ -226,6 +226,16 @@ function M.onWalkable(zoneId,x,z)
+     end
+     return false
+ end
++-- Feet can rest on a deck's edge while the middle of the body is just past it.
++M.FootReach=.95
++M.FootSteps={}
++for i=0,7 do local a=i*math.pi/4;table.insert(M.FootSteps,table.freeze({x=M.FootReach*math.cos(a),z=M.FootReach*math.sin(a)})) end
++table.freeze(M.FootSteps)
++function M.onFooting(zoneId,x,z)
++    if M.onWalkable(zoneId,x,z) then return true end
++    for _,o in ipairs(M.FootSteps) do if M.onWalkable(zoneId,x+o.x,z+o.z) then return true end end
++    return false
++end
+ -- Camera region for visual previews only, NOT verified player tenancy.
+ function M.visualZone(x,z)
+     if not(finite(x) and finite(z)) then return nil end
+diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
+index fe2a38f..21499a3 100644
+--- a/src/shared/Rescue.luau
++++ b/src/shared/Rescue.luau
+@@ -62,13 +62,31 @@ function R.release(p,c,t,success)
+     if not success and next(p.carriedGold) then p.lastGold=0 end
+     table.clear(p.flock)
+     table.clear(p.carriedGold)
+-    p.daring=0
++    p.daring,p.leaps=0,0
+     if success then
+         p.total+=n
+         p.best=math.max(n,p.best)
+     end
+     return n
+ end
++-- A wave costs a third of the flock, never all of it. The newest ducks swim back to their own spots,
++-- where the same player can catch them again a few seconds later. The trip's bonuses are gone.
++R.SwimBack=4
++function R.scatter(p,c,t)
++    local lost=math.ceil(#p.flock/3)
++    for _=1,lost do
++        local id=table.remove(p.flock)
++        p.taken[id]=t+R.SwimBack
++        if p.carriedGold[id] then p.carriedGold[id]=nil; p.lastGold=0 end
++    end
++    p.daring,p.leaps=0,0
++    return lost
++end
++-- Pet tokens for skill, paid only at the bank: golden ducks brought home and waves jumped with ducks in tow.
++R.GoldTokens,R.LeapTokens,R.LeapsPaid=3,1,3
++function R.skillTokens(p)
++    return (p.trip.gold or 0)*R.GoldTokens+math.min(p.trip.leaps or 0,R.LeapsPaid)*R.LeapTokens
++end
+ function R.refresh(p,t)
+     local dirty=false
+     for i,expiry in pairs(p.taken) do
+@@ -120,10 +138,11 @@ function R.breaker(p,c,t,lane,along,side,jump,previous,shield)
+             -- Clearing a wave with passengers raises the stakes, up to a cap so waiting never beats rescuing.
+             local gain=math.min(#p.flock,c.DaringCap-p.daring)
+             p.daring+=gain
++            if #p.flock>0 then p.leaps=(p.leaps or 0)+1 end
+             return "Leap",gain,#p.flock
+         end
+         if shield and shield() then return "Shield",1 end
+-        return "Wave",R.release(p,c,t,false)
++        return "Wave",R.scatter(p,c,t)
+     end
+     return nil
+ end
+@@ -155,13 +174,14 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield)
+                 local from=c.Spots[id].lane
+                 lanes[from]=(lanes[from] or 0)+1
+             end
++            local leaps=p.leaps or 0
+             local n=R.release(p,c,t,true)
+-            p.trip={n=n,gold=gold,lanes=lanes}
++            p.trip={n=n,gold=gold,lanes=lanes,leaps=leaps}
+             local score=worth*(if t<team.untilTime then 2 else 1)
+             p.points+=score
+             team.count+=n
+             if team.count>=c.Goal then
+-                team.count-=c.Goal
++                team.count%=c.Goal
+                 team.untilTime=t+c.Boost
+             end
+             return "Home",n,score
+diff --git a/src/shared/Stamina.luau b/src/shared/Stamina.luau
+index 9b0a761..664e1f8 100644
+--- a/src/shared/Stamina.luau
++++ b/src/shared/Stamina.luau
+@@ -1,7 +1,7 @@
+ -- Sprinting and fatigue. The server decides, the client runs the same rules to feel instant.
+ local S={
+     Max=100, Walk=20, Sprint=28, Winded=16,
+-    Drain=18, DrainPerDuck=1.8,         -- alone about 5.5 s of running, with six ducks about 3.5 s
++    Drain=18, DrainPerDuck=1.8, HeavyFlock=6,  -- alone about 5.5 s of running, with six or more ducks about 3.5 s
+     Rest=26, Stroll=15, Home=2,         -- recovery per second still or walking, doubled inside the ring
+     Recovered=35,                       -- once empty, no sprint until back to this
+     Grace=.35,                          -- late poses from a sprint that just ended
+@@ -13,7 +13,7 @@ function S.step(s,dt,wants,moving,ducks,home)
+     dt=math.clamp(dt,0,.5)
+     s.running=wants==true and moving and not s.winded and s.value>0
+     if s.running then
+-        s.value=math.max(0,s.value-dt*(S.Drain+S.DrainPerDuck*ducks))
++        s.value=math.max(0,s.value-dt*(S.Drain+S.DrainPerDuck*math.min(ducks,S.HeavyFlock)))
+         if s.value<=0 then s.winded,s.running=true,false end
+     else
+         s.value=math.min(S.Max,s.value+dt*(if moving then S.Stroll else S.Rest)*(if home then S.Home else 1))

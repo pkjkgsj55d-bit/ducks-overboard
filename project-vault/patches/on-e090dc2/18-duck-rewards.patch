@@ -1,0 +1,314 @@
+diff --git a/src/client/CoinFlight.client.luau b/src/client/CoinFlight.client.luau
+new file mode 100644
+index 0000000..07348b0
+--- /dev/null
++++ b/src/client/CoinFlight.client.luau
+@@ -0,0 +1,94 @@
++-- Bringing ducks home sends coins from you up to the Credits counter, which bounces as each one lands.
++-- Looks only: the server has already counted the credits, and the counter always shows its number.
++local Players=game:GetService("Players")
++local Rep=game:GetService("ReplicatedStorage")
++local Run=game:GetService("RunService")
++local Input=game:GetService("UserInputService")
++local Rail=require(script.Parent:WaitForChild("HarborRail"))
++local player=Players.LocalPlayer
++local pg=player:WaitForChild("PlayerGui")
++local feedback=Rep:WaitForChild("Dock"):WaitForChild("Feedback")
++local sin,cos=math.sin,math.cos
++local Most,Fly,Gap,Side=10,.8,.06,30
++local gui=Instance.new("ScreenGui")
++gui.Name,gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled="CoinFlight",false,3,false
++gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets -- the same corner as the counters
++gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
++gui.Parent=pg
++local coins={}
++local bounce
++local flight -- {from,count,landed}
++local function counter()
++    local look=pg:FindFirstChild("Lookout")
++    local rail=look and look:FindFirstChild("HarborCurrencyRail")
++    if not rail or not rail.Visible or not look.Enabled then return nil end
++    local row=rail:FindFirstChild("HarborCredits")
++    return row and row:FindFirstChild("HarborIcon_credits")
++end
++local function finish()
++    flight=nil
++    gui.Enabled=false
++    for _,c in ipairs(coins) do c.Visible=false end
++    if bounce then bounce.Scale=1 end
++end
++local function quiet()
++    return player:GetAttribute("LowFX")==true or Rail.blocked(player,pg) or counter()==nil
++end
++local function ping(step)
++    if player:GetAttribute("SoundOff")==true then return end
++    local s=Instance.new("Sound")
++    s.SoundId,s.Volume,s.PlaybackSpeed="rbxasset://sounds/electronicpingshort.wav",.1,1.5+.06*step
++    s.Parent=gui
++    s:Play()
++    game:GetService("Debris"):AddItem(s,1)
++end
++local home=feedback.OnClientEvent:Connect(function(event,n)
++    if event~="Home" or type(n)~="number" or n<1 or quiet() then return end
++    if #coins==0 then
++        for i=1,Most do
++            local c=Rail.icon(gui,"credits")
++            c.Name,c.AnchorPoint,c.Visible="Coin",Vector2.new(.5,.5),false
++            coins[i]=c
++        end
++    end
++    local icon=counter()
++    if not bounce or bounce.Parent~=icon then
++        bounce=Instance.new("UIScale")
++        bounce.Name,bounce.Parent="CoinBounce",icon
++    end
++    for _,c in ipairs(coins) do c.Visible=false end
++    flight={from=workspace:GetServerTimeNow(),count=math.clamp(2+n,3,Most),landed=0,hit=-9}
++    gui.Enabled=true
++end)
++local draw=Run.RenderStepped:Connect(function()
++    if not flight then return end
++    local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
++    if quiet() or w<100 or h<100 then finish() return end
++    local t=workspace:GetServerTimeNow()
++    local wallet=Rail.layout(w,h,Input.TouchEnabled==true).wallet
++    local tx,ty=wallet.x+18,wallet.y+wallet.h/2
++    local sx,sy=w/2,h*.56
++    local landed=0
++    for i=1,flight.count do
++        local k=(t-flight.from-(i-1)*Gap)/Fly
++        local c=coins[i]
++        c.Visible=k>=0 and k<1
++        if k>=1 then landed+=1
++        elseif k>=0 then
++            -- Out in a small ring first, then a curve into the counter.
++            local a=i*2.4
++            local ring=math.min(k/.3,1)
++            ring=1-(1-ring)^2
++            local go=math.clamp((k-.25)/.75,0,1)
++            go=go*go*(3-2*go)
++            local x0,y0=sx+ring*(34+6*(i%3))*cos(a),sy+ring*(34+6*(i%3))*sin(a)
++            c.Position=UDim2.fromOffset(x0+(tx-x0)*go,y0+(ty-y0)*go-sin(math.pi*go)*h*.08)
++            local size=Side*(.5+.5*ring)*(1-.25*go)
++            c.Size=UDim2.fromOffset(size,size)
++        end
++    end
++    if landed>flight.landed then flight.landed,flight.hit=landed,t ping(landed) end
++    bounce.Scale=1+.35*math.clamp(1-(t-flight.hit)/.16,0,1)
++    if landed>=flight.count and t-flight.hit>.2 then finish() end
++end)
++script.Destroying:Connect(function() home:Disconnect() draw:Disconnect() finish() if bounce then bounce:Destroy() end gui:Destroy() end)
+diff --git a/src/client/HudLayout.luau b/src/client/HudLayout.luau
+index db874a3..03560cc 100644
+--- a/src/client/HudLayout.luau
++++ b/src/client/HudLayout.luau
+@@ -47,7 +47,7 @@ function H.goTo(w,h,rail)
+             if free(x,y) and (y+44<h-212 or (x>w*.3 and x+wide<w-165)) then return x,y,wide end
+         end
+     end
+-    return w-wide-8,math.max(5,h-262),wide
++    return nil -- no free spot: the button stays away rather than cover something
+ end
+ function H.journal(w,h,chatCompact)
+     -- Reflow instead of shrinking touch targets on phones. Chat coexistence
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index fc938ab..dec184c 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -693,6 +693,11 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+     local signature = flock..":"..trim..":"..limit
+     local birds, path = trail.birds, trail.path
+     if trail.signature ~= signature then
++        -- One more duck than a moment ago: it leaps over your head to its place in the line.
++        local was = trail.flock or ""
++        local grown = isLocal and not low and #flock>#was and string.sub(flock,1,#was)==was and not string.find(string.sub(flock,#was+2),",",1,true)
++        trail.leap = if grown then {bird=#birds+1,from=t,at=root.Position} else nil
++        trail.flock = flock
+         local index,total = 0,0
+         for number, shine in flock:gmatch("(%d+)(g?)") do
+             local kind = config.Birds[tonumber(number)]
+@@ -758,6 +763,15 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+         local gait = 11*t-i*1.4
+         local dest = CFrame.lookAt(point, point+forward) * C(0,lift+0.11*sin(gait),0)
+             * A(0.05+lift*0.05,0,0.13*cos(gait))
++        local leap = trail.leap
++        if leap and leap.bird==i then
++            local k = (t-leap.from)/0.55
++            if k<0 or k>=1 or low then trail.leap=nil
++            else
++                local away = (V(leap.at.X,floorY+0.16,leap.at.Z)-dest.Position)*(1-k)
++                dest = C(away.X,away.Y+26*k*(1-k),away.Z)*dest*A(2*pi*k,0,0)
++            end
++        end
+         local pace = (point-(trail.points[i] or point)).Magnitude
+         trail.points[i] = point
+         pose(follower,dest,t,"calm",nil,if pace > 0.12 then gait else nil)
+diff --git a/src/client/QuickTravel.client.luau b/src/client/QuickTravel.client.luau
+index c3daa32..b1b6283 100644
+--- a/src/client/QuickTravel.client.luau
++++ b/src/client/QuickTravel.client.luau
+@@ -32,7 +32,7 @@ open.AnchorPoint=Vector2.new(1,0)
+ open.Visible=false
+ local row=make(gui,"Frame",{Name="Places",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(268,56),
+     BackgroundTransparency=1,Visible=false})
+-local shown=false
++local shown,fits=false,false
+ local function allowed()
+     local zone=player:GetAttribute("MapZone")
+     local look=pg:FindFirstChild("Lookout")
+@@ -45,7 +45,7 @@ local function allowed()
+         and look~=nil and look.Enabled and look.DisplayOrder<5
+ end
+ local function sync()
+-    local ok=allowed()
++    local ok=fits and allowed()
+     if not ok then shown=false end
+     open.Visible=ok
+     row.Visible=ok and shown
+@@ -72,6 +72,8 @@ local function layout()
+     local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+     if w<100 or h<100 then return end
+     local x,y,wide=Hud.goTo(w,h,Rail.layout(w,h,Input.TouchEnabled==true))
++    fits=x~=nil
++    if not x then return end
+     open.Size=UDim2.fromOffset(wide,44)
+     open.Position=UDim2.fromOffset(x+wide,y)
+ end
+diff --git a/src/client/Whale.client.luau b/src/client/Whale.client.luau
+index 0773d8d..af2b1c3 100644
+--- a/src/client/Whale.client.luau
++++ b/src/client/Whale.client.luau
+@@ -81,7 +81,7 @@ words.TextColor3,words.TextStrokeColor3,words.TextStrokeTransparency=white,ink,0
+ words.Parent=call
+ call.Parent=parts[1]
+ local function splash(speed,volume)
+-    if player:GetAttribute("SoundOff")==true then return end
++    if player:GetAttribute("SoundOff")==true or parts[1].Parent~=root then return end
+     local s=Instance.new("Sound")
+     s.SoundId,s.PlaybackSpeed,s.Volume="rbxasset://sounds/impact_water.mp3",speed,volume
+     s.RollOffMode,s.RollOffMinDistance,s.RollOffMaxDistance=Enum.RollOffMode.InverseTapered,35,260
+@@ -153,7 +153,7 @@ local function wanted()
+         and player:GetAttribute("SecretObbyActive")~=true
+ end
+ local stopTap=Tap.world(150,function()
+-    if not center or not wanted() or root.Parent~=workspace then return nil end
++    if not center or not wanted() or root.Parent~=workspace or parts[1].Parent~=root then return nil end
+     return center,10
+ end,function()
+     local t=workspace:GetServerTimeNow()
+@@ -192,7 +192,7 @@ local beat=Run.Heartbeat:Connect(function()
+             frames[p]=C(hole+V(cos(a)*(.6+2.6*age),13*age-10*age*age,sin(a)*(.6+2.6*age)))
+         else frames[p]=far end
+     end
+-    call.Enabled=t>=tapped and t<tapped+1.6
++    call.Enabled=parts[1].Parent==root and t>=tapped and t<tapped+1.6
+     -- Out of the water and back in: a ring of spray.
+     local into=(time-(Pass-Leap)/2)/Leap
+     local ring=if into>=.05 and into<.6 then (into-.05)*Leap elseif into>=.92 and into<1.6 then (into-.92)*Leap else nil
+diff --git a/tests/go_to.luau b/tests/go_to.luau
+index 8a1a629..c22e1c3 100644
+--- a/tests/go_to.luau
++++ b/tests/go_to.luau
+@@ -3,6 +3,7 @@ local R=require("../src/client/HarborRail")
+ local H=require("../src/client/HudLayout")
+ local function hit(a,b) return math.min(a.x+a.w,b.x+b.w)>math.max(a.x,b.x) and math.min(a.y+a.h,b.y+b.h)>math.max(a.y,b.y) end
+ local n=0
++assert(H.goTo(200,200,R.layout(200,200,true))==nil,"a screen with no room still gets the button")
+ for _,s in ipairs({{320,568},{360,640},{390,740},{390,844},{412,915},{430,521},{620,304},{750,330},{844,390},{932,430},{844,500},{1024,768},{1180,820},{1366,768},{1920,1080},{3840,2160}}) do
+  for _,touch in ipairs({false,true}) do
+   local w,h=s[1],s[2] local rail=R.layout(w,h,touch) local t=H.top(w,h,6) local name=w.."x"..h..(if touch then " touch" else "")
+diff --git a/tools/sim/duck_rewards.luau b/tools/sim/duck_rewards.luau
+new file mode 100644
+index 0000000..b55b41f
+--- /dev/null
++++ b/tools/sim/duck_rewards.luau
+@@ -0,0 +1,46 @@
++-- A grabbed duck leaps to its place in the line, and coins fly into the Credits counter when ducks are home.
++VERBOSE=false math.randomseed(SEED)
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++-- The line is held by this scene, so the server's own (empty) one does not replace it.
++local patched SRC.Dock,patched=SRC.Dock:gsub('player:SetAttribute%("Flock",table%.concat%(flock,","%)%)','player:SetAttribute("Flock",HELD or "")') check(patched==1,"flock line moved")
++runScript("Dock",{}) step(1/30)
++local p,r,hu=addPlayer("P",1366,768,2) raw[hu].p.MaxHealth=100 Players.PlayerAdded:Fire(p) for _=1,6 do step(1/30) end
++local ctx={player=p}
++runScript("Lookout",ctx) local fly=runScript("CoinFlight",ctx)
++local pg=p.PlayerGui local look,gui=pg.Lookout,pg.CoinFlight
++local Rail=ctx.cache.HarborRail
++local pings=0 local build=Instance.new Instance.new=function(k) local o=build(k) if k=="Sound" then rawset(o,"Play",function() if o.Parent==gui then pings+=1 end end) end return o end
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function still(s) for _=1,math.ceil(s*30) do r.CFrame=CFrame.new(0,9,-192) step(1/30) end end
++still(1)
++-- The leap.
++local function hold(f) HELD=f p:SetAttribute("Flock",f) end
++local function birds() local o={} for _,m in ipairs(workspace.LocalSurf:GetChildren()) do local b=m:IsA("Model") and m:FindFirstChild("Eye",true) if b then o[m]=b.CFrame.Position end end return o end
++local function top(seconds) local y,far=-99,0 local last={} for _=1,seconds*30 do still(1/30) for m,at in pairs(birds()) do if math.abs(at.X)<14 and math.abs(at.Z+192)<14 then y=math.max(y,at.Y) if last[m] then far=math.max(far,(at-last[m]).Magnitude) end last[m]=at end end end return y,far end
++hold("1,2") still(1) local calm=top(1) check(calm>0,"no ducks to look at")
++hold("1,2,3") local high,jolt=top(.7)
++check(high>calm+3,("no leap: %.1f after %.1f"):format(high,calm)) check(jolt<6,"jumps instead of gliding: "..jolt)
++check(math.abs(top(1)-calm)<1.5,"never settles")
++hold("1,2,3,4,5,6") check(top(.7)<calm+1.5,"a whole flock appearing leaps") -- a rejoin or a trade, not a pickup
++p:SetAttribute("LowFX",true) still(.3) hold("1,2,3,4,5,6,7") check(top(.7)<calm+1.5,"leaps with Light effects") p:SetAttribute("LowFX",false)
++hold("") still(1)
++-- The coins, on several screens: each one ends inside the Credits counter.
++local function coins() local o={} for _,c in ipairs(gui:GetChildren()) do if c.Name=="Coin" and c.Visible then table.insert(o,c) end end return o end
++local function home(n) Rep.Dock.Feedback:FireClient(p,"Home",n,10) end
++for _,s in ipairs({{1366,768},{844,390},{390,844},{1920,1080}}) do
++    setSize(look,s[1],s[2]) setSize(gui,s[1],s[2]) still(.3) check(look.HarborCurrencyRail.Visible,"no counters at "..s[1])
++    local q=Rail.layout(s[1],s[2],svcget("UserInputService").TouchEnabled==true).wallet
++    pings=0 home(4) still(.1) check(gui.Enabled and #coins()>0,"no coins at "..s[1])
++    local most,ends=0,{}
++    for _=1,60 do still(1/30) most=math.max(most,#coins()) for _,c in ipairs(coins()) do ends[c]=c.Position local x,y=c.Position.X.Offset,c.Position.Y.Offset check(x>0 and y>0 and x<s[1] and y<s[2],"a coin leaves the screen") end end
++    local n=0 for _,at in pairs(ends) do n+=1 check(at.X.Offset>q.x-8 and at.X.Offset<q.x+q.w and at.Y.Offset>q.y-12 and at.Y.Offset<q.y+q.h+12,("a coin misses the counter at %d: %.0f,%.0f"):format(s[1],at.X.Offset,at.Y.Offset)) end
++    check(n==6 and most>=5,"wrong number of coins "..n) check(pings==6,"sounds "..pings)
++    check(#coins()==0 and not gui.Enabled,"coins stay") check(look.HarborCurrencyRail.HarborCredits.HarborIcon_credits.CoinBounce.Scale==1,"counter stays swollen")
++end
++home(500) still(.4) check(#coins()<=10,"too many coins") local made=#gui:GetChildren() still(2) home(500) still(2) check(#gui:GetChildren()-made<=10,"builds new coins each time")
++-- Quiet when it should be.
++p:SetAttribute("SoundOff",true) pings=0 home(5) still(2) check(pings==0,"loud while muted") p:SetAttribute("SoundOff",false)
++p:SetAttribute("LowFX",true) home(5) still(.3) check(not gui.Enabled,"coins with Light effects") p:SetAttribute("LowFX",false)
++home(5) still(.3) p:SetAttribute("LocalPetPanelOpen",true) still(.1) check(#coins()==0 and not gui.Enabled,"coins over a menu") p:SetAttribute("LocalPetPanelOpen",false) still(.3)
++home(5) still(.3) fly.Destroying:Fire() still(.1) check(not pg:FindFirstChild("CoinFlight") and not look.HarborCurrencyRail.HarborCredits.HarborIcon_credits:FindFirstChild("CoinBounce"),"left behind")
++print("PASS duck leap and coins")
+diff --git a/tools/sim/quick_travel.luau b/tools/sim/quick_travel.luau
+index e0c14a9..1851b62 100644
+--- a/tools/sim/quick_travel.luau
++++ b/tools/sim/quick_travel.luau
+@@ -145,7 +145,7 @@ ask("eggs") expect(near(29,0,2),"travelled with ducks") expect(tip()=="Bring you
+ p:SetAttribute("DashLeg",2) ask("eggs") expect(near(0,0,2) and tip()=="Finish your race first","travelled during a race") p:SetAttribute("DashLeg",0) wait(.6)
+ r.CFrame=CFrame.new(0,12,0) ask("eggs") expect(near(0,0,2) and tip()=="Stand still on dry wood first","travelled from the air") r.CFrame=CFrame.new(0,9,0) wait(.6)
+ -- The buttons: hidden for newcomers, three big choices, gone during a warning.
+-for _,size in ipairs({{1920,1022},{844,332},{390,700},{320,480}}) do
++for _,size in ipairs({{1920,1022},{844,332},{390,700},{320,568},{320,480}}) do
+     local W,H=size[1],size[2]
+     local ctx={player=p}
+     local look=make("ScreenGui") look.Name="Lookout" look.Enabled=true look.DisplayOrder=3 look.Parent=p.PlayerGui
+@@ -154,6 +154,9 @@ for _,size in ipairs({{1920,1022},{844,332},{390,700},{320,480}}) do
+     local b,row=g.GoTo,g.Places
+     expect(not b.Visible,"a newcomer sees the travel button")
+     p:SetAttribute("LocalNewcomer",false) for _=1,8 do step(1/30) end
++    if W==320 and H==480 then -- no free spot between the rail, the wallet and the run buttons
++        expect(not b.Visible and not row.Visible,"a button with no room still shows") g:Destroy() look:Destroy() continue
++    end
+     expect(b.Visible and not row.Visible,"no travel button after the first pet")
+     expect(b.Size.Y.Offset>=44 and b.Position.Y.Offset+44<=H and row.Size.X.Offset<=W-16,"travel does not fit "..W.."x"..H)
+     b.Activated:Fire() expect(row.Visible,"choices did not open")
+diff --git a/tools/sim/whale.luau b/tools/sim/whale.luau
+index 97f4339..2a73309 100644
+--- a/tools/sim/whale.luau
++++ b/tools/sim/whale.luau
+@@ -66,7 +66,14 @@ do local char=r.Parent local human=char:FindFirstChildOfClass("Humanoid") till(3
+     taken.Parent=other taken.CFrame=spot gonePart:Destroy() local eye=list[8] local size=eye.Size
+     eye.Parent=other local before=list[1].CFrame.Position
+     for _=1,150 do step(1/30) check((taken.CFrame.Position-spot.Position).Magnitude<.001 and taken.Parent==other,"moves a piece that is not hers") check(gonePart.Parent==nil,"brings back a destroyed piece") check(eye.Size==size,"blinks an eye that is not hers") end
+-    check((list[1].CFrame.Position-before).Magnitude>5,"the rest stopped swimming") other:Destroy()
++    check((list[1].CFrame.Position-before).Magnitude>5,"the rest stopped swimming")
++    -- Her main body carries the sound and the call. Gone from her folder: no tap, no sound, no words, even in mid-call.
++    tapNow() step(1/30) step(1/30) check(call.Enabled and pings>0,"no call before the transfer")
++    body.Parent=other step(1/30) step(1/30) check(not call.Enabled,"keeps calling from a body that is not hers")
++    for _=1,75 do step(1/30) end pings=0 tapNow() for _=1,4 do step(1/30) end check(pings==0 and not call.Enabled,"answers from a body that is not hers")
++    till(5) till(40) check(pings==0,"splashes from a body that is not hers")
++    body.Parent=out() body=parts()[1] for _=1,4 do step(1/30) end
++    other:Destroy()
+ end
+ p:SetAttribute("SoundOff",true) till(20) pings=0 till(40) check(pings==0,"loud while muted") p:SetAttribute("SoundOff",false)
+ p:SetAttribute("LowFX",true) till(25) check(not out(),"shown with Light effects") p:SetAttribute("LowFX",false)

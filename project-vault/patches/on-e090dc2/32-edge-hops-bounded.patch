@@ -1,0 +1,134 @@
+diff --git a/src/client/WaveHop.client.luau b/src/client/WaveHop.client.luau
+index 6afa13b..c9ba619 100644
+--- a/src/client/WaveHop.client.luau
++++ b/src/client/WaveHop.client.luau
+@@ -285,6 +285,7 @@ local drawing=Run.RenderStepped:Connect(function()
+     end
+ end)
+ script.Destroying:Connect(function()
++    player:SetAttribute("LocalHop",nil)
+     drawing:Disconnect()
+     sized:Disconnect()
+     folder:Destroy()
+diff --git a/src/server/JumpProgressionService.luau b/src/server/JumpProgressionService.luau
+index 3c1fb84..d806e9c 100644
+--- a/src/server/JumpProgressionService.luau
++++ b/src/server/JumpProgressionService.luau
+@@ -43,7 +43,8 @@ local function mirror(pl,s)
+     pl:SetAttribute("JumpFlightActive",s.flight~=nil)
+ end
+ -- When the server lowers someone's jump, their own game hears of it a moment later. A hop begun before then still has
+--- the height they had earned, and is no reason to send them anywhere. It lasts this long, and only for the same body.
++-- the height they had earned, and is no reason to send them anywhere. It is good for one launch within this time, by the
++-- same body, and that launch never earns a wave receipt.
+ local Late=1.5
+ local function lowering(s,power)
+     local old=if s.applied then s.applied.power else 0
+@@ -51,8 +52,9 @@ local function lowering(s,power)
+ end
+ local function launchPower(s,m)
+     local b=s.before
+-    if b and b.character==m.character and m.t-b.at<=Late then return math.max(b.power,s.applied.power) end
+-    return s.applied.power
++    s.before=nil
++    if b and b.character==m.character and m.t-b.at<=Late and b.power>s.applied.power then return b.power,true end
++    return s.applied.power,false
+ end
+ local function clearMotion(s)
+     lowering(s,baseline.power)
+@@ -194,7 +196,8 @@ local function flightSample(f,last,m)
+ end
+ -- Jumping out of the water against a deck, the feet catch its edge halfway up and the body hops again from there.
+ -- No landing is ever seen. So when a flight breaks a rule, and the body was just low beside an edge, it is measured
+--- again as one ordinary hop from that edge. Only a body going up counts: hanging in the air there is still refused. Each such hop needs a new visit to the edge, and every limit still holds.
++-- again as one ordinary hop from that edge. Hanging or bobbing in the air there is still refused. It happens once
++-- per flight, until a landing is really seen, it never earns a wave receipt, and every limit still holds.
+ local Edge={} for _,o in ipairs(M.FootSteps) do table.insert(Edge,{x=o.x/M.FootReach*3,z=o.z/M.FootReach*3}) end
+ local function besideEdge(zone,x,z)
+     local first=M.onWalkable(zone,x,z)
+@@ -205,17 +208,18 @@ local function fly(f,last,m)
+     local before=table.clone(f)
+     local ok,why=flightSample(f,last,m)
+     local edge=before.edge
+-    if not ok and edge and why~="HOVER" and m.feetY-last.feetY>.5 and not m.supported and m.t-edge<=.6 then
++    if not ok and edge and why~="HOVER" and not m.supported and m.t-edge<=.8 and m.t-before.policy.earliest<=1.2 then
+         local again=table.clone(before)
+         again.policy=J.beginFlight(f.policy.power,M.Floor,edge-.15,edge)
+         again.edge,again.descending,again.stationarySince=nil,nil,nil
++        again.edged,again.unpaid=true,true
+         if again.policy and flightSample(again,last,m) then
+             table.clear(f)
+             for k,v in pairs(again) do f[k]=v end
+             ok,why=true,nil
+         end
+     end
+-    if ok and not m.supported and m.feetY>=.5 and m.feetY<=M.Floor+2.5 and besideEdge(m.zone,m.x,m.z) then f.edge=m.t end
++    if ok and not f.edged and not m.supported and m.feetY>=.5 and m.feetY<=M.Floor+2.5 and besideEdge(m.zone,m.x,m.z) then f.edge=m.t end
+     return ok,why
+ end
+ local function collect(s,receipts)
+@@ -311,10 +315,11 @@ function advance(pl,s,e,m,hum)
+             if not s.last or s.last.supported~=true or (s.last.supportKind~="deck" and s.last.supportKind~="water") or not s.applied then
+                 return reject(pl,s,"NO_VERIFIED_LAUNCH")
+             end
+-            local policy,reason=J.beginFlight(launchPower(s,m),s.last.feetY,s.last.t,m.t)
++            local power,late=launchPower(s,m)
++            local policy,reason=J.beginFlight(power,s.last.feetY,s.last.t,m.t)
+             if not policy then return reject(pl,s,reason) end
+             local id=Http:GenerateGUID(false)
+-            s.flight={id=id,policy=policy,startup=.25,seeded=s.seeded,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
++            s.flight={id=id,policy=policy,startup=.25,seeded=s.seeded,unpaid=late,tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+         end
+         local f=s.flight
+         local ok,reason=fly(f,s.last,m)
+@@ -334,7 +339,8 @@ function advance(pl,s,e,m,hum)
+                 local ent,reason=desired(s,e)
+                 if not ent then return reject(pl,s,reason) end
+                 apply(hum,s,ent)
+-                receipts=collect(s,W.landed(f.tracker,true))
++                local seen=W.landed(f.tracker,true)
++                receipts=if f.unpaid then {} else collect(s,seen)
+             else apply(hum,s,baseline) end
+             s.flight,s.seeded=nil,nil
+         end
+diff --git a/tools/sim/jump_service.luau b/tools/sim/jump_service.luau
+index d6031bb..02f0389 100644
+--- a/tools/sim/jump_service.luau
++++ b/tools/sim/jump_service.luau
+@@ -204,6 +204,36 @@ do
+     start(n,1,0) S.placed(n,"outer",0,220) t+=.2 pose(n,t,0,220,6,true) check(S.step(n),"stand") check(not hop(n,82,6,"deck"),"an unearned jump passed")
+ end
+ 
++-- A hop off the deck's edge: once per flight, unpaid, for that player only, and never a way to stay up.
++do
++    local t=2200 local ex,ez=nil,nil
++    for z=150,260,.5 do if not ex and M.onWalkable("outer",60,z) then ex,ez=60,z-1.5 end end check(ex~=nil and not M.onWalkable("outer",ex,ez),"no edge")
++    local n,nr,nh=addPlayer("E",844,390,2) roots[n],humans[n]=nr,nh
++    local q,qr,qh=addPlayer("F",844,390,2) roots[q],humans[q]=qr,qh
++    local function at(pl,dt,x,z,y,floor) t+=dt pose(pl,t,x,z,y,floor~=nil,floor) return S.step(pl) end
++    local function rise(pl,x,z,y0,secs) for a=.04,secs,.04 do local ok,why=at(pl,.04,x,z,y0+60*a-98.1*a*a) if not ok then return false,why end end return true end
++    local function dip(pl,x,z) profiles[pl]=profile("outer",1,0) S.reset(pl) check(at(pl,.1,x,z,1.6,"water"),"dip") end
++    dip(n,ex,ez) check(rise(n,ex,ez,1.6,.04),"out of the water") local ok,why=rise(n,ex,ez+2,4.2,.3) check(ok,"the edge hop: "..tostring(why))
++    -- Dropping low and going up again in the same flight, without a landing anyone saw, is refused.
++    for _,y in ipairs({10.5,8,5.5,4}) do check(at(n,.04,ex,ez,y),"falling back") end ok=rise(n,ex,ez,4,.3) check(not ok,"a second edge hop in one flight")
++    -- The same rise away from any edge, and a body that hangs or bobs at the edge, are refused.
++    dip(n,60,ez-30) check(rise(n,60,ez-30,1.6,.04)) check(not rise(n,60,ez-30,4.2,.3),"an edge hop far from the edge")
++    local oz=ez repeat oz-=.5 until not M.onFooting("outer",ex,oz) dip(n,ex,oz) check(rise(n,ex,oz,1.6,.08)) ok=true for i=1,90 do if not at(n,.04,ex,oz,6+.3*(i%2)) then ok=false break end end check(not ok,"bobbing at the edge for seconds")
++    -- One player's old power or edge is nobody else's, and the old power is spent by a single launch.
++    dip(q,60,ez-30) check(not rise(q,60,ez-30,4.2,.3),"borrowed an edge")
++    profiles[q]=profile("outer",3,40) S.reset(q) check(at(q,.1,0,220,6,"deck")) eq(qh.JumpPower,82) check(at(q,.2,0,220,1.6,"water")) eq(qh.JumpPower,58)
++    local function high(pl) for a=.04,.4,.04 do if not at(pl,.04,0,220,1.6+82*a-98.1*a*a) then return false end end return true end
++    check(high(q),"the one late launch") for _,y in ipairs({12,8,4}) do at(q,.06,0,220,y) end
++    S.reset(n) check(at(q,.05,0,220,1.6,"water")~=nil) at(q,.05,0,220,1.6,"water") check(not high(q),"the old power was used twice")
++    -- A late launch over a real giant wave is never paid: the same crossing is paid with a normal launch.
++    local function giant(late,t0)
++        profiles[q]=profile("outer",3,40) S.reset(q) local w=assert(M.waveAt("outer",1,t0)) local start=w.front-(20+w.speed)*82/196.2
++        pose(q,t0-.05,0,420-start,6,true) check(S.step(q),"ground") if late then S.placed(q,"outer",0,420-start) else pose(q,t0,0,420-start,6,true) check(S.step(q)) end
++        local paid,air=0,2*82/196.2 local steps=math.ceil(air/.04)
++        for i=1,steps do local a=math.min(i*.04,air) pose(q,t0+a,0,420-(start+20*a),if i==steps then 6 else 6+82*a-98.1*a*a,i==steps) local yes,w2,out=S.step(q) check(yes,"giant "..tostring(w2)) paid+=#out.receipts end return paid end
++    eq(giant(true,2434),0,"a late launch was paid") check(giant(false,2498)==1,"a normal launch is paid")
++end
++
+ ready=false
+ pose(a,1363,0,220,6,true)
+ eq(S.step(a),false)

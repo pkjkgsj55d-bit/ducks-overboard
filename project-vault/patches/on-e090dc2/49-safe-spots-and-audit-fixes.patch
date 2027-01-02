@@ -1,0 +1,484 @@
+diff --git a/src/client/ContextualHud.luau b/src/client/ContextualHud.luau
+index 4fc19e6..8f75be5 100644
+--- a/src/client/ContextualHud.luau
++++ b/src/client/ContextualHud.luau
+@@ -28,7 +28,8 @@ function C.label(o,bold)
+     o.TextStrokeTransparency=if bold then .12 else .55
+ end
+ function C.layout(w,h,touch,width,height,note)
+-    if w<300 or h<320 then return {visible=false,x=0,y=0,w=width,h=height} end
++    if w<300 or h<280 then -- a phone on its side has about 300 left under the top bar
++        return {visible=false,x=0,y=0,w=width,h=height} end
+     local rail=R.layout(w,h,touch)
+     local bottom=0
+     for _,q in pairs(rail.nav) do bottom=math.max(bottom,q.y+q.h) end
+@@ -80,7 +81,7 @@ function C.layout(w,h,touch,width,height,note)
+             if room>=76 then height=math.min(height,room) else x=8;width=math.min(width,w-166) end
+         end
+     end
+-    return {visible=y+height<=h-96,x=x,y=y,w=width,h=height}
++    return {visible=y+height<=h-(if h<320 then 76 else 96),x=x,y=y,w=width,h=height}
+ end
+ function C.place(gui,o,width,height,note)
+     local v=gui.AbsoluteSize
+diff --git a/src/client/FireflyGlade.client.luau b/src/client/FireflyGlade.client.luau
+index a0397e6..ca47187 100644
+--- a/src/client/FireflyGlade.client.luau
++++ b/src/client/FireflyGlade.client.luau
+@@ -179,7 +179,7 @@ local function heard()
+     count=player:GetAttribute("GladeCount") or 0
+     wasIn=now
+ end
+-local nextWords=0
++local nextWords,nextDraw=0,0
+ local drawing=Run.RenderStepped:Connect(function()
+     local clock=os.clock()
+     local t=workspace:GetServerTimeNow()
+@@ -221,8 +221,9 @@ local drawing=Run.RenderStepped:Connect(function()
+             write(under,"You caught "..flies(player:GetAttribute("GladeCount") or 0))
+         end
+     end
+-    if not shown then return end
++    if not shown or t<nextDraw then return end
+     local low=player:GetAttribute("LowFX")==true
++    nextDraw=t+(if low then 1/15 elseif wasIn then 0 else 1/30)-.004
+     local s=if low then 0 else clock
+     for i,p in ipairs(inJar) do
+         p.CFrame=C(jar+V(.65*sin(s*.9+i*1.6),2.6+.7*sin(s*.7+i*2.3),.65*cos(s*.8+i*2.1)))
+diff --git a/src/client/FirstTrail.client.luau b/src/client/FirstTrail.client.luau
+index c5caa8e..521b26d 100644
+--- a/src/client/FirstTrail.client.luau
++++ b/src/client/FirstTrail.client.luau
+@@ -156,7 +156,7 @@ local function stop()
+     if destruction then destruction:Disconnect() end
+     folder:Destroy()
+ end
+-local nextDraw=0
++local nextDraw,route=0,nil
+ connection=Run.RenderStepped:Connect(function()
+     if finished() then
+         stop()
+@@ -183,10 +183,15 @@ connection=Run.RenderStepped:Connect(function()
+         or (objective=="bank" and saved>0) then hide() return end
+     if low and shown and clock<nextDraw and folder:GetAttribute("Objective")==objective and (not target or taken:sub(target,target)=="0") then return end
+     nextDraw=clock+.2
+-    local tx,tz,color,point=goal(x,z,clock-epoch)
+-    if not tx then hide() return end
++    -- Finding the way is the costly part. Ten times a second is plenty; the arrows still slide every frame.
++    if not route or clock>=route.till or route.objective~=objective or (target and taken:sub(target,target)~="0") then
++        local gx,gz,gcolor,gpoint=goal(x,z,clock-epoch)
++        route=if gx then {till=clock+.1,objective=objective,x=gx,z=gz,color=gcolor,point=gpoint,path=T.path(C,x,z,gx,gz,if hasHub then Map else nil)} else nil
++    end
++    if not route then hide() return end
++    local tx,tz,color,point=route.x,route.z,route.color,route.point
+     local slide=if low then 0 else clock*3.2
+-    local marks=T.marks(T.path(C,x,z,tx,tz,if hasHub then Map else nil),3,Gap,slide,Count)
++    local marks=T.marks(route.path,3,Gap,slide,Count)
+     -- Advertise only a visible route or a nearby target pointer. A short bank
+     -- path can have no marks; keep the ordinary HUD rather than a false cue.
+     if #marks==0 and (not point or (tx-x)^2+(tz-z)^2>7^2) then hide() return end
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 0355f84..32ecf5f 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -880,6 +880,7 @@ function Ocean.start(config, player, epoch)
+     for i, lane in config.Lanes do waves[i] = makeWave(lane) end
+ 
+     local elapsed = 0
++    local crowd = 0
+     local main1WasVisible=nil
+     local function hideStarter()
+         for _,w in ipairs(waves) do
+@@ -973,6 +974,9 @@ function Ocean.start(config, player, epoch)
+                 moveSpots(config, spots, waves, taken, golden, folder, eye, t, low)
+                 moveLagoon(lagoon, net:GetAttribute("Tally") or 0, (net:GetAttribute("Bright") or 0) > t, t, folder, eye, low)
+             end
++            -- A crowd at the bank shares the ducks a phone can draw: one each instead of three.
++            local each=if low or crowd>4 then 1 else 3
++            crowd=0
+             for _, user in Players:GetPlayers() do
+                 local other=liveRoot(user)
+                 if other and (user == player or (other.Position-eye).Magnitude <= (if low then 38 else 74)) then
+@@ -981,7 +985,8 @@ function Ocean.start(config, player, epoch)
+                     -- keeps up to 120 actual held ducks honest without 120 rigs.
+                     -- Peers remain inexpensive; capacity changes never drop held.
+                     local isLocal=user==player
+-                    local count = if isLocal then (if low then 12 else 24) elseif low then 1 else 3
++                    if not isLocal then crowd+=1 end
++                    local count = if isLocal then (if low then 12 else 24) else each
+                     follow(config,trails[user],user,other,count,t,folder,waves,map,isLocal,low,if isLocal then love else nil)
+                     if isLocal then love.update(t,if (trails[user].rest or 0)==1 and other.Position.Y>7 then t-(trails[user].since or t) else 0) end
+                 elseif trails[user] then
+diff --git a/src/client/PetClient.client.luau b/src/client/PetClient.client.luau
+index a6e74e8..cf43bcd 100644
+--- a/src/client/PetClient.client.luau
++++ b/src/client/PetClient.client.luau
+@@ -1030,7 +1030,7 @@ local function inputAction(_,phase)
+     castSkill(false)
+     return Enum.ContextActionResult.Sink
+ end
+-Context:BindAction("PetCast",inputAction,false,Enum.KeyCode.Q,Enum.KeyCode.ButtonX)
++Context:BindAction("PetCast",inputAction,false,Enum.KeyCode.Q,Enum.KeyCode.ButtonR2) -- X opens portals and prompts
+ Context:BindAction("PetRouteCommit",function(_,phase)
+     if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or activeId()~="jackal" or state.phase=="" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
+     castSkill(true)
+diff --git a/src/client/RareDucks.client.luau b/src/client/RareDucks.client.luau
+index ab532c6..f69b437 100644
+--- a/src/client/RareDucks.client.luau
++++ b/src/client/RareDucks.client.luau
+@@ -6,6 +6,7 @@ local Run=game:GetService("RunService")
+ local Tween=game:GetService("TweenService")
+ local player=Players.LocalPlayer
+ local R=require(Rep:WaitForChild("Shared"):WaitForChild("RareDucks"))
++local UI=require(script.Parent:WaitForChild("ContextualHud"))
+ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+ local sin,cos,pi=math.sin,math.cos,math.pi
+ local hex=Color3.fromHex
+@@ -171,7 +172,7 @@ edge.Parent=card
+ local function place()
+     local wide=gui.AbsoluteSize.X>=600
+     card.AnchorPoint=if wide then Vector2.new(0,.5) else Vector2.new(.5,1)
+-    card.Position=if wide then UDim2.new(0,16,.45,0) else UDim2.new(.5,0,1,-112)
++    card.Position=if wide then UDim2.new(0,16,.45,0) else UDim2.new(.5,0,1,-232) -- above RUN and LOCK
+     card.Size=if wide then UDim2.fromOffset(math.min(300,math.floor(gui.AbsoluteSize.X*.33)),118) else UDim2.new(.86,0,0,96)
+     limit.MaxSize=Vector2.new(400,118)
+ end
+@@ -209,6 +210,7 @@ player:GetAttributeChangedSignal("RareDucks"):Connect(function()
+ end)
+ local look,draw=1,0
+ Run.Heartbeat:Connect(function(dt)
++    if gui.Enabled then card.Visible=not UI.blocked(player,gui,false) end -- waves and menus come first
+     look+=dt
+     draw+=dt
+     local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+diff --git a/src/client/Secrets.client.luau b/src/client/Secrets.client.luau
+index 0cbc740..54e7750 100644
+--- a/src/client/Secrets.client.luau
++++ b/src/client/Secrets.client.luau
+@@ -101,7 +101,7 @@ local drawer=Run.RenderStepped:Connect(function(dt)
+     if not gui.Enabled then return end
+     local obscured=UI.blocked(player,gui,false) or (gui.AbsoluteSize.X<372 and UI.activity(gui,true))
+     card.Visible=fits and not obscured
+-    if card.Visible then noticeClock+=dt end
++    if card.Visible or not fits then noticeClock+=dt end
+     if noticeClock>=12 then gui.Enabled=false end
+ end)
+ card.Activated:Connect(function() gui.Enabled=false end)
+diff --git a/src/client/WaveHop.client.luau b/src/client/WaveHop.client.luau
+index 0229232..ec20159 100644
+--- a/src/client/WaveHop.client.luau
++++ b/src/client/WaveHop.client.luau
+@@ -232,11 +232,14 @@ local function words(t)
+     end
+     for i,d in ipairs(hearts) do d.BackgroundColor3=if i<=hp then red else hex("35506F") end
+ end
++local nextDraw=0
+ local drawing=Run.RenderStepped:Connect(function()
+     local clock,t=os.clock(),workspace:GetServerTimeNow()
+     if t>=nextWords then nextWords=t+.1 words(t) end
+-    if not shown then return end
++    if not shown or t<nextDraw then return end
+     local low=player:GetAttribute("LowFX")==true
++    -- Every frame for those who play. Someone walking past does not pay for that.
++    nextDraw=t+(if low then 1/15 elseif wasIn then 0 else 1/30)-.004
+     local n,from,sides=get("Level"),get("From"),board:GetAttribute("Sides") or ""
+     local used,birds,soon,jump,count=0,0,false,nil,0
+     local nextIn,gulls=99,false
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 941b61d..9f4a2cb 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -337,6 +337,17 @@ local function roomy(current,x,z)
+         and Map.onWalkable(current,x,z+1.6) and Map.onWalkable(current,x,z-1.6)
+ end
+ local Inland=table.freeze({{1,0},{-1,0},{0,1},{0,-1},{.7,.7},{.7,-.7},{-.7,.7},{-.7,-.7}})
++-- Along a long edge, keep a spot a step or two inland. Someone still holding forward must not slide straight off again.
++local function inland(current,x,z)
++    if roomy(current,x,z) then return x,z end
++    for reach=4,2,-2 do
++        for _,d in ipairs(Inland) do
++            local ix,iz=x+d[1]*reach,z+d[2]*reach
++            if roomy(current,ix,iz) then return ix,iz end
++        end
++    end
++    return x,z
++end
+ local function rememberDeck(p,root,current,t)
+     local at=root.Position
+     -- The hitch rollback target remains a real body-center deck point.
+@@ -345,18 +356,7 @@ local function rememberDeck(p,root,current,t)
+     if old and old.zone==current and old.character==p.character and not roomy(current,at.X,at.Z)
+         and (old.x-at.X)^2+(old.z-at.Z)^2<12^2 then return end
+     local safe=p.safeDeck or {}
+-    local sx,sz=at.X,at.Z
+-    -- Along a long edge, keep a spot a step or two inland. Someone still holding forward must not slide straight off again.
+-    if not roomy(current,sx,sz) then
+-        for reach=4,2,-2 do
+-            local found=false
+-            for _,d in ipairs(Inland) do
+-                local x,z=at.X+d[1]*reach,at.Z+d[2]*reach
+-                if roomy(current,x,z) then sx,sz,found=x,z,true break end
+-            end
+-            if found then break end
+-        end
+-    end
++    local sx,sz=inland(current,at.X,at.Z)
+     safe.x,safe.z,safe.time,safe.zone,safe.character=sx,sz,t,current,p.character
+     p.safeDeck=safe
+ end
+@@ -364,7 +364,10 @@ end
+ local function rememberBounce(p,result,current,t)
+     local g=result and result.ground
+     if not g or g.supportKind~="deck" then return end
+-    p.safeDeck={x=g.x,z=g.z,time=t,zone=current,character=p.character}
++    -- Toes on the edge count as a landing, but a body put back there hangs by its chest and reads as hovering.
++    local x,z=inland(current,g.x,g.z)
++    if not Map.onWalkable(current,x,z) then return end
++    p.safeDeck={x=x,z=z,time=t,zone=current,character=p.character}
+ end
+ -- Server Heartbeat duration is not client-controlled. A missing replicated
+ -- pose on ordinary Heartbeats is deliberately NOT a server hitch.
+diff --git a/src/server/PetService.luau b/src/server/PetService.luau
+index ee915b0..d0b3757 100644
+--- a/src/server/PetService.luau
++++ b/src/server/PetService.luau
+@@ -31,7 +31,8 @@ for id,pet in pairs(P.Pets) do rarityMap[id]=pet.rarity end
+ table.freeze(rarityMap)
+ function Pet.zoneEvidence(pl)
+  local s=states[pl]
+- if not s or not s.ready or s.failed or s.leaving or s.busy then return nil end
++ -- Blocked storage only refuses pet changes. Without this proof Dock could not judge any step and would send the player back forever.
++ if not s or not s.ready or s.leaving or s.busy then return nil end
+  local inv=s.data.inventory
+  -- Cache an immutable validated expedition copy keyed to the private profile
+  -- table. Every accepted transition copies the profile; no client data enters.
+@@ -158,7 +159,14 @@ local function op(pl,s,kind,data,serverReceipt)
+  local ok,d,why=pcall(Rules.apply,s.data,P.StarterTokens,data)
+  if ok then s.data=d end
+  s.busy=false
+- if not ok then s.failed=true; send(pl,s,"Pet save unavailable. Rejoin to recover."); return false end
++ -- Nothing was applied, so the profile is still good: refuse this one change and let them play on.
++ if not ok then warn("[Ducks] Refused "..kind..": "..tostring(d)); send(pl,s,"That did not work. Nothing was changed."); return false end
++ if kind=="equip" or kind=="equipSlots" then
++  -- Choosing pets states a wish and grants nothing, so it needs no receipt. Kept ones would pile up without end.
++  local done=d.receipts[data.id]~=nil
++  d.receipts[data.id],d.signatures[data.id],d.inventory.receipts[data.id]=nil,nil,nil
++  return done
++ end
+  if kind=="carryUpgrade" then return d.receipts[data.id]~=nil,why end
+  if kind=="expedition" then return d.receipts[data.id]~=nil,d.expedition.receipts[data.id],why,data.id end
+  return d.awards[data.id] or d.receipts[data.id]~=nil,d.awardDetails[data.id]
+@@ -188,8 +196,9 @@ function Pet.bank(pl,n,skill)
+  -- loadout/prestige/carry snapshot and commit the same physical bank immediately.
+  -- Do not aggregate snapshots across equip/prestige changes.
+  local award=Rules.bankAward(s.data,n,P.RescueTokens)
++ skill=math.min(skill or 0,Rules.MaxBonus)
+  if op(pl,s,"earn",award) then
+-  if skill and skill>0 and op(pl,s,"bonus",{amount=skill}) then
++  if skill>0 and op(pl,s,"bonus",{amount=skill}) then
+    send(pl,s,"+"..award.amount.." tokens, +"..skill.." for skill / +"..award.credited.." duck credits")
+   else send(pl,s,"+"..award.amount.." pet tokens / +"..award.credited.." duck credits") end
+  end
+diff --git a/src/server/Warmth.server.luau b/src/server/Warmth.server.luau
+index 87148ba..fd2e16d 100644
+--- a/src/server/Warmth.server.luau
++++ b/src/server/Warmth.server.luau
+@@ -4,8 +4,9 @@ local Rep=game:GetService("ReplicatedStorage")
+ local Shared=Rep:WaitForChild("Shared")
+ local C=require(Shared:WaitForChild("Config"))
+ local W=require(Shared:WaitForChild("Warmth"))
++local Evidence=require(script.Parent:WaitForChild("AcceptedMovementEvidence"))
+ local Step=.25
+-local dry={}
++local dry={} -- seconds on accepted dry deck, for one body in one world
+ Players.PlayerRemoving:Connect(function(player) dry[player]=nil end)
+ while script.Parent do
+     local dt=task.wait(Step)
+@@ -15,19 +16,24 @@ while script.Parent do
+         local human=character and character:FindFirstChildOfClass("Humanoid")
+         local warm=false
+         if root and human and human.Health>0 then
+-            if C.feet(root,human)<C.WaterLine then
+-                dry[player]=0
+-            else
+-                local since=(dry[player] or 0)+dt
+-                dry[player]=since
+-                local at=root.Position
+-                local fire=W.byFire(at.X,at.Z)
++            -- Only footing the server accepted counts. In the air nothing warms up, and water starts over.
++            local at=Evidence.read(player)
++            local d=dry[player]
++            if C.feet(root,human)<C.WaterLine or (at and (at.supportKind=="water" or (d and (d.body~=at.characterIdentity or d.zone~=at.zone)))) then
++                dry[player]=nil
++            elseif at and at.supportKind=="deck" then
++                d=d or {body=at.characterIdentity,zone=at.zone,since=0}
++                d.since+=dt
++                dry[player]=d
++                local fire=W.byFire(at.x,at.z)
+                 local most=human.MaxHealth
+                 if human.Health<most then
+-                    human.Health=math.min(most,human.Health+most*W.rate(since,fire)*dt)
++                    human.Health=math.min(most,human.Health+most*W.rate(d.since,fire)*dt)
+                     warm=fire
+                 end
+             end
++        else
++            dry[player]=nil
+         end
+         if (player:GetAttribute("Warming")==true)~=warm then player:SetAttribute("Warming",warm) end
+     end
+diff --git a/tools/sim/contextual_hud.luau b/tools/sim/contextual_hud.luau
+index b20e073..a5bda73 100644
+--- a/tools/sim/contextual_hud.luau
++++ b/tools/sim/contextual_hud.luau
+@@ -22,7 +22,7 @@ local H=ctx.cache.HudLayout
+ local function hits(a,b) return a.x<a.x+a.w and a.x<b.x+b.w and b.x<a.x+a.w and a.y<b.y+b.h and b.y<a.y+a.h end
+ local function rect(o) return {x=o.Position.X.Offset,y=o.Position.Y.Offset,w=o.Size.X.Offset,h=o.Size.Y.Offset} end
+ local Input=svcget("UserInputService")
+-for _,d in ipairs({{750,330},{844,390},{844,410},{940,410},{1561,545},{960,420},{1024,445},{1200,545},{1100,545},{939,545},{1100,549},{1100,550},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
++for _,d in ipairs({{740,302},{667,317},{750,330},{844,390},{844,410},{940,410},{1561,545},{960,420},{1024,445},{1200,545},{1100,545},{939,545},{1100,549},{1100,550},{390,844},{320,568},{1024,768},{1366,768},{1920,1080},{3840,2160}}) do
+  local w,h=d[1],d[2]
+  for _,touch in ipairs({false,true}) do
+   raw[Input].p.TouchEnabled=touch
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 3c12e8c..100c83f 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -178,6 +178,11 @@ local function swim(zone,x,z,out,dx,speed)
+  expect(r.Position.Y>8 and near(x,z,14),"swimming "..math.floor(math.abs(px-x)).." studs from "..x..","..z.." in "..zone.." put the player at "..at())
+  if zone=="outer" then local w=st.taken[7] expect(#st.flock==0 and w~=nil and w<math.huge,"a duck lost in the water can rejoin at once: "..tostring(w)) end
+ end
++-- Hopping with the toes on an edge: the remembered spot must be one a body can stand on. With its middle past the
++-- edge a body hangs there by the chest, counts as hovering and is put back on the same spot until it is sent away.
++for _,q in ipairs({{33,edge+.8,33,edge-.2},{33,-edge-.8,33,-edge+.2}}) do
++ place("starter",q[3],q[4]) hop(q[1],q[2],0,0,6,1.6,58,.013) local safe=dockRoster[p].safeDeck
++ expect(safe and M.onWalkable("starter",safe.x,safe.z),"hopping on an edge remembered a spot past it: "..tostring(safe and safe.x)..","..tostring(safe and safe.z)) end
+ swim("starter",M.Hub.spawn.x-40,-170,-184,-1,16)
+ bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starter edges" or nil
+ -- Over by the real ferry, then the same again.
+diff --git a/tools/sim/pet_inventory.luau b/tools/sim/pet_inventory.luau
+index 52342bb..175fae8 100644
+--- a/tools/sim/pet_inventory.luau
++++ b/tools/sim/pet_inventory.luau
+@@ -148,3 +148,20 @@ for i,seconds in ipairs({7,9,10,12}) do
+  if i<4 then advance(seconds+.1) end
+ end
+ print("All four new species genuinely hatched and equipped together through actual server remotes")
++do
++ -- Choosing pets over and over must leave nothing behind in the profile.
++ local R=server.cache.PetRules
++ local apply,last=R.apply,nil
++ R.apply=function(...) local d,why=apply(...) last=d return d,why end
++ local function size() local n=0 for _,t in ipairs({last.receipts,last.signatures,last.inventory.receipts}) do for _ in pairs(t) do n+=1 end end return n end
++ action("Equip","") local first=size()
++ for _=1,20 do action("EquipSlots",keys) action("Equip","") end
++ assert(size()==first,"equipping kept "..size()-first.." receipts")
++ -- One change that goes wrong is refused; the next one works and the player keeps their movement proof.
++ R.apply=function() error("broken rule") end
++ action("EquipSlots",keys) equal(#state().equippedSlots,0)
++ assert(Pet.zoneEvidence(p),"one refused change took the movement proof away")
++ R.apply=apply
++ action("EquipSlots",keys) equal(#state().equippedSlots,4)
++ print("Equip spam leaves no receipts; a refused change does not end the session")
++end
+diff --git a/tools/sim/run.py b/tools/sim/run.py
+index 4f9364e..d90a651 100644
+--- a/tools/sim/run.py
++++ b/tools/sim/run.py
+@@ -69,7 +69,7 @@ for p in pathlib.Path(root,'src').rglob('*.luau'):
+     out.append(f'[{q(name)}]=[=====[\n{p.read_text()}]=====],')
+ out.append('}')
+ # Actual generated Harbor geometry for visual regression scenes; not a native renderer.
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','scenery','living','long_visit','beaches','graphics_review','graphics_comparison','harbor_district_visual','main_spawn_hub','egg_map_art','supply_visual','portal_zone_art','lantern_echo_clearance','main1_rescue_expanse','expanded_starter_geometry','expanded_pet_skills','earned_full_carry_expanse','ferry_bypass','earned_rewards','sky_finds','saving_on','goal_board','place_finds','firefly_glade','firefly_glade_rewards','passive_pets_current','loading_screen','beaches_lifecycle','pet_client_lifecycle','ambience_lifecycle','cozy_lifecycle','cozy_edge_fish','dry_corner_actual','hazard_stream_mirror','ocean_lifecycle','obby_epoch','long_edge_seabed','ferry_final_approach','harbor_plate','expedition_style'):
+     def walk(node,owner):
+         for name,child in node.items():
+             if name.startswith('$') or not isinstance(child,dict): continue
+@@ -103,10 +103,16 @@ a,n=SRC.PetCatalog:gsub("Vector3%.new%(106,9,%-182%)","Vector3.new(8,9,8)");asse
+ b,n=a:gsub("Vector3%.new%(106,9,%-202%)","Vector3.new(-8,9,8)");assert(n==1)
+ SRC.PetCatalog=b""")
+ out.append(open(here/'mock.luau').read())
++# A published server with saving switched on, as the release will be.
++if a.scene=='saving_on':
++    out.append('''local n SRC.Config,n=SRC.Config:gsub("SaveEnabled%s*=%s*false","SaveEnabled=true") assert(n==1)
++game.GameId=123 methods.IsStudio=function() return false end
++STORE={} function methods.GetDataStore() return {GetAsync=function(_,k) return STORE[k] end,UpdateAsync=function(_,k,f) STORE[k]=f(STORE[k]) return STORE[k] end} end
++local add=addPlayer addPlayer=function(...) local p,r,h=add(...) raw[p].p.UserId=1 return p,r,h end''')
+ if a.scene == 'obby_epoch': out.append('function methods.GetServerTimeNow() return 1800000000+clock end')
+ if a.scene == 'harbor_district_visual':
+     out.append(open(here/'linked_main1.luau').read())
+-if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
++if a.scene in ('pet_menu_cursor','seam_edge_authority','main_spawn_hub','egg_map_art','lantern_echo_clearance','main1_rescue_expanse','expanded_pet_skills','ferry_bypass','earned_rewards','sky_finds','saving_on','goal_board','place_finds','firefly_glade','firefly_glade_rewards','pet_client_lifecycle','dry_corner_actual','hazard_stream_mirror','obby_epoch','long_edge_seabed','ferry_final_approach','expedition_style'):
+     out.append(open(here/'main_spawn_hub_setup.luau').read())
+ if a.scene=='multiworld_portal_network': out.append('INTEGRATED_TRAVEL=true')
+ if a.scene=='portal_prefetch_integration': out.append('PREFETCH_INTEGRATION=true')
+diff --git a/tools/sim/saving_on.luau b/tools/sim/saving_on.luau
+new file mode 100644
+index 0000000..913e78d
+--- /dev/null
++++ b/tools/sim/saving_on.luau
+@@ -0,0 +1,29 @@
++-- The day saving is switched on in the published game: people can still walk, rescue and bank, and that is kept.
++-- Pet changes stay refused until pets have a store of their own.
++local A=once("Saver")
++raw[A.h].p.MaxHealth=100
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++local function check(ok,why) assert(ok,"SAVING SIM FAILED: "..why.." @"..clock) end
++local p,r=A.p,A.r
++wait(1.2)
++check(p:GetAttribute("Storage")=="Online","rescues are not saved: "..tostring(p:GetAttribute("Storage")))
++check(p:GetAttribute("PetStorage")=="Unavailable","pets have no store yet")
++local thrown=0
++local function walk(x,z)
++    for _=1,1200 do
++        local q=r.Position local dx,dz=x-q.X,z-q.Z local d=math.sqrt(dx*dx+dz*dz)
++        if d<.05 then return end
++        local go=math.min(d,17/30) local nx,nz=q.X+go*dx/d,q.Z+go*dz/d
++        r.CFrame=CFrame.new(nx,9,nz) r.AssemblyLinearVelocity=Vector3.new(dx/d*17,0,dz/d*17)
++        step(1/30)
++        if (r.Position.X-nx)^2+(r.Position.Z-nz)^2>1 then thrown+=1 end
++    end
++    error("walk never finished")
++end
++local x0,z0=r.Position.X,r.Position.Z
++walk(x0+12,z0) walk(x0,z0) wait(1)
++check(thrown==0 and math.abs(r.Position.X-x0)<1 and math.abs(r.Position.Z-z0)<1,"thrown back "..thrown.." times while walking")
++local state=server.cache.Profiles
++local row={total=7,best=3,points=40,seen={},gold={},session={key="p1",id="s",total=0,points=0,written=0,writtenPoints=0}}
++state.flush(p,row) check(STORE.p1 and STORE.p1.total==7,"rescues were not written")
++print("PASS saving on: play continues, rescues are written, pets wait")
+diff --git a/tools/sim/warmth.luau b/tools/sim/warmth.luau
+index d757784..45034a3 100644
+--- a/tools/sim/warmth.luau
++++ b/tools/sim/warmth.luau
+@@ -10,12 +10,19 @@ if not Rep:FindFirstChild("Dock") then local d=make("Folder") d.Name="Dock" d.Pa
+ if not Rep.Dock:FindFirstChild("Feedback") then local f=make("RemoteEvent") f.Name="Feedback" f.Parent=Rep.Dock end
+ local server={}
+ local f=assert(loadstring(SRC.WarmthServer,"WarmthServer"))
+-setfenv(f,envFor(server,"WarmthServer",{Parent=make("Folder"),Destroying=signal()})) resume(coroutine.create(f),server)
++local near={} near.WaitForChild=function(_,n) return near[n] end near.AcceptedMovementEvidence={__mod="AcceptedMovementEvidence",Parent=near}
++setfenv(f,envFor(server,"WarmthServer",{Parent=near,Destroying=signal()})) resume(coroutine.create(f),server)
+ local tips={}
+ p:GetAttributeChangedSignal("Tip"):Connect(function() local t=p:GetAttribute("Tip") if t then table.insert(tips,t) p:SetAttribute("Tip",nil) end end)
+ local gone=signal()
+ local c=assert(loadstring(SRC.WarmthClient,"WarmthClient")) setfenv(c,envFor({player=p},"WarmthClient",{Parent=make("Folder"),Destroying=gone})) context={player=p} c() context=nil
+-local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++-- Dock's part: say where the server last accepted this body.
++local zone,write="starter",nil
++local function wait(s) for _=1,math.ceil(s*30) do
++    write=write or (server.cache.AcceptedMovementEvidence and server.cache.AcceptedMovementEvidence.bind(function() return {characterIdentity=p.Character,zone=zone} end))
++    local y=r.Position.Y-3
++    if write then write.publish(p,{characterIdentity=p.Character,zone=zone,serverTime=workspace:GetServerTimeNow(),x=r.Position.X,z=r.Position.Z,feetY=y,supported=y<=6.5,supportKind=if y<3 then "water" elseif y<=6.5 then "deck" else "air"}) end
++    step(1/30) end end
+ local function put(x,y,z) r.CFrame=CFrame.new(x,y,z) end
+ local fire=server.cache.Warmth.Fires[2]
+ put(fire.x,2,fire.z) h.Health=40 wait(2) check(h.Health==40,"warmed up in the water")
+@@ -27,6 +34,8 @@ check(tips[1]=="Warming up by the fire!","no message") check(r:FindFirstChild("S
+ wait(2) check(h.Health==100 and p:GetAttribute("Warming")==false and not r:FindFirstChild("Steam"),"did not finish cleanly")
+ check(#tips==1,"message repeated")
+ p:SetAttribute("LowFX",true) h.Health=70 wait(.5) check(p:GetAttribute("Warming")==true and not r:FindFirstChild("Steam"),"steam with light effects") wait(2)
++put(fire.x+3,16,fire.z) h.Health=40 wait(3) check(h.Health==40,"warmed up in the air "..h.Health)
++put(0,9,0) zone="outer" wait(1.5) check(h.Health==40,"a new world kept the old dry time "..h.Health) zone="starter"
+ h.Health=0 wait(1) check(h.Health==0,"brought back the dead")
+ gone:Fire()
+ print("PASS cold water recovery")

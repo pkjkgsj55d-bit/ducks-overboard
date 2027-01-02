@@ -15,13 +15,15 @@ from mathutils.kdtree import KDTree
 import math
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pets as B
+from build_companions import COMPANIONS
 
 AXES = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))
-SIZE = {"leviathan": .52, "jackal": .56, "moth": .56, "hydra": .54}   # studs per authored unit
+SIZE = {"leviathan": .52, "jackal": .56, "moth": .56, "hydra": .54,
+        "sproutling": .62, "lantern": .58, "comet": .62, "gull": .5}   # studs per authored unit
 RATE = {"Idle": 10, "Move": 24, "Hatch": 15, "Skill": 24}
 # Roblox material, reflectance
 LOOK = {"Star": ("Neon", 0), "Core": ("Neon", 0), "Red": ("Neon", 0), "Furnace": ("Neon", 0), "Cyan": ("Neon", 0),
-        "Magenta": ("Neon", 0), "Acid": ("Neon", 0), "Chrome": ("Metal", .28), "Brass": ("Metal", .12), "Lead": ("Metal", 0),
+        "Magenta": ("Neon", 0), "Acid": ("Neon", 0), "Chrome": ("Metal", .28), "Brass": ("Metal", .12), "Lead": ("Metal", 0), "Iron": ("Metal", 0),
         "Plate": ("Metal", .08), "Armor": ("Metal", .08), "Obsidian": ("Glass", .1), "Shell": ("Metal", 0), "Velvet": ("Fabric", 0)}
 UNIT = 1000        # stored positions are thousandths of a stud
 
@@ -154,7 +156,7 @@ def tracks(pet, bones, scale):
 def main():
     out = Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[sys.argv.index("--only")+1] if "--only" in sys.argv else None
-    for key, make in B.PETS.items():
+    for key, make in {**B.PETS, **COMPANIONS}.items():
         if only and only != key: continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.context.scene.render.fps = B.FPS

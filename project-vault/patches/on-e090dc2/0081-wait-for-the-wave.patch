@@ -1,0 +1,135 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index e3112c7..10fd7c0 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -770,7 +770,8 @@ feedback.OnClientEvent:Connect(function(event,n,score)
+     elseif event=="Splash" then
+         local why=if player:GetAttribute("MapZone")=="embervault" then "Too hot! Back on land" else "Too cold! Back on deck"
+         if n==0 and #(player:GetAttribute("Flock") or "")>0 then why..=". Your ducks waited for you" end
+-        pop(if n>0 then why..", but "..(if n==1 then "a duck" else n.." ducks").." swam off" else why,red,"now")
++        -- The loss comes first: it is what you need to know, and the end of a long line is easy to miss.
++        pop(if n>0 then n..(if n==1 then " duck" else " ducks").." swam off! "..(if player:GetAttribute("MapZone")=="embervault" then "It was too hot" else "It was too cold") else why,red,"now")
+         splash(water.Hit,true)
+     end
+ end)
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index f663526..1ffda4f 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -587,9 +587,23 @@ local function remoteFail(player,p,root,human,t,current,reason,forceHarbor)
+     if event=="Wave" then signal(player,p,event) end
+     Net.Feedback:FireClient(player,event,lost)
+ end
++-- A wave rolling over the spot where you would climb out passes in a moment. Keep trying for three seconds before
++-- anyone is sent all the way back. True while it is worth waiting.
++local function holdOn(p,t)
++    if t-(p.coldTry or -9)>.5 then p.coldFrom=t end
++    p.coldTry=t
++    if t-p.coldFrom>3 then p.coldTry=nil return false end
++    p.nextSoak=t+.1
++    return true
++end
+ -- Too long in cold water: a third of the ducks swim off, as with a wave, and you climb out where you fell in.
+ local function soaked(player,p,root,human,t,current)
+-    if not settle(player,p,root,human,t,current,t) then return remoteFail(player,p,root,human,t,current,"Splash") end
++    if not settle(player,p,root,human,t,current,t) then
++        if holdOn(p,t) then return end
++        human.Health=human.MaxHealth
++        return remoteFail(player,p,root,human,t,current,"Splash")
++    end
++    human.Health=human.MaxHealth
+     local lost=R.scatter(p,All,t)
+     sync(player,p)
+     Net.Feedback:FireClient(player,"Splash",lost)
+@@ -723,7 +737,6 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+         p.nextSoak=t+C.SoakEvery
+         local left=human.Health-human.MaxHealth*C.SoakShare
+         if left<=human.MaxHealth*.12 then
+-            human.Health=human.MaxHealth
+             soaked(player,p,root,human,t,current); return
+         end
+         human.Health=left
+@@ -1145,12 +1158,12 @@ local function update(player,p,t,frameDt)
+                 human.Health=left
+                 value=math.floor(100*left/human.MaxHealth+.5)
+             else
+-                human.Health=human.MaxHealth
+                 -- Someone who came by boat may have last stood far away. Help them onto the deck beside them instead.
+                 local sx,sz
+                 if hasMap then sx,sz=shore("starter",x,z,24) end
+                 if sx and p.safeDeck then p.safeDeck={x=sx,z=sz,time=p.safeDeck.time,zone="starter",character=p.character} end
+                 if settle(player,p,root,human,t,"starter",t) then
++                    human.Health=human.MaxHealth
+                     -- On the very first trip the ducks wait on deck: losing any before the first bank is no way to start.
+                     value=if p.total==0 then 0 else R.scatter(p,All,t)
+                     signal(player,p,"Splash")
+@@ -1158,6 +1171,9 @@ local function update(player,p,t,frameDt)
+                     Net.Feedback:FireClient(player,"Splash",value)
+                     return
+                 end
++                if holdOn(p,t) then return end
++                human.Health=human.MaxHealth
++                explain(player,p,root,"no dry spot, sent to the drop off")
+                 event,value="Splash",R.release(p,All,t,false)
+             end
+         end
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 3af30ed..6f80e7b 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -210,6 +210,28 @@ local function swim(zone,x,z,out,dx,speed)
+  local ahead=r.Position+r.CFrame.LookVector*9 expect(M.onWalkable(zone,ahead.X,ahead.Z),"helped out of the sea near "..x..","..z.." in "..zone..", and facing it again: "..r.CFrame.LookVector.X.." "..r.CFrame.LookVector.Z.." at "..at())
+  if zone=="outer" then local w=st.taken[7] expect(#st.flock==0 and w~=nil and w<math.huge,"a duck lost in the water can rejoin at once: "..tostring(w)) end
+ end
++-- Seen in Studio: a wave rolled over the pier just as the cold ran out, and the swimmer was sent to the lighthouse without a word
++-- and without their five ducks. Whatever the waves do, you climb out beside where you swam, and a first trip keeps its ducks.
++do local away,bare,tried,waited=0,0,0,0 local sea,wide=SEABED,SEA SEABED,SEA=true,400
++ for _,x in ipairs({24,28,33,38}) do for phase=0,35 do
++  place("starter",x,edge-1) wait(.1+phase*.1)
++  place("starter",x,edge-1) local st=dockRoster[p] local h=raw[A.h].p
++  st.total,st.flock,st.coldTry,h.Health,st.nextSoak=0,{1,2,3,4,5},nil,100,math.huge
++  for i=1,14 do r.CFrame=CFrame.new(x,9-math.min(4.2,i*.5),edge-1+i*.5) step(1/30) end
++  -- The last of the cold, at every moment of a wave's trip.
++  local z=edge+6 h.Health=20 st.nextSoak=0 local before=5
++  for _=1,5*30 do if r.Position.Y>8 then break end before=#st.flock r.CFrame=CFrame.new(x,4.8,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) end
++  tried+=1
++  if st.coldTry then waited+=1 end
++  if not near(x,z,26) then away+=1 end
++  if #st.flock<before then bare+=1 end
++ end end
++ SEABED,SEA=sea,wide p:SetAttribute("FaceAhead",nil)
++ expect(not M.onWalkable("starter",38,edge+6),"the swimmer is inside a deck")
++ print("cold water beside the piers",tried,"sent away",away,"lost ducks",bare,"waited for a wave",waited)
++ expect(waited>0,"no wave came by at the right moment")
++ expect(away==0 and bare==0,"cold water while a wave rolls by: "..away.." of "..tried.." sent to the lighthouse, "..bare.." lost first-trip ducks")
++end
+ -- Hopping with the toes on an edge: the remembered spot must be one a body can stand on. With its middle past the
+ -- edge a body hangs there by the chest, counts as hovering and is put back on the same spot until it is sent away.
+ for _,q in ipairs({{33,edge+.8,33,edge-.2},{33,-edge-.8,33,-edge+.2}}) do
+diff --git a/tools/sim/hud_hazard.luau b/tools/sim/hud_hazard.luau
+index ceaecb6..b8cf604 100644
+--- a/tools/sim/hud_hazard.luau
++++ b/tools/sim/hud_hazard.luau
+@@ -44,8 +44,8 @@ assert(found,"visible water cue missing")
+ -- The later worlds have shores, not piers, and Embervault's sea is lava.
+ local function says(want) for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and x.Text:find(want,1,true) then return true end end return false end
+ local fb=Rep.Dock.Feedback
+-for _,c in ipairs({{"embervault","Get out of the lava!","Jump ashore, or ride a duck boat","Hot lava!","Too hot! Back on land, but a duck swam off"},
+-    {"aurora","Get out of the water!","Jump ashore, or ride a duck boat","Cold water!","Too cold! Back on deck, but a duck swam off"}}) do
++for _,c in ipairs({{"embervault","Get out of the lava!","Jump ashore, or ride a duck boat","Hot lava!","1 duck swam off! It was too hot"},
++    {"aurora","Get out of the water!","Jump ashore, or ride a duck boat","Cold water!","1 duck swam off! It was too cold"}}) do
+     p:SetAttribute("MapZone",c[1]) for _=1,4 do put(12,-36,1.6) end
+     local seen={} for _,x in ipairs(gui:GetDescendants()) do if x:IsA("TextLabel") and (x.Text:find("Get out") or x.Text:find("shore") or x.Text:find("ashore") or x.Text:find("pier")) then table.insert(seen,x.Text) end end
+     assert(says(c[2]) and (says(c[3]) or says("Swim to the shore and jump up")),"wrong warning in "..c[1]..": "..table.concat(seen," / "))
+@@ -57,9 +57,9 @@ local function shown(want) for _,x in ipairs(gui:GetDescendants()) do if x:IsA("
+ fb.OnClientEvent:Fire("Splash",3) step(1/30) p:SetAttribute("Tip","A small note that waits its turn") step(1/30)
+ assert(not shown("swam off"),"the box covers the water warning")
+ for i=1,10 do put(12-i,-36,6) end
+-assert(shown("but 3 ducks swam off"),"lost ducks are never mentioned")
++assert(shown("3 ducks swam off! It was too"),"lost ducks are never mentioned")
+ for _=1,45 do step(1/30) end
+-assert(shown("but 3 ducks swam off"),"a small note cut the lost ducks short")
++assert(shown("3 ducks swam off! It was too"),"a small note cut the lost ducks short")
+ for _=1,90 do step(1/30) end
+ assert(not shown("swam off") and shown("A small note"),"the waiting note never came")
+ for _=1,4 do put(12,-36,1.6) end
