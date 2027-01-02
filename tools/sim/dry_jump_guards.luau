@@ -2,9 +2,9 @@
 -- deliberately distinguish local down-correction from original fail-closed.
 local A,B=once("QA"),once("Peer")
 -- Explicit mock gravity activates the same native R15 branch (not real physics).
-if SEED>=9 then workspace.Gravity=if SEED==9 then 196.1999969482422 else 196.2 end
+if SEED>=9 and SEED~=21 then workspace.Gravity=if SEED==9 then 196.1999969482422 else 196.2 end
 -- 13..20 replay original guards with calibrated native branch active.
-if SEED>=13 then SEED-=12 end
+if SEED>=13 and SEED<=20 then SEED-=12 end
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.8)
@@ -64,6 +64,27 @@ if SEED==5 then
     check(found and math.abs(A.r.Position.X-x)<.1,"actual live crest approach")
 end
 local before,peer,peerPos=stats(A),stats(B),B.r.Position
+if SEED==21 then
+    -- Moderate first-packet timing discrepancy on real wave-free deck.
+    -- Height validation rejects the body but natural quarantine does not
+    -- teleport or grant movement, flight, reward, skill or portal proof.
+    check(put(x,z,12.70,45,.042),"ordinary dry native-shaped burst reset")
+    check(E.read(A.p)==nil and not J.snapshot(A.p).flightActive,"quarantine granted initial proof")
+    check(not Obby.canEnter(A.p),"quarantine allowed gate")
+    for _,q in ipairs({{.05,14.2,37},{.05,15.6,27},{.05,16.2,10},{.05,16.1,-2},
+        {.05,15.6,-12},{.05,14.4,-24},{.05,12.8,-33},{.05,10.8,-43},{.05,8.1,-54}}) do
+        check(put(x,z,q[2],q[3],q[1]),"natural dry landing interrupted")
+        check(E.read(A.p)==nil and not J.snapshot(A.p).flightActive,"quarantine granted airborne proof")
+        same(stats(A),before,"quarantine progress")
+    end
+    check(put(x,z,6,-60,.05),"natural landing reset")
+    A.r.AssemblyLinearVelocity=Vector3.zero;wait(.18)
+    check(E.read(A.p) and E.read(A.p).supportKind=="deck" and Obby.canEnter(A.p),"fresh actual supported deck not restored")
+    same(stats(A),before,"natural landing progress")
+    same(stats(B),peer,"peer");check((B.r.Position-peerPos).Magnitude<.1,"peer moved")
+    print("PASS STAGE1 NATURAL DRY QUARANTINE")
+    return
+end
 if SEED>=9 then
     -- Native Mac logs at configured 58 and gravity 196.2. Sample positions
     -- and velocities rather than claiming this fixture runs Roblox physics.

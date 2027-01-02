@@ -24,6 +24,16 @@ assert(not H.clear(a,{}))
 assert(not H.clear(a,{{zone="outer",lane=3,cycle=1,wave="giant",heightClear=false}}))
 assert(H.clear(a,{{zone="outer",lane=3,cycle=1,wave="giant",heightClear=true}}))
 assert(not H.clear(a,{{zone="outer",lane=2,cycle=1,wave="giant",heightClear=true}}))
+assert(a.contact,"grounded body touches actual crest")
+local above=hit(p(t,0,w.front,M.Floor+w.height+1),p(t+.05,0,w.front,M.Floor+w.height+1))[1]
+assert(above and not above.contact and not H.clear(above,{}),"physical dodge safe without synthetic receipt")
+local clipped=hit(p(t,0,w.front-18,M.Floor),p(t+.2,0,w.front,M.Floor+w.height+20))[1]
+assert(clipped and not clipped.contact and clipped.overlapFeet0>M.Floor+w.height,
+    "low endpoint outside actual time overlap cannot trigger false contact")
+local edgeA,edgeB=p(t,52.5,w.front),p(t+.05,52.5,w.front)
+edgeA.bodyRadius,edgeB.bodyRadius=1,1
+assert(hit(edgeA,edgeB)[1].contact,"actual avatar footprint intersects visible edge")
+assert(s[1].contact,"physical phase spawn contact remains real even without receipt")
 local f=H.forecast(t,0,420+w.front-20,58,20)
 -- forecast accepts world coordinates; stage 1 cannot clear even sprinting.
 assert(f.active and not f.canClear)
