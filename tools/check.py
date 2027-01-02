@@ -2,6 +2,7 @@
 from pathlib import Path
 from subprocess import run
 import os
+import re
 import sys
 
 root=Path(__file__).resolve().parents[1]
@@ -13,6 +14,14 @@ check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path(
 check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/first_trail.luau')
 check('luau','tests/run.luau')
 check('luau','tests/pets.luau')
+# The save tests use a copy of these prices, because PetCatalog needs Roblox colors.
+catalog,copied=(re.sub(r'\s','',open(f,encoding='utf-8').read()) for f in ('src/shared/PetCatalog.luau','tests/profile.luau'))
+for want in ('StarterTokens=40','RescueTokens=8','Guarantee={rare=5,chase=25}'):
+    assert want in catalog and want in copied,'tests/profile.luau has other prices than PetCatalog: '+want
+for egg in re.findall(r'id="(\w+)",name="[^"]*",cost=(\d+)',catalog):
+    assert 'id="%s",cost=%s'%egg in copied,'tests/profile.luau has another egg price than PetCatalog: %s %s'%egg
+check('luau','tests/profile.luau')
+check('luau','tests/profile_lease.luau')
 check('luau','tests/expanded_rarity_ui.luau')
 check('luau','tests/harbor_rail.luau')
 check('luau','tests/carry_capacity.luau')
