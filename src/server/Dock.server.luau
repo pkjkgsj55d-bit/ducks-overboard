@@ -526,6 +526,7 @@ local function discardStationarySpawnHitch(player,p,root,human,t,current,frameDt
     local at=root.Position
     local feet=C.feet(root,human)
     local v,w=root.AssemblyLinearVelocity,root.AssemblyAngularVelocity
+    if typeof(v)~="Vector3" or typeof(w)~="Vector3" then return false end
     if not(math.abs(at.X)<1e4 and math.abs(at.Y)<1e4 and math.abs(at.Z)<1e4
         and math.abs(at.Y-previous.y)<=.08 and math.abs(feet-m.feetY)<=.08
         and math.abs(feet-Map.Floor)<=.15 and math.abs(m.supportY-Map.Floor)<=.15

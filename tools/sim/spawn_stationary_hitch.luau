@@ -82,6 +82,7 @@ end
 denied("Moved",function(d)d.r.CFrame=CFrame.new(x+.5,fy+offset,z);d.r.AssemblyLinearVelocity=Vector3.new(3,0,0)end)
 denied("Velocity",function(d)d.r.AssemblyLinearVelocity=Vector3.new(.2,0,0)end)
 denied("Angular",function(d)d.r.AssemblyAngularVelocity=Vector3.new(0,.2,0)end)
+denied("MissingAngular",function(d)raw[d.r].p.AssemblyAngularVelocity=nil end)
 denied("Air",function(d)d.r.CFrame=CFrame.new(x,fy+offset+2,z)end)
 denied("Unmatched",nil,1/30,5.79943)
 denied("Oversize",nil,6.5)
