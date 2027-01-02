@@ -1,0 +1,133 @@
+diff --git a/src/client/Lookout.client.luau b/src/client/Lookout.client.luau
+index 50905c5..973f372 100644
+--- a/src/client/Lookout.client.luau
++++ b/src/client/Lookout.client.luau
+@@ -648,7 +648,7 @@ local function present(message,bg)
+     toast.Visible=not book.Visible and player:GetAttribute("LocalPetPanelOpen")~=true
+     shownAt=now()
+     -- A short pickup line goes quickly. A sentence stays long enough to read.
+-    expiry=shownAt+(if #waiting>0 and not urgent then 1.2 elseif #message>24 then math.clamp(#message*.075,2.6,4.5) else 1.65)
++    expiry=shownAt+(if #waiting>0 and not urgent then 1.2 elseif urgent then 4 elseif #message>24 then math.clamp(#message*.075,2.6,4.5) else 1.65)
+     if not player:GetAttribute("LowFX") then
+         toast.Position=toastRest-UDim2.fromOffset(0,5)
+         animate(toast,.19,{Position=toastRest},Enum.EasingStyle.Quart)
+@@ -1095,7 +1095,8 @@ local function render()
+         toast.Visible=false
+     end
+     if unread then
+-        if danger or otherModal or book.Visible or not gui.Enabled then
++        if danger or otherModal or book.Visible or not gui.Enabled or player:GetAttribute("LocalFastTravelOpen")==true
++            or gui.Parent:FindFirstChild("PortalTravel") then
+             toast.Visible=false
+             covered=true
+             -- Six seconds later it is old news.
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index f9eb551..535c24d 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -1266,10 +1266,19 @@ boatEvent.OnServerEvent:Connect(function(player,on)
+     end
+     local m=p.motion
+     local human=p.character and p.character:FindFirstChildOfClass("Humanoid")
+-    if not m or not human or t<p.waitUntil or (hasMap and Transit.isPending(player)) then return end
+-    if Boat.canRide({alive=human.Health>0 and player.Character==p.character,obby=player:GetAttribute("SecretObbyActive")==true,ducks=#p.flock,
+-        supportKind=m.supported and m.supportKind,fresh=m.character==p.character and workspace:GetServerTimeNow()-m.t<=.3}) then
++    if not m or not human or t<p.waitUntil or (hasMap and Transit.isPending(player)) then
++        if Run:IsStudio() then print("[Ducks] no boat: "..(if not m then "position not checked yet" elseif not human then "no body" elseif t<p.waitUntil then "just moved" else "travelling")) end
++        return
++    end
++    -- In the water is the same rule as the button's: feet under the water line, whether they touch the bottom or not.
++    local wish={alive=human.Health>0 and player.Character==p.character,obby=player:GetAttribute("SecretObbyActive")==true,ducks=#p.flock,
++        supportKind=if m.accepted and m.supportKind~="deck" and m.feetY<C.WaterLine then "water" else m.supportKind,
++        fresh=m.character==p.character and workspace:GetServerTimeNow()-m.t<=.3}
++    if Boat.canRide(wish) then
+         ride(player,p,true)
++    elseif Run:IsStudio() then
++        print(string.format("[Ducks] no boat: alive %s, course %s, ducks %d, on %s, feet %.2f, checked %.2f s ago",tostring(wish.alive),tostring(wish.obby),
++            wish.ducks,tostring(m.supportKind),m.feetY,workspace:GetServerTimeNow()-m.t))
+     end
+ end)
+ Net.Sprint.OnServerEvent:Connect(function(player,wants)
+diff --git a/tools/sim/duck_boat.luau b/tools/sim/duck_boat.luau
+index fe48ba6..5dd18cc 100644
+--- a/tools/sim/duck_boat.luau
++++ b/tools/sim/duck_boat.luau
+@@ -136,6 +136,13 @@ end
+ swimTo(wetX,wetZ) wait(1) ask(true) check(riding(),"no ride for the step off") context={player=p} Rep.Dock.DuckBoat:FireServer(false) context=nil step(1/30)
+ r.AssemblyLinearVelocity=Vector3.new(4,50,0) step(1/30) check(not riding() and r.AssemblyLinearVelocity.Y<=0 and r.AssemblyLinearVelocity.X==4,"the step off is a leap")
+ wait(.5) r.AssemblyLinearVelocity=Vector3.new(4,50,0) step(1/30) check(r.AssemblyLinearVelocity.Y==50,"ordinary jumps are cut short") r.AssemblyLinearVelocity=Vector3.zero swimTo(wetX,dryZ+4) wait(.5)
++-- Feet off the bottom but still under the water line: the button shows, so the boat has to come.
++swimTo(wetX,wetZ) wait(.5) h.Health=100
++local function float(up) r.CFrame=CFrame.new(wetX,4.6+up,wetZ) r.AssemblyLinearVelocity=Vector3.new(0,20,0) step(1/30) end
++float(.7) float(1.2)
++check(gui.Enabled and not riding(),"no button while afloat "..r.Position.Y)
++context={player=p} Rep.Dock.DuckBoat:FireServer(true) context=nil check(riding(),"the button showed, but the boat refused a floating swimmer")
++swimTo(wetX,wetZ) wait(.5) ask(false) swimTo(wetX,dryZ+4) wait(.5)
+ -- Nonsense from a client changes nothing.
+ for _,v in ipairs({"yes",1,{},0/0}) do ask(v) end check(not riding(),"nonsense worked")
+ print("PASS duck boat")
+diff --git a/tools/sim/hud_loss_news.luau b/tools/sim/hud_loss_news.luau
+index 5faf7db..fe5a5bf 100644
+--- a/tools/sim/hud_loss_news.luau
++++ b/tools/sim/hud_loss_news.luau
+@@ -43,20 +43,20 @@ for _,event in ipairs({"Splash","Wave"}) do
+     assert(seen("Get out of the water!") and not seen(Lost),"the message covers the water warning")
+     climb() assert(seen(Lost),event..": the lost flock is never mentioned")
+     stay(.7) assert(seen(Lost),event..": gone before it can be read")
+-    stay(3.2) assert(not seen(Lost),event..": the message never leaves")
++    stay(4.4) assert(not seen(Lost),event..": the message never leaves")
+ end
+ -- 2. A quiet pickup does not replace it, and bigger news waits its turn.
+ calm(10) dive()
+ fb.OnClientEvent:Fire("Splash",3) put(12,-36,1.6)
+ fb.OnClientEvent:Fire("Found",1) fb.OnClientEvent:Fire("Found",2,1) fb.OnClientEvent:Fire("Soak",60)
+ climb() assert(seen(Lost) and not seen("is with you!"),"a pickup replaced the lost flock")
+-stay(3.2) assert(seen("Golden ") and not seen(Lost),"waiting news never came")
+-stay(3.2) assert(not seen("health left") and not seen("is with you!"),"stale news came up on dry deck")
++stay(4.4) assert(seen("Golden ") and not seen(Lost),"waiting news never came")
++stay(4.4) assert(not seen("health left") and not seen("is with you!"),"stale news came up on dry deck")
+ -- 3. The newest of several urgent messages is the one you read.
+ calm(10) dive()
+ fb.OnClientEvent:Fire("Splash",3) put(12,-36,1.6) fb.OnClientEvent:Fire("Splash",0) put(12,-36,1.6)
+ climb() assert(seen(Dry) and not seen("swam off"),"an older message came back")
+-stay(3.2) assert(not seen(Dry) and not seen(Lost),"the message never leaves")
++stay(4.4) assert(not seen(Dry) and not seen(Lost),"the message never leaves")
+ -- 4. Old news is dropped.
+ calm(13) dive()
+ fb.OnClientEvent:Fire("Splash",3) for _=1,7*30 do put(12,-36,1.6) end
+@@ -65,11 +65,20 @@ climb() assert(not seen(Lost),"seven second old news came up")
+ for _,cover in ipairs({
+     {"pet menu",function(on) p:SetAttribute("LocalPetPanelOpen",on) end},
+     {"upgrades",function(on) p:SetAttribute("LocalUpgradeOpen",on) end},
++    {"fast travel",function(on) p:SetAttribute("LocalFastTravelOpen",on) end},
++    {"portal trip",function(on) if on then local g=Instance.new("ScreenGui") g.Name="PortalTravel" g.Parent=gui.Parent else gui.Parent:FindFirstChild("PortalTravel"):Destroy() end end},
+     {"hatch",function(on) gui.Enabled=not on end}}) do
+-    stay(3.2) calm(8)
++    stay(4.4) calm(8)
+     cover[2](true) stay(.2)
+     fb.OnClientEvent:Fire("Wave",3) stay(.5) assert(not seen(Lost),cover[1].." is covered")
+     cover[2](false) stay(.2) assert(seen(Lost),cover[1]..": the lost flock is never mentioned")
+-    stay(3.2) assert(not seen(Lost),cover[1]..": the message never leaves")
++    stay(4.4) assert(not seen(Lost),cover[1]..": the message never leaves")
+ end
++-- 6. Half read when something covers it: it comes back whole, and a small note still waits behind it.
++stay(4.4) calm(12)
++fb.OnClientEvent:Fire("Wave",3) stay(1) assert(seen(Lost),"no message on deck")
++p:SetAttribute("Tip","A small note") p:SetAttribute("LocalFastTravelOpen",true) stay(2) assert(not seen(Lost),"half read: not covered")
++fb.OnClientEvent:Fire("Soak",80) p:SetAttribute("LocalFastTravelOpen",false) stay(3) assert(seen(Lost),"half read: cut short")
++stay(1.4) assert(seen("A small note") and not seen(Lost) and not seen("health left"),"the small note was lost")
++stay(4.4)
+ print("PASS lost flock news survives water warning, menus and hatch; quiet, queued, repeated and old news")
+diff --git a/tools/world.py b/tools/world.py
+index c322aab..c162203 100644
+--- a/tools/world.py
++++ b/tools/world.py
+@@ -318,7 +318,7 @@ def main_hub(root):
+         disc(g,label+'Waterline',(x,5.15,z),r,.4,WHITE)
+         disc(g,label+'Walkable',(x,5.7,z),r,.6,tint,solid=True,alpha=1)
+         disc(g,label+'Deck',(x,6.025,z),r,.05,'E7BE86' if x==0 else 'F3DDB0',material='Marble')
+-        disc(g,label+'Edge',(x,6.063,z),r-.8,.025,tint)
++        disc(g,label+'Edge',(x,6.063,z),r-.8,.025,WHITE if x==0 else tint) # teal beside the sea reads as more sea
+         disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'B98F5E')
+         disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'CDA672' if x==0 else 'C9AE86')
+         if x==0:
