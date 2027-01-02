@@ -6,7 +6,9 @@ local cam=Instance.new("Camera"); cam.CFrame=CFrame.new(0,11,0); raw[workspace].
 local parent,petData={},{}
 function petData:WaitForChild(n) assert(SRC[n],n); return {__mod=n,Parent=petData} end
 function parent:WaitForChild(n) if n=="PetData" then return petData end; assert(SRC[n],n); return {__mod=n,Parent=parent} end
-local ctx={player=me,cache={HatchCinema={prepare=function()end,play=function()return {update=function()end,stop=function()end}end}}}
+local ctx={player=me,cache={}}
+local peer=addPlayer("Peer",1366,768,2)
+me:SetAttribute("PetMuted",true)
 local f=assert(loadstring(SRC.PetVisuals,"PetVisuals"))
 local env=envFor(ctx,"PetVisuals",{Parent=parent});env.os={clock=function()return clock end};setfenv(f,env)
 context=ctx;local visual=f();context=nil
@@ -33,7 +35,7 @@ local effects=workspace.PetPresentation.Effects
 for _,low in ipairs({false,true}) do
  me:SetAttribute("LowFX",low)
  local before=cam.CFrame
- local cancel,duration=visual.hatch("oracle",Vector3.new(0,9,0),false,true,me)
+ local cancel,duration=visual.hatch("oracle",Vector3.new(0,9,0),false,low,if low then me else peer)
  assert(duration==(if low then .9 else 1.7))
  advance(duration*.8)
  local group=assert(effects:FindFirstChild("Hatch_oracle"))
@@ -43,6 +45,25 @@ for _,low in ipairs({false,true}) do
  assert(cam.CFrame==before)
  cancel(); assert(not effects:FindFirstChild("Hatch_oracle"))
 end
+-- Normal owner now receives the full Eclipse, still with the same packed pet.
+me:SetAttribute("LowFX",false)
+local before=cam.CFrame
+local cancel,duration=visual.hatch("oracle",Vector3.new(0,9,0),false,true,me)
+assert(duration==696/30,"normal owner uses full Eclipse")
+local cinema=assert(me.PlayerGui:FindFirstChild("HatchCinema"))
+setSize(cinema,1366,768)
+step(600/30)
+assert(not cinema.AwardedPet.Visible,"premature packed hero reveal")
+step(4/30);advance(.15)
+assert(cinema.AwardedPet.Visible and cinema.AwardedPet:GetAttribute("PetId")=="oracle","exact owner hero")
+assert(meshCount(cinema.AwardedPet)==22,"packed viewport hero")
+local hero=assert(cinema.AwardedPet.PetPreviewWorld:FindFirstChild("oracle"))
+local previous=assert(calls[hero]).t
+advance(.2);assert(calls[hero].t>previous,"packed hero animation did not advance")
+assert(cam.CFrame==before,"cinema moved gameplay camera")
+cancel();assert(not me.PlayerGui:FindFirstChild("HatchCinema") and not effects:FindFirstChild("Hatch_oracle"),"owner scene cleanup")
+-- Continue the original follower checks in LowFX, then switch back to Normal.
+me:SetAttribute("LowFX",true)
 local slots={}
 for i=1,4 do slots[i]={key="oracle:Normal:Normal",species="oracle",variant="Normal",tier="Normal"} end
 local payload=methods.JSONEncode(nil,slots)
@@ -73,7 +94,14 @@ visual.cancelSkill(me);advance(.2)
 assert(calls[models[1]].action==nil)
 me:SetAttribute("LowFX",false);advance(.3)
 assert(#followers:GetChildren()==4 and meshCount(followers)==88)
-local count=created;advance(1);assert(created==count)
+local function prewarmed()
+ local n=0
+ for _,d in pairs(raw) do if d.cls=="EditableImage" and d.dead then n+=1 end end
+ return n
+end
+for _=1,1200 do if prewarmed()==4 then break end;step(1/60) end
+assert(prewarmed()==4,"all four background textures must compact before stable-allocation measurement")
+local count=created;advance(1);assert(created==count,"stable render allocates after bounded prewarm")
 human.Health=0;advance(.3);assert(#followers:GetChildren()==0)
 visual.cleanup(me)
-print("PASS actual Oracle packed 22 pieces and 4 clips; both hatches; four followers 88 parts, idle/move/primary skill/release, LowFX, no stable allocation, cleanup")
+print("PASS actual Oracle packed 22 pieces and 4 clips; owner Eclipse, peer and LowFX world hatches; four followers 88 parts, idle/move/primary skill/release, LowFX, no stable allocation, cleanup")
