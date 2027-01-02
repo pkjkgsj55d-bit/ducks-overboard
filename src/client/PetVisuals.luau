@@ -20,6 +20,7 @@ local ball,disc=Enum.PartType.Ball,Enum.PartType.Cylinder
 local metal,neon=Enum.Material.Metal,Enum.Material.Neon
 local ink=hex("10283D")
 local commonColors={tidecrab=hex("55C9C1"),ray=hex("C179FF"),nautilus=hex("E6A653"),oracle=hex("DF7DCC"),sproutling=hex("76C979"),lantern=hex("FFD36A"),comet=hex("72ADF7"),gull=hex("E5E9F1")}
+commonColors.frostbell=Catalog.Pets.frostbell.color
 local palettes={
     Leviathan={hex("17264F"),hex("3F6BCE"),hex("B8F9FF")},
     Jackal={hex("202630"),hex("A1203E"),hex("FF5167")},
@@ -100,11 +101,12 @@ local function makePet(id,nativeOnly)
     -- Part alone may constrain unequal dimensions on native clients. Keep the
     -- full visual dimensions in its noncolliding Block parent for preview fit.
     -- No FileMesh/asset URI or EditableMesh access is needed.
-    local function premiumOrb(color,pos,size,mat,tag)
+    local function premiumOrb(color,pos,size,mat,tag,rotation)
         if math.abs(size.X-size.Y)<1e-5 and math.abs(size.X-size.Z)<1e-5 then
             return orb(color,pos,size,mat,tag)
         end
-        local b=add(color,size,C(pos),Enum.PartType.Block,mat,tag)
+        local cf=C(pos)
+        local b=add(color,size,if rotation then cf*rotation else cf,Enum.PartType.Block,mat,tag)
         local mesh=Instance.new("SpecialMesh")
         mesh.Name="PremiumSphere"
         mesh.MeshType=Enum.MeshType.Sphere
@@ -263,6 +265,55 @@ local function makePet(id,nativeOnly)
         local tag=joint("tail",C(0,1.18,.63))
         wedge(p[2],V(0,1.14,1.03),V(.19,.18,1.04),A(.12,0,0),nil,tag)
         orb(p[3],V(0,1.14,1.47),V(.20,.16,.22),neon,tag)
+    elseif id=="frostbell" then
+        -- One native puffin rig for portraits, the plinth, hatches and followers.
+        -- Its plumage is independent of the rarity colour and viewport backdrop.
+        local navy,down,snow=commonColors.frostbell,hex("FFF1CE"),hex("FFF9F1")
+        local berry,ice,gold,amber=hex("C51E42"),hex("8DE7FA"),hex("FFC049"),hex("EA7631")
+        local head=joint("puffin",C(0,1.28,-.04))
+        premiumOrb(navy,V(0,.812,.04),V(1.092,1.195,.989)).Name="FrostbellCoat"
+        premiumOrb(down,V(0,.773,-.297),V(.856,.974,.389)).Name="FrostbellBelly"
+        premiumOrb(navy,V(0,.565,.466),V(.52,.258,.58),nil,nil,A(-.24,0,0)).Name="FrostbellTail"
+        premiumOrb(navy,V(0,1.638,-.045),V(1.32,1.075,1.176),nil,head).Name="FrostbellHead"
+        for _,s in {-1,1} do
+            premiumOrb(down,V(s*.235,1.57,-.469),V(.616,.708,.39),nil,head,A(0,-s*.16,-s*.14)).Name="FrostbellFace"
+            premiumOrb(black,V(s*.273,1.632,-.65),V(.169,.216,.114),nil,head).Name="FrostbellEye"
+            orb(snow,V(s*.273-.02,1.68,-.699),V(.064,.064,.064),neon,head).Name="FrostbellCatchlight"
+            premiumOrb(hex("FF9970"),V(s*.399,1.51,-.628),V(.129,.054,.046),nil,head).Name="FrostbellCheek"
+            -- The feather tips and their pale edging travel with the shoulder.
+            local wing=joint("flipper"..s,C(s*.453,1.079,.015))
+            local tilt=A(0,0,-s*.55)
+            premiumOrb(navy,V(s*.745,.90,.028),V(.784,.371,.353),nil,wing,tilt).Name="FrostbellWing"
+            premiumOrb(hex("365488"),V(s*1.03,.731,.066),V(.464,.221,.275),nil,wing,tilt).Name="FrostbellPrimary"
+            premiumOrb(ice,V(s*.858,.806,-.116),V(.328,.075,.062),nil,wing,tilt).Name="FrostbellWingEdge"
+            local foot=joint("paddle"..s,C(s*.239,.386,.013))
+            premiumOrb(amber,V(s*.248,.249,-.066),V(.316,.25,.37),nil,foot).Name="FrostbellAnkle"
+            premiumOrb(gold,V(s*.277,.17,-.211),V(.425,.171,.532),nil,foot,A(0,-s*.14,0)).Name="FrostbellFoot"
+        end
+        premiumOrb(amber,V(0,1.488,-.713),V(.43,.346,.406),nil,head).Name="FrostbellBillBase"
+        premiumOrb(gold,V(0,1.494,-.842),V(.371,.248,.334),nil,head,A(-.16,0,0)).Name="FrostbellBill"
+        premiumOrb(hex("A64425"),V(0,1.44,-.979),V(.223,.044,.064),nil,head).Name="FrostbellSmile"
+        premiumOrb(berry,V(0,2.114,-.026),V(1.291,.714,1.127),nil,head).Name="FrostbellCap"
+        premiumOrb(snow,V(0,1.973,-.037),V(1.412,.245,1.271),nil,head).Name="FrostbellBrim"
+        orb(snow,V(.085,2.515,-.018),V(.339,.339,.339),nil,head).Name="FrostbellPom"
+        -- Short V-shaped stitches follow the cap's curve.
+        for i=-1,1 do
+            local a=i*.52
+            for _,s in {-1,1} do
+                local x,z=.632*math.sin(a)+s*.035*math.cos(a),-.026-.544*math.cos(a)+s*.035*math.sin(a)
+                premiumOrb(if i==0 then snow else ice,V(x,2.217,z),V(.044,.161,.052),nil,head,
+                    A(0,-a,0)*A(.42,0,-s*.53)).Name="FrostbellStitch"
+            end
+        end
+        premiumOrb(berry,V(0,1.222,-.007),V(1.22,.344,1.13)).Name="FrostbellScarf"
+        local scarf=joint("muffler",C(.374,1.212,-.363))
+        premiumOrb(berry,V(.426,1.01,-.387),V(.225,.569,.16),nil,scarf,A(0,0,.23)).Name="FrostbellFringe"
+        premiumOrb(ice,V(.464,.85,-.408),V(.221,.07,.145),nil,scarf,A(0,0,.23)).Name="FrostbellStripe"
+        local bell=joint("chime",C(0,1.233,-.551))
+        premiumOrb(hex("C57D29"),V(0,1.171,-.559),V(.102,.169,.099),metal,bell).Name="FrostbellLoop"
+        orb(gold,V(0,1.043,-.585),V(.226,.226,.226),metal,bell).Name="FrostbellBell"
+        add(hex("FFE491"),V(.037,.239,.239),C(0,1.0175,-.585)*A(0,0,PI/2),disc,metal,bell).Name="FrostbellBand"
+        orb(black,V(0,.973,-.672),V(.048,.048,.048),nil,bell).Name="FrostbellClapper"
     elseif id=="nautilus" then
         -- Original sculpt-inspired native tier, no EditableMesh dependency.
         -- Curved spiral ribs use connected finite rods; the six curled arms share
@@ -370,7 +421,7 @@ local function makePet(id,nativeOnly)
             end
         end
     end
-    return {model=m,parts=pieces,joints=joints,k=k,premium=if id=="oracle" or id=="nautilus" then id else nil}
+    return {model=m,parts=pieces,joints=joints,k=k,premium=if id=="oracle" or id=="nautilus" or id=="frostbell" then id else nil}
 end
 local HOLD,WINDUP,STRIKE=.44,.9,1.35
 local function pose(pet,cf,t,moving,action,gait,framesOnly)
@@ -414,7 +465,22 @@ local function pose(pet,cf,t,moving,action,gait,framesOnly)
     local transforms={}
     for name,pivot in pet.joints do
         local delta=CFrame.identity
-        if name=="oracleHalo" then
+        if name=="puffin" then
+            delta=A(.046*math.sin(t*3.5)-.14*hold+.15*burst,.15*math.sin(t*1.6)-.10,.095*math.sin(t*2.3))
+        elseif name:sub(1,7)=="flipper" then
+            local s=tonumber(name:sub(8)) or 1
+            local beat=if moving then .69*math.sin(t*12.8) else .163*math.sin(t*3.3)
+            local fold=if moving then .37 else -.33
+            local lift=fold+beat-.23*hold
+            delta=A(0,s*(.13+.08*math.cos(t*3.3)),s*(lift+(1.15-lift)*burst))
+        elseif name:sub(1,6)=="paddle" then
+            local s=tonumber(name:sub(7)) or 1
+            delta=A((if moving then .55 else .086)*s*math.sin(t*8.7)-.44*burst,0,s*.07)
+        elseif name=="chime" then
+            delta=A(.095*math.sin(t*4.1)+.37*burst,0,.26*math.sin(t*4.8-.5))
+        elseif name=="muffler" then
+            delta=A(.04*math.sin(t*4.6),0,.12*math.sin(t*3.1)+.38*burst)
+        elseif name=="oracleHalo" then
             delta=A(0,0,t*.95+burst*.30)
         elseif name:sub(1,9)=="oracleFin" then
             local side=tonumber(name:sub(10)) or 1
@@ -1121,14 +1187,16 @@ end
 function visuals.skip()
     if ownerCancel then ownerCancel() end
 end
-function visuals.hatch(id,origin,reduced,localOwner,owner)
+function visuals.hatchRunning() return ownerCancel~=nil end
+function visuals.hatch(id,origin,reduced,localOwner,owner,extra)
     Meshes.request(id)
     reduced=lowFx(reduced)
     local k=kind(id)
     local p=palettes[k]
-    -- High-tier original native companions have their own short localized reveal,
-    -- not the four Mythic cinematic paths or extra camera movement.
-    local rank=({ray=1,nautilus=2,oracle=3})[id]
+    -- World effects stay brief for other players and FX Light.
+    local award=type(extra)=="table" and extra.award
+    local variant=type(award)=="table" and award.species==id and award.variant or nil
+    local rank=({Epic=1,Legendary=2,Secret=3})[Catalog.Pets[id].rarity]
     local newHigh=rank~=nil and not reduced
     if rank then
         local c=commonColors[id]
@@ -1138,13 +1206,12 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
     local cam=workspace.CurrentCamera
     if not localOwner and cam and (cam.CFrame.Position-origin).Magnitude>100 then return function() end,0 end
     local rare=k~="Common"
-    local duration=if newHigh then 1.22+.16*rank elseif not rare then .90 elseif reduced then 1.3 else Cinema.Length
+    local cinematic=localOwner and not reduced
+    local duration=if cinematic then Cinema.Length or 7 elseif newHigh then 1.22+.16*rank elseif not rare then .90 elseif reduced then 1.3 else 7
     local f,kill=group("Hatch_"..(if rank then id else k),duration+.5,owner or (localOwner and player or nil))
     if not f then return function() end,0 end
     local cancelled=false
     local conn,scene
-    local oldType,oldCF,oldFOV
-    local grade
     local hiddenEgg,oldTransparency,hiddenLabel,hiddenPrompt,oldPrompt,oldLabelEnabled
     local stationName
     local function restoreStation(finishing)
@@ -1213,52 +1280,72 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
             player:SetAttribute("LocalEggHatchStation",stationName)
         end
     end
-    if localOwner and not reduced and rare and cam then
-        oldType,oldCF,oldFOV=cam.CameraType,cam.CFrame,cam.FieldOfView
-        cam.CameraType=Enum.CameraType.Scriptable
-        local eye,target,fov=previewCamera(k)
-        cam.CFrame=CFrame.lookAt(origin+eye*1.38,origin+target)
-        cam.FieldOfView=fov+6
-        grade=Instance.new("ColorCorrectionEffect")
-        grade.Saturation=-.20
-        grade.Contrast=.14
-        grade.TintColor=Color3.new(1,1,1):Lerp(p[3],.16)
-        grade.Parent=cam
-    end
     local function cancel()
         if cancelled then return end
         cancelled=true
         if conn then conn:Disconnect() end
         if scene then pcall(scene.stop); scene=nil end
-        if grade then grade:Destroy() end
         restoreStation(true)
         if stationName and player:GetAttribute("LocalEggHatchStation")==stationName then
             player:SetAttribute("LocalEggHatchStation",nil)
-        end
-        if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
-            cam.CameraType=oldType
-            cam.FieldOfView=oldFOV or 70
-            if oldType==Enum.CameraType.Scriptable then cam.CFrame=oldCF end
         end
         if ownerCancel==cancel then ownerCancel=nil end
         kill()
     end
     if localOwner then ownerCancel=cancel end
-    local egg=part(f,p[1],V(1.4,1.85,1.4),C(origin+V(0,.94,0)),ball,metal)
+    if cinematic then
+        local info=PetNames[id]
+        local preview=type(extra)=="table" and extra.preview==true
+        local eggId=type(extra)=="table" and extra.eggId or nil
+        -- Physical stations can be shared by more than one egg. Only the
+        -- server payload identifies a real purchase. Lab demos have no cost.
+        if not eggId then
+            for _,candidate in ipairs(Catalog.Eggs) do
+                if (candidate.position-origin).Magnitude<2.5 then
+                    for _,row in ipairs(candidate.pool) do if row.id==id then eggId=candidate.id;break end end
+                end
+                if eggId then break end
+            end
+            if not eggId then
+                for _,candidate in ipairs(Catalog.allEggs()) do
+                    for _,row in ipairs(candidate.pool) do if row.id==id then eggId=candidate.id;break end end
+                    if eggId then break end
+                end
+            end
+        end
+        local ok,result=pcall(Cinema.play,{id=id,name=info.name,rarity=info.rarity,variant=variant,eggId=eggId,
+            preview=preview,eggOdds=type(extra)=="table" and extra.eggOdds or nil,
+            mountPet=function(viewport,petId,edition) return visuals.mountPreview(viewport,petId,false,1,edition) end,
+            mount=function(viewport) return visuals.mountPreview(viewport,id,true,1,variant) end})
+        if not ok or not result then
+            warn("[Ducks] Hatch scene unavailable:",result)
+            cancel()
+            return cancel,0
+        end
+        scene=result
+        local start=os.clock()
+        conn=Run.RenderStepped:Connect(function()
+            if cancelled then return end
+            local elapsed=os.clock()-start
+            if elapsed>=duration or lowFx(false) or not f.Parent or not rootFor(player) then cancel();return end
+            refreshStation()
+            local success,problem=pcall(scene.update,elapsed)
+            if not success then warn("[Ducks] Hatch scene stopped:",problem);cancel() end
+        end)
+        task.delay(duration+.1,cancel)
+        return cancel,duration
+    end
+    local eggSource=type(extra)=="table" and Catalog.eggById(extra.eggId) or nil
+    local egg=part(f,if eggSource then eggSource.shell else p[1],V(1.4,1.85,1.4),C(origin+V(0,.94,0)),ball,metal)
+    if eggSource then egg:SetAttribute("EggId",eggSource.id) end
     local bands={}
     for i=1,3 do
-        local band=part(f,p[2],V(.035,1.46-i*.14,1.46-i*.14),C(origin+V(0,.38+i*.28,0))*A(0,0,PI*.5),disc,metal)
+        local band=part(f,if eggSource then eggSource.trim else p[2],V(.035,1.46-i*.14,1.46-i*.14),C(origin+V(0,.38+i*.28,0))*A(0,0,PI*.5),disc,metal)
         table.insert(bands,band)
     end
     ring(f,origin+V(0,.05,0),2.4,p[3],reduced and 8 or 18,.35)
     local start=os.clock()
-    local revealAt=if rare and not reduced then Cinema.Reveal else duration*(rare and .59 or .50)
-    if localOwner and not reduced then
-        local info=PetNames[id]
-        local ok,result=pcall(Cinema.play,{id=id,name=info and info.name or id,rarity=info and info.rarity or "",colors=p,epic=rare,
-            mount=function(viewport) return visuals.mountPreview(viewport,id,true) end})
-        if ok then scene=result else warn("[Ducks] Hatch scene skipped:",result) end
-    end
+    local revealAt=if rare and not reduced then 3.2 else duration*(rare and .59 or .50)
     local keyLight=if rare and not reduced then localGlow(f,origin+V(0,2,0),p[3],0) else nil
     local extras={}
     local function item(size,offset,color,shape,mat,alpha)
@@ -1298,26 +1385,6 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
         if localOwner and not (player.Character and player.Character:FindFirstChild("HumanoidRootPart")) then cancel() return end
         if localOwner then refreshStation() end
         local elapsed=os.clock()-start
-        if scene then
-            local ok,problem=pcall(scene.update,elapsed)
-            if not ok then
-                warn("[Ducks] Hatch scene stopped:",problem)
-                pcall(scene.stop)
-                scene=nil
-            end
-        end
-        if oldType and cam==workspace.CurrentCamera and cam.CameraType==Enum.CameraType.Scriptable then
-            local eye,target,fov=previewCamera(k)
-            local x=math.clamp(elapsed/duration,0,1)
-            local eased=x*x*(3-2*x)
-            local orbit=A(0,-.18+.48*eased,0):VectorToWorldSpace(eye)*(1.40-.25*eased)
-            cam.CFrame=CFrame.lookAt(origin+orbit,origin+target)
-            cam.FieldOfView=fov+6-6*eased
-            if grade then
-                local pulse=math.exp(-((elapsed-revealAt)/.13)^2)
-                grade.Brightness=.15*pulse
-            end
-        end
         if keyLight then keyLight.Brightness=math.min(3.5,math.max(0,elapsed/revealAt)*.70+2.5*math.exp(-((elapsed-revealAt)/.24)^2)) end
         if elapsed>=duration then cancel() return end
         local a=math.clamp(elapsed/revealAt,0,1)
@@ -1361,13 +1428,14 @@ function visuals.hatch(id,origin,reduced,localOwner,owner)
                     end
                 end
                 pet=makePet(id)
+                coatSlime(pet.model,variant)
                 pet.model.Parent=f
                 if rare and not reduced then
                     local outline=Instance.new("Highlight")
                     outline.Adornee=pet.model
                     outline.DepthMode=Enum.HighlightDepthMode.Occluded
                     outline.FillColor=p[3]
-                    outline.FillTransparency=.22
+                    outline.FillTransparency=1
                     outline.OutlineColor=p[3]
                     outline.OutlineTransparency=.18
                     outline.Parent=pet.model

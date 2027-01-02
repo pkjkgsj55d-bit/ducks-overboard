@@ -187,14 +187,14 @@ local function assertNoPremature()
 end
 context={player=a};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
 assertNoPremature();wait(.1);assertNoPremature()
--- The strict mock records FireAllClients rather than delivering to listeners;
--- forward the exact real server-owned effect payload to this actual client.
-local fx=effects[#effects]
+-- Owner-only actual FireClient payload is already delivered to the listener.
+local fx
+for i=#events,1,-1 do if events[i].to==a.Name and events[i][1]=="Hatch" then fx=events[i];break end end
 check(fx and fx[1]=="Hatch" and fx[2]==a,"actual server did not issue hatch FX")
 check(type(petState[a.Name].hatchPresentationId)=="number" and petState[a.Name].hatchPresentationId==fx[5].hatchPresentationId,
     "real earned state and effect presentation correlation differs")
 check(petState[B.p.Name].hatchPresentationId==nil,"peer leaked hatch correlation")
-Rep.Dock.PetEffect:FireClient(a,table.unpack(fx));wait(.1);assertNoPremature()
+wait(.1);assertNoPremature()
 for _,o in ipairs(hatchGui:GetDescendants()) do if o:IsA("TextButton") and o.Text=="SKIP REVEAL" and visible(o) then context=hatchCtx;o.Activated:Fire();context=nil;break end end
 wait(.8)
 local won=petState[a.Name]

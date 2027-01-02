@@ -130,7 +130,7 @@ local function send(pl,s,msg,hatchPresentationId)
  pl:SetAttribute("ExpeditionPrestige",s.data.expedition.prestige)
  for _,slot in ipairs(W.Slots) do pl:SetAttribute("ExpeditionWearable_"..slot,s.data.wearables[slot] or "") end
  local eggOdds={}
- for _,egg in ipairs(P.Eggs) do eggOdds[egg.id]=Rules.actualOdds(Rules.earnedPool(egg.pool,P.Pets,s.data),P.Pets,s.data,P.Guarantee) end
+ for _,egg in ipairs(P.allEggs()) do eggOdds[egg.id]=Rules.actualOdds(Rules.earnedPool(egg.pool,P.Pets,s.data),P.Pets,s.data,P.Guarantee) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,passiveIntervals=passiveIntervals,
  lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
@@ -139,8 +139,18 @@ local function send(pl,s,msg,hatchPresentationId)
  duckMultiplier=stats.duckMultiplier,eventMultiplier=stats.eventMultiplier,speciesMultiplier=stats.speciesMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
  cooldownUntil=s.cooldown or 0,phase=s.phase or "",expiresAt=s.expires or 0,marks=s.marks or {},preview=s.preview or "",charge=s.shield or 0,message=msg or "",hatchPresentationId=hatchPresentationId})
 end
-local function effect(event,pl,id,pos,aim,points,preview,award,hatchPresentationId)
- Net.PetEffect:FireAllClients(event,pl,id,pos,{aim=aim or pos,points=points or {},preview=preview==true,award=award,hatchPresentationId=hatchPresentationId})
+local function effect(event,pl,id,pos,aim,points,preview,award,hatchPresentationId,eggId,eggOdds)
+ local payload={aim=aim or pos,points=points or {},preview=preview==true,award=award,hatchPresentationId=hatchPresentationId,eggId=eggId}
+ if event=="Hatch" then
+   local ownerPayload=table.clone(payload)
+   ownerPayload.eggOdds=eggOdds
+   Net.PetEffect:FireClient(pl,event,pl,id,pos,ownerPayload)
+   if not preview then
+     for _,peer in ipairs(Players:GetPlayers()) do
+       if peer~=pl then Net.PetEffect:FireClient(peer,event,pl,id,pos,payload) end
+     end
+   end
+ else Net.PetEffect:FireAllClients(event,pl,id,pos,payload) end
 end
 local function fresh() return Rules.read(nil,P.StarterTokens) end
 local function cancelEffect(pl,s,id)
@@ -653,19 +663,21 @@ function Pet.install(roster,sync,sharedCrew)
      send(pl,s,message)
      if action=="SpinMilestone" then s.nextAction=clock()+1.2 end
    elseif action=="Hatch" then
-     local egg
-     for _,e in ipairs(P.Eggs) do if e.id==arg then egg=e; break end end
+     local egg=P.eggById(arg)
+     local eventTime=clock()
+     if not P.eggActive(egg,eventTime) then send(pl,s,"Egg unavailable"); return end
      if not egg or (egg.position-v).Magnitude>P.EggDistance then send(pl,s,"Move closer to the egg"); return end
      if s.data.tokens<egg.cost then send(pl,s,"Not enough pet tokens"); return end
      if s.failed or s.phase then send(pl,s,"Finish current action first"); return end
      -- One roll for every retry. The saved profile decides the pet, and its receipt says which one to reveal.
+     local odds=Rules.actualOdds(Rules.earnedPool(egg.pool,P.Pets,s.data),P.Pets,s.data,P.Guarantee)
      local id,award=op(pl,s,"hatch",{cost=egg.cost,eggId=egg.id,roll=rng:NextInteger(1,10000),variantRoll=rng:NextInteger(1,10000),
-       eventTime=clock(),pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
+       eventTime=eventTime,pool=egg.pool,pets=P.Pets,guarantee=P.Guarantee})
      if not id then send(pl,s,"Hatch not saved"); return end
      -- Presentation-only session correlation; no persisted receipt or grant.
      s.hatchPresentationSerial=(s.hatchPresentationSerial or 0)+1
      send(pl,s,"Hatched "..P.Pets[id].name..(if award and award.variant~="Normal" then " ["..award.variant.."]" else ""),s.hatchPresentationSerial)
-     effect("Hatch",pl,id,egg.position,nil,nil,false,award,s.hatchPresentationSerial)
+     effect("Hatch",pl,id,egg.position,nil,nil,false,award,s.hatchPresentationSerial,egg.id,odds)
      s.nextAction=clock()+1.2
    elseif action=="Equip" or action=="EquipSlots" then
      local kind,data
@@ -696,10 +708,20 @@ function Pet.install(roster,sync,sharedCrew)
      if op(pl,s,"fuse",{key=arg}) then send(pl,s,"Fusion complete")
      else send(pl,s,"Need three unequipped matching copies below Prismatic") end
    elseif action=="Preview" and Run:IsStudio() then
-     if type(arg)~="string" or not P.Pets[arg] or P.Pets[arg].rarity~="Mythic" then return end
-     cancelEffect(pl,s); clear(pl,s); s.preview=nil; s.cooldown=0
-     if mode=="Hatch" then effect("Hatch",pl,arg,v,nil,nil,true); send(pl,s,"Preview hatch")
-     elseif mode=="Skill" then s.preview=arg; send(pl,s,"Preview: aim and press skill")
+     if type(arg)~="string" or not P.Pets[arg] then return end
+     if mode=="Hatch" then
+       for _,egg in ipairs(P.allEggs()) do
+         for _,entry in ipairs(egg.pool) do
+           if entry.id==arg then
+             effect("Hatch",pl,arg,v,nil,nil,true,nil,nil,egg.id,egg.pool)
+             send(pl,s,"Preview hatch")
+             return
+           end
+         end
+       end
+     elseif mode=="Skill" and P.Pets[arg].rarity=="Mythic" then
+       cancelEffect(pl,s); clear(pl,s); s.preview=arg; s.cooldown=0
+       send(pl,s,"Preview: aim and press skill")
      end
    elseif action=="Skill" or action=="Commit" then
      local id=s.preview or s.data.equipped

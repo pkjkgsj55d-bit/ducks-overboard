@@ -64,6 +64,7 @@ eq(b,0);eq(x.gems,2);eq(r.amount,2)
 eq(pcall(function() X.voyage(X.read(nil),{physical=121,xp=129,best=121,gold=0,crewPairs=0}) end),false)
 -- Production species ids, exact requested endpoints, fusion uses excess not total.
 local rates={sproutling=1.3,lantern=1.5,tidecrab=2.5,comet=5,gull=10,ray=27.5,nautilus=60,leviathan=95,jackal=150,moth=225,hydra=300,oracle=10000}
+rates.frostbell=60
 local function legacy(id,amount)
     return Rules.read({v=1,tokens=40,owned={[id]=amount or 1},equipped=id,receipts={}},40)
 end

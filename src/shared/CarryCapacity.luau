@@ -7,7 +7,7 @@ M.MaxLevel=50
 M.MaxSlots=4
 M.Scale=10000
 local species={sproutling=13000,lantern=15000,tidecrab=25000,comet=50000,gull=100000,ray=275000,nautilus=600000,
-    leviathan=950000,jackal=1500000,moth=2250000,hydra=3000000,oracle=100000000}
+    frostbell=600000,leviathan=950000,jackal=1500000,moth=2250000,hydra=3000000,oracle=100000000}
 local tierScale={Normal=2,Gold=3,Diamond=4,Prismatic=6}
 function M.validLevel(n)
     return type(n)=="number" and n>=0 and n<=M.MaxLevel and n%1==0

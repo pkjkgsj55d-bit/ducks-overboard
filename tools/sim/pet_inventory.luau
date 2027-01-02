@@ -47,7 +47,8 @@ local initial=state().tokens; equal(initial,192)
 for i=1,4 do
  action("Hatch","harbor",1.25)
  equal(state().hatchPresentationId,i)
- local fx=effects[#effects]
+ local fx
+ for i=#events,1,-1 do if events[i].to==p.Name and events[i][1]=="Hatch" then fx=events[i];break end end
  assert(fx and fx[1]=="Hatch" and fx[2]==p and fx[5].hatchPresentationId==i,"genuine same-species correlated hatch")
 end
 equal(randomCalls,8); equal(state().tokens,initial-160)

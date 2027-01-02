@@ -166,6 +166,11 @@ Art.bearing(balancePlate,8,7,24,gold)
 edge(balancePlate,gold,.66)
 local balance=text(balancePlate,39,0,411,39,"Loading archive…",13,gold,true)
 local eggsTab=button(panel,22,137,145,48,"EGGS",gold)
+do
+    local limited=button(panel,0,0,80,44,"LIMITED",hex("AB183A"))
+    limited.Name="LimitedEggTab"
+    limited.Visible=Catalog.eggActive(Catalog.LimitedEgg,workspace:GetServerTimeNow())
+end
 local collectionTab=button(panel,176,137,146,48,"PETS",cream)
 local teamTab=button(panel,331,137,147,48,"TEAM",cream)
 teamTab.Visible=false
@@ -267,9 +272,9 @@ local pendingReveal=nil
 local hatchSequence=0
 local hatchNotice={serial=0,message=nil,shown=false,lastEffect=nil,latestId=0,phase=nil}
 local panelTarget=1
-local skip=button(gui,0,0,180,49,"SKIP REVEAL",cream);skip.Modal=true
+local skip=button(gui,0,0,142,49,"SKIP REVEAL",cream);skip.Modal=true
 skip.AnchorPoint=Vector2.new(.5,1)
-skip.Position=UDim2.new(.5,0,1,-18)
+skip.Position=UDim2.new(.5,0,1,-7)
 skip.Visible=false
 local skipScale=make(skip,"UIScale",{Scale=1})
 local skipUntil=0
@@ -288,7 +293,8 @@ table.sort(petIds,function(a,b)
     local order={Common=1,Uncommon=2,Rare=3,Epic=4,Legendary=5,Mythic=6,Secret=7}
     return (order[x.rarity] or 9)<(order[y.rarity] or 9)
 end)
-local chaseIds={"leviathan","jackal","moth","hydra"}
+local labIds={Catalog.LimitedEgg.featured}
+for _,id in ipairs(petIds) do if id~=labIds[1] then table.insert(labIds,id) end end
 local function ownedCount()
     local count=0
     for _,id in ipairs(petIds) do if ((state.owned or {})[id] or 0)>0 then count+=1 end end
@@ -476,33 +482,12 @@ local function eggArt(parent,egg,c,x,y,w,h)
     local rim=Rail.rim(inset,Rail.Palette.ink,2);rim.Name="HarborPortraitRim"
     edge(inset,c,.28)
     Art.portrait(inset,w,h,c,egg.id=="rift")
-    local view=make(inset,"ViewportFrame",{Position=U(0,0),Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Ambient=hex("9CB6D4"),LightColor=hex("FFF2D2"),LightDirection=Vector3.new(-1,-1,-.8)})
-    local world=make(view,"WorldModel",{})
-    local camera=make(view,"Camera",{CFrame=CFrame.lookAt(Vector3.new(4,2.3,6),Vector3.new(0,.15,0)),FieldOfView=37})
-    view.CurrentCamera=camera
-    local function part(size,cf,color,shape,material)
-        local p=make(world,"Part",{Size=size,CFrame=cf,Color=color,Shape=shape or Enum.PartType.Block,Material=material or Enum.Material.SmoothPlastic,Anchored=true,CanCollide=false})
-        return p
-    end
-    part(Vector3.new(2,2.85,2),CFrame.new(0,.15,0),c:Lerp(ink,.61),Enum.PartType.Ball,Enum.Material.Metal)
-    for band=1,2 do
-        for i=1,16 do
-            local a=i*math.pi/8
-            local radius=if band==1 then 1.04 else 1.37
-            local p=Vector3.new(math.cos(a)*radius,if band==1 then .11+math.sin(a)*.35 else -.76+math.sin(a)*.36,math.sin(a)*radius)
-            local tangent=Vector3.new(-math.sin(a),.3*math.cos(a),math.cos(a))
-            part(Vector3.new(.09,.09,.42),CFrame.lookAt(p,p+tangent),c,Enum.PartType.Block,Enum.Material.Neon)
-        end
-    end
-    for i=1,6 do
-        local a=i*math.pi/3
-        local cf=CFrame.new(math.cos(a)*.9,.08+math.sin(i)*.7,math.sin(a)*.9)*CFrame.Angles(0,-a,math.pi/4)
-        part(Vector3.new(.16,.4,.16),cf,c:Lerp(cream,.15),Enum.PartType.Block,Enum.Material.Neon)
-    end
-    part(Vector3.new(.14,2.7,2.7),CFrame.new(0,-1.38,0)*CFrame.Angles(0,0,math.pi/2),hex("264651"),Enum.PartType.Cylinder,Enum.Material.Metal)
+    local view=make(inset,"ViewportFrame",{Name="EggIcon",Position=U(0,0),Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+    table.insert(previewCleanups,require(script.Parent:WaitForChild("EggIdentity")).mount(view,egg))
     return inset
 end
 local function hatchStatus(egg,r,t)
+    if not Catalog.eggActive(egg,workspace:GetServerTimeNow()) then return false,"Season ended","This egg is unavailable." end
     local d=if r then (r.Position-egg.position).Magnitude else nil
     local busy=t<hatchSafeAt or (state.phase or "")~=""
     return Policy.hatchStatus(d,Catalog.EggDistance,if received then state.tokens else nil,egg.cost,busy)
@@ -522,7 +507,9 @@ local function refreshRows()
     scroller.Visible=tab~="Collection" and tab~="Team"
     if grid then grid.Parent=nil end
     local sideEggs=not portrait and panelWidth>=620
-    local eggRows=Policy.eggRows(#Catalog.Eggs[1].pool)
+    local count=0
+    for _,egg in ipairs(Catalog.Eggs) do count=math.max(count,#egg.pool) end
+    local eggRows=Policy.eggRows(count)
     local eggHeight=eggRows.height
     if sideEggs and tab=="Eggs" then
         list.Parent=nil
@@ -537,7 +524,7 @@ local function refreshRows()
     end
     if tab=="Eggs" then
         for i,egg in ipairs(Catalog.Eggs) do
-            local color=if egg.id=="harbor" then gold else hex("BBAAFF")
+            local color=egg.trim
             local card=row(eggHeight,i,color)
             local width=if sideEggs then cardWidth else panelWidth-51
             local artW=if width<280 then 78 else 91
@@ -570,9 +557,19 @@ local function refreshRows()
                 text(card,23,y,width-101,lineH,pet and (pet.name.."\n"..pet.rarity.." / "..creditLabel(v.id,nil,true)) or v.id,11,c,true,Enum.Font.GothamMedium)
                 text(card,width-78,y,64,lineH,percent(v.weight,sum),13,cream)
             end
-            local roster=if egg.id=="rift" then "ALTERNATE MYTHICS: Moth + Hydra" else "MYTHICS: Leviathan + Jackal"
-            text(card,9,eggRows.rosterY,width-18,34,roster.."\nSame base tier odds as the other egg",11,cream,true,Enum.Font.GothamMedium)
+            local mythics={}
+            for _,entry in ipairs(pool) do
+                local pet=Catalog.Pets[entry.id]
+                if pet.rarity=="Mythic" and entry.weight>0 then table.insert(mythics,pet.name) end
+            end
+            text(card,9,eggRows.rosterY,width-18,34,"MYTHICS  •  "..table.concat(mythics," + "),11,cream,true,Enum.Font.GothamMedium)
         end
+    elseif tab=="Limited" then
+        local build=require(script.Parent:WaitForChild("FrostbellOffer"))
+        eggButtons[1]=build({row=row,frame=frame,make=make,text=text,button=button,edge=edge,gradient=gradient,
+            mount=mount,cleanups=previewCleanups,request=requestHatch,percent=percent,rarity=rarityColor},
+            state,panelWidth-51,player:GetAttribute("LowFX"))
+        if wasGamepad then GuiService.SelectedObject=eggButtons[1].button end
     elseif tab=="Collection" then
         local displayIds=table.clone(petIds)
         table.sort(displayIds,function(a,b)
@@ -722,7 +719,7 @@ local function refreshRows()
             GuiService.SelectedObject=expFocus or expeditionTab
         end
     elseif tab=="Preview" and Run:IsStudio() then
-        for i,id in ipairs(chaseIds) do
+        for i,id in ipairs(labIds) do
             local pet=Catalog.Pets[id]
             if pet then
                 local card=row(100,i,rarityColor(pet))
@@ -731,9 +728,8 @@ local function refreshRows()
                 local width=panelWidth-51
                 text(card,98,6,width-110,25,pet.name,16,cream,true,Enum.Font.GothamBlack)
                 text(card,98,31,width-110,17,pet.skill,11,muted,true,Enum.Font.GothamMedium)
-                local bw=math.floor((width-118)/2)
+                local bw=if pet.rarity=="Mythic" then math.floor((width-118)/2) else width-110
                 local h=button(card,98,52,bw,44,"PLAY HATCH",cream)
-                local sk=button(card,104+bw,52,bw,44,"TRY SKILL",mint)
                 h.Activated:Connect(function()
                     panel.Visible=false
                     setSettings(false)
@@ -743,6 +739,8 @@ local function refreshRows()
                     clearRows()
                     send("Preview",id,"Hatch")
                 end)
+                if pet.rarity~="Mythic" then continue end
+                local sk=button(card,104+bw,52,bw,44,"TRY SKILL",mint)
                 sk.Activated:Connect(function()
                     panel.Visible=false
                     player:SetAttribute("LocalPetPanelOpen",false)
@@ -830,14 +828,17 @@ setTab=function(value)
     expectedPurchase=nil
     if expeditionMode=="Routes" and not Route.present(state) then expeditionMode=if Shop.available(state) then "Shop" else "Claims" end
     if expeditionMode=="Shop" and not Shop.available(state) then expeditionMode="Claims" end
+    if value=="Limited" and not panel.LimitedEggTab.Visible then value="Eggs" end
     tab=value
+    panel.LimitedEggTab.BackgroundColor3=if tab=="Limited" then gold else hex("A81637")
+    panel.LimitedEggTab.TextColor3=cream
     if tab=="Collection" then selectedPet=Policy.selectPet(selectedPet,petIds,state.owned or {},state.equipped,true) end
     for _,entry in ipairs({{eggsTab,"Eggs"},{collectionTab,"Collection"},{teamTab,"Team"},{expeditionTab,"Expedition"},{previewTab,"Preview"}}) do
         local active=tab==entry[2] or (tab=="Stacks" and entry[2]=="Collection")
         entry[1].BackgroundColor3=if active then gold else hex("294B55")
         entry[1].TextColor3=if active then cream else muted
     end
-    sectionTitle.Text=if tab=="Eggs" then "Current or base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" elseif tab=="Expedition" then "PRACTICE / Earned expedition rewards" else "Studio only  /  Cinematics and skill practice"
+    sectionTitle.Text=if tab=="Eggs" then "Current or base odds shown  •  Guarantees count hatches from both eggs" elseif tab=="Limited" then "Limited Egg  ?  Shared hatch guarantees" elseif tab=="Collection" then "Select a companion" elseif tab=="Team" then "TEAM / first slot powers your skill" elseif tab=="Stacks" then "Choose a stack or fuse three free copies" elseif tab=="Expedition" then "PRACTICE / Earned expedition rewards" else "Studio only  /  Cinematics and skill practice"
     expeditionBalance()
     scroller.CanvasPosition=Vector2.zero
     if panel.Visible then refreshRows(); if Inputs:GetLastInputType().Name:find("Gamepad") and not GuiService.SelectedObject then GuiService.SelectedObject=close end end
@@ -897,6 +898,7 @@ shopBtn.Activated:Connect(function()
     expeditionMode="Shop";setTab("Expedition");toggle(true)
 end)
 close.Activated:Connect(function() toggle(false) end)
+panel.LimitedEggTab.Activated:Connect(function() setTab("Limited") end)
 eggsTab.Activated:Connect(function() setTab("Eggs") end)
 collectionTab.Activated:Connect(function() setTab("Collection") end)
 teamTab.Activated:Connect(function() setTab("Team") end)
@@ -1019,11 +1021,16 @@ listen(Inputs.InputBegan,function(input,processed)
     if skip.Visible and input.KeyCode==Enum.KeyCode.ButtonB then finishHatch() end
 end)
 local function layoutTabs(x,y,width,gap,height)
-    local tabs={eggsTab,collectionTab}
+    local tabs={eggsTab}
+    if panel.LimitedEggTab.Visible then table.insert(tabs,panel.LimitedEggTab) end
+    table.insert(tabs,collectionTab)
     if teamTab.Visible then table.insert(tabs,teamTab) end
     if expeditionTab.Visible then table.insert(tabs,expeditionTab) end
     if previewTab.Visible then table.insert(tabs,previewTab) end
+    if width/#tabs<61 then gap=3 end
     local w=math.floor((width-gap*(#tabs-1))/#tabs)
+    panel.LimitedEggTab.Text=if w<60 then "NEW" else "LIMITED"
+    expeditionTab.Text=if w<51 then "TRIP" else "VOYAGE"
     for i,b in ipairs(tabs) do b.Position=U(x+(i-1)*(w+gap),y); b.Size=U(w,height); b.TextSize=if w<65 then 11 else 14 end
 end
 local function resize()
@@ -1103,7 +1110,7 @@ local function resize()
     Rail.place(petRail,v.X,v.Y);Rail.place(shopRail,v.X,v.Y)
     skillScale.Scale=scale
     noticeScale.Scale=scale
-    skipScale.Scale=scale
+    skipScale.Scale=math.max(.91,scale)
     if portrait then
         -- Reflow horizontally before scaling. A 320px safe area used to
         -- shrink the persistent Later button to 38.5px; keep the 44px action.
@@ -1196,8 +1203,8 @@ local function updateState(new)
         refreshRows()
         scroller.CanvasPosition=if fresh then Vector2.zero else scroll
     end
-    if panel.Visible and (tab=="Collection" or tab=="Team" or tab=="Stacks" or tab=="Eggs") then
-        local changed=new.equipped~=old.equipped or Inventory.changed(old,new) or (tab=="Eggs" and not Inventory.sameOdds(old,new,Catalog.Eggs))
+    if panel.Visible and (tab=="Collection" or tab=="Team" or tab=="Stacks" or tab=="Eggs" or tab=="Limited") then
+        local changed=new.equipped~=old.equipped or Inventory.changed(old,new) or ((tab=="Eggs" or tab=="Limited") and not Inventory.sameOdds(old,new,Catalog.allEggs()))
         for _,id in ipairs(petIds) do if ((new.owned or {})[id] or 0)~=((old.owned or {})[id] or 0) then changed=true; break end end
         if changed then
             local scroll=scroller.CanvasPosition
@@ -1297,7 +1304,7 @@ listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
             finishHatch()
             return
         end
-        local ok,_,duration=pcall(Visuals.hatch,id,position,reduced,mine,owner)
+        local ok,_,duration=pcall(Visuals.hatch,id,position,reduced,mine,owner,extra)
         if not ok then
             if mine then finishHatch() end
             return
@@ -1305,6 +1312,7 @@ listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
         if mine then
             local seconds=if type(duration)=="number" then duration else (if reduced or Catalog.Pets[id].rarity~="Mythic" then .75 else 3.6)
             skip.Visible=seconds>.3
+            notice.Visible=false
             skipUntil=os.clock()+seconds+.15
             local seq=hatchSequence
             task.delay(math.max(0,seconds*.72),function()
@@ -1323,9 +1331,19 @@ local detail={
     moth={"Raise sanctuary","Keep shelter or aim to spend charged panes"},
     hydra={"Record rescue route","Move through pickups • release to replay"},
 }
+hatchNotice.seasonCheck=0
 local function render()
     local t=os.clock()
     local server=workspace:GetServerTimeNow()
+    if server>=hatchNotice.seasonCheck then
+        hatchNotice.seasonCheck=math.floor(server)+1
+        local available=Catalog.eggActive(Catalog.LimitedEgg,server)
+        if panel.LimitedEggTab.Visible~=available then
+            panel.LimitedEggTab.Visible=available
+            if not available and tab=="Limited" then setTab("Eggs") end
+            resize()
+        end
+    end
     if t>=messageUntil then notice.Visible=false end
     if reveal.Visible and t>=revealUntil then clearReveal() end
     if reveal.Visible and equipReveal.Visible then
@@ -1342,7 +1360,10 @@ local function render()
         equipProgress.Visible=not ready and t<equipReadyAt
         equipProgress.Size=UDim2.new(math.clamp(1-(equipReadyAt-t)/1.3,0,1),0,0,3)
     end
-    if skip.Visible and t>=skipUntil then finishHatch() end
+    if skip.Visible then
+        notice.Visible=false
+        if t>=skipUntil or (Visuals.hatchRunning and not Visuals.hatchRunning()) then finishHatch() end
+    end
     if heroEquip and heroEquip.Parent and selectedPet and ((state.owned or {})[selectedPet] or 0)>0 then
         if Inventory.v2(state) then
             local slots,reason=Inventory.add(state,selectedStack)
@@ -1379,9 +1400,9 @@ local function render()
     end
     openBtn.Text=if received and step=="equip" then "EQUIP PET\n"..(state.tokens or 0).." TOKENS" elseif received and step~="rescue" then "COMPANIONS\n"..(state.tokens or 0).." TOKENS" elseif received then "PET TOKENS\n"..(state.tokens or 0) else "COMPANIONS"
     if panel.Visible then
-        if tab=="Eggs" then
+        if tab=="Eggs" or tab=="Limited" then
             local adjusted=eggButtons[1] and eggButtons[1].adjusted
-            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck and guarantees included" else "Guarantees included") else "Both eggs count toward guarantees"
+            local oddsText=if adjusted then (if (state.luckMultiplier or 1)>1 then "Luck and guarantees included" else "Guarantees included") else "All hatches count toward guarantees"
             if Inventory.v2(state) and state.practiceOnly then
                 local event=Weather.at(server).event
                 if event then oddsText..="  |  Practice "..string.format("%.0f%%",event.variantBps/100).." "..Inventory.label(event.variant).." variant • separate earned roll" end

@@ -100,6 +100,53 @@ click(2,"Earn 50 more tokens",false)
 balance(90);move(2,18);click(2,"Ready to hatch",true)
 move(2,18.25);click(2,"19 studs away",false)
 print("PASS actual PetClient, eight sizes, two prices, odds, portrait anchor, action and distance boundaries")
+local seasonal
+for _,o in ipairs(gui:GetDescendants()) do if o.Name=="LimitedEggTab" then seasonal=o end end
+assert(seasonal and seasonal.Visible)
+local egg=catalog.LimitedEgg
+local function offerState(pool)
+    Rep.Dock.PetState:FireClient(p,{tokens=90,owned={},equipped="",phase="",cooldownUntil=0,marks={},preview="",
+        inventoryVersion=2,inventory={},equippedSlots={},eggOdds={[egg.id]=pool},passiveIntervals={Normal=10}})
+    tickUI(.21)
+end
+offerState(egg.pool)
+move(1,0)
+seasonal.Activated:Fire()
+local function offer()
+    for _,o in ipairs(gui:GetDescendants()) do if o.Name=="EggCard_frostbell" then return o end end
+    error("missing seasonal page")
+end
+for _,size in ipairs({{280,500},{320,568},{390,844},{620,304},{644,304},{750,330},{844,390},{1024,768},{1366,768}}) do
+    setSize(gui,size[1],size[2])
+    tickUI(.24)
+    local c=offer()
+    local names={}
+    for _,o in ipairs(c:GetDescendants()) do names[o.Name]=o end
+    check(names.EggIcon.CurrentCamera and names.EggIcon.EggStudio.Bell,"missing wrapped egg")
+    check(names.FeaturedPet.CurrentCamera and names.AutoRescue.Text:find("10s") and names.AutoRescue.Text:find("14 studs"),"missing rescue stats")
+    check(names.HatchEgg.Size.Y.Offset>=44 and names.HatchEgg.Text:find("90 tokens"),"missing limited purchase")
+    check(names.HatchEgg.Position.Y.Offset+45<=c.Parent.Size.Y.Offset,"seasonal CTA below viewport")
+    for _,e in ipairs(egg.pool) do
+        local tile=names["Chance_"..e.id]
+        check(tile and tile.Position.Y.Offset+117<=c.Size.Y.Offset,"tile clipped "..e.id)
+        local found=false
+        for _,v in ipairs(tile:GetChildren()) do
+            if v:IsA("TextLabel") and v.Text==string.format("%.0f%%",e.weight/100) then found=true end
+        end
+        check(found and tile.ViewportFrame.CurrentCamera,"missing portrait or odds "..e.id)
+    end
+    check(not names.Chance_nautilus,"wrong egg")
+end
+local before=#submitted
+local button
+for _,v in ipairs(offer():GetDescendants()) do if v.Name=="HatchEgg" then button=v end end
+button.Activated:Fire()
+check(#submitted==before+1 and submitted[#submitted]==egg.id,"wrong limited purchase")
+local forced={}
+for i,v in ipairs(egg.pool) do forced[i]={id=v.id,weight=if v.id=="jackal" then 10000 else 0} end
+offerState(forced)
+check(not offer():FindFirstChild("Chance_frostbell") and offer():FindFirstChild("Chance_jackal"),"guarantee not respected")
+print("PASS seasonal offer, 9 sizes, chance tiles, hero, rescue stats, CTA and guarantee filter")
 -- At 13 s a lane-2 wave is at 115, but the near coast is not the classic pier.
 r.CFrame=CFrame.new(100,9,-100)
 Rep.Dock:SetAttribute("Epoch",workspace:GetServerTimeNow()-13)

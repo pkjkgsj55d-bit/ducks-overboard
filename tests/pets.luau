@@ -14,6 +14,41 @@ local function op(id,kind,fields)
     for k,v in pairs(fields) do data[k]=v end
     return data
 end
+test("Frostbell returns every December through January UTC without a third pedestal",function()
+    local P=require("../src/shared/PetCatalog")
+    local egg=P.LimitedEgg
+    eq(#P.Eggs,2); eq(#P.allEggs(),3); eq(P.allEggs()[3],egg)
+    eq(P.eggById("frostbell"),egg); eq(P.eggById("unknown"),nil)
+    eq(egg.cost,90); eq(egg.position,P.Eggs[1].position)
+    eq(P.eggActive(egg,1000),true); eq(P.eggActive(egg,nil),false)
+    eq(P.eggActive(nil,1000),false)
+    for _,window in ipairs({{1796083200,1801440000},{1827619200,1832976000}}) do
+        local start,stop=window[1],window[2]
+        eq(P.eggActive(egg,start-1),false); eq(P.eggActive(egg,start),true)
+        eq(P.eggActive(egg,stop-.5),true); eq(P.eggActive(egg,stop),false)
+        for _,base in ipairs(P.Eggs) do eq(P.eggActive(base,stop),true) end
+    end
+    for _,offer in ipairs(P.allEggs()) do
+        eq(P.eggById(offer.id),offer); assert(offer.shell and offer.trim)
+    end
+    for i,row in ipairs(P.Eggs[1].pool) do
+        eq(egg.pool[i].weight,row.weight)
+        eq(egg.pool[i].id,if row.id=="nautilus" then "frostbell" else row.id)
+    end
+    for _,base in ipairs(P.Eggs) do eq(Rules.roll(base.pool,9001),"nautilus") end
+    eq(Rules.roll(egg.pool,9001),"frostbell"); eq(Rules.roll(egg.pool,9500),"frostbell")
+    for _,key in ipairs({"rarity","duckMultiplier","cooldown","scoopRadius","scoopCap"}) do
+        eq(P.Pets.frostbell[key],P.Pets.nautilus[key])
+    end
+    local hatch=op("winter","hatch",{eggId=egg.id,cost=egg.cost,pool=egg.pool,pets=P.Pets,
+        guarantee=P.Guarantee,roll=9001,variantRoll=10000,eventTime=1000})
+    local d=Rules.apply(nil,90,hatch)
+    eq(d.tokens,0); eq(d.owned.frostbell,1)
+    d=Rules.apply(Rules.read(d,90),90,hatch)
+    eq(d.owned.frostbell,1)
+    d=Rules.apply(d,90,op("wear","equip",{pet="frostbell"}))
+    eq(Rules.stats(Rules.read(d,90)).speciesMultiplier,60)
+end)
 test("exact weighted roll boundaries for both eggs",function()
     for _,pool in ipairs({
         {{id="sproutling",weight=3000},{id="lantern",weight=3000},{id="comet",weight=1750},{id="gull",weight=1750},{id="leviathan",weight=250},{id="jackal",weight=250}},
