@@ -315,10 +315,25 @@ def main_hub(root):
                 for t in ((-1,-.5,0,.5) if name=='GameBridge' else (-1,0,1)):
                     disc(g,name+'Post',(x+side*(w/2-.9),6.85,z+t*(d/2-3)),.62,1.35,'FFF4DF')
     # Compass mosaic and welcoming raised landmark behind the spawn. No head-height sign.
-    for i in range(8):
-        a=i*tau/8
-        rod(g,'CompassRay',(sin(a)*6,6.15,-192-cos(a)*6),
-            (sin(a)*15,6.15,-192-cos(a)*15),.06,WHITE,.7)
+    # Compass rose. Keep the entire inlay above the turquoise slab, below
+    # FirstTrail and inside the gap between the market and portal boardwalks.
+    for r,y,tint in [(9.25,6.14,INK),(9.07,6.166,'FFA42A'),(8.65,6.192,WHITE),(8.36,6.218,'42BCB4')]:
+        disc(g,'CompassBezel',(0,y,-192),r,.024,tint)
+    for i in range(4):
+        a=i*pi/2
+        out=(sin(a),0,-cos(a))
+        for side in (-1,1):
+            # A horizontal wedge pair shares its straight edge on the radius.
+            x=(0,side,0)
+            z=tuple(-v for v in out)
+            y=cross(z,x)
+            rot=tuple(v for row in zip(x,y,z) for v in row)
+            c=add(pos(a,4.88,6.245),(0,0,-192))
+            tint=('F47A43' if i==2 else '176689') if side==1 else WHITE
+            part(g,'CompassPoint',add(c,tuple(v*.82 for v in y)),(.023,1.64,6.48),tint,rot,cls='WedgePart')
+        disc(g,'CompassStud',add(pos(a+pi/4,6.92,6.245),(0,0,-192)),.34,.023,WHITE)
+    for r,y,tint in [(2.45,6.272,INK),(2.21,6.296,'FFB034'),(1.68,6.32,'FFE6A3')]:
+        disc(g,'CompassBoss',(0,y,-192),r,.022,tint)
     disc(g,'WelcomePlinth',(0,6.26,-222),8,.46,'148F9F')
     disc(g,'WelcomeRim',(0,6.57,-222),7,.14,GOLD)
     disc(g,'WelcomeColumn',(0,12.5,-222),1.35,11.8,INK,material='Metal')
