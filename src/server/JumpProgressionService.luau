@@ -295,7 +295,8 @@ function S.step(pl,frameDt)
             -- entitlement upgrade; other rigs/powers/regions remain unchanged.
             if s.last.supportKind=="deck" and m.zone=="starter" and s.applied.stage==1 and policy.power==58
                 and hum.RigType==Enum.HumanoidRigType.R15 and hum.UseJumpPower==true and hum.JumpPower==58
-                and workspace.Gravity==J.Gravity and M.onWalkable("starter",s.last.x,s.last.z)
+                and finite(workspace.Gravity) and math.abs(workspace.Gravity-J.Gravity)<=.005
+                and M.onWalkable("starter",s.last.x,s.last.z)
                 and binding.probeDeck and call(binding.probeDeck,pl,s.last)==true then
                 s.flight.physics=J.beginFlight(72,s.last.feetY,s.last.t,m.t)
             end

@@ -2,7 +2,7 @@
 -- deliberately distinguish local down-correction from original fail-closed.
 local A,B=once("QA"),once("Peer")
 -- Explicit mock gravity activates the same native R15 branch (not real physics).
-if SEED>=9 then workspace.Gravity=196.2 end
+if SEED>=9 then workspace.Gravity=if SEED==9 then 196.1999969482422 else 196.2 end
 -- 13..20 replay original guards with calibrated native branch active.
 if SEED>=13 then SEED-=12 end
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
