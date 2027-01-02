@@ -373,11 +373,25 @@ function S.step(pl,frameDt)
             local vy=root and root.AssemblyLinearVelocity.Y
             local firstBurst=reason=="VERTICAL_BURST" and last and last.supported and dt<=.085
                 and finite(vy) and vy>0 and vy<=p+5 and dy>0 and dy<=p*(dt+.035)+1.25
+            -- Late native R15 descent can arrive in one delayed packet after
+            -- an earlier stale pose. This is ONLY a non-granting dry trace
+            -- request, never a relaxed accepted flight or wave receipt.
+            -- Require the already calibrated same-body baseline dry launch,
+            -- established descending phase, near-deck height, and arrival
+            -- velocity consistent with the bounded extra replication interval.
+            local descendingBurst=reason=="VERTICAL_BURST" and m.zone=="starter"
+                and f.physics and physical==72 and f.policy.power==58
+                and f.descending and last and not last.supported
+                and age>=J.airtime(f.policy.power)*.65 and dt<=.085
+                and last.feetY>=M.Floor and last.feetY<=M.Floor+6
+                and m.feetY>=M.Floor-.65 and m.feetY<=M.Floor+2.5
+                and finite(vy) and vy<=-10 and -vy<=physical+5
+                and dy<-.7 and -dy<=-vy*math.min(.085,dt+.04)+.65
             if trace and #trace>=1 and #trace<96 and last and not f.waterOrigin
                 and age>=.016 and age<=ageLimit and dt>=.016 and dt<=.125
                 and m.feetY>=M.Floor-.65 and m.feetY-f.policy.ground<=highest
-                and (ordinary or rebound or firstBurst)
-                and (firstBurst or math.abs(dy)<=speed*dt+1.25) then
+                and (ordinary or rebound or firstBurst or descendingBurst)
+                and (firstBurst or descendingBurst or math.abs(dy)<=speed*dt+1.25) then
                 table.insert(trace,copySample(m))
                 reject(pl,s,reason,m,hum,frameDt)
                 return false,reason,{contacts={},receipts={},dryTrace=trace,dryPhysicalPower=physical,

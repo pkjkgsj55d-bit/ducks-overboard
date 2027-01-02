@@ -1,5 +1,11 @@
 -- Actual generated Dock and safe/open deck. Model 60Hz server Heartbeat with
 -- 40/50/70ms replicated held-jump poses, not a native physics certification.
+-- Permanent late-descent regression: seed48 (70ms, phase30ms) reproduces
+-- a 4.249-stud descending update arriving 33ms after the stale sample.
+-- Seeds61/62 replay the exact path but contradict the arrival velocity.
+local originalSeed=SEED
+local badDescent=if SEED==61 then 0 elseif SEED==62 then -120 else nil
+if badDescent~=nil then SEED=48 end
 local A,B=once("QA"),once("Peer")
 local native=SEED>=37
 if native then workspace.Gravity=196.2 end
@@ -70,6 +76,8 @@ end
 -- rather than silently teleport to the triangular path.
 if moving then walk(xAt(0),cz);lastX=xAt(0) end
 local expectedFlock=A.p:GetAttribute("Flock")
+local descentProbe=nil
+local witnessedDescent=false
 for f=1,240 do
     local age=f/60
     local before=stats(A)
@@ -78,6 +86,12 @@ for f=1,240 do
         local fy,v
         if pending and age>=pending.ack then fy,v=6,0;pending.sent=true
         else fy,v=body(math.max(0,nextPacket-launchStart)) end
+        -- Exact observed prior/current packet pair from the failing phase.
+        if SEED==48 and not descentProbe and not witnessedDescent
+            and math.abs(fy-7.213)<.015 and math.abs(A.r.Position.Y-3-11.462)<.015 then
+            descentProbe=age
+            if badDescent~=nil then v=badDescent end
+        end
         local x=xAt(nextPacket)
         check(floorAt(x,cz)==6,"real center support along walking path")
         A.r.CFrame=CFrame.new(x,fy+3,cz)
@@ -89,6 +103,23 @@ for f=1,240 do
     step(1/60)
     local current=A.r.Position
     local e=E.read(A.p)
+    if descentProbe then
+        if badDescent~=nil then
+            if math.abs(current.X)<.1 and math.abs(current.Z)<.1 then
+                check(e==nil and not J.snapshot(A.p).flightActive,"bad descent grants evidence")
+                same(stats(A),before,"bad descent no progression")
+                same(stats(B),peer,"peer");check((B.r.Position-peerPos).Magnitude<.1,"peer moved")
+                print("PASS BAD LATE DESCENT GUARD",originalSeed,badDescent)
+                return
+            end
+            check(age-descentProbe<=.10,"wrong arrival velocity unexpectedly rescued")
+        elseif e==nil and not J.snapshot(A.p).flightActive and (current-requested).Magnitude<.1 then
+            witnessedDescent=true
+            descentProbe=nil
+            same(stats(A),before,"late natural descent no progression")
+            check(not Obby.canEnter(A.p),"late natural descent has no gate proof")
+        elseif age-descentProbe>.10 then error("exact descending discrepancy did not enter non-grant quarantine") end
+    end
     if (current-requested).Magnitude>.1 then
         check(math.abs(current.X-requested.X)<.1 and math.abs(current.Z-requested.Z)<.1 and math.abs(current.Y-9)<.1,"lighthouse/invalid horizontal correction")
         check(e==nil and not J.snapshot(A.p).flightActive,"correction grants evidence/flight")
@@ -126,5 +157,6 @@ end
 same(stats(B),peer,"peer unchanged")
 check((B.r.Position-peerPos).Magnitude<.1,"peer moved")
 check(corrections==restarts,"bound correction transitions")
+if SEED==48 then check(witnessedDescent,"exact late descending quarantine was exercised") end
 check(not carrier or #A.p:GetAttribute("Flock")>0,"genuine carried flock retained")
 print("PASS DRY HELD",SEED,dt,offset,"moving",moving,"correction",corrections,"confirmed",restarts,"stale",staleFrames)
