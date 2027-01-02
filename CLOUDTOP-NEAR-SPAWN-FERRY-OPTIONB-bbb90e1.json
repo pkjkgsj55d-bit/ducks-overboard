@@ -1,0 +1,23 @@
+{
+    "status":  "OPTION B review-only; native matched approval pending",
+    "source":  "bbb90e1e6c3c8542f2b41b9e01a46adcc71a4821",
+    "tree":  "4e450eaf4d5088aedd9cabcdb9ab64e1f9951391",
+    "file":  "DucksOverboard-Cloudtop-NearSpawn-Ferry-OptionB-bbb90e1.rbxl",
+    "sha256":  "25F1C745FCF526843864098CD662E228371CF8ACECBE160F69B9DBF96675DD2E",
+    "bytes":  3057921,
+    "date":  "2027-01-02",
+    "checks":  [
+                   "full checker and 10 transit groups",
+                   "actual near-spawn route 31.24 studs, actual prompt, private first rescue/real bank/return(10,-192)/hatch and 106-stud supported egg guide",
+                   "wrong-zone/raw-unaccepted/far/stale/held/peer denial",
+                   "retained optional south ferry, physical walking seam, Golden, Buddy, obby3, four-map sequence",
+                   "larger-wave earned stages58/82/104/128 and actual wave protection/denial/clearances seed1"
+               ],
+    "known_blockers":  [
+                           "native matched Studio visual and first route human acceptance",
+                           "native device FPS/memory",
+                           "successor comprehensive regression"
+                       ],
+    "active_testing_unchanged":  "61348a86666ee9e23007dbf02a76dc48dc71ed7a",
+    "baseline_review":  "98d28ceaa7344fa02bb4196fb956715a92e40bae"
+}
