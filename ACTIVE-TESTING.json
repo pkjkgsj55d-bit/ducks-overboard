@@ -1,15 +1,15 @@
 ﻿{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "960ec4d140785a00bb71c5340ef3568d85f57eaa",
-    "source_tree":  "17182f00dd57f140a8b7d2b02331f3232138b5c9",
+    "source_sha":  "9bce23dad887a665c34c054e2d12a588f8fe9654",
+    "source_tree":  "2d2e91d514c264987601bcc6f67ac265595c8e1b",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-960ec4d.rbxl",
-    "sha256":  "7C9AFF00E5ECDE1002A1F95D20D7F67D22770A7599145E51FE17AAF3FD8B3A92",
-    "bytes":  2999341,
-    "checks":  "Exact full checker + eight targeted invocations (Eclipse30 and 23s, Frostbell Jan/Feb, Locals, main_spawn_hub, egg_market, storage fence, HarborRail); earlier composed visual checker+4; individual ports independently checked",
-    "changes":  "Codex Eclipse cinematic and earned Frostbell/Puffin; detailed expedition ducklings, compass/blossoms/Skipper, five guides; Claude 12 animated pools and tapered meteor trail; Studio diagnostics, previous pet/UI/map fixes retained",
-    "known_issues":  "Native gathering jump reset still under final scoped repair tests; passive timer/pearl and whale next composed test; native performance/readability pending; no live saving, no production",
-    "previous_source":  "3c967e2d4fdef9bad9163dab84e65ee79f8c8111",
-    "date_utc":  "2027-01-02T01:55:57.6918712Z"
+    "immutable_filename":  "DucksOverboard-Active-9bce23d.rbxl",
+    "sha256":  "A1A58893DEA777ECB69E483D855090298D34FE00A56B50B128DE4D8D07DB2B78",
+    "bytes":  3010367,
+    "checks":  "0aa12d6 exact full checker +21 targeted invocations including Eclipse, Jan/Feb earned, passive, wildlife, scenery, weather, storage, rail, native-shaped guards and held phases; exact9bce23d full checker +7 native guard/held invocations; independent native calibration 12 guards/8 held phases",
+    "changes":  "All prior combined visuals and Eclipse/Frostbell retained; private passive timers/return pearl; animated offshore whale; targeted native R15 baseline58 verified dry-deck physical envelope and first-air sample calibration; Studio diagnostics remain",
+    "known_issues":  "Native Mac replay of new fix required; calibrated only baseline58/R15/standard gravity/actual dry center path, water-gap/upgraded/other rigs unchanged. Native FPS/night aesthetic not certified. Saving false, no live release.",
+    "previous_source":  "960ec4d140785a00bb71c5340ef3568d85f57eaa",
+    "date_utc":  "2027-01-02T02:00:54.8418064Z"
 }
