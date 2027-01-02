@@ -2,6 +2,7 @@
 -- Dock must bind actual accepted motion and profile/zone evidence before use.
 local Rep=game:GetService("ReplicatedStorage")
 local Http=game:GetService("HttpService")
+local Run=game:GetService("RunService")
 local J=require(Rep.Shared.JumpProgressionPolicy)
 local W=require(Rep.Shared.JumpWaveRules)
 local M=require(Rep.Shared.MapExpansionPolicy)
@@ -57,7 +58,61 @@ function S.snapshot(pl)
     return table.freeze({zone=s.zone,unlockedStage=s.unlocked,appliedStage=if s.applied then s.applied.stage else 1,
         power=if s.applied then s.applied.power else 58,flightActive=s.flight~=nil,flightId=if s.flight then s.flight.id else nil})
 end
-local function reject(pl,s,why)
+-- Studio inspection only: bounded, pre-reset snapshots of the actual server
+-- body and accepted samples. Never used by any movement/reward decision.
+local function diagnostic(pl,s,why,m,hum,frameDt)
+    if not Run:IsStudio() then return end
+    pcall(function()
+        local now=workspace:GetServerTimeNow()
+        if not s.diagAt or now-s.diagAt>=20 then s.diagAt,s.diagCount=now,0 end
+        if s.diagCount>=12 then return end
+        s.diagCount+=1
+        local function n(v) return if finite(v) then string.format("%.3f",v) else "-" end
+        local function v3(v) return if v then n(v.X)..","..n(v.Y)..","..n(v.Z) else "-" end
+        local function sample(a)
+            if type(a)~="table" then return "-" end
+            return n(a.x)..","..n(a.feetY)..","..n(a.z).."/"..tostring(a.supportKind)..":"..n(a.supportY)
+        end
+        local char=pl.Character
+        hum=hum or (char and char:FindFirstChildOfClass("Humanoid"))
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        local f=s.flight
+        local policy=f and f.policy
+        local dt=if s.last and m then m.t-s.last.t else nil
+        local age=if policy and m then m.t-policy.earliest else nil
+        local window=if policy then policy.latest-policy.earliest else nil
+        local upper,lower,delta
+        if policy and m and finite(age) and finite(m.feetY) then
+            local minAge=math.max(0,m.t-policy.latest-J.SampleSlop)
+            local hiAge=age+J.SampleSlop
+            if hiAge>=minAge then
+                local peakAge=math.clamp(policy.power/J.Gravity,minAge,hiAge)
+                upper=math.min(J.apex(policy.power),policy.power*peakAge-.5*J.Gravity*peakAge*peakAge)+J.HeightSlop
+                lower=math.max(-32,-.5*J.Gravity*hiAge*hiAge-J.HeightSlop)
+                delta=m.feetY-policy.ground
+            end
+        end
+        local hstate="-"
+        if hum then
+            local ok,state=pcall(function() return hum:GetState() end)
+            if ok then hstate=tostring(state) end
+        end
+        warn("[Ducks] JumpDiag "..tostring(why).." zone="..tostring(m and m.zone)
+            .." current="..sample(m).." prior="..sample(s.last).." prior2="..sample(f and f.prior)
+            .." dt="..n(dt).." frame="..n(frameDt).." age="..n(age).." launchWindow="..n(window)
+            .." ground="..n(policy and policy.ground).." power="..n(policy and policy.power or s.applied and s.applied.power)
+            .." dy="..n(delta).." bounds="..n(lower)..","..n(upper)
+            .." descending="..tostring(f and f.descending==true).." trace="..n(f and f.dryTrace and #f.dryTrace)
+            .." body="..v3(root and root.Position).." velocity="..v3(root and root.AssemblyLinearVelocity)
+            .." rootSize="..v3(root and root.Size).." hip="..n(hum and hum.HipHeight)
+            .." rig="..tostring(hum and hum.RigType).." state="..hstate.." material="..tostring(hum and hum.FloorMaterial)
+            .." JP="..n(hum and hum.JumpPower).." JH="..n(hum and hum.JumpHeight)
+            .." useJP="..tostring(hum and hum.UseJumpPower).." gravity="..n(workspace.Gravity)
+            .." policyG="..n(J.Gravity))
+    end)
+end
+local function reject(pl,s,why,m,hum,frameDt)
+    diagnostic(pl,s,why,m,hum,frameDt)
     s.last,s.flight=nil,nil
     mirror(pl,s)
     return false,why,{contacts={},receipts={}}
@@ -184,18 +239,18 @@ end
 -- Called exactly once per verified accepted-motion sample by Dock. No
 -- self-running update loop and no RemoteEvent. Returns evidence only:
 -- {contacts, receipts}; owner decides actual hazard/reward/ledger separately.
-function S.step(pl)
+function S.step(pl,frameDt)
     local s=get(pl)
     if not S.ready() then return reject(pl,s,"NOT_BOUND") end
     local e=call(binding.inspect,pl)
     local m=call(binding.motion,pl)
     local hum,why=validBody(pl,m,e)
-    if not hum then return reject(pl,s,why) end
+    if not hum then return reject(pl,s,why,m,nil,frameDt) end
     if s.character~=m.character or s.zone~=m.zone then
         clearMotion(s)
         s.character,s.zone=m.character,m.zone
     end
-    if s.last and m.t<=s.last.t then return reject(pl,s,"BAD_ORDER") end
+    if s.last and m.t<=s.last.t then return reject(pl,s,"BAD_ORDER",m,hum,frameDt) end
     if m.zone=="obby" then
         s.flight=nil
         if m.supported then apply(hum,s,baseline) end
@@ -206,16 +261,16 @@ function S.step(pl)
     if m.supported and not s.flight then
         if m.supportKind=="deck" then
             local ent,reason=desired(s,e)
-            if not ent then return reject(pl,s,reason) end
+            if not ent then return reject(pl,s,reason,m,hum,frameDt) end
             apply(hum,s,ent)
         else apply(hum,s,baseline) end -- verified seabed recovery uses baseline, no giant receipt
     else
         if not s.flight then
             if not s.last or s.last.supported~=true or (s.last.supportKind~="deck" and s.last.supportKind~="water") or not s.applied then
-                return reject(pl,s,"NO_VERIFIED_LAUNCH")
+                return reject(pl,s,"NO_VERIFIED_LAUNCH",m,hum,frameDt)
             end
             local policy,reason=J.beginFlight(s.applied.power,s.last.feetY,s.last.t,m.t)
-            if not policy then return reject(pl,s,reason) end
+            if not policy then return reject(pl,s,reason,m,hum,frameDt) end
             local id=Http:GenerateGUID(false)
             s.flight={id=id,policy=policy,waterOrigin=s.last.supportKind=="water",tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
             -- Baseline starter dry hops only: bounded historical XY trace for
@@ -228,7 +283,7 @@ function S.step(pl)
         local impact=missedDeck(f,s.last,m)
         if impact and binding.probeDeck and call(binding.probeDeck,pl,impact)==true then
             local prior=s.last
-            reject(pl,s,"MISSED_DECK_CONTACT")
+            reject(pl,s,"MISSED_DECK_CONTACT",m,hum,frameDt)
             return false,"MISSED_DECK_CONTACT",{contacts={},receipts={},impact=impact,prior=prior}
         end
         local ok,reason=flightSample(f,s.last,m)
@@ -248,10 +303,10 @@ function S.step(pl)
                 and m.t-s.last.t>=.02 and m.t-s.last.t<=.085
                 and m.feetY-s.last.feetY<=(math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15)*(m.t-s.last.t)+1.25 then
                 table.insert(trace,copySample(m))
-                reject(pl,s,reason)
+                reject(pl,s,reason,m,hum,frameDt)
                 return false,reason,{contacts={},receipts={},dryTrace=trace}
             end
-            return reject(pl,s,reason)
+            return reject(pl,s,reason,m,hum,frameDt)
         end
         if f.dryTrace then
             if #f.dryTrace>=32 then f.dryTrace=nil
@@ -265,13 +320,13 @@ function S.step(pl)
         if f.tracker then
             local valid
             contacts,valid=W.observe(f.tracker,s.last,m,f.policy.power)
-            if not valid then return reject(pl,s,"BAD_SWEEP") end
+            if not valid then return reject(pl,s,"BAD_SWEEP",m,hum,frameDt) end
         end
         if m.supported then
             local deck=m.supportKind=="deck"
             if deck then
                 local ent,reason=desired(s,e)
-                if not ent then return reject(pl,s,reason) end
+                if not ent then return reject(pl,s,reason,m,hum,frameDt) end
                 apply(hum,s,ent)
                 receipts=collect(s,W.landed(f.tracker,true))
             else apply(hum,s,baseline) end
