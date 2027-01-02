@@ -1,0 +1,85 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 1b2e091..8eaf746 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -527,7 +527,7 @@ local function explain(player,p,root,where)
+ end
+ local function settle(player,p,root,human,t,current,since,how)
+     local safe=p.safeDeck
+-    if not hasMap or not safe or safe.zone~=current or safe.character~=player.Character or p.challengeContact~=nil
++    if not hasMap or not safe or safe.zone~=current or safe.character~=player.Character or (since or how) and p.challengeContact~=nil
+         or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
+     -- Being far beyond what lag, a fall or a tumble can explain is a warp, and that still goes all the way back.
+     local at=root.Position
+@@ -537,6 +537,9 @@ local function settle(player,p,root,human,t,current,since,how)
+     local lane,number
+     if not p.late then lane,number=crested(current,safe,math.max(since or safe.time,t-4),t+Settle) end
+     if lane and (since or how) then return false end
++    -- Put back in the middle of a jump over a wave: that jump never landed, so it clears nothing and the wave is paid for.
++    local leap=p.challengeContact
++    if leap then lane,number=current,leap end
+     local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
+     if not (offset==offset and offset>=1 and offset<=8) then return false end
+     local feet=Map.Floor+.18
+@@ -571,7 +574,7 @@ local function settle(player,p,root,human,t,current,since,how)
+     p.waitUntil=t+Settle
+     Jump.placed(player,current,safe.x,safe.z)
+     -- The wave here costs what it always does, once, and never the whole flock. One already jumped or paid for is over.
+-    if lane and number~=(if lane=="outer" then p.crestHit else p.lastWave[lane]) and not (lane=="outer" and p.crestOver==number) then
++    if lane and number~=(if lane=="outer" then p.crestHit else p.lastWave[lane]) and not (lane=="outer" and p.crestOver==number and not leap) then
+         if lane=="outer" then p.crestHit=number else p.lastWave[lane]=number end
+         local lost=R.scatter(p,All,t)
+         signal(player,p,"Wave")
+diff --git a/src/server/MapExpansion.server.luau b/src/server/MapExpansion.server.luau
+index 6fdfbac..9fd2547 100644
+--- a/src/server/MapExpansion.server.luau
++++ b/src/server/MapExpansion.server.luau
+@@ -351,9 +351,9 @@ for _,gate in ipairs(M.Gates) do
+         elseif gate.id=="ember_gate" then "650 rescues / level 23 / 9 Citadel sites"
+         elseif gate.id=="aurora_gate" then "900 rescues / level 29 / 9 Embervault sites"
+         else "Free travel / bank first"
+-    -- The ferry stands beside the boardwalk arch, so its sign hangs lower and to the side.
++    -- The ferry stands beside the boardwalk arch, so its sign hangs lower and beside the gate, whichever way that faces.
+     local ferry=gate.title:find("FERRY")~=nil
+-    sign(g,gate.x-(if ferry then 11 else 0),if ferry then 14 else 6+h+3,gate.z,if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
++    sign(g,gate.x-(if ferry then 11*math.abs(gate.nz) else 0),if ferry then 14 else 6+h+3,gate.z+(if ferry then 16*math.abs(gate.nx) else 0),if gate.id=="main2_gate" then "STORMGLASS / EARNED ACCESS" else gate.title,
+         requirement,tint,100,if ferry then 14 else nil)
+ end
+ root:SetAttribute("GeometryParts",pieces)
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 05ac99f..03940d7 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -268,6 +268,13 @@ do local Hz=server.cache.MapExpansionPolicy local away,all,wrong,hits=0,0,0,0
+   if eventCount(A,"Wave")-paid>1 or before==5 and #st.flock<3 then wrong+=1 end
+   st.flock={} wait(8)
+  end
++ -- In the middle of a jump over the wave: the jump never landed, so the wave is paid for, once, and nobody is sent away.
++ place("outer",0,546) wait(.2) local st=dockRoster[p] st.total,st.flock=5,{1,2,3,4,5} local paid=eventCount(A,"Wave")
++ st.challengeContact,st.crestOver,st.crestHit=9e5,9e5,nil r.CFrame=CFrame.new(0,40,546) step(1/30) wait(1)
++ expect(near(0,546,6) and #st.flock==3 and eventCount(A,"Wave")==paid+1,"a put-back in mid-leap ended at "..at().." with "..#st.flock.." ducks of 5")
++ st.challengeContact=9e5 r.CFrame=CFrame.new(0,40,546) step(1/30) wait(1)
++ expect(near(0,546,6) and #st.flock==3,"the same wave was paid twice in mid-leap: "..#st.flock.." ducks at "..at())
++ st.flock={} wait(1)
+  print("outer, put back beside a wave: sent away",away,"lost everything",all,"paid twice",wrong,"paid",hits)
+  expect(away==0 and all==0 and wrong==0 and hits>0,"an outer put-back beside a wave: "..away.." sent away, "..all.." lost everything, "..wrong.." paid twice, "..hits.." paid")
+ end
+diff --git a/tools/sim/larger_wave_clearance.luau b/tools/sim/larger_wave_clearance.luau
+index 6275073..ca1df4e 100644
+--- a/tools/sim/larger_wave_clearance.luau
++++ b/tools/sim/larger_wave_clearance.luau
+@@ -366,8 +366,12 @@ local function challenge(id,power,wantClear,interruptAfterCross)
+     if interruptAfterCross then
+         eq(eventCount(A,"Leap"),beforeLeap,"no receipt from interrupted pending crest")
+         eq(server.cache.AcceptedMovementEvidence.read(A.p),nil,"interrupted crest no accepted sample")
+-        eq(eventCount(A,"Splash"),beforeSplash+1,"pending contact fails closed on hitch")
+-        eq(A.p:GetAttribute("Flock"),"","pending crest hitch cannot preserve flock")
++        eq(eventCount(A,"Splash"),beforeSplash,"a hitch in mid-leap does not send anyone away")
++        eq(eventCount(A,"Wave"),beforeWave+1,"pending contact pays for the wave on hitch")
++        local kept=0
++        for _ in string.gmatch(A.p:GetAttribute("Flock") or "","[^,]+") do kept+=1 end
++        eq(kept,carried-math.ceil(carried/3),"pending crest hitch costs a third, never nothing")
++        check(A.r.Position.Z>540,"still on the pier after the hitch")
+         eq(credits(A),beforeCredits,"no hitch credits")
+         eq(saved(A),beforeSaved,"no hitch physical")
+         eq(tokens(A),beforeTokens,"no hitch tokens")
