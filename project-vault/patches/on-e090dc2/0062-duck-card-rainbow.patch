@@ -1,0 +1,73 @@
+diff --git a/src/client/ArrivalGarden.client.luau b/src/client/ArrivalGarden.client.luau
+index 13520b5..9e2db3c 100644
+--- a/src/client/ArrivalGarden.client.luau
++++ b/src/client/ArrivalGarden.client.luau
+@@ -164,7 +164,7 @@ for i,b in ipairs({{70,74,-60,"FF6F7D"},{-95,92,-30,"6FC7FF"},{8,112,40,"B98CFF"
+     table.insert(balloons,{rig=rig(list),x=b[1],y=b[2],z=b[3],phase=i*1.7})
+ end
+ 
+--- A soft rainbow beyond the lighthouse. It needs daylight and a clear sky, so it fades out at night, behind clouds and while an event changes the sky.
++-- A soft rainbow beyond the lighthouse. It needs daylight and a clear sky, so it is gone soon after sunset, behind clouds and while an event changes the sky.
+ local bow={}
+ for band,color in ipairs({"FF8C8C","FFC27A","FFF08A","8FE8A8","86C8FF","C3A1FF"}) do
+     local r=196-band*5
+@@ -267,7 +267,7 @@ local function walkFamily(t,low,at)
+ end
+ local nextWalk,nextPark,was=0,0,nil
+ local function rainbow()
+-    local gone=math.max(player:GetAttribute("Moonlight") or 0,player:GetAttribute("SkyPower") or 0,math.min(1,(player:GetAttribute("Cloudy") or 0)*1.4))
++    local gone=math.max(math.min(1,(player:GetAttribute("Moonlight") or 0)*6),player:GetAttribute("SkyPower") or 0,math.min(1,(player:GetAttribute("Cloudy") or 0)*1.4))
+     for _,p in ipairs(bow) do p.Transparency=.72+.28*gone end
+ end
+ local bowLinks={player:GetAttributeChangedSignal("Moonlight"):Connect(rainbow),player:GetAttributeChangedSignal("SkyPower"):Connect(rainbow),player:GetAttributeChangedSignal("Cloudy"):Connect(rainbow)}
+diff --git a/src/client/RareDucks.client.luau b/src/client/RareDucks.client.luau
+index f69b437..8dee298 100644
+--- a/src/client/RareDucks.client.luau
++++ b/src/client/RareDucks.client.luau
+@@ -7,6 +7,7 @@ local Tween=game:GetService("TweenService")
+ local player=Players.LocalPlayer
+ local R=require(Rep:WaitForChild("Shared"):WaitForChild("RareDucks"))
+ local UI=require(script.Parent:WaitForChild("ContextualHud"))
++local Rail=require(script.Parent:WaitForChild("HarborRail"))
+ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+ local sin,cos,pi=math.sin,math.cos,math.pi
+ local hex=Color3.fromHex
+@@ -168,12 +169,17 @@ round.Parent=card
+ local edge=Instance.new("UIStroke")
+ edge.ApplyStrokeMode,edge.Thickness=Enum.ApplyStrokeMode.Border,3
+ edge.Parent=card
+--- Beside the duck, never over it. Only a tall, narrow screen has no room at the side.
++-- Beside the duck and the menu buttons, never over them. Only a tall, narrow screen has no room at the side.
+ local function place()
+-    local wide=gui.AbsoluteSize.X>=600
++    local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
++    local wide=w>=600
++    local left=16
++    for _,b in pairs(Rail.layout(w,h,game:GetService("UserInputService").TouchEnabled==true).nav) do
++        if b.y<h*.45+59 and b.y+b.h>h*.45-59 then left=math.max(left,b.x+b.w+12) end
++    end
+     card.AnchorPoint=if wide then Vector2.new(0,.5) else Vector2.new(.5,1)
+-    card.Position=if wide then UDim2.new(0,16,.45,0) else UDim2.new(.5,0,1,-232) -- above RUN and LOCK
+-    card.Size=if wide then UDim2.fromOffset(math.min(300,math.floor(gui.AbsoluteSize.X*.33)),118) else UDim2.new(.86,0,0,96)
++    card.Position=if wide then UDim2.new(0,left,.45,0) else UDim2.new(.5,0,1,-232) -- above RUN and LOCK
++    card.Size=if wide then UDim2.fromOffset(math.min(300,math.floor(w*.33)),118) else UDim2.new(.86,0,0,96)
+     limit.MaxSize=Vector2.new(400,118)
+ end
+ place()
+diff --git a/tools/sim/rare_ducks.luau b/tools/sim/rare_ducks.luau
+index c58c71d..a0fb08d 100644
+--- a/tools/sim/rare_ducks.luau
++++ b/tools/sim/rare_ducks.luau
+@@ -142,7 +142,11 @@ do
+     local g=p.PlayerGui.RareDuckCard local c=g:FindFirstChildOfClass("TextButton")
+     setSize(g,844,390) check(c.Position.X.Scale==0 and c.Position.X.Offset+c.Size.X.Offset<844*.4,"the card covers the duck")
+     setSize(g,390,844) check(c.Position.X.Scale==.5 and c.Size.X.Scale>.8,"no room at the side of a tall screen")
+-    setSize(g,844,390)
++    for _,s in ipairs({{1300,603},{1920,1080},{667,375},{844,390}}) do
++        setSize(g,s[1],s[2]) local x,y=c.Position.X.Offset,s[2]*.45
++        for name,b in pairs(require("./HarborRail").layout(s[1],s[2],false).nav) do check(b.x+b.w<=x or b.y+b.h<=y-59 or b.y>=y+59,"the card covers "..name.." at "..s[1]) end
++        check(x+c.Size.X.Offset<s[1]/2,"the card covers the duck at "..s[1])
++    end
+ end
+ check(string.find(B.p:GetAttribute("Tip") or "","met Captain Quack in Home harbor!",1,true),"friends never hear: "..tostring(B.p:GetAttribute("Tip"))) check(p:GetAttribute("Tip")==nil or not string.find(p:GetAttribute("Tip"),"met Captain"),"told yourself")
+ wait(2) check(tokens()==had+R.Each,"paid twice")
