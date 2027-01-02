@@ -36,7 +36,7 @@ Store `Harbor_1`, key `p<UserId>`, one value. Tests use a store with another nam
     v = 1,
     ops = {epoch, seq, home},           -- the last operation counted in, and the last bank a crewmate can still be helped with
     rescue = {total, points, best, seen, gold, trim, order},
-    tokens = {start, banked, spent, hatched},  -- where every egg token came from and went
+    hatched = {harbor = 3, rift = 1},   -- eggs opened, which is where the egg tokens went
     sites = {stormglass = "1010...", ...}, finale = false,  -- which rescue sites were banked, and the one-time finale
     worlds = {outer = true, ...},
     pets = <the PetRules v2 profile, as it is today>,
@@ -88,8 +88,8 @@ The rules are in `ProfileLease`. Store calls and clocks belong to the caller.
 - Everything that is kept is a private copy, including the claim that was read back.
 - A record must already be complete. A missing or unknown field is damage and is never filled in, so a one-time reward can't be paid again that way. Older versions need their own migration step.
 - Hatching says only which egg, the two rolls and the time. Price, pool, odds and the guarantee come from the catalog.
-- Each order number pays once. A crewmate is paid at most once for a bank, and only for the latest bank of at least 3 ducks.
-- Egg tokens must add up: start + banked + one-time rewards = left + spent. So must pets: hatched + won on the wheel = owned, where a fused pet counts as the pets that went into it.
+- Each order number pays once. A crewmate is paid at most once for a bank, and only for the latest harbor bank of at least 3 ducks. Smaller banks in between don't cancel it, as in the game.
+- Egg tokens must add up at the catalog's own rates: starter tokens + 8 for each rescued duck + one-time rewards = tokens left + the price of every egg opened. Every pet must exist in the catalog. So must pets: hatched + won on the wheel = owned, where a fused pet counts as the pets that went into it.
 
 **Changed after GPT's second review (2027-01-02).**
 
@@ -154,7 +154,7 @@ Fenced covers four cases: the load failed, another server owns the record, the r
 - No commit in the repository sets `SaveEnabled = true`, so `Dock_1` is probably empty. **The owner should confirm** that no published copy ever saved.
 - Pets, tokens and credits start fresh, because none were ever saved.
 - **Switching over:** start the new version with all old servers shut down. Otherwise an old server could still write to `Dock_1` after the import.
-- **Price changes:** credits are checked against the prices in the code. Changing the price of something players already bought needs a migration step in the same release, or their records would be refused.
+- **Price changes:** credits and tokens are checked against the prices and rates in the code. Changing an egg price, the tokens for a duck, the starter tokens or the price of something players already bought needs a migration step in the same release, or their records would be refused.
 - **Later versions:** each `v` has one step to the next, run inside the claim. A field is never reused with a new meaning.
 - **Going back:** one switch stops all writes and puts players in the fenced state with a clear message. Old code ignores `Harbor_1`, so the records stay safe.
 
