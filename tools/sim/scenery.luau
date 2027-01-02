@@ -19,7 +19,24 @@ local function put(x,z,y) r.CFrame=CFrame.new(x,y or 9,z) step(1/30) end
 local cozy=workspace:FindFirstChild("CozyHarbor") local function count(m) local n=0 for _,x in ipairs(m:GetDescendants()) do if x:IsA("BasePart") then n+=1 check(not x.CanCollide and x.Anchored,"detail collides") end end return n end
 for i=1,40 do put(0,0) end print("cozy parts",count(cozy),"lights",(function() local n=0 for _,x in ipairs(cozy:GetDescendants()) do if x.ClassName=="PointLight" then n+=1 end end return n end)())
 p:SetAttribute("LowFX",true) for i=1,60 do put(0,0) end print("with light effects",count(cozy)) p:SetAttribute("LowFX",false)
-local dark={} while clock<620 do step(.5) local u=p:GetAttribute("Dusk") dark.lo=math.min(dark.lo or 1,u) dark.hi=math.max(dark.hi or 0,u) end check(dark.lo==0 and dark.hi==1,"full light cycle") print("dusk range",dark.lo,dark.hi)
+-- The live shared cycle is now 1440 seconds, rather than the old 620-second
+-- scene window. Exercise every authored phase at a deterministic clear-weather
+-- Studio time, retaining the original elapsed long-visit and dusk-range checks.
+local Day=require("./DayNight")
+local dark={}
+local start=clock
+workspace:SetAttribute("TestWeather","clear")
+while clock<620 do
+ local second=(clock-start)/(620-start)*Day.Cycle
+ workspace:SetAttribute("TestTime",second)
+ step(.5)
+ local u=p:GetAttribute("Dusk")
+ dark.lo=math.min(dark.lo or 1,u) dark.hi=math.max(dark.hi or 0,u)
+end
+workspace:SetAttribute("TestTime",nil)
+workspace:SetAttribute("TestWeather",nil)
+check(dark.lo==0 and dark.hi==1,"full light cycle")
+print("dusk range",dark.lo,dark.hi)
 -- Every breaker keeps the server's size, whatever its foam looks like.
 do local heights,seen={},0 local last=0 while seen<6 do put(0,0) local d,_,n=C.wave(clock-1/30,1)
  if d and d>30 and d<60 and n~=last then last=n seen+=1 for _,m in ipairs(workspace.LocalSurf:GetChildren()) do if m.Name=="Breaker" and math.abs(m:GetChildren()[1].CFrame.X)<1 and m:GetChildren()[1].CFrame.Z<0 then local lo,hi,top=math.huge,-math.huge,0
