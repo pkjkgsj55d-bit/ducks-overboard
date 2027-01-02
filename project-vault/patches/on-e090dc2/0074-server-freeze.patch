@@ -1,0 +1,153 @@
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index f3b237f..c4ff144 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -531,9 +531,9 @@ local function settle(player,p,root,human,t,current,since,how)
+         or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
+     -- Being far beyond what lag, a fall or a tumble can explain is a warp, and that still goes all the way back.
+     local at=root.Position
+-    if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=(if since then SwimReach else SettleReach)^2) then return false end
++    if not (at.Y>=-20 and at.Y<=40 and (at.X-safe.x)^2+(at.Z-safe.z)^2<=math.max(if since then SwimReach else SettleReach,if p.late then p.late.room else 0)^2) then return false end
+     if t-(p.settleFrom or -99)>8 then p.settleFrom,p.settles=t,0 end
+-    if p.settles>=SettleMost or crested(current,safe,math.max(since or safe.time,t-4),t+Settle) then return false end
++    if p.settles>=SettleMost or not p.late and crested(current,safe,math.max(since or safe.time,t-4),t+Settle) then return false end
+     local offset=root.Size.Y/2+human.HipHeight+(if human.RigType.Name=="R6" then 2 else 0)
+     if not (offset==offset and offset>=1 and offset<=8) then return false end
+     local feet=Map.Floor+.18
+@@ -582,12 +582,60 @@ local function soaked(player,p,root,human,t,current)
+     sync(player,p)
+     Net.Feedback:FireClient(player,"Splash",lost)
+ end
++-- When the whole server freezes, players go on walking on their own screens, and it sees the distance all at once. That is
++-- not their doing, so they keep ground they can have covered: no farther than their top speed for as long as the freeze
++-- lasted, standing on real deck in the same zone. It counts for a moment after the server wakes, as the last poses come in
++-- late, and the distance is spent once. No duck, bank, jump or wave reward comes from it. Returns true when this tick is done.
++local function thaw(player,p,root,human,t,current,frameDt)
++    local previous,late=p.last,p.late
++    if late and (t>late.ends or late.character~=player.Character or late.zone~=current) then late,p.late=nil,nil end
++    if type(frameDt)=="number" and frameDt>.65 and previous and math.abs(t-previous.time-frameDt)<=.1
++        and p.motion and p.motion.zone==current and p.motion.character==player.Character then
++        late={x=previous.x,z=previous.z,room=budget(p,previous.time)*math.min(frameDt+.3,12)+4,
++            ends=t+1.2,afloat=p.motion.feetY<5.5 and p.motion.supportKind~="deck",character=player.Character,zone=current}
++        p.late=late
++    end
++    if not late or not previous or not Jump.ready() or (current~="starter" and not Transit.ready()) then return false end
++    local at=root.Position
++    local moved=math.sqrt((at.X-late.x)^2+(at.Z-late.z)^2)
++    -- Ordinary steps need no help, and count from where they are now.
++    if t-previous.time<=.25 and JPolicy.horizontal(previous,at.X,at.Z,t,budget(p,t),
++        if current=="starter" then StarterMovementBounds else Map.Zones[current].sea) then
++        late.x,late.z,late.room=at.X,at.Z,late.room-moved
++        return false
++    end
++    local feet=C.feet(root,human)
++    if moved>late.room or not (feet>=-2) then return false end
++    local grounded,kind,y=support(root,human,current)
++    -- Swimmers and duck boats that were in the water already stay there too. Anyone who fell in meanwhile is helped out.
++    local afloat=late.afloat and feet<5.5 and kind~="deck" and JPolicy.horizontal({x=at.X,z=at.Z,time=t,credit=0},at.X,at.Z,t,1,
++        if current=="starter" then StarterMovementBounds else Map.Zones[current].sea)
++    if not afloat and (feet<5.5 or not Map.onWalkable(current,at.X,at.Z)) then return false end
++    if not afloat and not (grounded and kind=="deck") then
++        -- Still in the air over a deck: wait for the landing. Nothing counts until then.
++        if feet>Map.Floor+(Jump.snapshot(player).power+JPolicy.LiftSlop)^2/(2*JPolicy.Gravity)+JPolicy.HeightSlop then return false end
++        invalidateEvidence(player)
++        return true
++    end
++    invalidateEvidence(player)
++    Pet.cancel(player)
++    late.x,late.z,late.room=at.X,at.Z,late.room-moved
++    p.last={x=at.X,y=at.Y,z=at.Z,time=t,credit=3}
++    p.motion={accepted=true,character=player.Character,zone=current,x=at.X,z=at.Z,feetY=feet,
++        t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=y}
++    p.challengeContact,p.inAirSince,p.ground=nil,nil,nil
++    if afloat then Jump.reset(player) else Jump.placed(player,current,at.X,at.Z) end
++    if not Jump.step(player) then return false end
++    if not afloat then rememberDeck(p,root,current,t) end
++    if moved>1 then explain(player,p,root,"kept through a server freeze") end
++    return true
++end
+ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
+     local route=remoteRoute(current)
+     if not route then return end
+     local corrected=recoverHitch(player,p,root,human,t,current,frameDt)
+     if corrected=="authority_failed" then remoteFail(player,p,root,human,t,current,nil,true);return end
+-    if corrected then return end
++    if corrected or thaw(player,p,root,human,t,current,frameDt) then return end
+     local at=root.Position
+     local feet=C.feet(root,human)
+     local previous=p.last
+@@ -1001,7 +1049,7 @@ local function update(player,p,t,frameDt)
+         if zone(player)~="starter" then Transit.reset(player,"unexpected_zone"); dock(player,p,root,human,t); return end
+         local corrected=recoverHitch(player,p,root,human,t,"starter",frameDt)
+         if corrected=="authority_failed" then starterFail(player,p,root,human,t);return end
+-        if corrected then return end
++        if corrected or thaw(player,p,root,human,t,"starter",frameDt) then return end
+     end
+     local pos=root.Position
+     local x,y,z=pos.X,pos.Y,pos.Z
+diff --git a/tools/sim/duck_boat.luau b/tools/sim/duck_boat.luau
+index 65ed488..fe48ba6 100644
+--- a/tools/sim/duck_boat.luau
++++ b/tools/sim/duck_boat.luau
+@@ -63,6 +63,10 @@ h.Health=60
+ local thrown=0
+ for _=1,3 do thrown+=glide(-1,0,41,4.6,1.4) thrown+=glide(1,0,41,4.6,1.4) end
+ check(thrown==0 and riding() and h.Health==60,"thrown "..thrown.." times, health "..h.Health)
++-- The whole server freezes while the boat sails on: still aboard, and where the boat really is.
++do local from=r.Position r.CFrame=CFrame.new(from.X-84,from.Y,from.Z) step(2) thrown=glide(-1,0,41,4.6,.4)
++    check(thrown==0 and riding() and math.abs(r.Position.X-(from.X-100.4))<2,"a server freeze threw the rider to "..r.Position.X..","..r.Position.Y..","..r.Position.Z)
++    r.CFrame=CFrame.new(from) step(2.4) wait(.2) check(riding() and (r.Position-from).Magnitude<1,"no way back") h.Health=60 end
+ -- The stick pushes the boat softly, and it glides on when let go.
+ local look=workspace.CurrentCamera.CFrame.LookVector
+ PUSH=Vector3.new(0,0,-1) step(1/30) local first=moved.Magnitude wait(2)
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 3bb8e6d..f26ee3a 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -20,7 +20,7 @@ function methods.Raycast(_,from,ray,params)
+             return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
+         end
+         -- The real Shallows lie 1.6 high under all of this, 150 studs out.
+-        if SEABED and math.abs(from.X)<=150 and math.abs(from.Z)<=150 and from.Y>=1.6 and from.Y+ray.Y<=1.6 and not M.onWalkable("starter",from.X,from.Z) then
++        if SEABED and math.abs(from.X)<=(SEA or 150) and math.abs(from.Z)<=(SEA or 150) and from.Y>=1.6 and from.Y+ray.Y<=1.6 and not M.onWalkable("starter",from.X,from.Z) then
+             return {Instance=base,Position=Vector3.new(from.X,1.6,from.Z)}
+         end
+         return nil
+@@ -133,6 +133,29 @@ for _,after in ipairs({0,1,2,5,10,30,90}) do for _,stall in ipairs({.3,1.2,2,5.8
+     for _=1,2 do step(stall) for _=1,8 do step(1/30) end if not near(sx,sz,2) then ok=false end end
+     expect(ok,("a stall of %.1f s, %d frames after joining, put the player at %s (%s)"):format(stall,after,at(),tostring(SENT.why)))
+ end end
++-- 1c. The server stalls for seconds while someone walks on along the boardwalk. They are still walking when it wakes up.
++do local function start(x) fresh(M.Hub.spawn.x,9,M.Hub.spawn.z) wait(.6) walk(A,0,-170) for i=1,15 do x-=20/30 r.CFrame=CFrame.new(x,9,-170) r.AssemblyLinearVelocity=Vector3.new(-20,0,0) step(1/30) end return x end
++ local function on(x,secs) for _=1,math.ceil(secs*30) do x-=20/30 r.CFrame=CFrame.new(r.Position.X-20/30,9,r.Position.Z) step(1/30) end return x end
++ for _,stall in ipairs({.8,2,5.8}) do
++    local x=start(0) x-=20*stall r.CFrame=CFrame.new(x,9,-170) step(stall) x=on(x,.5)
++    expect(near(x,-170,3),("walking through a stall of %.1f s ended at %s, not %.0f"):format(stall,at(),x))
++    -- The pose often arrives a few frames after the server wakes up.
++    x=start(0) step(stall) for _=1,4 do step(1/30) end x-=20*(stall+4/30) r.CFrame=CFrame.new(x,9,-170) step(1/30) x=on(x,.5)
++    expect(near(x,-170,3),("a late pose after a stall of %.1f s ended at %s, not %.0f"):format(stall,at(),x))
++    -- In the middle of a jump when it wakes up, landing a moment later.
++    x=start(0) x-=20*stall r.CFrame=CFrame.new(x,14,-170) step(stall) for _,y in ipairs({13,12,11,10,9}) do x-=20/30 r.CFrame=CFrame.new(x,y,-170) step(1/30) end x=on(x,.5)
++    expect(near(x,-170,3),("a jump through a stall of %.1f s ended at %s, not %.0f"):format(stall,at(),x))
++    -- Walked off the side meanwhile: back on a deck nearby, not across the harbor.
++    x=start(0) x-=20*stall r.CFrame=CFrame.new(x,4.8,-188) step(stall) wait(1)
++    expect(r.Position.Y>8 and math.abs(r.Position.Z+170)<14,("falling in during a stall of %.1f s put the player at %s"):format(stall,at()))
++    -- Swimming all the while: still swimming.
++    x=start(0) walk(A,-180,-170) x=-180 SEABED,SEA=true,400 for i=1,30 do local z=-170-i*.6 r.CFrame=CFrame.new(x,if M.onFooting("starter",x,z) then 9 else math.max(4.6,r.Position.Y-.9),z) step(1/30) end for _=1,8 do r.CFrame=CFrame.new(x,4.6,-188) step(1/30) end
++    if r.Position.Y<5 then r.CFrame=CFrame.new(x-10*stall,4.6,-188) step(stall) for _=1,8 do step(1/30) end expect(r.Position.Y<6 and near(x-10*stall,-188,3),("swimming through a stall of %.1f s ended at %s (%s)"):format(stall,at(),tostring(SENT.why))) else expect(false,"the swim test never got wet: "..at()) end SEABED,SEA=nil,nil
++    -- No free travel: farther than anyone can run in that time is refused, also as a late pose, and only once per stall.
++    x=start(0) r.CFrame=CFrame.new(x-36*stall-30,9,-170) step(stall) wait(.5) expect(not near(x-36*stall-30,-170,12),"a warp during a stall of "..stall.." s was accepted")
++    x=start(0) step(stall) wait(1.6) r.CFrame=CFrame.new(x-20*stall-12,9,-170) step(1/30) wait(.5) expect(not near(x-20*stall-12,-170,6),"a warp long after a stall of "..stall.." s was accepted")
++ end
++end
+ -- 2. The edge of a pier with a duck: feet on the wood, middle of the body just past it.
+ fresh(0,9,0) wait(.6) local function pickUp() for _=1,30*30 do if string.sub(p:GetAttribute("Taken") or "",7,7)=="0" then break end step(1/30) end calm(29,0,9) r.CFrame=CFrame.new(0,9,0) wait(.5) walk(A,26,0) walk(A,29,0) expect(flock()~="","no duck to test with") end
+ pickUp() local edge=8 while M.onWalkable("starter",33,edge) do edge+=.05 end walk(A,33,edge-.4) hold(33,9,edge+.6,1.2) expect(near(33,edge,3),"standing on a pier edge moved the player to "..at()) expect(flock()~="","standing on a pier edge lost the duck")
+@@ -196,6 +219,7 @@ swim("starter",M.Hub.spawn.x-40,-170,-184,-1,16)
+ bad[#bad+1]=sweep("starter",edges("starter",-360,360,-245,108,13))>0 and "starter edges" or nil
+ -- Over by the real ferry, then the same again.
+ place("starter",0,0) wait(.6) place("starter",-5,101) wait(.6) trigger(A,ferry) wait(.6) if p:GetAttribute("MapZone")~="outer" then expect(false,"the ferry did not leave: "..tostring(p:GetAttribute("MapTransitMessage"))) else expect(r.CFrame.LookVector.Z>.9 and p:GetAttribute("FaceAhead")==1,"the ferry set you down facing the way back: "..r.CFrame.LookVector.Z.." "..tostring(p:GetAttribute("FaceAhead")))
++do do place("outer",0,420) for i=1,10 do r.CFrame=CFrame.new(0,9,420+i*.66) step(1/30) end r.CFrame=CFrame.new(0,9,546) step(6) wait(.3) expect(near(0,546,3),"a stall in the outer harbor put the player at "..at()) end end
+ for _,v in ipairs({6,16,24}) do swim("outer",-330,409,400.5,-1,v) swim("outer",-260,431,440,-1,v) end
+ bad[#bad+1]=sweep("outer",edges("outer",-600,600,142,1100,26))>0 and "outer edges" or nil end
+ fresh(0,9,0) wait(.8) expect(p:GetAttribute("MapZone")=="starter" and near(0,0),"not back in the starter harbor") end
