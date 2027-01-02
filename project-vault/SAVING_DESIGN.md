@@ -30,12 +30,13 @@ Store `Harbor_1`, key `p<UserId>`, one value. Tests use a store with another nam
   rev = 42,                             -- goes up with every snapshot of one owner
   seq = 17,                             -- the same number as body.ops.seq
   write = "<session>:42",               -- the ID of the exact write that made this value
-  trail = {"41:<digest>", "42:<digest>"}, -- this write and up to 7 before it
+  trail = {"41:<seal>", "42:<seal>"},   -- this write and up to 7 before it. A seal covers everything else in the value
   from = {epoch, rev, write, trail} | nil, -- the last write of the owner before
   body = {
     v = 1,
-    ops = {epoch, seq},                 -- the last operation counted in
-    rescue = {total, points, best, seen, gold, trim},
+    ops = {epoch, seq, home},           -- the last operation counted in, and the last bank a crewmate can still be helped with
+    rescue = {total, points, best, seen, gold, trim, order},
+    tokens = {start, banked, spent, hatched},  -- where every egg token came from and went
     sites = {stormglass = "1010...", ...}, finale = false,  -- which rescue sites were banked, and the one-time finale
     worlds = {outer = true, ...},
     pets = <the PetRules v2 profile, as it is today>,
@@ -78,6 +79,17 @@ No step yields, so a leave or a second bank can't land in the middle.
 ## Who may write
 
 The rules are in `ProfileLease`. Store calls and clocks belong to the caller.
+
+**Changed after GPT's third review (2027-01-02).**
+
+- The seal of a write covers the owner, epoch, revision, time, release, number, body and the writes before it. A save and a release with the same body, or the same save sent at another time, are now different writes.
+- Changing any field of a stored value, such as the owner's name or the time, makes it `broken`.
+- A request holds the seal of the record it saw, so it can't claim a changed one. A made-up request writes nothing. Session names have at most 80 characters, because write IDs add a number.
+- Everything that is kept is a private copy, including the claim that was read back.
+- A record must already be complete. A missing or unknown field is damage and is never filled in, so a one-time reward can't be paid again that way. Older versions need their own migration step.
+- Hatching says only which egg, the two rolls and the time. Price, pool, odds and the guarantee come from the catalog.
+- Each order number pays once. A crewmate is paid at most once for a bank, and only for the latest bank of at least 3 ducks.
+- Egg tokens must add up: start + banked + one-time rewards = left + spent. So must pets: hatched + won on the wheel = owned, where a fused pet counts as the pets that went into it.
 
 **Changed after GPT's second review (2027-01-02).**
 
@@ -142,6 +154,7 @@ Fenced covers four cases: the load failed, another server owns the record, the r
 - No commit in the repository sets `SaveEnabled = true`, so `Dock_1` is probably empty. **The owner should confirm** that no published copy ever saved.
 - Pets, tokens and credits start fresh, because none were ever saved.
 - **Switching over:** start the new version with all old servers shut down. Otherwise an old server could still write to `Dock_1` after the import.
+- **Price changes:** credits are checked against the prices in the code. Changing the price of something players already bought needs a migration step in the same release, or their records would be refused.
 - **Later versions:** each `v` has one step to the next, run inside the claim. A field is never reused with a new meaning.
 - **Going back:** one switch stops all writes and puts players in the fenced state with a clear message. Old code ignores `Harbor_1`, so the records stay safe.
 
@@ -185,7 +198,7 @@ Each step is its own small review, and the game behaves as today until step 4.
 
 | Part | State |
 | --- | --- |
-| `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, a full career through all worlds, 27 kinds of damage and 500 random sessions |
+| `Profile`: the body, its reader and every operation | Written. Tests cover all or nothing, repeats, skipped numbers, old owners, a full career through all worlds, every missing field, more than 30 other kinds of damage and 500 random sessions |
 | `ProfileLease`: claim, save, outcome, trust | Written. Tests run 1,500 random histories with takeovers, late writes and false errors |
 | Largest record measured, real store, queue, bank split, wiring, migration | Not built |
 
