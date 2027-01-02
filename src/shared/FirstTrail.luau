@@ -80,6 +80,31 @@ function T.path(C: any,x: number,z: number,tx: number,tz: number,M: any): {{numb
     if cells and cells.onFerryWalk then
         local fromFerry=x*x+z*z>24^2 and cells.onFerryWalk(x,z)
         local toFerry=tx*tx+tz*tz>24^2 and cells.onFerryWalk(tx,tz)
+        if fromFerry and toFerry then
+            local a,b=ferryHome(cells,x,z),ferryHome(cells,tx,tz)
+            -- Intersect the two projected centerline paths. Following both all
+            -- the way to the bank would make arrows point backward mid-route.
+            for i,p in ipairs(a) do
+                for j,q in ipairs(b) do
+                    if (p[1]-q[1])^2+(p[2]-q[2])^2<.0001 then
+                        local result={}
+                        for k=1,i do table.insert(result,a[k]) end
+                        for k=j-1,1,-1 do table.insert(result,b[k]) end
+                        -- On the same segment the common older waypoint lies
+                        -- behind both projections. Prefer the direct segment.
+                        if i<=3 and j<=3 then
+                            local direct=true
+                            for n=0,12 do
+                                local f=n/12
+                                if not cells.onFerryWalk(x+(tx-x)*f,z+(tz-z)*f) then direct=false;break end
+                            end
+                            if direct then return {{x,z},{tx,tz}} end
+                        end
+                        return result
+                    end
+                end
+            end
+        end
         if fromFerry then
             local points=ferryHome(cells,x,z)
             for _,q in ipairs(T.path(C,0,0,tx,tz,M)) do table.insert(points,q) end
@@ -225,6 +250,56 @@ function T.home(C,x,z,M)
     if cell then return cell.x,cell.z end
     local lane=C.locate(x,z)
     return C.Lanes[lane].x*T.Home,C.Lanes[lane].z*T.Home
+end
+-- Actual Outer dry walk graph. Direct visibility is sampled before a route is
+-- displayed; a coastline bend or gap never gets a misleading water arrow.
+local function dry(M,a,b)
+    local n=math.max(1,math.ceil(math.sqrt((b[1]-a[1])^2+(b[2]-a[2])^2)/3))
+    for i=0,n do
+        local t=i/n
+        if not M.onWalkable("outer",a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t) then return false end
+    end
+    return true
+end
+local graph,edges
+function T.outerPath(M,x,z,tx,tz)
+    local a,b={x,z},{tx,tz}
+    if dry(M,a,b) then return {a,b} end
+    if not M.onWalkable("outer",x,z) or not M.onWalkable("outer",tx,tz) then return nil end
+    if not graph then
+        graph={{0,150},{0,180}}
+        for _,p in ipairs(M.Zones.outer.islands) do table.insert(graph,{p.x,p.z}) end
+        for _,p in ipairs(M.Zones.outer.bridges) do table.insert(graph,{p.x,p.z}) end
+        edges={}
+        for i,p in ipairs(graph) do
+            edges[i]={}
+            for j,q in ipairs(graph) do
+                if i~=j and dry(M,p,q) then edges[i][j]=math.sqrt((p[1]-q[1])^2+(p[2]-q[2])^2) end
+            end
+        end
+    end
+    local distances,prev,done={}, {}, {}
+    for i,p in ipairs(graph) do
+        if dry(M,a,p) then distances[i]=math.sqrt((p[1]-x)^2+(p[2]-z)^2) end
+    end
+    local last,best=nil,math.huge
+    for _=1,#graph do
+        local nextIndex,d=nil,math.huge
+        for i,v in pairs(distances) do if not done[i] and v<d then nextIndex,d=i,v end end
+        if not nextIndex or d>=best then break end
+        done[nextIndex]=true
+        local p=graph[nextIndex]
+        local cost=d+math.sqrt((p[1]-tx)^2+(p[2]-tz)^2)
+        if cost<best and dry(M,p,b) then best,last=cost,nextIndex end
+        for j,weight in pairs(edges[nextIndex]) do
+            if d+weight<(distances[j] or math.huge) then distances[j],prev[j]=d+weight,nextIndex end
+        end
+    end
+    if not last then return nil end
+    local result={b}
+    while last do table.insert(result,1,graph[last]);last=prev[last] end
+    table.insert(result,1,a)
+    return result
 end
 -- Evenly spaced marks along the path: {x,z,dx,dz}. offset slides them forward, start keeps them clear of the player's feet.
 function T.marks(points,start,gap,offset,most)

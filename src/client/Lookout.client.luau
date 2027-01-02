@@ -10,6 +10,7 @@ local player=Players.LocalPlayer
 local C=require(Rep:WaitForChild("Shared"):WaitForChild("Config"))
 local hasHub,Hub=pcall(function() return require(Rep.Shared.MapExpansionPolicy) end)
 local hasHazard,Hazard=pcall(function() return require(Rep.Shared.Main1HazardRules) end)
+local hasOuter,Outer=pcall(function() return require(Rep.Shared.OuterRescueRoute) end)
 local Unlocks=require(Rep.Shared:WaitForChild("Rescue")).Unlocks
 local Catalog=require(Rep.Shared:WaitForChild("PetCatalog"))
 local FirstEgg=Catalog.Eggs[1]
@@ -590,7 +591,8 @@ feedback.OnClientEvent:Connect(function(event,n,score)
     end
 end)
 local function currentOrder()
-    local o,_,words=C.order(player:GetAttribute("Order") or 1)
+    local orders=if hasOuter and Outer.order and player:GetAttribute("FirstRescueZone")=="outer" then Outer else C
+    local o,_,words=orders.order(player:GetAttribute("Order") or 1)
     if o.goal>1 then words..="  "..(player:GetAttribute("OrderCount") or 0).."/"..o.goal end
     return words,o
 end
@@ -617,7 +619,7 @@ local function refreshBook(total)
         icons[i][1].BackgroundColor3=color
         icons[i][3].BackgroundColor3=color
         icons[i][4].BackgroundColor3=if got then gold else hex("6B7781")
-        icons[i][2].Text=if got then b.name else ({"Pier","Pier","Poppy","Honey","Lilac","Bluebell","Side dock","Far end"})[i]
+        icons[i][2].Text=if got then b.name elseif player:GetAttribute("FirstRescueZone")=="outer" then "Unknown" else ({"Pier","Pier","Poppy","Honey","Lilac","Bluebell","Side dock","Far end"})[i]
         icons[i][2].TextColor3=if got then cream else mutedText
         local isGolden=golden:sub(i,i)=="1"
         icons[i][6].Color=if isGolden then gold elseif got then color else hex("668A9B")
@@ -688,18 +690,21 @@ local function render()
     local points=player:GetAttribute("Score") or 0
     stars.Text="Lv "..Mission.level(points).." • "..Layout.compact(points).." XP"
     -- Keep the golden arrival out of the first lesson.
-    local goldSpot,goldLeft,goldNumber=C.golden(t)
+    local outerFirst=hasOuter and player:GetAttribute("FirstRescueZone")=="outer"
+    local goldSpot,goldLeft,goldNumber
+    if outerFirst and Outer.golden then goldSpot,goldLeft,goldNumber=Outer.golden(t)
+    elseif not outerFirst then goldSpot,goldLeft,goldNumber=C.golden(t) end
     local inOuter=player:GetAttribute("MapZone")=="outer"
     local inStorm=player:GetAttribute("MapZone")=="stormglass"
     local mapZone=player:GetAttribute("MapZone")
     local inLater=mapZone=="embervault" or mapZone=="aurora"
     local inRemote=inOuter or inStorm or inLater
-    local goldOpen=not inRemote and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
-    local goldLane=goldSpot and C.Lanes[C.Spots[goldSpot].lane]
+    local goldOpen=(if outerFirst then inOuter else not inRemote) and goldSpot and total>0 and (player:GetAttribute("GoldDone") or 0)~=goldNumber
+    local goldLane=goldSpot and (if outerFirst then {name=Outer.LaneNames[Outer.Spots[goldSpot-Outer.StartId].lane]} else C.Lanes[C.Spots[goldSpot].lane])
     if goldOpen and lastGold~=goldNumber then
         lastGold=goldNumber
         if goldLeft>8 then
-            pop("Golden duck on "..goldLane.name.." pier!",gold)
+            pop(if outerFirst then "Golden duck: "..goldLane.name.."!" else "Golden duck on "..goldLane.name.." pier!",gold)
             play("volume_slider.ogg",2.1,.3,false)
         end
     end
@@ -757,7 +762,7 @@ local function render()
     local localOuter=inOuter and hasHub and Hub.outerCell(v.X,v.Z)
     local localTrunk=hasHub and not inRemote and not localCell and math.abs(v.X)>115 and Hub.RescueCells.starterDeck(v.X,v.Z)
     local outerTrunk=inOuter and hasHub and not localOuter and Hub.RescueCells.outerDeck(v.X,v.Z)
-    if r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
+    if not outerFirst and r>C.Bank and not inRemote and not hub and not localCell and not localTrunk then
         local velocity=root.AssemblyLinearVelocity
         local dir=C.Lanes[lane]
         local outward=velocity.X*dir.x+velocity.Z*dir.z
@@ -781,11 +786,11 @@ local function render()
             tip=C.Lanes[lane].name.."  /  next wave in "..math.ceil(eta).."s"
         end
     end
-    if localCell and not inWater then
+    if localCell and not inWater and not outerFirst then
         title=localCell.title..(if count>0 then " / bank your flock" else " / rescue ducks")
         tip=if count>0 then "Return to this island's golden bank ring" else "Follow the paths to waiting ducklings"
     end
-    if localTrunk and not inWater then
+    if localTrunk and not inWater and not outerFirst then
         title="Rescue bank causeway"
         tip=if count>0 then "Bank at the next island's golden ring" else "Turn north or south into a rescue district"
     end
@@ -797,6 +802,12 @@ local function render()
             elseif d=="vista" then "Left: Bluebell coast / Right: Honey coast"
             elseif d=="rescue" then "Waves are harmless here"
             else "Forward: Grand Rescue Coast / side bridges: eggs and maps"
+    end
+    if outerFirst and not inRemote and not inWater then
+        title,tip="Harbor Plaza","Free ferry to Outer Harbor for duck collecting"
+        local d=hasHub and Hub.hubDistrict(v.X,v.Z)
+        if d=="eggs" then title,tip="Pet Egg Market","Hatch with earned Rescue Tokens"
+        elseif d=="portals" then title,tip="Map Portals","Stormglass: earn access before travel" end
     end
     if not inRemote and not inWater and not danger and v.Z>=99 and math.abs(v.X)<=14 then
         title="Outer Harbor boardwalk"
@@ -812,6 +823,13 @@ local function render()
         if outerTrunk then
             title="Outer rescue causeway"
             tip=if count>0 then "Bank at the next island's golden ring" else "Follow the bridge to the next rescue island"
+        end
+        if outerFirst and count==0 and started and not localOuter and not outerTrunk then
+            local words,order=currentOrder()
+            title,tip=words,order.tip
+        end
+        if outerFirst and goldOpen and count==0 then
+            title,tip="Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s","Follow the beam of light"
         end
         if hasHazard and Net:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
             local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)
@@ -855,7 +873,29 @@ local function render()
             else tostring(completed).."/9 distinct sites banked"
     end
     -- Use the existing HUD, after district copy but below water and wave alerts.
-    if not danger and not inWater and not inRemote and top.Visible and gui.Enabled
+    if outerFirst and not danger and not inWater and (inOuter or not inRemote) and top.Visible and gui.Enabled
+        and not gui.Parent:FindFirstChild("HatchCinema") and not player:GetAttribute("SecretObbyActive")
+        and (player:GetAttribute("DashLeg") or 0)==0 and player:GetAttribute("HasPet")==false then
+        local trail=workspace:FindFirstChild("FirstTrail")
+        local step=trail and trail:GetAttribute("Objective")
+        if step=="ferry" and count==0 then
+            title="1/3   Take the free ferry"
+            tip=if (v.X+5)^2+(v.Z-101)^2<=12^2 then "Use the Travel prompt" else "Follow arrows to Outer Harbor ferry"
+        elseif step=="cross" and count==0 then
+            title,tip="1/3   Walk to Outer Harbor","Continue south along the boardwalk"
+        elseif step=="duck" and count==0 then
+            title,tip="1/3   Find a duckling","Follow arrows to a calm rescue route"
+        elseif step=="bank" and count>0 then
+            title,tip="2/3   Bring it home","Lead your flock into the bank ring"
+        elseif step=="return" and count==0 then
+            title="3/3   Return for your first pet"
+            tip=if (v.X+22)^2+(v.Z-420)^2<=12^2 then "Use the Travel prompt" else "Follow arrows to the return ferry"
+        elseif not inRemote and count==0 and total>0 and (player:GetAttribute("PetTokens") or 0)>=FirstEgg.cost and step=="egg" then
+            title="3/3   Hatch your first pet"
+            tip=if (v-FirstEgg.position).Magnitude<=(Catalog.EggDistance or 18) then "Companions \u{2192} Eggs \u{2192} "..FirstEgg.name else "Follow arrows to the Egg Market"
+        end
+    end
+    if not outerFirst and not danger and not inWater and not inRemote and top.Visible and gui.Enabled
         and not gui.Parent:FindFirstChild("HatchCinema") and not player:GetAttribute("SecretObbyActive")
         and (player:GetAttribute("DashLeg") or 0)==0
         and (hub or localCell or localTrunk) and (total==0 or player:GetAttribute("HasPet")==false) then

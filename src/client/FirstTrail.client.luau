@@ -8,6 +8,7 @@ local Shared=Rep:WaitForChild("Shared")
 local C=require(Shared:WaitForChild("Config"))
 local T=require(Shared:WaitForChild("FirstTrail"))
 local hasHub,Map=pcall(function() return require(Shared:WaitForChild("MapExpansionPolicy")) end)
+local hasOuter,Outer=pcall(function() return require(Shared.OuterRescueRoute) end)
 local Egg=require(Shared:WaitForChild("PetCatalog")).Eggs[1]
 local Net=Rep:WaitForChild("Dock")
 local V,CF,A=Vector3.new,CFrame.new,CFrame.Angles
@@ -115,6 +116,45 @@ local function goal(x,z,t)
     end
     return nil
 end
+-- Server selects the rescue zone. Never consult the inert Starter site mask
+-- in Outer-first sessions. A ferry is a real interaction, not a pickup.
+local function outerGoal(x,z,zone)
+    local saved=player:GetAttribute("Saved")
+    local taken=player:GetAttribute("OuterTaken")
+    if saved==nil then return nil end
+    local carry=#(player:GetAttribute("Flock") or "")>0
+    local affordable=saved>0 and player:GetAttribute("HasPet")==false and (player:GetAttribute("PetTokens") or 0)>=Egg.cost
+    if zone=="starter" then
+        target=nil
+        if carry then return nil end
+        if affordable then return Egg.position.X,Egg.position.Z,violet,true,"egg" end
+        if player:GetAttribute("HasPet")==true then return nil end
+        if Map.onLink("starter",x,z) then return 0,Map.Link.seamZ-.1,violet,false,"cross" end
+        return -5,101,violet,true,"ferry"
+    end
+    if zone~="outer" or type(taken)~="string" or #taken<#Outer.Spots then return nil end
+    if carry then
+        target=nil
+        -- Return to the actual central ring or the local district bank.
+        local cell=Map.outerCell(x,z)
+        local hx,hz=if cell then cell.x else 0,if cell then cell.z else Map.Zones.outer.z
+        return hx,hz,teal,false,"bank"
+    end
+    if affordable then target=nil;return -22,Map.Zones.outer.z,violet,true,"return" end
+    if player:GetAttribute("HasPet")==true then return nil end
+    local spot=target and Outer.Spots[target]
+    if spot and spot.lane~=3 and taken:sub(target,target)=="0" then return spot.x,spot.z,violet,true,"duck" end
+    -- The three original north sites genuinely wait on a calm route. Use
+    -- other available north sites if they are already taken; never aim at
+    -- the high-wave south challenge for the first rescue.
+    target=nil
+    for _,lane in ipairs({1,2,4}) do
+        for i,s in ipairs(Outer.Spots) do
+            if s.lane==lane and taken:sub(i,i)=="0" then target=i;return s.x,s.z,violet,true,"duck" end
+        end
+    end
+    return nil
+end
 local function finished()
     return (player:GetAttribute("Saved") or 0)>0 and player:GetAttribute("HasPet")==true
 end
@@ -129,6 +169,7 @@ local function stop()
     folder:Destroy()
 end
 local nextDraw=0
+local cachedPath,cachedGoal,cachedX,cachedZ
 connection=Run.RenderStepped:Connect(function()
     if finished() then
         stop()
@@ -138,7 +179,9 @@ connection=Run.RenderStepped:Connect(function()
     local root=character and character:FindFirstChild("HumanoidRootPart")
     local human=character and character:FindFirstChildOfClass("Humanoid")
     local epoch=Net:GetAttribute("Epoch")
-    local away=(player:GetAttribute("MapZone") or "starter")~="starter" or player:GetAttribute("SecretObbyActive")==true
+    local zone=player:GetAttribute("MapZone") or "starter"
+    local outerFirst=hasHub and hasOuter and player:GetAttribute("FirstRescueZone")=="outer"
+    local away=(zone~="starter" and (not outerFirst or zone~="outer")) or player:GetAttribute("SecretObbyActive")==true
     -- The wrapper can detach before Character/HRP are cleared on respawn.
     if not character or not character:IsDescendantOf(workspace) or not root or not root:IsA("BasePart")
         or root.Parent~=character or not human or human.Parent~=character or human.Health<=0
@@ -149,14 +192,33 @@ connection=Run.RenderStepped:Connect(function()
     local low=player:GetAttribute("LowFX")==true
     local objective=if #(player:GetAttribute("Flock") or "")>0 then "bank" elseif (player:GetAttribute("Saved") or 0)>0 then "egg" else "duck"
     local saved,taken=player:GetAttribute("Saved"),player:GetAttribute("Taken")
-    if not saved or not taken or #taken<#C.Spots or (objective=="egg" and (player:GetAttribute("HasPet")~=false or (player:GetAttribute("PetTokens") or 0)<Egg.cost))
-        or (objective=="bank" and saved>0) then hide() return end
-    if low and shown and clock<nextDraw and folder:GetAttribute("Objective")==objective and (not target or taken:sub(target,target)=="0") then return end
+    local tx,tz,color,point,path
+    if outerFirst then
+        tx,tz,color,point,objective=outerGoal(x,z,zone)
+        if not tx then hide() return end
+        -- Stationary players reuse the verified dry polyline; moving players
+        -- recompute from their actual position so arrows never lag off deck.
+        local key=zone.."/"..objective.."/"..tx.."/"..tz
+        if key~=cachedGoal or cachedX~=x or cachedZ~=z then
+            cachedGoal,cachedX,cachedZ=key,x,z
+            if zone=="outer" then cachedPath=T.outerPath(Map,x,z,tx,tz)
+            elseif objective=="cross" then cachedPath={{x,z},{tx,tz}}
+            else cachedPath=T.path(C,x,z,tx,tz,Map) end
+        end
+        path=cachedPath
+        folder:SetAttribute("RouteZone",zone)
+    else
+        if not saved or not taken or #taken<#C.Spots or (objective=="egg" and (player:GetAttribute("HasPet")~=false or (player:GetAttribute("PetTokens") or 0)<Egg.cost))
+            or (objective=="bank" and saved>0) then hide() return end
+        if low and shown and clock<nextDraw and folder:GetAttribute("Objective")==objective and (not target or taken:sub(target,target)=="0") then return end
+        tx,tz,color,point=goal(x,z,clock-epoch)
+        if not tx then hide() return end
+        path=T.path(C,x,z,tx,tz,if hasHub then Map else nil)
+    end
     nextDraw=clock+.2
-    local tx,tz,color,point=goal(x,z,clock-epoch)
-    if not tx then hide() return end
+    if not path then hide() return end
     local slide=if low then 0 else clock*3.2
-    local marks=T.marks(T.path(C,x,z,tx,tz,if hasHub then Map else nil),3,Gap,slide,Count)
+    local marks=T.marks(path,3,Gap,slide,Count)
     -- Advertise only a visible route or a nearby target pointer. A short bank
     -- path can have no marks; keep the ordinary HUD rather than a false cue.
     if #marks==0 and (not point or (tx-x)^2+(tz-z)^2>7^2) then hide() return end
