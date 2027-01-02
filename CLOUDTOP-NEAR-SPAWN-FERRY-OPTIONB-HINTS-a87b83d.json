@@ -1,0 +1,24 @@
+{
+    "status":  "OPTION B hint-only successor review; native matched approval pending",
+    "source":  "a87b83d9fef32395a6845ed4827c8fed00fbd5e5",
+    "tree":  "83efc8c558657fefec79d50594cbf23d6ae4b4b0",
+    "file":  "DucksOverboard-Cloudtop-NearSpawn-Ferry-OptionB-Hints-a87b83d.rbxl",
+    "sha256":  "1F4700DD6F64738983DFFAB1579D24BEE9009661CDA6471C48CA8480910AB622",
+    "bytes":  3059240,
+    "date":  "2027-01-02",
+    "checks":  [
+                   "full checker and 11 transit groups",
+                   "actual gates all eight, real carry/bank/return, owner/peer and unrelated prompt isolation",
+                   "client replica stream-out/in/root replacement and teardown restoration",
+                   "actual near spawn route retest; no server source change"
+               ],
+    "known_blockers":  [
+                           "native matched Studio visual and human first route acceptance",
+                           "native return prompt visibility",
+                           "native device FPS/memory",
+                           "successor comprehensive regression"
+                       ],
+    "active_testing_unchanged":  "61348a86666ee9e23007dbf02a76dc48dc71ed7a",
+    "baseline_review":  "98d28ceaa7344fa02bb4196fb956715a92e40bae",
+    "previous_option_b":  "bbb90e1e6c3c8542f2b41b9e01a46adcc71a4821"
+}
