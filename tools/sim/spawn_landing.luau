@@ -60,6 +60,16 @@ for _,height in ipairs({8,14,30}) do
     end
     check(E.read(p) and E.read(p).supported,"scaled actual landing not accepted")
 end
+-- Measured in Studio on a87b83d: the first sample hangs at feet 6.83, and the next one comes 1.55 to 1.96 seconds later.
+for i,gap in ipairs({1.55,1.96,4}) do
+    local p,r=scaled("Freeze"..i,1.21,6.83,-191.97)
+    step(1/30)
+    step(gap)
+    check(at(r,1.21,-191.97),"a server freeze of "..gap.." seconds sent a new player to the ring")
+    noGrant(p)
+    r.CFrame=CFrame.new(1.21,9.189,-191.97) wait(.3)
+    check(at(r,1.21,-191.97) and E.read(p) and E.read(p).supported,"not accepted after a freeze of "..gap)
+end
 local function reject(n,x,y,z,change)
     local p,r=scaled(n,x,y,z)
     wait(.18)
