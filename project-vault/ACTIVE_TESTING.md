@@ -14,3 +14,6 @@ Owner direction (2027-01-01 20:34 ET): all approved passing updates from Claude,
 5. Post exact source/hash and material changes/blockers in #34 and the master ledger. Both owners use the same stable link and verify the same hash; do not claim someone's Studio was opened without evidence. Do not overwrite an actively edited place.
 
 Native jump reset reproduced on initial `3c967e2`; preserve reproduction and prioritize correction. Other separately reviewed visual changes may continue without weakening flight, hazard, pickup or portal authority.
+
+## Major visual approval (owner 21:42 ET)
+Do not promote major art/UI/lighting/animation overhaul until owner receives visual graphics of every viable option (native preferred, source proxy labeled) and explicitly selects winner. Build and test draft variants in isolation; routine bug fixes may continue without changing visual direction. Preserve actual collision/progression and report performance/visual gates.
