@@ -22,6 +22,7 @@ for egg in re.findall(r'id="(\w+)",name="[^"]*",cost=(\d+)',catalog):
     assert 'id="%s",cost=%s'%egg in copied,'tests/profile.luau has another egg price than PetCatalog: %s %s'%egg
 check('luau','tests/profile.luau')
 check('luau','tests/profile_lease.luau')
+check('luau','tests/profile_queue.luau')
 check('luau','tests/expanded_rarity_ui.luau')
 check('luau','tests/harbor_rail.luau')
 check('luau','tests/carry_capacity.luau')
