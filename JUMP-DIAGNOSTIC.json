@@ -1,0 +1,12 @@
+﻿{
+    "status":  "diagnostic-only",
+    "source_sha":  "c68be74522d5ba6b928e2e14950c8fc48c9b9a00",
+    "source_tree":  "f2bbfa498c7511689a6d3a4fac056e7b03343d27",
+    "parent":  "3c967e2d4fdef9bad9163dab84e65ee79f8c8111",
+    "filename":  "DucksOverboard-Native-Jump-Diagnostic.rbxl",
+    "sha256":  "41BB8DD72F86D37F89650544166F6BE1BD1A4C3EB854631F9253206DC8ADCF80",
+    "bytes":  2959609,
+    "checks":  "Full checker + five targeted guard and repeated-jump tests; two identical builds",
+    "scope":  "Studio-only bounded server output diagnostic; identical movement authority and geometry; use to reproduce existing native rejection, not a fix",
+    "date_utc":  "2027-01-02T01:36:21.3230501Z"
+}
