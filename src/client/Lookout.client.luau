@@ -829,7 +829,7 @@ local function render()
             title,tip=words,order.tip
         end
         if outerFirst and goldOpen and count==0 then
-            title,tip="Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s","Follow the beam of light"
+            title,tip="Golden duck: "..goldLane.name.."  "..math.ceil(goldLeft).."s","Look for the GOLDEN DUCK marker"
         end
         if hasHazard and Net:GetAttribute("HazardsWired")==true and Hazard.inRoute(v.X,v.Z) then
             local f=Hazard.forecast(workspace:GetServerTimeNow(),v.X,v.Z,player:GetAttribute("JumpAppliedPower") or 58,root.AssemblyLinearVelocity.Z)

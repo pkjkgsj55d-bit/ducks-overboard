@@ -63,4 +63,13 @@ set("SecretObbyActive",true);objective(nil);set("SecretObbyActive",false);object
 at(106,4,-182);objective(nil);hud("Get out of the water!");at(106,9,-182);objective("egg")
 for _,size in ipairs({{280,500},{620,304},{844,390},{1024,600},{1920,1080}}) do setSize(gui,size[1],size[2]);wait(.3);hud("3/3   Hatch your first pet") end
 set("HasPet",true);assert(not workspace:FindFirstChild("FirstTrail"),"owned pet must clean guide")
+-- Gold status must match the real Outer label (not the retired Starter beam).
+p:SetAttribute("MapZone","outer");p:SetAttribute("GoldDone",0)
+at(0,9,420)
+wait(math.max(.5,C.GoldFirst+.5-(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"))))
+hud("Look for the GOLDEN DUCK marker")
+for _,q in ipairs(gui:GetDescendants()) do
+    if q:IsA("TextLabel") then assert(q.Text~="Follow the beam of light","retired Golden beam copy") end
+end
+
 print("PASS real Outer-first projection ferry/boardwalk/duck/bank/token gate/return/egg, no Starter mask or premature hatch, responsive HUD")
