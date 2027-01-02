@@ -66,6 +66,15 @@ test("Main2 exact 400 physical, level 10, persistent applied stage 4, verified T
     local done,ok=T.finish(pending,tx.id,true,.5)
     eq(ok,true); eq(done.zone,"stormglass")
 end)
+test("every authored gate rejects actual carrying evidence regardless of local prompt copy",function()
+    local M=require("../src/shared/MapExpansionPolicy")
+    for _,g in ipairs(M.Gates) do
+        local state={zone=g.from,generation=0,phase="idle"}
+        local e=ordinary(g.from);e.emptyFlock=false
+        local same,receipt,why=T.begin(state,g.id,request(state,"carry"),e,position(g.id),0,true)
+        eq(same,state);eq(receipt,nil);eq(why,"BANK_FIRST")
+    end
+end)
 test("primary ferry gate and receipt-specific plaza return preserve unrelated arrivals",function()
     local M=require("../src/shared/MapExpansionPolicy")
     local f=M.Ferry

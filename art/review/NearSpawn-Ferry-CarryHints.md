@@ -1,0 +1,5 @@
+# Optional carry hint - separate source draft
+
+Actual VerifiedTransit prompts remain enabled and authoritative. Only the local ActionText is changed to Bank your ducks first while that client's own replicated Flock is nonempty. Empty flock, stream-out/reappearance, recreated map and script destruction restore the original server label. The exact authored gate list bounds the scan; unrelated prompts and all activation/server properties stay untouched.
+
+Strict gate_carry_hints uses actual generated prompt models and real two-player ferry, physical captures, banking and carried-return rejection. Actual own/peer projection and cleanup pass. The strict fake shares server and client Instances; native client streaming does not remove the server gate. After all real authority assertions, a distinctly isolated presentation phase stops fake server callbacks/scheduled loops, then exercises prompt/model/root stream lifecycle on the existing real instances. This is not a native visual or per-client network replication measurement. Pure all-gate carry denial remains separately tested with unchanged server source. Native confirmation remains pending.
