@@ -1,15 +1,15 @@
 ﻿{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "9bce23dad887a665c34c054e2d12a588f8fe9654",
-    "source_tree":  "2d2e91d514c264987601bcc6f67ac265595c8e1b",
+    "source_sha":  "f7a4a6c807761d169b25b18813299b9bf38f3717",
+    "source_tree":  "925f92ab3ec6e4be51331bdfe0979c8f832d4968",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-9bce23d.rbxl",
-    "sha256":  "A1A58893DEA777ECB69E483D855090298D34FE00A56B50B128DE4D8D07DB2B78",
-    "bytes":  3010367,
-    "checks":  "0aa12d6 exact full checker +21 targeted invocations including Eclipse, Jan/Feb earned, passive, wildlife, scenery, weather, storage, rail, native-shaped guards and held phases; exact9bce23d full checker +7 native guard/held invocations; independent native calibration 12 guards/8 held phases",
-    "changes":  "All prior combined visuals and Eclipse/Frostbell retained; private passive timers/return pearl; animated offshore whale; targeted native R15 baseline58 verified dry-deck physical envelope and first-air sample calibration; Studio diagnostics remain",
-    "known_issues":  "Native Mac replay of new fix required; calibrated only baseline58/R15/standard gravity/actual dry center path, water-gap/upgraded/other rigs unchanged. Native FPS/night aesthetic not certified. Saving false, no live release.",
-    "previous_source":  "960ec4d140785a00bb71c5340ef3568d85f57eaa",
-    "date_utc":  "2027-01-02T02:00:54.8418064Z"
+    "immutable_filename":  "DucksOverboard-Active-f7a4a6c.rbxl",
+    "sha256":  "F587862B4FFF5DF080D4D61A9D969D9C5C1E5D31D0F19E045422DA0511F6FFF1",
+    "bytes":  3032921,
+    "checks":  "Exact full checker and 13 targeted actual scenes: coordinated sky, weather/rail, Eclipse/hatch FX, hub, outer life, guide/cove, ponds/whale, passive HUD, storage",
+    "changes":  "Prior 9bce23d combined gameplay, interim jump calibration and all restored art retained; Claude coordinated silent day/night/visible rain fog storms and celestial event palette, bounded garden/path and reef art",
+    "known_issues":  "Owner-requested genuine wave hitbox vs dry flight validation redesign underway, interim dry calibration native replay pending. Native night readability/FPS unverified; no live saving, no production",
+    "previous_source":  "9bce23dad887a665c34c054e2d12a588f8fe9654",
+    "date_utc":  "2027-01-02T02:08:34.0890710Z"
 }
