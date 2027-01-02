@@ -1,0 +1,23 @@
+{
+    "status":  "review-only; native visual approval pending",
+    "source":  "98d28ceaa7344fa02bb4196fb956715a92e40bae",
+    "tree":  "1e89ae91239384414296e0a12945a56bc55e4c34",
+    "file":  "DucksOverboard-Cloudtop-Harbor-OuterFirst-Review-98d28ce.rbxl",
+    "sha256":  "2F5F3B1377C64968F616C1B94B781C4E6C3F2BCA0981F6AB96A0C8735DCFF63D",
+    "bytes":  3056615,
+    "date":  "2027-01-02",
+    "checks":  [
+                   "full checker",
+                   "exact genuine initial spawn falls, scaled R15 and bounded pending guard",
+                   "actual Outer first route/ferry/walk/hatch/Golden seeds1 and2",
+                   "mythic natural Leviathan expiry seed3",
+                   "prior Cloudtop parent tests preserved"
+               ],
+    "known_blockers":  [
+                           "native matched Studio visual and spawn acceptance",
+                           "native device FPS/memory",
+                           "successor comprehensive regression not yet run"
+                       ],
+    "active_testing_unchanged":  "61348a86666ee9e23007dbf02a76dc48dc71ed7a",
+    "previous_review":  "ec48e6b1573e4da1aa02030248a96eddbfe877ba"
+}
