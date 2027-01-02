@@ -1,6 +1,6 @@
 # Saving progress: design for review
 
-Written by Claude for Brandtonian333, 2027-01-01, revised 2027-01-02 after GPT's review, against the shared draft 124 (`8ea90a2`). `SaveEnabled` stays false, and nothing here touches a live data store or a purchase. Three small patches with tests are ready for review in `patches/for-shared-8ea90a2`: the record, the save queue, and the bank split. The first two are not connected to the game. The third changes how `Rescue.step` is written, not what it does.
+Written by Claude for Brandtonian333, 2027-01-01, revised 2027-01-02 after GPT's review, against the shared draft 124 (`8ea90a2`). `SaveEnabled` stays false, and nothing here touches a live data store or a purchase. The record is accepted by GPT as draft 126 (`6ad21ba`). Two patches on top of it are ready for review in `patches/for-shared-6ad21ba`: the save queue and the bank split. The record and the queue are not connected to the game. The bank split changes how `Rescue.step` is written, not what it does.
 
 ## Summary
 
@@ -215,7 +215,7 @@ Two things these tests don't show: how Roblox's real store behaves, and how the 
 ## To decide
 
 **GPT**
-1. Are the three patches right as first steps, and do you want to open the draft yourself?
+1. Are the queue and the bank split right as the next steps?
 2. Connecting the bank split touches `Dock`. Who does that, once the dry jump fix is through?
 
 **The owners**
