@@ -57,6 +57,48 @@ step(1.96)
 check(at(v.r,x,z),"second stationary freeze relocated");noGrant(v,"second");noActions(v)
 fresh(v,v.e)
 v.e=E.read(v.p);step(1.55);noGrant(v,"fresh then freeze");fresh(v,v.e)
+-- Native follow-up after first discarded frame: frame .52916, elapsed
+-- .53451, actual center support and zero velocities. Match this real gap
+-- without restoring grants; a normal fresh sample remains necessary.
+for i,g in ipairs({.52916,.3,.251}) do
+ local z0=start("Followup"..i,x,z)
+ step(1.55);noGrant(z0,"initial")
+ if i==1 then clock+=.00535 end
+ step(g)
+ check(at(z0.r,x,z),"stationary pending follow-up relocated "..g)
+ noGrant(z0,"follow-up "..g);noActions(z0);fresh(z0,z0.e)
+end
+for i,g in ipairs({.249,.25}) do
+ local short=start("PendingOrdinary"..i,x,z);step(1.55);noGrant(short,"initial")
+ step(g)
+ check(at(short.r,x,z) and E.read(short.p)~=nil,"ordinary interval must re-establish fresh evidence "..g)
+ check(not E.continues(short.e,E.read(short.p)),"ordinary interval bridged stale evidence")
+end
+local function pendingDenied(n,mutate,gap,advance,first)
+ local z0=start(n,x,z);step(first or 1.55);noGrant(z0,"initial")
+ if mutate then mutate(z0) end
+ if advance then clock+=advance end
+ step(gap or .52916)
+ check(at(z0.r,0,0),"invalid pending follow-up accepted "..n)
+ noGrant(z0,"pending reject "..n)
+end
+pendingDenied("FollowupMoved",function(d)d.r.CFrame=CFrame.new(x+.5,fy+offset,z)end)
+pendingDenied("FollowupVelocity",function(d)d.r.AssemblyLinearVelocity=Vector3.new(.2,0,0)end)
+pendingDenied("FollowupAir",function(d)d.r.CFrame=CFrame.new(x,fy+offset+2,z)end)
+pendingDenied("FollowupAngular",function(d)d.r.AssemblyAngularVelocity=Vector3.new(0,.2,0)end)
+local pendingDisabled={}
+pendingDenied("FollowupNoSupport",function(d)
+ while true do
+  local hit=methods.Raycast(workspace,d.r.Position,Vector3.new(0,-4.2,0),{FilterDescendantsInstances={workspace.Harbor}})
+  if not hit then break end
+  pendingDisabled[#pendingDisabled+1]=hit.Instance;hit.Instance.CanQuery=false
+ end
+ check(#pendingDisabled>0,"actual support withheld pending")
+end)
+for _,p0 in ipairs(pendingDisabled) do p0.CanQuery=true end
+pendingDenied("FollowupUnmatched",nil,.3,.2)
+pendingDenied("FollowupCumulative",nil,3,nil,5.79943)
+print("PASS exact native pending .53451/.52916, .3/.251 near threshold, ordinary .249 fresh, bounded cumulative and pending guards")
 -- Spend horizontal travel credit in a genuine accepted protected pose, then
 -- freeze stationary. A fresh packet cannot spend credit that the stall
 -- would have refilled had it been counted as elapsed movement time.
