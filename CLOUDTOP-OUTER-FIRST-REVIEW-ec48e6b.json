@@ -1,0 +1,22 @@
+{
+    "status":  "review-only; native visual approval pending",
+    "source":  "ec48e6b1573e4da1aa02030248a96eddbfe877ba",
+    "tree":  "9cd1db865a88961c925f531d8a92e51d05e75dd2",
+    "file":  "DucksOverboard-Cloudtop-Harbor-OuterFirst-Review-ec48e6b.rbxl",
+    "sha256":  "6237F52B31DC00B04FDCA91B2337720340BED72F3D3D5E6F5E0BD962086EBC22",
+    "bytes":  3055586,
+    "date":  "2027-01-02",
+    "checks":  [
+                   "full checker",
+                   "actual Outer first route/ferry/walk/hatch/Golden",
+                   "actual pet common/mythic/passive/expiry, Moth shield on parent",
+                   "Buddy bank, waves, obby, secrets, sequential portals, weather and loading on parent",
+                   "final copy-only truthful Golden marker client and first-route tests"
+               ],
+    "known_blockers":  [
+                           "native matched Studio visual acceptance",
+                           "native device FPS/memory",
+                           "successor comprehensive regression not yet run"
+                       ],
+    "active_testing_unchanged":  "48e4a087f41a40bea052b65b746ea337cff51634"
+}
