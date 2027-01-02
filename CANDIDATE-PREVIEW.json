@@ -1,15 +1,15 @@
 ﻿{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "f7a4a6c807761d169b25b18813299b9bf38f3717",
-    "source_tree":  "925f92ab3ec6e4be51331bdfe0979c8f832d4968",
+    "source_sha":  "0712cfde682033d712f6868dcef14cb136305e2a",
+    "source_tree":  "d36a27570bca92451e92711f01ee87870a537c5a",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-f7a4a6c.rbxl",
-    "sha256":  "F587862B4FFF5DF080D4D61A9D969D9C5C1E5D31D0F19E045422DA0511F6FFF1",
-    "bytes":  3032921,
-    "checks":  "Exact full checker and 13 targeted actual scenes: coordinated sky, weather/rail, Eclipse/hatch FX, hub, outer life, guide/cove, ponds/whale, passive HUD, storage",
-    "changes":  "Prior 9bce23d combined gameplay, interim jump calibration and all restored art retained; Claude coordinated silent day/night/visible rain fog storms and celestial event palette, bounded garden/path and reef art",
-    "known_issues":  "Owner-requested genuine wave hitbox vs dry flight validation redesign underway, interim dry calibration native replay pending. Native night readability/FPS unverified; no live saving, no production",
-    "previous_source":  "9bce23dad887a665c34c054e2d12a588f8fe9654",
-    "date_utc":  "2027-01-02T02:08:34.0890710Z"
+    "immutable_filename":  "DucksOverboard-Active-0712cfd.rbxl",
+    "sha256":  "D7C855AA812A19BD3D1E3A971FD7A9815B74C3938D34510A88C5EC13572669F7",
+    "bytes":  3037905,
+    "checks":  "Exact full checker + actual night_lamps, flock_parade, harbor_district_visual, coordinated_sky; independent visual ports and all previous tests retained",
+    "changes":  "Prior f7a4a6c combined gameplay/visuals retained; six bounded dusk landmark lights on existing geometry, owner-only flock flag/balloon/golden decorations; deterministic clear daytime fixture retains exact old brightness assertions",
+    "known_issues":  "Wave hitbox redesign awaits fixed exposed-to-protected boundary and genuine running starter timing tests; interim dry calibration still present. Native night/FPS and dry replay pending, persistent saving false, no production release",
+    "previous_source":  "f7a4a6c807761d169b25b18813299b9bf38f3717",
+    "date_utc":  "2027-01-02T02:21:43.2028377Z"
 }
