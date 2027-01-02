@@ -1,15 +1,15 @@
 ﻿{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "c78b852f95e1b608ffe514d07f8ec2d71ed54ae3",
-    "source_tree":  "117b87ad9562f15bca1f8bc3eead5384d00d3ea6",
+    "source_sha":  "48e4a087f41a40bea052b65b746ea337cff51634",
+    "source_tree":  "74da3bc4400bda52a72da65829a82a85b02397a3",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-c78b852.rbxl",
-    "sha256":  "03EBC793D2C42615A59587B723F45E5C74F43750C7E1777508D79ACEB781480C",
-    "bytes":  3048815,
-    "checks":  "Exact full checker, previous dry outliers38/48/50 recovered, negative61/62, selected guards including actual crest, boundary and repaired six old audit fixtures; standalone all21 dry guards and physical boundary cases passed",
-    "changes":  "Narrow calibrated late-descent dry quarantine, fixture maintenance, owner approval gate for major art; all existing current physical wave hits and visuals retained",
-    "known_issues":  "Native replay required; scaled-avatar logs on previous0712 indicate additional genuine native traces to test, no production release or saving. Major visual alternatives held for owner choice.",
-    "previous_source":  "0e4e2ccb5076a773f7cd41f32775235ac417e972",
-    "date_utc":  "2027-01-02T03:03:52.9418032Z"
+    "immutable_filename":  "DucksOverboard-Active-48e4a087.rbxl",
+    "sha256":  "ABE2161FEDD74F1827E3376CE6C25B6B5CF0995B77355A664258CD5A705919CD",
+    "bytes":  3057399,
+    "checks":  "Exact full checker and actual combined 7 scaled gap cases, dry38/48/50/61/62, garden/meadow/cove, exposed bank boundary, all earned larger-wave classes, Harbor district 101 support transforms, portal art/lifecycle pass; independent exact seven gap cases all pass. Prior failing native logs reproduced on older source. Full 293 audit prepared, deferred while PC busy.",
+    "changes":  "Owner-selected Claude B plaza styling, larger blossom trees, field details, family, existing Skipper/compass and bounded life; verified physical dry-launch motion remains calibrated through true airborne gap, no evidence or rewards until actual landing; genuine wave and water losses remain",
+    "known_issues":  "Native owner replay of exact gap repair required; current B integrated art native play seen, full performance gate pending. Other major visual changes held; persistent saving false; no production release",
+    "previous_source":  "c78b852f95e1b608ffe514d07f8ec2d71ed54ae3",
+    "date_utc":  "2027-01-02T03:20:43.0348079Z"
 }
