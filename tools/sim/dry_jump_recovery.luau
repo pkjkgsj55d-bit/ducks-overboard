@@ -1,6 +1,8 @@
 -- Actual generated Dock and safe/open deck. Model 60Hz server Heartbeat with
 -- 40/50/70ms replicated held-jump poses, not a native physics certification.
 local A,B=once("QA"),once("Peer")
+local native=SEED>=37
+if native then workspace.Gravity=196.2 end
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.8)
@@ -39,7 +41,7 @@ local function walk(x,z)
  error("walk")
 end
 local carrier=SEED>12 and SEED<=24
-local moving=carrier or SEED>=25 and SEED<=36
+local moving=carrier or SEED>=25 and SEED<=36 or SEED>=49
 local phase=(SEED-1)%12+1
 local cx,cz=if carrier then -110 else -85.9,if carrier then -54 else -165.6
 walk(-32,-192);walk(-32,-160)
@@ -48,8 +50,9 @@ local ev=E.read(A.p)
 check(ev and ev.supportKind=="deck" and J.snapshot(A.p).power==58,"genuine baseline launch")
 check(not carrier or #A.p:GetAttribute("Flock")>0,"real carrier")
 local peer,peerPos=stats(B),B.r.Position
-local duration=2*58/196.2
-local function body(age) local ph=age%duration;return 6+58*ph-98.1*ph^2,58-196.2*ph end
+local physicalPower=if native then 71 else 58
+local duration=2*physicalPower/196.2
+local function body(age) local ph=age%duration;return 6+physicalPower*ph-98.1*ph^2,physicalPower-196.2*ph end
 local rates={.04,.05,.07}
 local dt=rates[math.floor((phase-1)/4)+1]
 local offset=((phase-1)%4)*.01

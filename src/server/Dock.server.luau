@@ -373,7 +373,7 @@ local function dryDeckSegment(a,b,offset)
     end
     return true
 end
-local function dryRecoveryTarget(player,p,trace,x,z,t,offset)
+local function dryRecoveryTarget(player,p,trace,x,z,t,offset,physicalPower)
     local safe=p.safeDeck
     if not safe or safe.character~=player.Character or safe.zone~="starter"
         or p.challengeContact~=nil or t<(p.lastDryCorrection or -100)+.45
@@ -386,7 +386,7 @@ local function dryRecoveryTarget(player,p,trace,x,z,t,offset)
         or math.abs(origin.t-(epoch+safe.time))>.035
         or math.abs(origin.x-safe.x)>.1 or math.abs(origin.z-safe.z)>.1
         or math.abs(last.x-x)>.1 or math.abs(last.z-z)>.1
-        or gap<.50 or gap>.85 then return nil end
+        or gap<.50 or gap>(if physicalPower==72 then .91 else .85) then return nil end
     -- Ordinary walking hops can cover more than two studs. Every
     -- historical horizontal segment was already budgeted by Dock. Also bound
     -- accumulated path length to walking speed and verify actual center deck
@@ -950,7 +950,7 @@ local function update(player,p,t,frameDt)
                     -- Briefly stop old, nearby airborne replication until the
                     -- corrected body returns actual grounded evidence. No
                     -- accepted sample, motion/capture/skill/receipt or credit refund.
-                    if feet<Map.Floor or feet>Map.Floor+JPolicy.apex(58)+.65 then
+                    if feet<Map.Floor or feet>dry.staleHeight then
                         if Run:IsStudio() then warn("[Ducks] Dry jump stale height denied",math.round(feet*100)/100) end
                         starterFail(player,p,root,human,t);return
                     end
@@ -978,7 +978,7 @@ local function update(player,p,t,frameDt)
         local valid,why,out=Jump.step(player,frameDt)
         if not valid then
             if (why=="AIRBORNE_RELAUNCH" or why=="FLIGHT_ENVELOPE") and out and out.dryTrace then
-                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet)
+                local target=dryRecoveryTarget(player,p,out.dryTrace,x,z,t,y-feet,out.dryPhysicalPower)
                 if target then
                     invalidateEvidence(player)
                     Pet.cancel(player)
@@ -988,7 +988,7 @@ local function update(player,p,t,frameDt)
                     p.motion,p.safeDeck=nil,nil
                     p.edgeAwaitDeck=true
                     p.lastDryCorrection=t
-                    p.dryAwaitDeck={x=x,z=z,path=0,time=t,lastTime=t,deadline=t+.24,character=player.Character}
+                    p.dryAwaitDeck={x=x,z=z,path=0,time=t,lastTime=t,deadline=t+(if out.dryPhysicalPower==72 then .32 else .24),character=player.Character,staleHeight=Map.Floor+JPolicy.apex(out.dryPhysicalPower or 58)+.65}
                     Jump.reset(player)
                     if Run:IsStudio() then print("[Ducks] Dry jump local correction",why,math.round(x*10)/10,math.round(z*10)/10,math.round(feet*100)/100) end
                     return

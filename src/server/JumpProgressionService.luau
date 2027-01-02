@@ -77,7 +77,8 @@ local function diagnostic(pl,s,why,m,hum,frameDt)
         hum=hum or (char and char:FindFirstChildOfClass("Humanoid"))
         local root=char and char:FindFirstChild("HumanoidRootPart")
         local f=s.flight
-        local policy=f and f.policy
+        local entitlementPolicy=f and f.policy
+        local policy=f and (f.physics or f.policy)
         local dt=if s.last and m then m.t-s.last.t else nil
         local age=if policy and m then m.t-policy.earliest else nil
         local window=if policy then policy.latest-policy.earliest else nil
@@ -100,7 +101,8 @@ local function diagnostic(pl,s,why,m,hum,frameDt)
         warn("[Ducks] JumpDiag "..tostring(why).." zone="..tostring(m and m.zone)
             .." current="..sample(m).." prior="..sample(s.last).." prior2="..sample(f and f.prior)
             .." dt="..n(dt).." frame="..n(frameDt).." age="..n(age).." launchWindow="..n(window)
-            .." ground="..n(policy and policy.ground).." power="..n(policy and policy.power or s.applied and s.applied.power)
+            .." ground="..n(policy and policy.ground).." power="..n(entitlementPolicy and entitlementPolicy.power or s.applied and s.applied.power)
+            .." physicalPower="..n(policy and policy.power)
             .." dy="..n(delta).." bounds="..n(lower)..","..n(upper)
             .." descending="..tostring(f and f.descending==true).." trace="..n(f and f.dryTrace and #f.dryTrace)
             .." body="..v3(root and root.Position).." velocity="..v3(root and root.AssemblyLinearVelocity)
@@ -179,14 +181,27 @@ end
 local function copySample(m)
     return {x=m.x,z=m.z,feetY=m.feetY,t=m.t,supported=m.supported,supportKind=m.supportKind,supportY=m.supportY}
 end
-local function flightSample(f,last,m)
+local function flightSample(f,last,m,observedVy)
     if not last or m.t<=last.t or m.t-last.t>.25 then return false,"BAD_ORDER" end
-    local ok,why=J.sampleFlight(f.policy,m.feetY,m.t)
+    -- Entitled JumpPower is not a ballistic initial velocity on native R15.
+    -- Separate bounded native physical envelope; never alter entitlement or
+    -- forward the physical calibration to wave receipts/clearance.
+    local physics=f.physics or f.policy
+    local ok,why=J.sampleFlight(physics,m.feetY,m.t)
     if not ok then return false,why end
     local dy=m.feetY-last.feetY
     local age=m.t-f.policy.earliest
-    local speed=math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15
-    if math.abs(dy)>speed*(m.t-last.t)+1.25 then return false,"VERTICAL_BURST" end
+    local dt=m.t-last.t
+    local speed=math.max(physics.power,math.abs(physics.power-J.Gravity*age))+15
+    local burst=speed*dt+1.25
+    -- In the native first airborne packet, client-owned body motion may have
+    -- already traveled before the first replicated pose. This one allowance
+    -- needs real prior support and a bounded observed ascending velocity.
+    if f.physics and last.supported and not m.supported and dt<=.085 and dy>0
+        and finite(observedVy) and observedVy>0 and observedVy<=physics.power+5 then
+        burst+=2
+    end
+    if math.abs(dy)>burst then return false,"VERTICAL_BURST" end
     if not m.supported then
         if math.abs(dy)<.035 then
             f.stationarySince=f.stationarySince or last.t
@@ -195,7 +210,7 @@ local function flightSample(f,last,m)
         if dy<-.7 then f.descending=true end
         if f.descending and dy>.7 then return false,"AIRBORNE_RELAUNCH" end
     end
-    if m.supported and m.supportKind=="deck" and m.t-f.policy.earliest>J.airtime(f.policy.power)+.35 then
+    if m.supported and m.supportKind=="deck" and m.t-f.policy.earliest>J.airtime(physics.power)+.35 then
         return false,"LATE_LANDING"
     end
     return true
@@ -273,6 +288,17 @@ function S.step(pl,frameDt)
             if not policy then return reject(pl,s,reason,m,hum,frameDt) end
             local id=Http:GenerateGUID(false)
             s.flight={id=id,policy=policy,waterOrigin=s.last.supportKind=="water",tracker=if s.last.supportKind=="deck" and M.Zones[m.zone] then W.new(m.zone,id) else nil}
+            -- Verified baseline R15, standard gravity, dry starter deck.
+            -- Native Studio diagnostics measured effective ~69-71 studs/s
+            -- from actual height/velocity at configured JumpPower 58.
+            -- Calibrated 72 is a conservative upper physical bound, not an
+            -- entitlement upgrade; other rigs/powers/regions remain unchanged.
+            if s.last.supportKind=="deck" and m.zone=="starter" and s.applied.stage==1 and policy.power==58
+                and hum.RigType==Enum.HumanoidRigType.R15 and hum.UseJumpPower==true and hum.JumpPower==58
+                and workspace.Gravity==J.Gravity and M.onWalkable("starter",s.last.x,s.last.z)
+                and binding.probeDeck and call(binding.probeDeck,pl,s.last)==true then
+                s.flight.physics=J.beginFlight(72,s.last.feetY,s.last.t,m.t)
+            end
             -- Baseline starter dry hops only: bounded historical XY trace for
             -- a local downward correction, never another flight or receipt.
             if s.last.supportKind=="deck" and m.zone=="starter" and policy.power==58 then
@@ -286,7 +312,26 @@ function S.step(pl,frameDt)
             reject(pl,s,"MISSED_DECK_CONTACT",m,hum,frameDt)
             return false,"MISSED_DECK_CONTACT",{contacts={},receipts={},impact=impact,prior=prior}
         end
-        local ok,reason=flightSample(f,s.last,m)
+        if f.physics then
+            -- Calibration is for physically dry motion only. Any unsupported
+            -- projection or gap along the already-budgeted path revokes it
+            -- for the remainder of this flight; original authority resumes.
+            local a=s.last
+            local dx,dz=m.x-a.x,m.z-a.z
+            local n=math.max(1,math.ceil(math.sqrt(dx*dx+dz*dz)/.5))
+            if n>8 then f.physics=nil
+            else
+                for i=1,n do
+                    local p={x=a.x+dx*i/n,z=a.z+dz*i/n}
+                    if not M.onWalkable("starter",p.x,p.z) or call(binding.probeDeck,pl,p)~=true then
+                        f.physics=nil
+                        break
+                    end
+                end
+            end
+        end
+        local observedVy=if f.physics then m.character:FindFirstChild("HumanoidRootPart").AssemblyLinearVelocity.Y else nil
+        local ok,reason=flightSample(f,s.last,m,observedVy)
         if not ok then
             local trace=f.dryTrace
             local age=m.t-f.policy.earliest
@@ -296,7 +341,7 @@ function S.step(pl,frameDt)
             -- matching the same shape is eligible; never generic envelope errors.
             if (reason=="AIRBORNE_RELAUNCH" or reason=="FLIGHT_ENVELOPE") and trace and #trace>=2 and #trace<32
                 and not m.supported and s.last and not s.last.supported
-                and f.descending and age>=.50 and age<=.82
+                and f.descending and age>=.50 and age<=(if f.physics then .88 else .82)
                 and s.last.feetY>=M.Floor and s.last.feetY<=M.Floor+2.35
                 and m.feetY>=M.Floor and m.feetY<=M.Floor+5.5
                 and m.feetY-s.last.feetY>.7
@@ -304,7 +349,7 @@ function S.step(pl,frameDt)
                 and m.feetY-s.last.feetY<=(math.max(f.policy.power,math.abs(f.policy.power-J.Gravity*age))+15)*(m.t-s.last.t)+1.25 then
                 table.insert(trace,copySample(m))
                 reject(pl,s,reason,m,hum,frameDt)
-                return false,reason,{contacts={},receipts={},dryTrace=trace}
+                return false,reason,{contacts={},receipts={},dryTrace=trace,dryPhysicalPower=(f.physics or f.policy).power}
             end
             return reject(pl,s,reason,m,hum,frameDt)
         end

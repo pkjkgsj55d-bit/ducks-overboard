@@ -1,6 +1,10 @@
 -- Actual full Dock and generated deck, baseline 58. Adversarial variants
 -- deliberately distinguish local down-correction from original fail-closed.
 local A,B=once("QA"),once("Peer")
+-- Explicit mock gravity activates the same native R15 branch (not real physics).
+if SEED>=9 then workspace.Gravity=196.2 end
+-- 13..20 replay original guards with calibrated native branch active.
+if SEED>=13 then SEED-=12 end
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
 local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
 wait(.8)
@@ -60,6 +64,39 @@ if SEED==5 then
     check(found and math.abs(A.r.Position.X-x)<.1,"actual live crest approach")
 end
 local before,peer,peerPos=stats(A),stats(B),B.r.Position
+if SEED>=9 then
+    -- Native Mac logs at configured 58 and gravity 196.2. Sample positions
+    -- and velocities rather than claiming this fixture runs Roblox physics.
+    if SEED==9 or SEED==10 then
+        local sequence=if SEED==9 then {
+            {.042,12.042,36.741},{.038,13.809,34},{.05,14.964,31},
+            {.047,16.518,30.513},{.05,17.1,19},{.05,17.6,9},
+            {.05,17.6,-1},{.05,17.1,-11},{.05,16.0,-21},
+            {.05,14.3,-31},{.05,12.1,-41},{.05,9.5,-51},{.05,6,-61},
+        } else {
+            {.04,8.7,60},{.04,10.9,52},{.04,12.957,43},
+            {.05,15.578,37},{.052,16.632,26.970},
+            {.05,17.6,16},{.05,18.1,6},{.05,18,-4},
+            {.05,17.3,-14},{.05,16,-24},{.05,14.2,-34},
+            {.05,11.9,-44},{.05,9.1,-54},{.05,6,-64},
+        }
+        for i,q in ipairs(sequence) do
+            check(put(x,z,q[2],q[3],q[1]),"native-shaped sample "..i)
+            check(J.snapshot(A.p).power==58,"physical envelope changed entitlement")
+        end
+        check(E.read(A.p) and E.read(A.p).supportKind=="deck","genuine landed evidence")
+        same(stats(A),before,"native-shaped flight progress")
+    else
+        local fy=if SEED==11 then 14 else 12.04
+        local vy=if SEED==12 then 120 else 36.741
+        check(not put(x,z,fy,vy,.042),"excessive first-air burst was accepted")
+        check(math.abs(A.r.Position.X)<.1 and math.abs(A.r.Position.Z)<.1,"bad burst not fail-closed")
+    end
+    same(stats(B),peer,"peer")
+    check((B.r.Position-peerPos).Magnitude<.1,"peer moved")
+    print("PASS NATIVE SHAPED",SEED)
+    return
+end
 local duration=2*58/196.2
 local function body(age) local ph=age%duration;return 6+58*ph-98.1*ph^2,58-196.2*ph end
 local removed={}
