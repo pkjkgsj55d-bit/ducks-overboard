@@ -16,7 +16,7 @@ driver=here/(("sequential_portals" if a.scene in ("multiworld_portal_network","p
 d=json.load(open(api))
 cls={c['Name']:c for c in d['Classes']}
 def q(s): return json.dumps(s)
-need="Part SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke UIPadding UISizeConstraint UIListLayout UIGridLayout UIAspectRatioConstraint ContextActionService ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt ClickDetector WeldConstraint Atmosphere SunRaysEffect".split()
+need="Part Sky SpawnLocation WedgePart Model Folder SpecialMesh BillboardGui TextLabel TextButton Frame ScreenGui UICorner UIScale UIStroke UIPadding UISizeConstraint UIListLayout UIGridLayout UIAspectRatioConstraint ContextActionService ScrollingFrame Sound IntValue RemoteEvent Player PlayerGui Humanoid Workspace Players RunService TweenService UserInputService GuiService Debris AnalyticsService PhysicsService DataStoreService HttpService ReplicatedStorage SurfaceGui Tween UIGradient PointLight Terrain Clouds MeshPart EditableMesh AssetService WorldModel ViewportFrame Camera Highlight ParticleEmitter Attachment Beam Trail ColorCorrectionEffect Lighting EqualizerSoundEffect EditableImage ImageLabel ProximityPrompt ClickDetector WeldConstraint Atmosphere SunRaysEffect".split()
 out=[f'SEED={a.seed} LIMIT={a.seconds} SHOTS=false TOUCH=false HIP=2','API={']
 for n in need:
     props,ev,fn={}, [], []
@@ -40,6 +40,7 @@ script_aliases = {
     "Landscape.server.luau": "LandscapeServer",
     "WorldEvents.server.luau": "WorldEventsServer",
     "WorldEvents.client.luau": "WorldEventsClient",
+    "Weather.client.luau": "WeatherClient",
     "FirstTrail.client.luau": "FirstTrailClient",
     "PierDash.server.luau": "PierDashServer",
     "PierDash.client.luau": "PierDashClient",

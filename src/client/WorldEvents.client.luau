@@ -215,18 +215,7 @@ local function build(event)
     local color,secondary=Color3.fromHex(event.color),Color3.fromHex(event.secondary)
     local kind=event.kind
     if kind=="meteor" then buildMeteors(color,secondary) return end
-    if kind=="moon" or kind=="sun" or kind=="eclipse" then
-        local center=Vector3.new(-95,84,-112)
-        local halo=part("Soft celestial halo",secondary,Vector3.new(30,30,30),Enum.PartType.Ball,.76)
-        halo.Position=center
-        local orb=part("Celestial disk",color,Vector3.new(20,20,20),Enum.PartType.Ball,.09)
-        orb.Position=center
-        if kind=="eclipse" then
-            local core=part("Eclipse shadow",Color3.fromHex("263D57"),Vector3.new(17,17,17),Enum.PartType.Ball,0)
-            core.Material=Enum.Material.SmoothPlastic
-            core.Position=center+Vector3.new(3,-2,4)
-        end
-    end
+    -- Celestial discs belong exclusively to EventSky. Keep this active event pool for accents.
     -- Previous accents were all distant and often entirely behind the camera. A
     -- modest local field plus distant sky details makes active weather unmistakable.
     local count=if kind=="rain" then 24 elseif kind=="stars" then 20 else 14

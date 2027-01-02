@@ -12,6 +12,8 @@ def check(*cmd):
 check('luau-compile','--null',*sorted(Path('src').rglob('*.luau')),*sorted(Path('tests').rglob('*.luau')))
 check('luau-analyze',*sorted(Path('src/shared').glob('*.luau')),'tests/run.luau','tests/pets.luau','tests/landscape.luau','tests/stamina.luau','tests/mission.luau','tests/lantern_echo.luau','tests/pier_dash.luau','tests/first_trail.luau')
 check('luau','tests/run.luau')
+check('luau','tests/day_night.luau')
+check('luau','tests/weather.luau')
 check('luau','tests/pets.luau')
 check('luau','tests/expanded_rarity_ui.luau')
 check('luau','tests/harbor_rail.luau')
