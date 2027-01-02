@@ -6,6 +6,7 @@ local C=require(Rep.Shared.Config)
 local O=require(Rep.Shared.OuterRescueRoute)
 local S=require(Rep.Shared.StormglassRescueRoute)
 local M=require(Rep.Shared.MapExpansionPolicy)
+local Duck=require(script.Parent:WaitForChild("ExpeditionDuck"))
 local player=Players.LocalPlayer
 local folder=nil
 local shown=nil
@@ -13,23 +14,23 @@ local ducks={}
 -- Ducks that go out of range wait here and are used again, so walking never rebuilds them.
 local spare={}
 local function park(m,key)
-    m.Parent=nil
-    m:SetAttribute("RescueVisualSite",nil)
+    m.model.Parent=nil
+    m.model:SetAttribute("RescueVisualSite",nil)
     spare[key]=spare[key] or {}
-    if #spare[key]<6 then table.insert(spare[key],m) else m:Destroy() end
+    if #spare[key]<6 then table.insert(spare[key],m) else m.model:Destroy() end
 end
 local beacons={}
 local beaconColors={Color3.fromHex("88EFFF"),Color3.fromHex("5EF1BF"),Color3.fromHex("FFD58A")}
 local beaconDark=Color3.fromHex("637294")
-local lastMarks,lastLow,lastDuckLow=nil,nil,nil
+local lastMarks,lastLow=nil,nil
 local function cleanup()
-    for _,m in pairs(ducks) do m:Destroy() end
-    for _,list in pairs(spare) do for _,m in ipairs(list) do m:Destroy() end end
+    for _,m in pairs(ducks) do m.model:Destroy() end
+    for _,list in pairs(spare) do for _,m in ipairs(list) do m.model:Destroy() end end
     table.clear(spare)
     if folder then folder:Destroy(); folder=nil end
     table.clear(ducks)
     table.clear(beacons)
-    lastMarks,lastLow,lastDuckLow=nil,nil,nil
+    lastMarks,lastLow=nil,nil
     shown=nil
 end
 local function shape(group,name,color,size,at,kind)
@@ -39,34 +40,6 @@ local function shape(group,name,color,size,at,kind)
     p.Material=Enum.Material.SmoothPlastic; p.Shape=kind or Enum.PartType.Block
     p.CFrame=CFrame.new(at); p.Parent=group
     return p
-end
-local function model(spot,storm)
-    local bird=C.Birds[spot.kind]
-    local color=Color3.fromHex(bird.color)
-    local wing=color:Lerp(Color3.fromHex("FFFDF2"),.32)
-    local navy=Color3.fromHex("162C48")
-    local m=Instance.new("Model");m.Name=bird.name..(if storm then " - Stormglass rescue" else " - outer rescue")
-    m.WorldPivot=CFrame.identity
-    local function piece(n,c,s,x,y,z)
-        local p=shape(m,n,c,Vector3.new(s[1],s[2],s[3]),Vector3.new(x,y,z))
-        local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.Sphere;mesh.Parent=p
-    end
-    piece("Body",color,{1.85,1.46,2.18},0,.83,.16)
-    piece("Head",color,{1.6,1.55,1.56},0,1.74,-.49)
-    piece("Bill",Color3.fromHex("FF882E"),{1.01,.33,.78},0,1.55,-1.19)
-    piece("Tail",wing,{.67,.45,.96},0,1.12,1.04)
-    for _,s in ipairs({-1,1}) do
-        piece("Eye",navy,{.23,.28,.23},s*.432,1.9,-1.105)
-        piece("Wing",wing,{.42,.85,1.4},s*.82,.92,.34)
-    end
-    if storm then
-        -- Distinct original sapphire crest, no gameplay variant or reward claim.
-        local gem=shape(m,"Stormglass crest",Color3.fromHex("87E6FF"),Vector3.new(.44,.54,.44),Vector3.new(0,2.48,-.44))
-        gem.CFrame*=CFrame.Angles(0,math.pi/4,math.pi/4)
-        gem.Material=Enum.Material.Glass
-    end
-    m:PivotTo(CFrame.new(spot.x,6.12,spot.z))
-    return m
 end
 local function build(current,route)
     shown=current
@@ -114,10 +87,6 @@ local connection=Run.Heartbeat:Connect(function()
     last=t
     local bits=player:GetAttribute(if current=="stormglass" then "StormTaken" else "OuterTaken") or ""
     local low=player:GetAttribute("LowFX")==true
-    -- The first LowFX tick must settle already-visible ducks to the exact
-    -- static floor. Subsequent LowFX ticks do no pivot writes.
-    local settle=low and lastDuckLow~=true
-    lastDuckLow=low
     if current=="stormglass" then
         local mark=player:GetAttribute("StormBeacons") or ""
         if mark~=lastMarks or low~=lastLow then
@@ -140,8 +109,8 @@ local connection=Run.Heartbeat:Connect(function()
         if not selected[i] then park(m,route.Spots[i].kind);ducks[i]=nil end
     end
     -- Nearest first. A fresh arrival shows the closest ones at once and the rest within a second.
-    local built,most=0,if next(ducks) then 6 else 14
-    for _,i in ipairs(ids) do
+    local built,most=0,if next(ducks) then 6 else 10
+    for rank,i in ipairs(ids) do
         local s=route.Spots[i]
         local m=ducks[i]
         local fresh=not m
@@ -151,16 +120,13 @@ local connection=Run.Heartbeat:Connect(function()
                 -- A few at a time, so arriving on an island never freezes the picture.
                 if built>=most then continue end
                 built+=1
-                m=model(s,current=="stormglass")
+                m=Duck.new(C.Birds[s.kind],current)
             end
             ducks[i]=m
-            m:SetAttribute("RescueVisualSite",i)
+            m:assign(s,i,(s.cell and M.outerCell(s.x,s.z)) or M.Zones[current])
         end
-        if fresh or not low or settle then
-            m:PivotTo(CFrame.new(s.x,6.12+(if low then 0 else .1+.09*math.sin(t*5+i)),s.z)*CFrame.Angles(0,i*math.pi/2,0))
-        end
-        -- Never show a repurposed model at its old site's transform.
-        if fresh then m.Parent=folder end
+        m:place(t,if not low and rank<=8 then root.Position else nil)
+        if fresh then m.model.Parent=folder end
     end
 end)
 script.Destroying:Connect(function() connection:Disconnect();cleanup() end)

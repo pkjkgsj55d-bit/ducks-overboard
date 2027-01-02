@@ -64,6 +64,9 @@ local function validate(zone,low,complete,prefix)
         check(m.Name==C.Birds[s.kind].name..(if zone=="outer" then " - outer rescue" else " - Stormglass rescue"),"reused species identity")
         local body=m:FindFirstChild("Body")
         check(body and (Vector3.new(body.Position.X,0,body.Position.Z)-Vector3.new(s.x,0,s.z)).Magnitude<.18,"reused model correct site pivot "..id)
+        local bank=(s.cell and M.outerCell(s.x,s.z)) or M.Zones[zone]
+        local approach=Vector3.new(bank.x-s.x,0,bank.z-s.z).Unit
+        check((body.CFrame.LookVector-approach).Magnitude<=.3,"face the correct bank after reuse")
         if low then check(math.abs(body.Position.Y-6.95)<1e-5,"LowFX settled exact floor, not frozen normal bob "..id.." at "..body.Position.Y)
         else check(body.Position.Y>=6.95 and body.Position.Y<=7.15,"normal bounded bob") end
         check((m:FindFirstChild("Stormglass crest")~=nil)==(zone=="stormglass"),"zone-specific crest not leaked")
@@ -86,17 +89,40 @@ position(a.x,a.z)
 local obj=runScript("OuterRescue",{player=p})
 wait(1/30)
 local _,cold=validate("outer",false,false,true)
-check(cold>0 and cold<=14,"first tick builds at most14 nearest")
+check(cold>0 and cold<=10,"first tick builds at most 10 nearest")
 wait(.9)
 local original=validate("outer",false,true,false)
 local before=created
+local atBank=bulk or 0
+wait(.4)
+check((bulk or 0)==atBank and created==before,"distant flock stays still at the bank")
 -- LowFX must settle existing models exactly once, not freeze mid-bob.
 p:SetAttribute("LowFX",true);wait(.15);validate("outer",true,true,false)
-local settled=pivots or 0;wait(.4)
-check((pivots or 0)==settled,"stationary LowFX keeps zero pivot writes")
+local settled,poses=pivots or 0,bulk or 0;wait(.4)
+check((pivots or 0)==settled and (bulk or 0)==poses,"stationary LowFX keeps zero transform writes")
 p:SetAttribute("LowFX",false);wait(.9)
 validate("outer",false,true,false)
 check(created==before,"warm mode transition reuses parked models")
+position(a.x+36,a.z+36);wait(.9)
+validate("outer",false,true,false)
+before=created
+-- Poses reuse the same models. The renderer has one update at most per
+-- simulation frame, and only the closest eight sites may move after settling.
+local peak=0
+for _=1,30 do
+    local start=bulk or 0
+    step(1/30)
+    peak=math.max(peak,(bulk or 0)-start)
+end
+check(peak==3 and created==before,"only three ducks within the animation radius")
+print("PASS dense cell peak moving rigs",peak)
+local animated=bulk or 0
+p:SetAttribute("LowFX",true);wait(.16);validate("outer",true,true,false)
+local stopped=bulk or 0
+check(stopped-animated==3,"settle each moving bird once")
+wait(.4);check((bulk or 0)==stopped,"no repeat poses in Light FX")
+p:SetAttribute("LowFX",false);wait(.9)
+validate("outer",false,true,false)
 -- Move nearest set within the same island, then switch distant islands;
 -- the visible IDs, species and positions must always track actual catalog.
 position(a.x+65,a.z+28);wait(.15);validate("outer",false,false,false);wait(.9)
