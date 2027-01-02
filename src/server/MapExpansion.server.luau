@@ -57,28 +57,34 @@ local function sign(parent,x,y,z,title,subtitle,tint,range)
         Font=Enum.Font.FredokaOne,TextStrokeColor3=Color3.fromHex("291B24"),TextStrokeTransparency=.12,TextColor3=Color3.fromHex("E8F3FF"),Text=subtitle,TextScaled=true})
 end
 local palettes={
-    harbor={land="F1D2A0",inner="C7E49B",water="6DE7D6",trim="FFCC55",rock="AABAA0"},
-    coral={land="F2D5A4",inner="F0B78B",water="58DDC6",trim="F56D77",rock="C3907A"},
-    market={land="F4CD87",inner="DDAB64",water="6FE6CE",trim="FFC743",rock="B89C78"},
-    mangrove={land="EBD3A0",inner="6DCD7D",water="4DD8BB",trim="24CA9D",rock="A0BC84"},
-    moon={land="F0D2C2",inner="C4ACDF",water="75DBE0",trim="AC7CF0",rock="A9A6C9"},
+    harbor={land="FFE5A7",inner="91E64B",water="BDF5F1",trim="FFD847",rock="D99062"},
+    coral={land="FFE5A7",inner="FFB299",water="BDF5F1",trim="FF7D65",rock="D99062"},
+    market={land="FFE5A7",inner="F5C96B",water="BDF5F1",trim="FFD847",rock="D99062"},
+    mangrove={land="FFE5A7",inner="91E64B",water="BDF5F1",trim="55C442",rock="D99062"},
+    moon={land="FFE5A7",inner="C9A5FF",water="BDF5F1",trim="A075F5",rock="D99062"},
     storm={land="BDB1EC",inner="9C8DDD",edge="FFF3D6",water="59C8ED",trim="D1A4FF",rock="4B58A6"},
     ember={land="E39578",inner="9D4945",water="F5A866",trim="FFE088",rock="76403E"},
     aurora={land="E4ECF7",inner="CFDDF0",edge="8C7BE0",water="9FD8F5",trim="AAF9FA",rock="6B8DB7"},
 }
-local function shelter(parent,x,z,tint,storm)
+local function shelter(parent,x,z,tint,storm,toy)
     disc(parent,"Rest pavilion inlay",x,6.06,z,9,.08,tint,false)
     for _,dx in ipairs({-6,6}) do for _,dz in ipairs({-5,5}) do
         board(parent,"Pavilion column",x+dx,9.5,z+dz,.85,7,.85,if storm then "4658A5" else "B28052",false,Enum.Material.Wood)
     end end
-    board(parent,"Pavilion roof",x,13.1,z,15,.8,13,if storm then "7D85D8" else tint,false,Enum.Material.SmoothPlastic)
+    if toy then
+        part(parent,"Pavilion roof",V(x,13.7,z),V(15,2.5,13),tint,false,Enum.Material.SmoothPlastic,Enum.PartType.Ball)
+    else
+        board(parent,"Pavilion roof",x,13.1,z,15,.8,13,if storm then "7D85D8" else tint,false,Enum.Material.SmoothPlastic)
+    end
     board(parent,"Bench",x,7.5,z+3,8,.9,1.6,if storm then "A9A2F0" else "DDA76D",false,Enum.Material.Wood)
 end
-local function palm(parent,x,z,tint)
+local function palm(parent,x,z,tint,toy)
     beam(parent,"Palm trunk",V(x,6,z),V(x+1.4,17,z),1.0,"9E7852",Enum.Material.Wood)
     for i=0,4 do
         local a=i*math.pi*2/5
-        beam(parent,"Palm canopy",V(x+1.4,17,z),V(x+1.4+math.cos(a)*7,15.6,z+math.sin(a)*7),.55,tint,Enum.Material.Grass,2.3)
+        if toy then
+            part(parent,"Palm canopy",V(x+1.4+math.cos(a)*3.5,17.4,z+math.sin(a)*3.5),V(7.5,5.7,7.5),if i%2==0 then "91E64B" else "55C442",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball)
+        else beam(parent,"Palm canopy",V(x+1.4,17,z),V(x+1.4+math.cos(a)*7,15.6,z+math.sin(a)*7),.55,tint,Enum.Material.Grass,2.3) end
     end
 end
 local function crystal(parent,x,z,tint,height)
@@ -106,7 +112,7 @@ local function landmark(parent,p,pal,zone)
     local sideX,sideZ=-d.dz,d.dx
     for _,s in ipairs({-1,1}) do
         local sx,sz=x+sideX*s*(p.r-17),z+sideZ*s*(p.r-17)
-        shelter(parent,sx,sz,pal.trim,p.palette=="storm")
+        shelter(parent,sx,sz,pal.trim,p.palette=="storm",zone.id=="outer")
         sign(parent,sx,16,sz,"SHORE SHELTER","Coastal landmark",pal.trim,66)
     end
     local innerX,innerZ=x-d.dx*(p.r-13),z-d.dz*(p.r-13)
@@ -122,9 +128,9 @@ local function landmark(parent,p,pal,zone)
         disc(parent,"Coral watch band",lx,17,lz,5,5,pal.trim,false)
         disc(parent,"Watch light",lx,27,lz,3.2,4,"FFE4A4",false,Enum.Material.Neon)
     elseif p.palette=="market" then
-        for s=-1,1 do shelter(parent,lx+sideX*s*15,lz+sideZ*s*15,pal.trim,false) end
+        for s=-1,1 do shelter(parent,lx+sideX*s*15,lz+sideZ*s*15,pal.trim,false,zone.id=="outer") end
     elseif p.palette=="mangrove" then
-        for s=-1,1 do palm(parent,lx+sideX*s*11,lz+sideZ*s*11,"45C98A") end
+        for s=-1,1 do palm(parent,lx+sideX*s*11,lz+sideZ*s*11,"45C98A",zone.id=="outer") end
     elseif p.palette=="moon" then
         for s=-1,1 do
             board(parent,"Moon lookout pillar",lx+sideX*s*5,11,lz+sideZ*s*5,2,10,2,"A6A0C9",false)
@@ -180,14 +186,14 @@ local function buildZone(zone)
     end
     for _,b in ipairs(zone.bridges) do
         local bridgeModel=group(model,b.id)
-        board(bridgeModel,"Walkable bridge",b.x,5.5,b.z,b.w,1,b.d,if zone.id=="stormglass" then "7779CD" elseif isStorm then palettes[zone.islands[1].palette].rock else "DAA66A",true,
+        board(bridgeModel,"Walkable bridge",b.x,5.5,b.z,b.w,1,b.d,if zone.id=="stormglass" then "7779CD" elseif isStorm then palettes[zone.islands[1].palette].rock else "D99B55",true,
             if isStorm then Enum.Material.Slate else Enum.Material.WoodPlanks)
         local alongZ=b.dz~=0
         for _,s in ipairs({-1,1}) do
             local sx=b.x+(if alongZ then s*(b.w/2-.35) else 0)
             local sz=b.z+(if alongZ then 0 else s*(b.d/2-.35))
             board(bridgeModel,"Route fascia",sx,5.92,sz,if alongZ then .65 else b.w,.23,
-                if alongZ then b.d else .65,if isStorm then "C39BFF" else "F5C579",false)
+                if alongZ then b.d else .65,if isStorm then "C39BFF" else "FFD847",false)
         end
         for _,s in ipairs({-.35,.35}) do
             local x=b.x+(if alongZ then 0 else s*b.w)
@@ -196,7 +202,8 @@ local function buildZone(zone)
                 local px=x+(if alongZ then side*(b.w/2-1) else 0)
                 local pz=z+(if alongZ then 0 else side*(b.d/2-1))
                 disc(bridgeModel,"Bridge piling",px,4,pz,1.0,6,"A96F43",false,Enum.Material.Wood)
-                disc(bridgeModel,"Bridge nav cap",px,7.15,pz,1.1,.3,if isStorm then "D1A4FF" else "FFC743",false)
+                if isStorm then disc(bridgeModel,"Bridge nav cap",px,7.15,pz,1.1,.3,"D1A4FF",false)
+                else part(bridgeModel,"Bridge nav cap",V(px,7.15,pz),V(2.2,1.1,2.2),"FFD847",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball) end
             end
         end
     end
@@ -239,7 +246,7 @@ disc(outerLink,"Visible arrival plaza",0,4.565,L.plazaZ,L.plazaR,2.93,"F7DDA7",f
 disc(outerLink,"Green plaza inlay",0,6.045,L.plazaZ,L.plazaR-3,.03,"9DD975",false,Enum.Material.Grass)
 for _,s in ipairs({-1,1}) do
     local x=s*13
-    palm(outerLink,x,L.plazaZ+5,"39CD84")
+    palm(outerLink,x,L.plazaZ+5,"39CD84",true)
     disc(outerLink,"Flower bed",x,6.12,L.plazaZ-6,4.5,.22,"55BD93",false,Enum.Material.Grass)
     for i=0,4 do
         local a=i*math.pi*2/5
@@ -273,7 +280,7 @@ local function ferry(name,x,z)
     board(boat,"Ferry deck",x,4.87,z,9.4,.26,20.3,"EDBE80",false,Enum.Material.WoodPlanks)
     board(boat,"Ferry cabin",x,6.4,z-3.5,6.4,2.8,6.8,"F0DFBA",false)
     board(boat,"Cabin windows",x,6.8,z-3.5,6.6,1.1,6.95,"5D9FBA",false,Enum.Material.Glass)
-    board(boat,"Ferry roof",x,8.1,z-3.5,7.1,.6,7.8,"B68B58",false,Enum.Material.Wood)
+    part(boat,"Ferry roof",V(x,8.4,z-3.5),V(7.1,1.45,7.8),"FF7D65",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball)
     for _,s in ipairs({-1,1}) do
         board(boat,"Ferry railing",x+s*4.3,5.65,z+4.2,.18,.9,9,"F5D6A4",false,Enum.Material.Metal)
     end
@@ -309,7 +316,9 @@ for _,gate in ipairs(M.Gates) do
     end
     for i=0,7 do
         local a,b=archPoint(i),archPoint(i+1)
-        beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5)
+        if gate.from=="starter" or gate.from=="outer" then
+            part(g,"Arch segment",(a+b)/2,V(3.2,3.2,(a-b).Magnitude+1.1),"A075F5",false,Enum.Material.SmoothPlastic,Enum.PartType.Ball,CFrame.lookAt((a+b)/2,b))
+        else beam(g,"Arch segment",a,b,2.5,"7483D2",Enum.Material.Metal,2.5) end
         beam(g,"Arch accent",a+V(0,.8,0),b+V(0,.8,0),.28,tint,Enum.Material.Neon)
     end
     if gate.walkthrough then

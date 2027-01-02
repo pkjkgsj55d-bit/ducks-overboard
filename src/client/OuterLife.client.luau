@@ -115,9 +115,17 @@ local function tree(model,at,look,kind,seed)
         local s=(7.4-i*1.1)*wide
         put(rig,model,hex(c),V(s,s*.72/wide,s),C(1.5*(i-1)*cos(a),height+(i-1)*1.35,1.5*(i-1)*sin(a)),ball)
     end
+    local toy=kind=="harbor" or kind=="coral" or kind=="market" or kind=="mangrove" or kind=="moon"
     for i=1,5 do
         local a=i*2.5+seed
-        put(rig,model,hex(look[3]),V(.7,.7,.7),C(3.2*wide*cos(a),height-.3+.35*i,3.2*wide*sin(a)),ball)
+        -- Replace two tiny fruit with actual overlapping rounded crown lobes,
+        -- same part budget, within the existing safe tree scatter radius.
+        if toy and i<=2 then
+            local size=3.6*wide
+            put(rig,model,hex(look[2][i]),V(size,3.3,size),C(2.1*wide*cos(a),height+.8+i*.45,2.1*wide*sin(a)),ball)
+        else
+            put(rig,model,hex(look[3]),V(.7,.7,.7),C(3.2*wide*cos(a),height-.3+.35*i,3.2*wide*sin(a)),ball)
+        end
     end
     return rig
 end

@@ -36,10 +36,13 @@ for _,zone in ipairs(B.Zones) do
         segment.Parent=model
         -- Thick lower stone shelf removes visible horizon gaps while higher
         -- profiles vary in height/material and use sloped grass cap silhouettes.
-        part(segment,"Part","Coastal shelf",cf(6.5,0),V(s.width,7,s.depth),s.base,Enum.Material.Slate)
-        part(segment,"Part","Weathered cliff",cf(3+s.height/2,0),V(s.width,s.height,s.depth-4),s.rock,Enum.Material.Rock)
-        part(segment,"WedgePart","Sloped crown",cf(3+s.height+s.capHeight/2,0),
-            V(s.width*.96,s.capHeight,s.depth-5),s.green,if s.storm then Enum.Material.Slate else Enum.Material.Grass)
+        part(segment,"Part","Coastal shelf",cf(6.5,0),V(s.width,7,s.depth),if s.storm then s.base else "B97443",Enum.Material.Slate)
+        part(segment,"Part","Weathered cliff",cf(3+s.height/2,0),V(s.width,s.height,s.depth-4),if s.storm then s.rock else "D99062",Enum.Material.SmoothPlastic,if s.storm then Enum.PartType.Block else Enum.PartType.Ball)
+        if s.storm then
+            part(segment,"WedgePart","Sloped crown",cf(3+s.height+s.capHeight/2,0),V(s.width*.96,s.capHeight,s.depth-5),s.green,Enum.Material.Slate)
+        else
+            part(segment,"Part","Sloped crown",cf(3+s.height+s.capHeight/2,0),V(s.width*.96,s.capHeight*1.8,s.depth-5),if i%2==0 then "91E64B" else "55C442",Enum.Material.SmoothPlastic,Enum.PartType.Ball)
+        end
         if s.foliage then
             local y=3+s.height+s.capHeight*.52
             if s.storm then

@@ -572,6 +572,52 @@ def ferry_bypass(root):
             disc(g,'FerryEdgeLight',(x+side*3.5,6.27,z),.35,.09,'FFDF78',material='Neon')
 
 
+def sunny_toy_skin(root):
+    """Figma Sunny Toy Harbor, visual layer only.
+    Preserve every physical/support property and every authored name/count.
+    Stones and roof/cap silhouettes use rounded primitives, not flat recolor.
+    More scalloped shoreline forms stream locally in SunnyHarborShapes.client.
+    """
+    swatches = {
+        '19B7DF':'38C9EC','20B5B1':'38C9EC','176B85':'178EC8','196A82':'D99062',
+        '163451':'173754','FFCC55':'FFD847','F56B64':'FF7D65','F56D77':'FF7D65',
+        'AC7CF0':'A075F5','F2D5A0':'FFE5A7','F0D4A4':'FFE5A7','F3DDB0':'FFE5A7',
+        'F2D5A0':'FFE5A7','FFF4DF':'FFFDF1','FFF4DA':'FFFDF1','FFF4DF':'FFFDF1',
+        'E2B67C':'D99B55','EAC38D':'D99B55','E8C28A':'D99B55','E8C18A':'D99B55',
+        'CFAF7C':'D99B55','E2AD70':'D99B55','EDC58C':'FFE5A7','D19B58':'CF8748',
+        'E8B77A':'E6AC66','D9A365':'D99B55','9B603E':'B97443',
+        '85D9A7':'91E64B','D5E78A':'91E64B','78C963':'91E64B','54BB80':'55C442',
+        '63C68B':'91E64B','42BD84':'91E64B','3BB47A':'55C442','2CBF83':'55C442',
+        '38B77A':'55C442','3AB77F':'91E64B','789CA4':'D99062','A0BFC0':'E8AA78',
+        'A5C6C6':'E8AA78','79DCBD':'BDF5F1','83EAD1':'BDF5F1','4CDECA':'73DFF0',
+        '23BDB1':'38C9EC','8E83E8':'A075F5','E6A940':'FFD847','E7D5B9':'FFE5A7',
+        'B5E3D3':'91E64B','9D6139':'B97443','D2AB72':'D99B55'
+    }
+    colors={tuple(color(old)):color(new) for old,new in swatches.items()}
+    rounded=('CoastCliff','CoastCliffCap','CoastCliffShoulder','MidgroundHeadland',
+             'MidgroundHeadlandCap','MidgroundShoulder','CompassGem','GardenLight',
+             'WayfindingLamp','CoastBeaconCrown','CoastBeaconRoof','CoastPalmFrond','Frond','Leaf')
+    def apply(node,groupname=''):
+        for key,item in node.items():
+            if not isinstance(item,dict) or key.startswith('$'): continue
+            prop=item.get('$properties')
+            if prop and item.get('$className') in ('Part','WedgePart','SpawnLocation'):
+                if tuple(prop['Color']) in colors:
+                    prop['Color']=colors[tuple(prop['Color'])]
+                name=key.rsplit('_',1)[0]
+                if not prop['CanCollide'] and item['$className']=='Part':
+                    # Existing authored positions and bounds; rounded caps and
+                    # headlands remain visibly scenery, with no new support.
+                    if name in rounded or (groupname=='Lighthouse' and name in ('Cap','Finial')):
+                        prop['Shape']='Ball'
+                        prop['Material']='SmoothPlastic'
+                    elif name in ('CoastTreeTrunk','MidgroundTreeTrunk','WelcomeColumn'):
+                        prop['Material']='SmoothPlastic'
+            elif item.get('$className')=='Model':
+                apply(item,key)
+    apply(root)
+
+
 def generate():
     root = {'$className':'Model'}
     sea(root)
@@ -583,4 +629,5 @@ def generate():
     for i,(name,tint) in enumerate(ROUTES):
         route(root,i,name,tint)
     ferry_bypass(root)
+    sunny_toy_skin(root)
     return root

@@ -8,7 +8,7 @@ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local sin,cos,pi=math.sin,math.cos,math.pi
 local hex=Color3.fromHex
 local white,ink,gold,orange=hex("FFFFFF"),hex("22243A"),hex("FFD23F"),hex("FF8A3C")
-local grass,stem,deep=hex("7FD069"),hex("3E9A52"),hex("4FB45C")
+local grass,stem,deep=hex("91E64B"),hex("55C442"),hex("55C442")
 local root=Instance.new("Folder") root.Name="ArrivalGarden"
 local still=Instance.new("Model") still.Name="Garden" still.Parent=root
 local extras=Instance.new("Model") extras.Name="Extras" extras.Parent=root

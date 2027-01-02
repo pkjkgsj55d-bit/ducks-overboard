@@ -71,7 +71,7 @@ local function build(cell,index,source)
         piece(f,"HouseSill","8A5A3C",V(4.6,.32,4.6),at*C(0,7,0))
         piece(f,"HouseBody","FFF3DA",V(3.8,3.15,3.6),at*C(0,8.7,0))
         for s=-1,1,2 do
-            piece(f,"HouseRoof",color,V(3.2,.38,4.4),at*C(s*1.18,10.8,0)*A(0,0,-s*.72))
+            piece(f,"HouseRoof",color,V(3.2,.8,4.4),at*C(s*1.18,10.8,0)*A(0,0,-s*.72),"ball")
         end
         piece(f,"WindowRim","FFFFFF",V(.28,2.35,2.35),at*C(0,8.7,-1.85)*A(0,math.pi/2,0),"rod")
         piece(f,"Window","22243A",V(.33,1.79,1.79),at*C(0,8.7,-1.94)*A(0,math.pi/2,0),"rod")
