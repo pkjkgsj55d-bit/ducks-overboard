@@ -1,0 +1,55 @@
+From 0efcd66393cee94dcc53f34b7dd61d057d36682b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 06:44:31 +0000
+Subject: [PATCH] Landing time counts samples, not a frozen server
+
+---
+ src/server/Dock.server.luau  |  6 ++++--
+ tools/sim/spawn_landing.luau | 10 ++++++++++
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/server/Dock.server.luau b/src/server/Dock.server.luau
+index 3623cc7..c116a26 100644
+--- a/src/server/Dock.server.luau
++++ b/src/server/Dock.server.luau
+@@ -1070,12 +1070,14 @@ local function update(player,p,t,frameDt)
+                 if landing==true then
+                     valid=valid and math.abs(dx)<=7 and math.abs(dz)<=7
+                     if valid then
+-                        landing={x=x,z=z,originX=x,originZ=z,feet=feet,minFeet=feet,time=t,start=t,path=0}
++                        landing={x=x,z=z,originX=x,originZ=z,feet=feet,minFeet=feet,time=t,age=0,path=0}
+                         p.spawnLanding=landing
+                     end
+                 else
+                     local moved=math.sqrt((x-landing.x)^2+(z-landing.z)^2)
+-                    valid=valid and t-landing.start<=1.5
++                    -- The server can freeze for seconds while a player joins. One late frame is not two seconds of hanging.
++                    landing.age+=math.min(t-landing.time,.1)
++                    valid=valid and landing.age<=1.5
+                         and moved<=S.WalkAllowance*(t-landing.time)+.75
+                         and landing.path+moved<=5
+                         and (x-landing.originX)^2+(z-landing.originZ)^2<=25
+diff --git a/tools/sim/spawn_landing.luau b/tools/sim/spawn_landing.luau
+index fe5a666..d88206d 100644
+--- a/tools/sim/spawn_landing.luau
++++ b/tools/sim/spawn_landing.luau
+@@ -60,6 +60,16 @@ for _,height in ipairs({8,14,30}) do
+     end
+     check(E.read(p) and E.read(p).supported,"scaled actual landing not accepted")
+ end
++-- Measured in Studio on a87b83d: the first sample hangs at feet 6.83, and the next one comes 1.55 to 1.96 seconds later.
++for i,gap in ipairs({1.55,1.96,4}) do
++    local p,r=scaled("Freeze"..i,1.21,6.83,-191.97)
++    step(1/30)
++    step(gap)
++    check(at(r,1.21,-191.97),"a server freeze of "..gap.." seconds sent a new player to the ring")
++    noGrant(p)
++    r.CFrame=CFrame.new(1.21,9.189,-191.97) wait(.3)
++    check(at(r,1.21,-191.97) and E.read(p) and E.read(p).supported,"not accepted after a freeze of "..gap)
++end
+ local function reject(n,x,y,z,change)
+     local p,r=scaled(n,x,y,z)
+     wait(.18)
+-- 
+2.43.0
+
