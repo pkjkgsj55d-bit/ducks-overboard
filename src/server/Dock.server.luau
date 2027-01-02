@@ -1008,30 +1008,78 @@ local function update(player,p,t,frameDt)
         p.motion={accepted=true,character=player.Character,zone="starter",x=x,z=z,feetY=feet,
             t=workspace:GetServerTimeNow(),supported=grounded,supportKind=kind,supportY=supportY,
             bodyHeight=math.clamp(2*(y-feet),2,10),bodyRadius=math.clamp(math.max(root.Size.X,root.Size.Z)/2,.25,3)}
-        if priorMotion and priorMotion.zone=="starter" and not C.onBank(x,z) and not Map.onHubSafe(x,z) then
+        local boundaryShield=false
+        if priorMotion and priorMotion.zone=="starter" then
             local a={x=priorMotion.x,z=priorMotion.z,feetY=priorMotion.feetY,time=priorMotion.t-epoch,
                 bodyHeight=priorMotion.bodyHeight,bodyRadius=priorMotion.bodyRadius}
             local b={x=x,z=z,feetY=feet,time=p.motion.t-epoch,bodyHeight=p.motion.bodyHeight,bodyRadius=p.motion.bodyRadius}
-            -- The designed safe deck remains immune even where decorative
-            -- wave visuals overlap. Clip a leaving segment to exposed space.
-            local leftSafe=C.onBank(a.x,a.z) or Map.onHubSafe(a.x,a.z)
-            if leftSafe then
-                local lo,hi=0,1
-                for _=1,12 do
-                    local u=(lo+hi)/2
-                    local ax,az=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u
-                    if C.onBank(ax,az) or Map.onHubSafe(ax,az) then lo=u else hi=u end
-                end
-                local u=math.min(hi,.9999)
-                a.x,a.z,a.feetY,a.time=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u,
-                    a.feetY+(b.feetY-a.feetY)*u,a.time+(b.time-a.time)*u
+            local function protected(u)
+                local ax,az=a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u
+                return C.onBank(ax,az) or Map.onHubSafe(ax,az)
             end
-            local good
-            starterHits,good=StarterWave.sweep(C,a,b)
-            if leftSafe then
-                for _,hit in ipairs(starterHits) do hit.phaseEdge=true end -- no crossing reward
+            local function sampleAt(u)
+                return {x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u,feetY=a.feetY+(b.feetY-a.feetY)*u,
+                    time=a.time+(b.time-a.time)*u,bodyHeight=b.bodyHeight,bodyRadius=b.bodyRadius}
             end
+            local endsSafe=protected(1)
+            local whole,good=StarterWave.sweep(C,a,b)
             if not good then starterFail(player,p,root,human,t);return end
+            if #whole>0 then
+                -- Only near a real wave, split along the designated safety
+                -- footprint. Preserve exposed contact before entering a bank,
+                -- but never collide on the protected portion or award a clip.
+                local distance=math.sqrt((b.x-a.x)^2+(b.z-a.z)^2)
+                local steps=math.max(1,math.ceil(distance/.05))
+                local spans={}
+                local oldSafe=protected(0)
+                local anySafe=oldSafe
+                local start=if oldSafe then nil else 0
+                for i=1,steps do
+                    local u=i/steps
+                    local safe=protected(u)
+                    anySafe=anySafe or safe
+                    if safe~=oldSafe then
+                        local lo,hi=(i-1)/steps,u
+                        for _=1,14 do
+                            local mid=(lo+hi)/2
+                            if protected(mid)==oldSafe then lo=mid else hi=mid end
+                        end
+                        if safe then
+                            if start and lo>start then table.insert(spans,{start,lo}) end
+                            start=nil
+                        else start=hi end
+                    end
+                    oldSafe=safe
+                end
+                if start and start<1 then table.insert(spans,{start,1}) end
+                if not anySafe then starterHits=whole
+                else
+                    for _,span in ipairs(spans) do
+                        local first,last=sampleAt(span[1]),sampleAt(span[2])
+                        if last.time>first.time then
+                            local hits,ok=StarterWave.sweep(C,first,last)
+                            if not ok then starterFail(player,p,root,human,t);return end
+                            for _,hit in ipairs(hits) do
+                                hit.phaseEdge=true -- clipped movement never earns a leap
+                                table.insert(starterHits,hit)
+                            end
+                        end
+                    end
+                    p.waveTraversals=nil
+                end
+                -- R.step's safe-bank early return must not swallow exposed
+                -- contact proven before this body entered the protected deck.
+                if endsSafe then
+                    local hitEvent,hitValue=R.waveContact(p,C,t,starterHits,function() return Pet.shield(player,p) end)
+                    if hitEvent=="Wave" then
+                        Pet.cancel(player);dock(player,p,root,human,t);signal(player,p,"Wave")
+                        sync(player,p);Net.Feedback:FireClient(player,"Wave",hitValue);return
+                    elseif hitEvent=="Shield" then
+                        boundaryShield=true
+                        signal(player,p,"Shield");sync(player,p);Net.Feedback:FireClient(player,"Shield",hitValue)
+                    end
+                end
+            end
         end
         local valid,why,out=Jump.step(player,frameDt)
         if not valid then
@@ -1101,6 +1149,7 @@ local function update(player,p,t,frameDt)
             starterFail(player,p,root,human,t);return
         end
         if grounded and kind=="deck" then rememberDeck(p,root,"starter",t) end
+        if boundaryShield then publishEvidence(player,p,root,human);return end
     end
     exert(player,p,human,t,x,z,previous)
     local jump=feet-C.Floor

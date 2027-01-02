@@ -179,14 +179,16 @@ local function starterLeap(expectedPower)
     local old=eventCount(A,"Leap")
     local before=credits(A)
     check(#(A.p:GetAttribute("Flock") or "")>0,"starter duck before wave")
-    untilTime(epoch+at-.23)
+    local relative=14+16
+    local launch=epoch+at-(expectedPower/196.2*relative-3.2)/14
+    untilTime(launch)
     local peak=0
     for i=1,math.ceil(2*expectedPower/196.2*30)+2 do
         local t=i/30
         local y=math.max(0,expectedPower*t-98.1*t*t)
         peak=math.max(peak,y)
-        A.r.CFrame=CFrame.new(0,9+y,-29)
-        A.r.AssemblyLinearVelocity=Vector3.zero
+        A.r.CFrame=CFrame.new(0,9+y,-29-16*t)
+        A.r.AssemblyLinearVelocity=Vector3.new(0,expectedPower-196.2*t,-16)
         step(1/30)
         check(A.r.Position.Z<-20,"legitimate leap not reset")
     end
