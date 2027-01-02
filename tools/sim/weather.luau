@@ -81,6 +81,39 @@ for i=3,8 do
  local weather=fx(); assert(weather)
  assert(#weather:GetChildren()<=24)
  assert(title.Text:find(E.at(i*1800).event.name,1,true))
+ if E.at(i*1800).event.id=="meteor_shower" then
+  local heads,tails=0,0
+  local sizes={}
+  for _,piece in ipairs(weather:GetChildren()) do
+   assert(piece.Anchored and not piece.CanCollide and not piece.CanTouch and not piece.CanQuery and not piece.CastShadow)
+   if piece.Name=="Meteor head" then heads+=1 else assert(piece.Name=="Meteor tail"); tails+=1; sizes[piece.Size.X]=true end
+  end
+  equal(heads,4); equal(tails,12)
+  local tier=0 for _ in pairs(sizes) do tier+=1 end equal(tier,3)
+  local function visibleAhead()
+   local seen=false
+   for _=1,80 do
+    step(.1)
+    for _,piece in ipairs(weather:GetChildren()) do
+     if piece.Name=="Meteor head" and piece.Transparency<.9 then
+      seen=true
+      local d=piece.CFrame.Position-camera.CFrame.Position
+      assert(d:Dot(camera.CFrame.LookVector)>35 and d.Y>0 and d.Magnitude<210,"meteor should be visible ahead, above sea")
+      assert(piece.Transparency>=.26,"meteor too bright")
+     end
+    end
+   end
+   assert(seen,"meteor must be visible during its actual animation")
+  end
+  visibleAhead()
+  player:SetAttribute("LowFX",true); step(.1); equal(fx(),nil)
+  player:SetAttribute("LowFX",false); step(.1); equal(fx(),weather)
+  player:SetAttribute("MapZone","outer")
+  root.CFrame=CFrame.new(0,9,1000)
+  camera.CFrame=CFrame.new(0,12,1012)
+  step(.1); visibleAhead()
+  player:SetAttribute("MapZone",nil); root.CFrame=CFrame.new(0,9,0); camera.CFrame=CFrame.new(0,12,12)
+ end
  jumpTo(i*1800+480); equal(fx(),nil); equal(caption.Text,"Starts in 22:00")
 end
 destroying:Fire(); equal(fx(),nil); equal(player.PlayerGui:FindFirstChild("WorldEventLookout"),nil)

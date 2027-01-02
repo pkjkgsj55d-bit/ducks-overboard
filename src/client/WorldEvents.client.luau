@@ -180,11 +180,12 @@ local function slimeOverlay(mode,showCard,showFX,now)
 end
 
 local folder=nil
-local motes={}
+local motes,meteors={},{}
 local shownCycle=-1
 local function clear()
     if folder then folder:Destroy(); folder=nil end
     table.clear(motes)
+    table.clear(meteors)
 end
 local function part(name,color,size,shape,transparency)
     return make(folder,"Part",{
@@ -193,11 +194,27 @@ local function part(name,color,size,shape,transparency)
         Transparency=transparency,
     })
 end
+-- Claude alternate patch47/55: tapered meteor heads and tails close enough
+-- to read against the sky. Adapted to this renderer's existing exclusive
+-- pool, full-effects gate and former 16-part meteor budget.
+local function buildMeteors(color,secondary)
+    for i=1,4 do
+        local m={pieces={},lap=-1,low=i<=3}
+        for k=0,3 do
+            local wide=if k==0 then 2.6 else 2.1*(1-k/4.4)
+            local p=part(if k==0 then "Meteor head" else "Meteor tail",if k==0 then Color3.fromHex("FFF3D8") elseif i%3==0 then secondary else color,
+                if k==0 then Vector3.new(wide,wide,wide) else Vector3.new(wide,wide,13),if k==0 then Enum.PartType.Ball else Enum.PartType.Block,1)
+            m.pieces[k+1]=p
+        end
+        table.insert(meteors,m)
+    end
+end
 local function build(event)
     clear()
     folder=make(workspace,"Folder",{Name="LocalHarborPhenomena"})
     local color,secondary=Color3.fromHex(event.color),Color3.fromHex(event.secondary)
     local kind=event.kind
+    if kind=="meteor" then buildMeteors(color,secondary) return end
     if kind=="moon" or kind=="sun" or kind=="eclipse" then
         local center=Vector3.new(-95,84,-112)
         local halo=part("Soft celestial halo",secondary,Vector3.new(30,30,30),Enum.PartType.Ball,.76)
@@ -212,22 +229,63 @@ local function build(event)
     end
     -- Previous accents were all distant and often entirely behind the camera. A
     -- modest local field plus distant sky details makes active weather unmistakable.
-    local count=if kind=="rain" then 24 elseif kind=="meteor" then 16 elseif kind=="stars" then 20 else 14
-    local nearCount=if kind=="rain" then 18 elseif kind=="meteor" then 8 elseif kind=="stars" then 12 else 8
+    local count=if kind=="rain" then 24 elseif kind=="stars" then 20 else 14
+    local nearCount=if kind=="rain" then 18 elseif kind=="stars" then 12 else 8
     for i=1,count do
         local near=i<=nearCount
         local size=if kind=="rain" then Vector3.new(if near then .19 else .55,if near then 1.9 else 2.5,if near then .19 else .55)
-            elseif kind=="meteor" then Vector3.new(.48,4.8,.48)
             else Vector3.new(if near then .45 else .95,if near then .45 else .95,if near then .45 else .95)
         local mote=part(if near then "Nearby sky accent" else "Distant sky accent",if i%3==0 then secondary else color,size,
-            if kind=="meteor" or kind=="rain" then Enum.PartType.Block else Enum.PartType.Ball,.34)
+            if kind=="rain" then Enum.PartType.Block else Enum.PartType.Ball,.34)
         local a=i*2.39996
         table.insert(motes,{part=mote,angle=a,phase=i*.137,near=near,radius=if near then 10+(i%5)*3.8 else 83+(i%4)*14})
+    end
+end
+-- Each trajectory is fixed for one lap. A portal/camera jump or a resumed
+-- hidden pool forgets the old origin, then waits for a fresh non-flashing lap.
+local meteorEye
+local function animateMeteors(t)
+    local cam=workspace.CurrentCamera
+    if not cam then return end
+    local look,eye=cam.CFrame.LookVector,cam.CFrame.Position
+    if not meteorEye or (meteorEye-eye).Magnitude>80 then
+        for _,m in ipairs(meteors) do m.lap=-1 end
+        meteorEye=eye
+    end
+    for i,m in ipairs(meteors) do
+        local every=3.6+(i%4)*.8
+        local run=t/every+i*.618034
+        local lap=math.floor(run)
+        local p=(run-lap)*every/1.7
+        if lap~=m.lap then
+            m.lap=lap
+            m.skip=p>.3
+            local spin=math.atan2(look.Z,look.X)+(((lap*7+i)*.618034)%1-.5)*1.5
+            local far=100+40*((lap*.7548+i*.5698)%1)
+            local side=if (lap+i)%2==0 then 1 else -1
+            m.from=Vector3.new(eye.X+math.cos(spin)*far,if m.low then 46 else 84,eye.Z+math.sin(spin)*far)
+            m.way=Vector3.new(-math.sin(spin)*side*46,if m.low then -25 else -32,math.cos(spin)*side*46)
+        end
+        local shown=p<1 and not m.skip
+        if shown then
+            local at=m.from+m.way*p
+            local dir=m.way.Unit
+            -- Smooth fade at both ends; no screen-space blast or lighting flash.
+            local fade=math.min(1,p*4,(1-p)*3)
+            for k,piece in ipairs(m.pieces) do
+                local middle=if k==1 then at else at-dir*(7+(k-2)*12.4)
+                piece.CFrame=CFrame.lookAt(middle,middle+dir)
+                piece.Transparency=1-fade*(if k==1 then .73 else .62*(1-(k-2)/3.2))
+            end
+        else
+            for _,piece in ipairs(m.pieces) do piece.Transparency=1 end
+        end
     end
 end
 local lastCenter
 local function animate(event,t,hrp,dt)
     local kind=event.kind
+    if kind=="meteor" then animateMeteors(t) return end
     local center=hrp and hrp.Position or Vector3.new(0,9,0)
     if not lastCenter or (lastCenter-center).Magnitude>45 then lastCenter=center end
     lastCenter=lastCenter:Lerp(center,1-math.exp(-math.min(dt,.1)*4))
@@ -235,12 +293,12 @@ local function animate(event,t,hrp,dt)
         local a=m.angle
         local x,z=math.cos(a)*m.radius,math.sin(a)*m.radius
         local base=if m.near then lastCenter else Vector3.zero
-        if kind=="rain" or kind=="meteor" then
-            local p=(t/(if kind=="rain" then 2.8 else 8)+m.phase)%1
-            local shift=if kind=="meteor" then (if m.near then 13 else 49)*p else (if m.near then 2 else 5)*p
-            local y=if m.near then (if kind=="rain" then 5+24*(1-p) else 11+25*(1-p)) else 88-52*p
+        if kind=="rain" then
+            local p=(t/2.8+m.phase)%1
+            local shift=(if m.near then 2 else 5)*p
+            local y=if m.near then 5+24*(1-p) else 88-52*p
             local at=base+Vector3.new(x+shift,y,z+shift*.34)
-            m.part.CFrame=CFrame.new(at)*CFrame.Angles(0,0,if kind=="meteor" then -.66 else -.08)
+            m.part.CFrame=CFrame.new(at)*CFrame.Angles(0,0,-.08)
             -- Soft visibility at the wrap, never a flash or screen-sized overlay.
             m.part.Transparency=(if m.near then .38 else .27)+(if m.near then .62 else .73)*(1-math.sin(math.pi*p))
         else
@@ -301,17 +359,18 @@ local connection=Run.RenderStepped:Connect(function(dt)
     edge.Transparency=if mode.active then .12 else .45
     if not mode.active then
         if folder then clear() end
-        shownCycle=-1; lastCenter=nil
+        shownCycle=-1; lastCenter=nil; meteorEye=nil
         return
     end
     if shownCycle~=mode.cycle then
         if folder then clear() end
-        shownCycle=mode.cycle; lastCenter=nil
+        shownCycle=mode.cycle; lastCenter=nil; meteorEye=nil
     end
     if not showFX then
         -- Keep existing active geometry pooled while urgent/UI/LowFX takes priority,
         -- then resume without recreating it every wave. Inactivity destroys the pool.
         if folder then folder.Parent=nil end
+        meteorEye=nil
         return
     end
     if not folder then build(mode.event) end
