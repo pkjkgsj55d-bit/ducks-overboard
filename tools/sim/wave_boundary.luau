@@ -1,4 +1,4 @@
--- Actual generated map, genuine personal duck, ordinary accepted dry movement.
+-- Actual generated map, now pickup-free Starter, ordinary accepted dry movement.
 -- Regression: both boundary directions retain actual exposed contact but never punish safe deck.
 local A,B=once("Boundary"),once("Peer")
 raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
@@ -22,10 +22,10 @@ local function walk(x,z)
 end
 walk(-32,-192);walk(-32,-162);walk(-32,-20);walk(-8,-20);walk(0,0)
 local function rel()return workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") end
--- Leave during a real calm interval and pick the first east duck, no injected flock.
+-- Leave during a real calm interval and visit the retired first east site.
 for _=1,1800 do local w,eta=C.wave(rel(),2);if not w and eta>=4 then break end;step(1/30) end
 walk(29,0)
-check(#A.p:GetAttribute("Flock")>0,"genuine carried east duck")
+check(A.p:GetAttribute("Flock")=="" and A.p:GetAttribute("Taken")==string.rep("2",#C.Spots),"retired east site has no collectible")
 local protectedOnly=SEED==3
 local leaving=SEED==2 or protectedOnly
 local startX=if leaving then 18.1-4/30 else 18.1

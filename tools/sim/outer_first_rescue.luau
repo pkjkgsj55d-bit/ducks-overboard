@@ -43,6 +43,22 @@ local function held(b) return b.p:GetAttribute("Flock") or "" end
 -- Same authentic authored support/accepted-movement helpers as original ferry.
 local O=require("./OuterRescueRoute")
 local P=require("./PetCatalog")
+local trailScript=runScript("FirstTrailClient",{player=A.p})
+local function objective(expected)
+    wait(.3)
+    local trail=assert(workspace:FindFirstChild("FirstTrail"))
+    check(trail:GetAttribute("Objective")==expected,"actual server-driven trail expected "..expected.." got "..tostring(trail:GetAttribute("Objective")))
+    for _,q in ipairs(trail:GetChildren()) do
+        if q.Transparency<1 and q.Size.Y<1 then
+            local x,z=q.Position.X,q.Position.Z
+            check(M.onWalkable(Transit.zone(A.p),x,z),"actual trail arrow over unsupported deck")
+            local hit=methods.Raycast(workspace,Vector3.new(x,10,z),Vector3.new(0,-8,0),
+                {FilterDescendantsInstances={haul,geometry}})
+            check(hit and math.abs(hit.Position.Y-6)<.02,"visible arrow over missing actual support")
+        end
+    end
+end
+objective("ferry")
 local function empty(b)
     check(held(b)=="" and b.p:GetAttribute("Saved")==0,"no pre-earned flock")
     check(b.p:GetAttribute("FirstRescueZone")=="outer","outer first route replicated")
@@ -59,26 +75,38 @@ for _,b in ipairs({A,B}) do
         check(held(b)=="" and event(b,"Found")==0,"starter no actual capture")
     end
     unchanged(b,old)
-    trigger(b,prompt("main1_ferry"))
-    check(Transit.zone(b.p)=="outer","first free ferry travel")
+    if b==A then
+        trigger(b,prompt("main1_ferry"))
+        check(Transit.zone(b.p)=="outer","first free ferry travel")
+    else
+        path(b,{{-5,110},{0,111},{0,128}})
+        check(Transit.zone(b.p)=="outer" and math.abs(b.r.Position.Z-128)<.1,"actual walk seam, no prompt/teleport")
+        path(b,{{0,180},{0,218},{-12,230},{-12,300},{12,300},{12,322},{0,380},{0,420}})
+        -- This path is a transit proof, avoid passing any actual pickup radius.
+        check(held(b)=="" and event(b,"Found")==0,"walking seam route did not collect")
+    end
     unchanged(b,old)
+    if b==A then objective("duck") end
 end
 local a=O.Spots[1]
 local baseA,baseB=snapshot(A),snapshot(B)
 for _,b in ipairs({A,B}) do
     walk(b,0,315);walk(b,a.x,a.z)
     check(held(b)~="" and event(b,"Found")==1,"same real private Outer duck per player")
+    if b==A then objective("bank") end
     local before=snapshot(b)
     walk(b,0,315);walk(b,0,420)
     check(held(b)=="" and event(b,"Home")==1 and b.p:GetAttribute("Saved")==1,"real Outer bank once")
     local after=snapshot(b)
     check(after[2]==before[2]+1 and after[3]==before[3]+P.RescueTokens,"real bank exact earned credits/tokens")
     wait(.2);unchanged(b,after)
+    if b==A then objective("return") end
 end
 local earned=snapshot(A)
 walk(A,-22,420);trigger(A,prompt("outer_ferry_back"))
 check(Transit.zone(A.p)=="starter" and held(A)=="","genuine return ferry")
 unchanged(A,earned)
+objective("egg")
 check(Transit.zone(B.p)=="outer","peer remained Outer")
 local T=require("./FirstTrail")
 local egg=P.Eggs[1].position
@@ -88,6 +116,35 @@ path(A,points)
 local before=petState[A.p.Name].tokens
 context={player=A.p};Rep.Dock.PetAction:FireServer("Hatch","harbor");context=nil
 wait(.8)
+check(not workspace:FindFirstChild("FirstTrail"),"actual earned hatch removes guide")
 check(A.p:GetAttribute("HasPet")==true and petState[A.p.Name].tokens==before-P.Eggs[1].cost,"first real paid-in-earned-tokens hatch")
 check(B.p:GetAttribute("HasPet")==false and petState[B.p.Name].tokens==baseB[3]+P.RescueTokens,"private hatch isolated")
-print("PASS actual two-player outer-first path, free ferry both ways, real personal pickup/bank reward, actual first hatch")
+print("PASS actual two-player outer-first path, free ferry and physical seam, supported guide, real private pickup/bank and actual first hatch")
+-- Genuine scheduled Golden rescue on a calm authored outer route, no clock warp.
+local epoch=Rep.Dock:GetAttribute("Epoch")
+local rel=workspace:GetServerTimeNow()-epoch
+local k=math.max(0,math.ceil((rel+2-C.GoldFirst)/C.GoldEvery))
+local gid,number,when,site
+for n=k,k+7 do
+    local at=C.GoldFirst+n*C.GoldEvery
+    local id,_,seq=O.golden(at)
+    local q=O.All.Spots[id]
+    if q.lane~=3 then gid,number,when,site=id,seq,at,q;break end
+end
+check(gid and site and site.lane~=3,"a real calm Golden site")
+wait(when+1-(workspace:GetServerTimeNow()-epoch))
+local prior=snapshot(B)
+local waypoint=if site.lane==1 then {0,322} elseif site.lane==2 then {98,420} else {-98,420}
+walk(B,waypoint[1],waypoint[2]);walk(B,site.x,site.z)
+local localId=gid-O.StartId
+check(B.p:GetAttribute("OuterTaken"):sub(localId,localId)=="2" and B.p:GetAttribute("GoldDone")==number,"actual current scheduled Golden capture")
+check(A.p:GetAttribute("GoldDone")==0 and B.p:GetAttribute("GoldAlbum"):sub(site.kind,site.kind)=="0","private Golden physical capture not banked")
+local n=0
+for _ in held(B):gmatch("[^,]+") do n+=1 end
+check(n>0 and n<=30,"genuine held flock")
+walk(B,waypoint[1],waypoint[2]);walk(B,0,420)
+local after=snapshot(B)
+check(B.p:GetAttribute("GoldAlbum"):sub(site.kind,site.kind)=="1","actual Golden album committed only on bank")
+check(after[1]==prior[1]+n and after[2]==prior[2]+n and after[3]==prior[3]+P.RescueTokens*n and after[4]==prior[4]+1,"actual Golden bank physical/credit/token separation")
+wait(.3);unchanged(B,after)
+print("PASS actual scheduled Outer Golden capture, private album and exact bank once",localId,number,n)

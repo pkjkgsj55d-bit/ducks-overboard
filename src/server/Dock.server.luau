@@ -713,6 +713,26 @@ local function updateRemote(player,p,root,human,t,current,frameDt,seamCredit)
     if event=="Found" and p.trips>0 then signal(player,p,"SecondTrip") end
     signal(player,p,event)
     R.progress(p,C,event,0)
+    if current=="outer" and event=="Home" then
+        -- Starter collecting is retired; preserve genuine paired Outer
+        -- arrivals with the same physical threshold/window and XP-only bonus.
+        -- Prior participant must still be a ready living Outer player.
+        if crew.last then
+            local validPartner=false
+            for peer,other in pairs(roster) do
+                if other==crew.last.p and peer.Parent and other.ready and zone(peer)=="outer"
+                    and not Transit.isPending(peer) and not other.faultCharacter then
+                    local char=peer.Character
+                    local human=char and char:FindFirstChildOfClass("Humanoid")
+                    local root=char and char:FindFirstChild("HumanoidRootPart")
+                    validPartner=human~=nil and human.Health>0 and root~=nil and not root.Anchored
+                    break
+                end
+            end
+            if not validPartner then crew.last=nil end
+        end
+        R.buddy(p,C,crew,t,value)
+    end
     sync(player,p)
     Net.Feedback:FireClient(player,event,value,score)
     if current=="stormglass" and finale then

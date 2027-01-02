@@ -86,20 +86,34 @@ local function finish(b)
     check(math.abs(b.r.Position.X)<3 and math.abs(b.r.Position.Z)<3 and Transit.zone(b.p)=="starter","safe actual return")
     check(server.cache.AcceptedMovementEvidence.read(b.p)~=nil,"fresh movement after return")
 end
--- Find the genuine first duck during a calm window and prove carrying denies entry.
-for _=1,1800 do
-    local d,eta=C.wave(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"),1)
-    if not d and eta>=9 then break end
-    step(1/30)
+-- Starter is intentionally pickup-free. Genuine Outer flock cannot use
+-- the Starter obby prompt or board the return ferry before banking.
+local geometry=workspace.MapExpansionPreview
+local function ferryPrompt(id)
+    for _,q in ipairs(geometry[id]:GetDescendants()) do if q:IsA("ProximityPrompt") then return q end end
 end
-walk(B,0,-29)
-check(#(B.p:GetAttribute("Flock") or "")>0,"genuine peer physical pickup")
-path(B,{{0,-23},{13,-18},{20,-8},{20,4},{18,13},{13.6,13.6}}) -- keep clear of the central bank
-check(#(B.p:GetAttribute("Flock") or "")>0,"peer still carries")
+local function calm(lane)
+    for _=1,1800 do
+        local d,eta=C.wave(workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch"),lane)
+        if not d and eta>=9 then return end;step(1/30)
+    end
+    error("no calm route")
+end
+check(B.p:GetAttribute("Taken")==string.rep("2",#C.Spots),"retired Starter ids inert")
+calm(4)
+for i,q in ipairs(M.RescueCells.FerryWaypoints) do if i==6 then calm(3) end;walk(B,q.x,q.z) end
+trigger(B,ferryPrompt("main1_ferry"));wait(.8)
+check(Transit.zone(B.p)=="outer","actual ferry")
+walk(B,0,315);local first=require("./OuterRescueRoute").Spots[1];walk(B,first.x,first.z)
+check(#(B.p:GetAttribute("Flock") or "")>0,"genuine peer Outer pickup")
+local beforeCarry=ledger(B)
 trigger(B,entry);wait(.1)
-check(not Gate.get(B.p) and #B.p:GetAttribute("Flock")>0,"carrying peer entry denied")
-walk(B,0,0);wait(.5)
-check(#(B.p:GetAttribute("Flock") or "")==0,"genuine peer bank")
+check(not Gate.get(B.p) and #B.p:GetAttribute("Flock")>0,"actual Outer carrying peer wrong-zone obby denied")
+sameLedger(B,beforeCarry,0)
+walk(B,0,315);walk(B,0,420);wait(.5)
+check(#(B.p:GetAttribute("Flock") or "")==0 and B.p:GetAttribute("Saved")==1,"genuine peer Outer bank")
+walk(B,-22,420);trigger(B,ferryPrompt("outer_ferry_back"));wait(.8)
+check(Transit.zone(B.p)=="starter","actual return after bank")
 -- Three consecutive paid laps, no cooldown, plus checkpoint/fall/warp denial.
 local originalA=ledger(A)
 local originalB=ledger(B)

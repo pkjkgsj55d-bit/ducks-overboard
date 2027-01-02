@@ -148,7 +148,7 @@ end
 local n=count(A)
 check(n>0 and n<=4 and count(B)==0,"real Outer skill capture own pickups")
 local function onlyOuter()
- local starter=A.p:GetAttribute("Taken") or "";check(not starter:find("2"),"no Starter ID granted")
+ local starter=A.p:GetAttribute("Taken") or "";check(starter==string.rep("2",#C.Spots),"all retired Starter IDs remain inert")
  local bits=A.p:GetAttribute("OuterTaken") or "";local _,outerCount=bits:gsub("2","2")
  check(outerCount==count(A),"every held physical pickup is a private Outer global ID")
 end

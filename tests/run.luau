@@ -238,9 +238,10 @@ test("miss, high jump, edge of bank, low water and unsupported areas",function()
     equal(R.step(p,C,team,0,0,16,0,7),nil)
     equal(R.step(p,C,team,0,C.Bank+0.01,rootY,0,0),nil)
     equal(R.step(p,C,team,0,C.Bank,rootY,0,0),"Home")
-    -- Former x120,z0 is now a real supported connector; retain the
-    -- unsupported-area test in a genuine gap between the new banks.
-    equal(R.step(p,C,team,0,120,rootY,0,0),nil)
+    -- The old x120,z0 field connector is explicitly retired. It must
+    -- no longer be treated as a safe movement surface or a bank.
+    local retired,retiredLost=R.step(p,C,team,0,120,rootY,0,0)
+    equal(retired,"Splash");equal(retiredLost,0);equal(p.total,1);equal(p.points,1)
     for _,v in ipairs({{20,4,0},{40,9,20},{120,9,30},{240,9,40},{360,9,30}}) do
         equal(touch(p,team,2,0),"Found")
         local kind,lost=R.step(p,C,team,1,v[1],v[2],v[3],0)
