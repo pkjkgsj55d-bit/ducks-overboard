@@ -1,15 +1,15 @@
 ﻿{
     "status":  "active-testing-only",
     "source_branch":  "active-testing",
-    "source_sha":  "0e4e2ccb5076a773f7cd41f32775235ac417e972",
-    "source_tree":  "b4bd79b997c1707edfb8ef1893dd3be62585d58b",
+    "source_sha":  "c78b852f95e1b608ffe514d07f8ec2d71ed54ae3",
+    "source_tree":  "117b87ad9562f15bca1f8bc3eead5384d00d3ea6",
     "filename":  "DucksOverboard-Active-Testing.rbxl",
-    "immutable_filename":  "DucksOverboard-Active-0e4e2cc.rbxl",
-    "sha256":  "FE099C70214EFAE82656B7A9D3879A5DA9F1818C0A9F8E42BAD9536D3379DD81",
-    "bytes":  3048395,
-    "checks":  "Exact full checker and targeted actual stage, wave-boundary, dry-recovery, Outer wave and portal cases; independent six selected actual simulations passed",
-    "changes":  "Server-side swept contact with visible starter and Outer wave solids; genuine contact loss including exposed-to-bank boundary; natural dry clear-jump recovery without unverified rewards; all previous active gameplay and visuals retained",
-    "known_issues":  "Native repeated-jump and collision replay pending; visual direction reconciliation and full earlier audit still pending. Persistent saving false; no production release",
-    "previous_source":  "0712cfde682033d712f6868dcef14cb136305e2a",
-    "date_utc":  "2027-01-02T02:33:50.0505090Z"
+    "immutable_filename":  "DucksOverboard-Active-c78b852.rbxl",
+    "sha256":  "03EBC793D2C42615A59587B723F45E5C74F43750C7E1777508D79ACEB781480C",
+    "bytes":  3048815,
+    "checks":  "Exact full checker, previous dry outliers38/48/50 recovered, negative61/62, selected guards including actual crest, boundary and repaired six old audit fixtures; standalone all21 dry guards and physical boundary cases passed",
+    "changes":  "Narrow calibrated late-descent dry quarantine, fixture maintenance, owner approval gate for major art; all existing current physical wave hits and visuals retained",
+    "known_issues":  "Native replay required; scaled-avatar logs on previous0712 indicate additional genuine native traces to test, no production release or saving. Major visual alternatives held for owner choice.",
+    "previous_source":  "0e4e2ccb5076a773f7cd41f32775235ac417e972",
+    "date_utc":  "2027-01-02T03:03:52.9418032Z"
 }
