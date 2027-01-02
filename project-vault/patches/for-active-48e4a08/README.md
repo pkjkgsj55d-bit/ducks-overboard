@@ -15,3 +15,11 @@ Performance only, `src/client/Ocean.luau` and one new scene. It replaces the reu
 What is left on the second walk includes the rescue markers and glints, which are still rebuilt.
 
 It also checks that a reused duck has the same parts, sizes and colors, sits on the right spot, and that nothing is left behind. `check.py` passes, and so do the eight existing and new scenes that draw these ducks: `duck_reuse`, `ocean_lifecycle`, `supply_visual`, `flock_parade`, `multiplayer_supply`, `expedition_ducks`, `center_light` and `portal_loading_client`. The full suite was not rerun, and this has not been measured in Studio.
+
+## 0002-spawn-landing.patch
+
+Applies to active-testing `48e4a08` on its own (does not need 0001). Bug fix, no change to looks or rewards.
+
+Roblox drops a new character in from above the SpawnLocation. `Dock.server.luau` demanded ground contact on the very first sample, so a character still falling was sent to the drop-off ring at (0,0). Now a new character above the spawn plaza or the bank gets up to 12 seconds to land, with no evidence, pickup or credit until it does. Hanging in the air and a first position anywhere else are still sent back.
+
+New scene `spawn_landing`: drops of 0, 1, 3 and 8 studs. It fails on `48e4a08` ("dropped from 1 studs up and sent to 0,0"). With the patch, check.py passes and all 128 scenes pass. Not seen in Studio yet.
