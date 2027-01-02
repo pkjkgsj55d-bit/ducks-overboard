@@ -1,0 +1,261 @@
+From d61e48b172c8d876252a10eba2ba772b0c92fea0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 02:19:55 +0000
+Subject: [PATCH] Save queue and bank plan: fix the second review
+
+Joins give up on a hung first request, late worker threads ask nothing, a bank
+counts once whatever is counted in between, and waves or leaving during an
+undecided bank take effect if it is refused.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/shared/ProfileQueue.luau | 45 ++++++++++++++++++++++--------------
+ src/shared/Rescue.luau       | 23 +++++++++++++-----
+ tests/bank_plan.luau         | 27 ++++++++++++++++++++++
+ tests/profile_queue.luau     | 21 +++++++++++++++++
+ 4 files changed, 93 insertions(+), 23 deletions(-)
+
+diff --git a/src/shared/ProfileQueue.luau b/src/shared/ProfileQueue.luau
+index 7982e5f..f6b80c6 100644
+--- a/src/shared/ProfileQueue.luau
++++ b/src/shared/ProfileQueue.luau
+@@ -22,20 +22,26 @@ function Q.new(env,session,rules)
+     local closing,deadline=false,math.huge
+     local confirmed=-math.huge -- when the last write that surely landed was made
+     local soon=false
+-    local lastKey,lastAnswer=nil,nil
++    -- What each bank was answered, for as long as anyone still holds its plan. Other changes in between don't push it out.
++    local answers=setmetatable({},{__mode="k"})
+     local function stop(state,why) q.state,q.why=state,why end
+     -- Waiting ends early when the player leaves.
+     local function pause(seconds)
+         local until_,was=env.clock()+seconds,closing
+         while env.clock()<math.min(until_,deadline) and closing==was do env.wait(math.min(1,math.max(.05,math.min(until_,deadline)-env.clock()))) end
+     end
+-    local function late() return env.clock()>=deadline end
+-    -- One store request. It can hang for minutes, so it gets its own thread and nobody waits for it past the deadline.
++    -- One store request. It can hang for minutes, so it gets its own thread and nobody waits for it past the deadline, or past
++    -- limit, which may come sooner. A thread that only gets its turn after that asks nothing any more.
+     -- Returns answered, and what the request returned.
+-    local function ask(request,...)
++    local function ask(limit,request,...)
++        local function late() return env.clock()>=math.min(limit,deadline) end
+         if late() then return false end
+         local done,ok,value,args=false,nil,nil,table.pack(...)
+-        env.spawn(function() ok,value=request(table.unpack(args,1,args.n)) done=true end)
++        env.spawn(function()
++            if late() then return end
++            ok,value=request(table.unpack(args,1,args.n))
++            done=true
++        end)
+         while not done do
+             if late() then return false end
+             env.wait(.05)
+@@ -44,10 +50,14 @@ function Q.new(env,session,rules)
+     end
+     local function backoff(try) pause(math.min(16,2^try)*(.75+.5*env.random())) end
+     local function claim()
+-        local began,sent,try=env.clock(),{},0
++        local sent,try,busy=({} :: {[number]: number}),0,false
++        local limit=env.clock()+Q.Patience
++        -- A claim without an answer may still land. Nobody renews it then, so it runs out by itself.
++        local function gaveUp() return if next(sent) then "unresolved" elseif closing then "left" elseif busy then "busy" else "unreachable" end
+         while true do
+-            local answered,ok,value=ask(env.read)
+-            if not answered then return nil,if next(sent) then "unresolved" else "left" end
++            local answered,ok,value=ask(limit,env.read)
++            if not answered then return nil,gaveUp() end
++            busy=ok==true
+             if ok then
+                 local who=L.claimed(value,session)
+                 -- The envelope can be whole around a body the game can't read. Waiting won't help, and it is never overwritten.
+@@ -63,14 +73,14 @@ function Q.new(env,session,rules)
+                 local want=not closing and L.request(value,session,now,rules.fresh())
+                 if want and L.claim(value,want,rules.begin) then
+                     sent[now]=sent[now] or env.clock()
+-                    answered,ok=ask(env.update,function(old) return L.claim(old,want,rules.begin) end)
+-                    if not answered then return nil,"unresolved" end
++                    answered,ok=ask(limit,env.update,function(old) return L.claim(old,want,rules.begin) end)
++                    if not answered then return nil,gaveUp() end
+                     if ok then continue end -- look at once whether it is ours
+                 end
+             end
+             -- Leaving: only a claim that may still land is worth waiting for.
+             if closing and next(sent)==nil then return nil,"left" end
+-            if env.clock()-began>=Q.Patience then return nil,if ok then "busy" else "unreachable" end
++            if env.clock()>=limit then return nil,if ok then "busy" else "unreachable" end
+             if ok then pause(Q.Ask) else try+=1 backoff(try) end
+         end
+     end
+@@ -78,8 +88,8 @@ function Q.new(env,session,rules)
+     local function settle(snap)
+         local try=0
+         while true do
+-            if not ask(env.update,function(old) return L.save(old,snap) end) then return nil end
+-            local answered,ok,stored=ask(env.read)
++            if not ask(math.huge,env.update,function(old) return L.save(old,snap) end) then return nil end
++            local answered,ok,stored=ask(math.huge,env.read)
+             if not answered then return nil end
+             local what=if ok then L.outcome(stored,snap) else "retry"
+             if what~="retry" then return what end
+@@ -112,10 +122,11 @@ function Q.new(env,session,rules)
+         return if q.state=="owned" and not closing then L.trust(env.clock()-confirmed) else "stop"
+     end
+     -- Counts one thing now. It is saved once q.saved reaches the number that comes back last.
+-    -- once: anything that stands for this one event, such as the plan of a bank. Asked again about the latest one, it gives the same
+-    -- answer and counts nothing.
++    -- once: a table that stands for this one event, such as the plan of a bank. Asked again about the same one, it gives the same
++    -- answer and counts nothing, whatever else was counted in between.
+     function q.apply(op,once)
+-        if once~=nil and once==lastKey then return table.unpack(lastAnswer,1,3) end
++        assert(once==nil or type(once)=="table","An event is told apart by its table")
++        if once and answers[once] then return table.unpack(answers[once],1,3) end
+         local trust=q.trust()
+         if trust=="stop" or trust=="warn" and Valuable[op.kind] then return "NOT_NOW" end
+         op=table.clone(op)
+@@ -124,7 +135,7 @@ function Q.new(env,session,rules)
+         q.record=record
+         if why~="OK" then return why end
+         if Valuable[op.kind] then soon=true end
+-        if once~=nil then lastKey,lastAnswer=once,table.pack(why,award,op.seq) end
++        if once then answers[once]=table.pack(why,award,op.seq) end
+         return why,award,op.seq
+     end
+     -- The player leaves, or the server closes. From here on nothing counts. run() saves, lets go and ends.
+diff --git a/src/shared/Rescue.luau b/src/shared/Rescue.luau
+index b09784d..1e4aaa4 100644
+--- a/src/shared/Rescue.luau
++++ b/src/shared/Rescue.luau
+@@ -48,7 +48,10 @@ function R.refillFor(c,active)
+     return math.max(3,c.Refill-reduction)
+ end
+ function R.release(p,c,t,success)
+-    if p.pending then return 0 end -- a bank of these ducks is being decided
++    if p.pending then -- a bank of these ducks is being decided. If it is refused, they are lost after all
++        if not success then p.owed=true end
++        return 0
++    end
+     local n=#p.flock
+     local refill=p.refillSeconds
+     if type(refill)~="number" or refill~=refill or refill<3 or refill>c.Refill then refill=c.Refill end
+@@ -161,7 +164,7 @@ local function ask(p,accept,what)
+     local ok,answer=coroutine.resume(co,what)
+     if coroutine.status(co)~="dead" then pcall(coroutine.close,co) p.bankError="accept waited" return nil end
+     if ok and type(answer)=="boolean" then p.bankError=nil return answer end
+-    p.bankError=tostring(answer) -- for the log
++    p.bankError=if type(answer)=="string" then answer else "accept gave a "..type(answer) -- for the log
+     return nil
+ end
+ -- One bank, once. While its answer is unknown p.pending holds the plan: the flock can't change, and the next step asks about that
+@@ -175,9 +178,13 @@ local function settleBank(p,c,team,t,accept)
+         p.asking=nil
+         if answer==nil then return nil end
+         p.pending=nil
+-        if not answer then return nil end
++        if not answer then
++            if not p.owed then return nil end
++            p.owed=nil
++            return "Splash",R.release(p,c,t,false)
++        end
+     end
+-    p.pending=nil
++    p.pending,p.owed=nil,nil
+     local n=R.release(p,c,t,true)
+     p.trip=what.trip
+     p.points+=what.score
+@@ -190,7 +197,11 @@ local function settleBank(p,c,team,t,accept)
+ end
+ -- accept(plan): must not wait. false refuses a bank: the flock stays, and the next step tries again. Without it every bank counts.
+ function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
+-    if p.pending then return settleBank(p,c,team,t,accept) end
++    if p.pending then
++        local event,n,score=settleBank(p,c,team,t,accept)
++        if event or not p.pending then return event,n,score end
++    end
++    -- Waves and water go on while a bank is undecided.
+     local lane,along,side=c.locate(x,z)
+     local bank=if c.onBank then c.onBank(x,z) else x*x+z*z<=c.Bank^2
+     if y<4.8 or not c.onPath(along,side,x,z) then
+@@ -198,7 +209,7 @@ function R.step(p,c,team,t,x,y,z,jump,previous,shield,accept)
+         return "Splash",lost
+     end
+     if bank then
+-        if #p.flock>0 and y<15 then
++        if #p.flock>0 and y<15 and not p.pending then
+             return settleBank(p,c,team,t,accept)
+         end
+         return
+diff --git a/tests/bank_plan.luau b/tests/bank_plan.luau
+index 776c4eb..8d079fa 100644
+--- a/tests/bank_plan.luau
++++ b/tests/bank_plan.luau
+@@ -57,6 +57,33 @@ do
+     R.capture(p,C,team,1) for _,x in ipairs({0,false}) do say=x R.step(p,C,team,1,0,6,0,0,nil,nil,function() return say end) end
+     assert(p.pending==nil and #p.flock==1 and R.release(p,C,1,false)==1)
+ end
++-- A wave, the water or leaving while a bank is undecided: counted if the bank was, lost if it was refused.
++for _,final in ipairs({true,false}) do for _,how in ipairs({"wave","water","leave"}) do
++    local p,team,say=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0},nil
++    local function accept() return say end
++    for i=1,4 do R.capture(p,C,team,i) end
++    assert(R.step(p,C,team,1,0,6,0,0,nil,nil,accept)==nil and p.pending)
++    if how=="wave" then
++        local hit for t=1,400,.1 do
++            local away=C.wave(t,1)
++            if away then
++                for x=-120,120,4 do for z=-120,120,4 do local lane,along,side=C.locate(x,z) if not hit and lane==1 and along>C.Bank+5 and side<3 and math.abs(away-along)<2 and C.onPath(along,side,x,z) then hit={t,x,z} end end end
++            end
++            if hit then break end
++        end
++        assert(hit,"no wave found") assert(R.step(p,C,team,hit[1],hit[2],6,hit[3],0,nil,nil,accept)=="Wave","the wave went through")
++    elseif how=="water" then assert(R.step(p,C,team,2,60,2,60,0,nil,nil,accept)=="Splash") else assert(R.release(p,C,2,false)==0) end
++    assert(#p.flock==4 and p.pending) say=final
++    local event,n=R.step(p,C,team,500,0,6,0,0,nil,nil,accept)
++    assert(event==(if final then "Home" else "Splash") and n==4 and #p.flock==0 and p.total==(if final then 4 else 0) and p.owed==nil and next(p.taken)==(if final then next(p.taken) else nil),how.." "..tostring(event))
++end end
++-- An answer that breaks when it is turned into text does not lock the bank.
++do
++    local p,team=R.new(),{count=0,untilTime=0,golden=nil,goldNumber=0} R.capture(p,C,team,1)
++    local bad=setmetatable({},{__tostring=function() error("no") end})
++    R.step(p,C,team,1,0,6,0,0,nil,nil,function() error(bad) end) R.step(p,C,team,1,0,6,0,0,nil,nil,function() return bad end)
++    assert(p.pending and not p.asking and R.step(p,C,team,1,0,6,0,0,nil,nil,function() return true end)=="Home")
++end
+ assert(R.finish==nil and R.plan==nil)
+ assert(refused>1000 and doubles>50 and golds>50)
+ print("PASS bank plan: "..refused.." refused banks change nothing, accepted ones match the saved record, unclear ones count once")
+diff --git a/tests/profile_queue.luau b/tests/profile_queue.luau
+index a999c11..52fb7d5 100644
+--- a/tests/profile_queue.luau
++++ b/tests/profile_queue.luau
+@@ -98,6 +98,27 @@ do
+     local why,_,n1=x.apply(op,key) local again,_,n2=x.apply(op,key) assert(why=="OK" and again=="OK" and n1==n2 and x.record.rescue.total==2)
+     assert(x.apply(op,{})=="OK" and x.record.rescue.total==4) x.close() advance(5)
+ end
++-- Other things counted in between don't make it count again.
++do
++    stored=nil local x=visit() advance(2) local key,op={},{kind="home",physical=2,daring=0,double=false,seen={1},gold={}}
++    local _,_,n1=x.apply(op,key) assert(bank(x,3)=="OK" and x.apply(op,{})=="OK") local _,_,n2=x.apply(op,key) assert(n1==n2 and x.record.rescue.total==7,"counted twice")
++    assert(not pcall(x.apply,op,"text")) x.close() advance(5) assert(x.why=="landed")
++end
++-- A join whose first request hangs gives up when its patience runs out, and never asks again.
++for _,kind in ipairs({"read","update"}) do
++    stored=nil broken=function(k) return if k==kind then 400 else nil end
++    local from=now local x=visit() while x.state=="loading" and now<from+500 do advance(.5) end
++    assert(now-from<=Q.Patience+1 and x.state=="fenced" and x.why==(if kind=="read" then "unreachable" else "unresolved"),kind.." "..tostring(x.why).." after "..now-from)
++    calls=0 advance(500) assert(calls==0 and bank(x)=="NOT_NOW") broken=nil
++    -- The claim landed after all: the next visit waits for it to run out, then plays.
++    if kind=="update" then assert(stored,"never landed") advance(300) local y=visit() advance(5) assert(y.state=="owned") y.close() advance(5) end
++end
++-- A request thread that only gets its turn after the deadline asks nothing.
++do
++    stored=nil local env=server(0) ids+=1 local q=Q.new(env,"s"..ids,P) start(q.run) advance(2) bank(q)
++    local quick=env.spawn env.spawn=function(f) start(function() sleep(40) f() end) end
++    calls=0 q.close() advance(100) assert(q.state=="closed" and q.why=="unresolved" and calls==0,"asked after the end "..calls) env.spawn=quick
++end
+ stored=keep
+ -- Leaving while joining leaves nothing locked.
+ local j=visit() advance(.3) j.close() advance(10) assert(j.state=="closed" and L.claimed(stored,"x")=="free","locked by someone who left")
+-- 
+2.43.0
+
