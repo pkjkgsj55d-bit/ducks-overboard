@@ -1,0 +1,140 @@
+diff --git a/tools/sim/join_stall.luau b/tools/sim/join_stall.luau
+new file mode 100644
+index 0000000..26196ce
+--- /dev/null
++++ b/tools/sim/join_stall.luau
+@@ -0,0 +1,134 @@
++-- A newcomer who stands still while the server stalls stays on the start plaza.
++if not (SRC.AcceptedMovementEvidence and SRC.MapExpansionSession) then print("SKIPPED") return end
++-- Actual authority regression for server-observed hitches; not native network/physics.
++assert(SRC.Dock and SRC.MapTransit and SRC.MapExpansion and SRC.JumpProgressionService)
++VERBOSE=false
++for _,n in ipairs({"MapExpansionPolicy","MapTransitRules","JumpProgressionPolicy","JumpWaveRules","OuterRescueRoute","StormglassRescueRoute","Main1HazardRules","SecretObby","FirstTrail"}) do
++    if not shared:FindFirstChild(n) then local h=make("Folder");h.Name=n;h.Parent=shared;data[h].mod=n end
++end
++local C=assert(loadstring(SRC.Config))()
++local M=assert(loadstring(SRC.MapExpansionPolicy))()
++-- Actual generated outer geometry, accurate analytic cylinder/bridge support.
++-- Starter fixture is the authored support envelope, not a native physics engine.
++local harbor=Instance.new("Model");harbor.Name="Harbor";harbor.Parent=workspace
++local base=Instance.new("Part");base.Name="Mock Harbor deck";base.Size=Vector3.new(1,1,1);base.Anchored=true;base.CanQuery=true;base.CanCollide=true;base.Parent=harbor
++RaycastParams={new=function() return {} end}
++function methods.Raycast(_,from,ray,params)
++    local root=params.FilterDescendantsInstances[1]
++    if root==harbor then
++        if M.onWalkable("starter",from.X,from.Z) and from.Y>=6 and from.Y+ray.Y<=6 then
++            return {Instance=base,Position=Vector3.new(from.X,6,from.Z)}
++        end
++        -- The real Shallows lie 1.6 high under all of this, 150 studs out.
++        if SEABED and math.abs(from.X)<=150 and math.abs(from.Z)<=150 and from.Y>=1.6 and from.Y+ray.Y<=1.6 and not M.onWalkable("starter",from.X,from.Z) then
++            return {Instance=base,Position=Vector3.new(from.X,1.6,from.Z)}
++        end
++        return nil
++    end
++    local best=nil
++    for _,p in ipairs(root:GetDescendants()) do
++        if p:IsA("BasePart") and p.CanCollide and p.CanQuery then
++            local x,z=from.X-p.Position.X,from.Z-p.Position.Z
++            local top,inside
++            if p.Name=="Walkable island" or p.Name=="Walkable arrival plaza" then
++                top=p.Position.Y+p.Size.X/2;inside=x*x+z*z<=(p.Size.Y/2)^2
++            else
++                top=p.Position.Y+p.Size.Y/2;inside=math.abs(x)<=p.Size.X/2 and math.abs(z)<=p.Size.Z/2
++            end
++            if inside and top<=from.Y and top>=from.Y+ray.Y and (not best or top>best.Position.Y) then
++                best={Instance=p,Position=Vector3.new(from.X,top,from.Z)}
++            end
++        end
++    end
++    return best
++end
++local server,parent={},{}
++for _,n in ipairs({"Profiles","PetService","EggMapArt","SecretObbySession","MapExpansionSession","JumpProgressionService","AcceptedMovementEvidence"}) do parent[n]={__mod=n,Parent=parent} end
++parent.WaitForChild=function(_,n) return parent[n] end
++local function serve(n)
++    local f=assert(loadstring(SRC[n],n));setfenv(f,envFor(server,n,{Parent=parent,Destroying=signal()}));resume(coroutine.create(f),server)
++end
++local function check(ok,why) assert(ok,"MAIN1 SIM FAILED: "..why.." @"..clock) end
++local n0 SRC.Dock,n0=SRC.Dock:gsub("local roster=","local roster=dockShare() or ",1) assert(n0==1,"no roster line") dockRoster={} dockShare=function() return dockRoster end
++-- Count every time the server refuses a movement, with its own reason.
++SENT={} SRC.JumpProgressionService=SRC.JumpProgressionService:gsub("local function reject%(pl,s,why%)","local function reject(pl,s,why) SENT.why=why",1)
++serve("MapExpansion");serve("Dock");serve("MapTransit");serve("SecretObbyCourse")
++local function new(n)
++    local p,r,h=addPlayer(n,844,390,2);Players.PlayerAdded:Fire(p)
++    return {p=p,r=r,h=h}
++end
++local A,B=new("A"),new("B")
++raw[A.h].p.MaxHealth=100;raw[B.h].p.MaxHealth=100
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++wait(.6)
++for _=1,90 do local g=workspace:FindFirstChild("MapExpansionPreview");if g and g:GetAttribute("PortalsWired")==true then break end;step(1/30) end
++local Transit=server.cache.MapExpansionSession
++local Jump=server.cache.JumpProgressionService
++local Pet=server.cache.PetService
++local O=server.cache.OuterRescueRoute
++check(Transit.ready() and Jump.ready(),"actual Dock bindings")
++local geometry=workspace.MapExpansionPreview
++check(geometry:GetAttribute("HazardsWired")==true,"actual live wave flag")
++local function prompt(id)
++    local m=geometry:FindFirstChild(id)
++    for _,d in ipairs(m:GetDescendants()) do if d:IsA("ProximityPrompt") then return d end end
++end
++local ferry=prompt("main1_ferry")
++local back=prompt("outer_ferry_back")
++local main2=prompt("main2_gate")
++check(ferry.Enabled and back.Enabled,"both ferry prompts")
++local function gateStatus(id)
++ for _,d in ipairs(geometry[id]:GetDescendants()) do if d:IsA("TextLabel") and d.Name=="GateStatus" then return d.Text end end
++end
++check(gateStatus("main2_gate")=="400 physical / level 10 / jump 4 / 3 certificates / prestige 1" and main2.ObjectText=="400 rescues / 3 certificates","actual earned gate copy")
++check(gateStatus("main1_ferry")=="Free travel / bank first" and gateStatus("outer_ferry_back")=="Free travel / bank first" and gateStatus("storm_return")=="Free travel / bank first","actual free return labels")
++
++local function trigger(b,pr)
++    context={player=b.p};pr.Triggered:Fire(b.p);context=nil;wait(.18)
++end
++local function walk(b,x,z,feet)
++    feet=feet or 6
++    for _=1,1500 do
++        local p=b.r.Position
++        local dx,dz=x-p.X,z-p.Z
++        local d=math.sqrt(dx*dx+dz*dz)
++        -- Move <=18 studs/sec on the analytic deck.
++        local nx=if d>18/30 then p.X+dx/d*18/30 else x
++        local nz=if d>18/30 then p.Z+dz/d*18/30 else z
++        b.r.CFrame=CFrame.new(nx,feet+3,nz)
++        b.r.AssemblyLinearVelocity=Vector3.new((nx-p.X)*30,0,(nz-p.Z)*30)
++        step(1/30)
++        if math.abs(b.r.Position.X-x)<.05 and math.abs(b.r.Position.Z-z)<.05 then wait(.1);return end
++    end
++    error("walk never finished: "..x..","..z.." current "..b.r.Position.X..","..b.r.Position.Z)
++end
++local function eventCount(b,n)
++    local count=0
++    for _,e in ipairs(events) do if e.to==b.p.Name and e[1]==n then count+=1 end end
++    return count
++end
++
++
++
++
++local p,r=A.p,A.r
++local bad={}
++local function expect(ok,why) if not ok then table.insert(bad,why) print("PROBLEM: "..why) end end
++local function near(x,z,d) local q=r.Position return (q.X-x)^2+(q.Z-z)^2<=(d or 3)^2 end
++local function at() local q=r.Position return string.format("%.1f,%.1f,%.1f",q.X,q.Y,q.Z) end
++local function flock() local v=p:GetAttribute("Flock") or "" return v end
++local function hold(x,y,z,s) for _=1,math.ceil(s*30) do r.CFrame=CFrame.new(x,y,z) r.AssemblyLinearVelocity=Vector3.zero step(1/30) if not near(x,z,1.5) then return false end end return true end
++local function fresh(x,y,z) local m=make("Model") m.Name="New" local q=make("Part") q.Name="HumanoidRootPart" q.Size=Vector3.new(2,2,1) q.CFrame=CFrame.new(x,y,z) q.Parent=m local h=make("Humanoid") h.Name="Humanoid" raw[h].p.Health=100 raw[h].p.MaxHealth=100 raw[h].p.HipHeight=2 raw[h].p.RigType=Enum.HumanoidRigType.R15 h.Parent=m m.Parent=workspace p.Character=m r=q A.r,A.h=q,h Transit.reset(p,"test_home") end
++-- A calm moment on a pier: no crest near this spot for a while.
++local C=server.cache.Config or assert(loadstring(SRC.Config))()
++local function calm(x,z,secs) for _=1,3000 do local t=workspace:GetServerTimeNow()-Rep.Dock:GetAttribute("Epoch") local lane,along=C.locate(x,z) local ok=true for s=-1,secs,.2 do local d=C.wave(t+s,lane) if d and math.abs(d-along)<14 then ok=false break end end if ok then return end r.CFrame=CFrame.new(0,9,0) step(1/30) end error("no calm moment") end
++-- 1b. Seen in Studio: the whole server stalls for seconds while the game loads, and the newcomer has not moved.
++for _,after in ipairs({0,1,2,5,10,30,90}) do for _,stall in ipairs({.3,1.2,2,5.8,12}) do
++    local sx,sz=-1.08,-194.83
++    fresh(sx,9,sz) local ok=true
++    for i=1,after do r.CFrame=CFrame.new(sx,9,sz) step(1/30) end
++    for _=1,2 do step(stall) for _=1,8 do step(1/30) end if not near(sx,sz,2) then ok=false end end
++    expect(ok,("a stall of %.1f s, %d frames after joining, put the player at %s (%s)"):format(stall,after,at(),tostring(SENT.why)))
++end end
++if #bad>0 then error("SIM FAILED: "..#bad.." problems",0) end
++print("PASS join stall")

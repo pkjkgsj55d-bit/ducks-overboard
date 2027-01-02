@@ -1,0 +1,80 @@
+diff --git a/src/client/CameraFloor.client.luau b/src/client/CameraFloor.client.luau
+index 1968167..6a1864f 100644
+--- a/src/client/CameraFloor.client.luau
++++ b/src/client/CameraFloor.client.luau
+@@ -24,21 +24,32 @@ Run:BindToRenderStep("DucksCameraFloor",Enum.RenderPriority.Camera.Value+1,funct
+     camera.CFrame+=to-at
+ end)
+ -- After a reset you look the way your character faces, toward the harbor, and not at the back of a sign.
+-local function follow(character)
++-- Your zoom stays. If you turned the view yourself in the meantime, or another trip came after this one, it is left alone.
++local turn=0
++local function follow(character,trip)
++    turn+=1
++    local mine=turn
+     local root=character and character:WaitForChild("HumanoidRootPart",5)
++    local first=workspace.CurrentCamera
++    local was=first and first.CFrame.LookVector
+     task.wait(.2)
+     local camera=workspace.CurrentCamera
+-    if not root or player.Character~=character or not camera or camera.CameraType~=Enum.CameraType.Custom then return end
++    if mine~=turn or not root or player.Character~=character or not camera or camera.CameraType~=Enum.CameraType.Custom then return end
++    if trip and (camera~=first or camera.CFrame.LookVector:Dot(was)<.985) then return end
++    local subject=camera.CameraSubject
++    if subject and not subject:IsDescendantOf(character) then return end
+     -- First person looks where the character looks already.
+-    if (camera.CFrame.Position-camera.Focus.Position).Magnitude<1.5 then return end
++    local zoom=(camera.CFrame.Position-camera.Focus.Position).Magnitude
++    if zoom<1.5 then return end
+     local look=root.CFrame.LookVector
+     local flat=Vector3.new(look.X,0,look.Z)
+     if flat.Magnitude<.1 then return end
+-    local at=root.Position
+     flat=flat.Unit
+-    camera.CFrame=CFrame.lookAt(at-flat*12+Vector3.new(0,6,0),at+flat*6+Vector3.new(0,1.5,0))
++    local head=root.Position+Vector3.new(0,1.5,0)
++    local back=(Vector3.new(0,4.5,0)-flat*12).Unit*math.min(zoom,40)
++    camera.CFrame=CFrame.lookAt(head+back,head+flat*6)
+ end
+-local born=player.CharacterAdded:Connect(follow)
++local born=player.CharacterAdded:Connect(function(character) follow(character,false) end)
+ -- The same after a trip to another world or place, so its sights are the first thing you see.
+-local arrived=player:GetAttributeChangedSignal("FaceAhead"):Connect(function() follow(player.Character) end)
++local arrived=player:GetAttributeChangedSignal("FaceAhead"):Connect(function() follow(player.Character,true) end)
+ script.Destroying:Connect(function() born:Disconnect() arrived:Disconnect() Run:UnbindFromRenderStep("DucksCameraFloor") end)
+diff --git a/tools/sim/camera_floor.luau b/tools/sim/camera_floor.luau
+index 5e1d957..a866dba 100644
+--- a/tools/sim/camera_floor.luau
++++ b/tools/sim/camera_floor.luau
+@@ -30,6 +30,12 @@ local face,view=r.CFrame.LookVector,cam.CFrame.LookVector assert(face.X*view.X+f
+ -- A trip turns the view the way you were set down, and leaves a cutscene alone.
+ r.CFrame=CFrame.lookAt(Vector3.new(0,9,-192),Vector3.new(0,9,-300)) cam.CFrame=CFrame.lookAt(Vector3.new(0,12,-200),Vector3.new(0,9,-100)) p:SetAttribute("FaceAhead",1) for _=1,15 do step(1/30) end
+ assert(cam.CFrame.LookVector.Z<-.8,"after a trip you look back the way you came")
++do local head=r.Position+Vector3.new(0,1.5,0)
++ local function trip(n,zoom,during) cam.Focus=CFrame.new(head) cam.CFrame=CFrame.lookAt(head+Vector3.new(0,0,-zoom),head) p:SetAttribute("FaceAhead",n) step(1/30) if during then during() end for _=1,15 do step(1/30) end return cam.CFrame.LookVector.Z,(cam.CFrame.Position-head).Magnitude end
++ local z,far=trip(11,24) assert(z<-.8 and math.abs(far-24)<.5,"a trip changed the zoom to "..far)
++ z=trip(12,24,function() cam.CFrame=CFrame.lookAt(head+Vector3.new(24,0,0),head) end) assert(math.abs(z)<.2,"a trip took the view away from someone already looking round")
++ z=trip(13,24,function() cam.CameraSubject=workspace end) assert(z>.8,"a trip turned a view that follows something else") cam.CameraSubject=nil
++end
+ cam.CameraType=Enum.CameraType.Scriptable cam.CFrame=CFrame.lookAt(Vector3.new(0,12,-200),Vector3.new(0,9,-100)) p:SetAttribute("FaceAhead",2) for _=1,15 do step(1/30) end
+ assert(cam.CFrame.LookVector.Z>.8,"a trip turned a cutscene") cam.CameraType=Enum.CameraType.Custom
+ cam.CameraType=Enum.CameraType.Scriptable local a,b=look(6,1,20) assert((a.Position-b.Position).Magnitude<1e-4,"a cutscene was touched") cam.CameraType=Enum.CameraType.Custom
+diff --git a/tools/sim/fair_respawns.luau b/tools/sim/fair_respawns.luau
+index 03ce176..3bb8e6d 100644
+--- a/tools/sim/fair_respawns.luau
++++ b/tools/sim/fair_respawns.luau
+@@ -125,6 +125,14 @@ local function calm(x,z,secs) for _=1,3000 do local t=workspace:GetServerTimeNow
+ -- 1. Dropping in at the spawn point, three studs up.
+ fresh(M.Hub.spawn.x,12,M.Hub.spawn.z) local y=12 for _=1,40 do if math.abs(r.Position.X-M.Hub.spawn.x)>1 or math.abs(r.Position.Z-M.Hub.spawn.z)>1 then break end y=math.max(9,y-.35) r.CFrame=CFrame.new(M.Hub.spawn.x,y,M.Hub.spawn.z) step(1/30) end
+ expect(near(M.Hub.spawn.x,M.Hub.spawn.z),"dropping in at spawn moved the player to "..at())
++-- 1b. Seen in Studio: the whole server stalls for seconds while the game loads, and the newcomer has not moved.
++for _,after in ipairs({0,1,2,5,10,30,90}) do for _,stall in ipairs({.3,1.2,2,5.8,12}) do
++    local sx,sz=-1.08,-194.83
++    fresh(sx,9,sz) local ok=true
++    for i=1,after do r.CFrame=CFrame.new(sx,9,sz) step(1/30) end
++    for _=1,2 do step(stall) for _=1,8 do step(1/30) end if not near(sx,sz,2) then ok=false end end
++    expect(ok,("a stall of %.1f s, %d frames after joining, put the player at %s (%s)"):format(stall,after,at(),tostring(SENT.why)))
++end end
+ -- 2. The edge of a pier with a duck: feet on the wood, middle of the body just past it.
+ fresh(0,9,0) wait(.6) local function pickUp() for _=1,30*30 do if string.sub(p:GetAttribute("Taken") or "",7,7)=="0" then break end step(1/30) end calm(29,0,9) r.CFrame=CFrame.new(0,9,0) wait(.5) walk(A,26,0) walk(A,29,0) expect(flock()~="","no duck to test with") end
+ pickUp() local edge=8 while M.onWalkable("starter",33,edge) do edge+=.05 end walk(A,33,edge-.4) hold(33,9,edge+.6,1.2) expect(near(33,edge,3),"standing on a pier edge moved the player to "..at()) expect(flock()~="","standing on a pier edge lost the duck")
