@@ -1,0 +1,185 @@
+From 8a2140d73024130395896ad55b9203c555d8695e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 03:31:33 +0000
+Subject: [PATCH] Performance only: waiting and following ducks reuse their
+ bodies
+
+Ducks that leave the picture are parked (48 at most) and used again instead of
+being destroyed and rebuilt. Same shapes, colors, counts, motion and pickups.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015kkQLR7dyEHpF9jwqPiTYx
+---
+ src/client/Ocean.luau     | 44 ++++++++++++++++++++++++++++------
+ tools/sim/duck_reuse.luau | 50 +++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 87 insertions(+), 7 deletions(-)
+ create mode 100644 tools/sim/duck_reuse.luau
+
+diff --git a/src/client/Ocean.luau b/src/client/Ocean.luau
+index 16aef54..007da78 100644
+--- a/src/client/Ocean.luau
++++ b/src/client/Ocean.luau
+@@ -85,6 +85,24 @@ local function drop(m)
+     rigs[m] = nil
+     m:Destroy()
+ end
++-- Building a duck costs far more than moving one, so ducks that leave are parked and used again.
++local parked, parkedCount = {}, 0
++local ParkLimit = 48
++local duck
++local function takeDuck(bird, trim, small, golden)
++    local key = bird.name..":"..trim..(if small then "s" else "")..(if golden then "g" else "")
++    local list = parked[key]
++    local m = list and table.remove(list)
++    if m then parkedCount -= 1; m.Name = bird.name; return m end
++    m = duck(bird,trim,small,golden)
++    rigs[m].key = key
++    return m
++end
++local function emptyPark()
++    for _, list in parked do for _, m in list do drop(m) end end
++    table.clear(parked)
++    parkedCount = 0
++end
+ -- Quick turns with still pauses between them, which is how birds really look around.
+ local function spotAt(n, seed) return (sin(n*12.9898+seed*78.233)*43758.5453)%1*2-1 end
+ local function glance(t, seed)
+@@ -107,6 +125,17 @@ local function setEyes(r, shut)
+         e.part.Size = if shut then V(e.open.X,e.open.Y*0.14,e.open.Z) else e.open
+     end
+ end
++local function parkDuck(m)
++    local r = rigs[m]
++    if not r or not r.key or parkedCount >= ParkLimit then return drop(m) end
++    m.Parent = nil
++    r.yaw = nil
++    setEyes(r,false)
++    m:SetAttribute("SupplyExtraSpot",nil)
++    parked[r.key] = parked[r.key] or {}
++    table.insert(parked[r.key],m)
++    parkedCount += 1
++end
+ local function place(m, parts, frames)
+     -- Bulk moves only reach parts that are in the world.
+     if m.Parent then workspace:BulkMoveTo(parts,frames,bulk)
+@@ -227,7 +256,7 @@ end
+ -- Local -Z is forward. A pale breast, layered wing feathers, a split bill and an upturned tail
+ -- keep the silhouette recognizable both head on and from the chase camera.
+ -- Golden birds keep their own color on the wings, so each one is still recognizable.
+-local function duck(bird, trim, small, golden)
++function duck(bird, trim, small, golden)
+     local m = model(bird.name)
+     local coat = Color3.fromHex(bird.color)
+     local wing = if golden then coat else coat:Lerp(white, 0.30)
+@@ -311,7 +340,7 @@ local function makeSpot(config, spot)
+     local base = V(spot.x,floorY+0.055,spot.z)
+     marker:PivotTo(C(base))
+     return {
+-        body = duck(config.Birds[spot.kind], 1, false),
++        body = takeDuck(config.Birds[spot.kind], 1, false),
+         marker = marker, glint = glint, base = base,
+         face = CFrame.lookAt(base, V(0,base.Y,0)),
+     }
+@@ -406,7 +435,7 @@ local function moveSpots(config, spots, waves, taken, golden, folder, eye, t, lo
+     for i in pairs(active) do
+         if not selected[i] then
+             local spot=spots[i]
+-            drop(spot.body);spot.marker:Destroy();spot.glint:Destroy()
++            parkDuck(spot.body);spot.marker:Destroy();spot.glint:Destroy()
+             spots[i]=nil;active[i]=nil
+         end
+     end
+@@ -552,7 +581,7 @@ end
+ 
+ local function clearTrail(trail)
+     FlockParade.clear(trail)
+-    for _,m in trail.birds do drop(m) end
++    for _,m in trail.birds do parkDuck(m) end
+     table.clear(trail.birds)
+     table.clear(trail.path)
+     if trail.summary then trail.summary:Destroy();trail.summary=nil;trail.summaryText=nil end
+@@ -597,14 +626,14 @@ local function follow(config, trail, user, root, limit, t, folder, waves, map, i
+                 index += 1
+                 local name = kind.name..shine
+                 if not birds[index] or birds[index].Name ~= name or trim ~= trail.trim then
+-                    if birds[index] then drop(birds[index]) end
+-                    birds[index] = duck(kind,trim,true,shine == "g")
++                    if birds[index] then parkDuck(birds[index]) end
++                    birds[index] = takeDuck(kind,trim,true,shine == "g")
+                     birds[index].Name = name
+                 end
+             end
+         end
+         for i = #birds, index+1, -1 do
+-            drop(birds[i])
++            parkDuck(birds[i])
+             birds[i] = nil
+         end
+         trail.trim, trail.signature,trail.total = trim, signature,total
+@@ -740,6 +769,7 @@ function Ocean.start(config, player, epoch)
+         if gold.body then drop(gold.body) end
+         gold.beam:Destroy()
+         for _,bird in ipairs(lagoon) do drop(bird) end
++        emptyPark()
+         folder:Destroy()
+         if activeStop==stop then activeStop=nil end
+     end
+diff --git a/tools/sim/duck_reuse.luau b/tools/sim/duck_reuse.luau
+new file mode 100644
+index 0000000..06377fb
+--- /dev/null
++++ b/tools/sim/duck_reuse.luau
+@@ -0,0 +1,50 @@
++-- Ducks that leave the picture are parked and used again. Real Ocean renderer: a walk past the duck fields must build
++-- few new parts, a reused duck must look the same as a new one, and nothing may be left behind.
++VERBOSE=false math.randomseed(SEED)
++local function check(ok,why) if not ok then error("SIM FAILED: "..why,0) end end
++for _,n in ipairs({"MapExpansionPolicy"}) do if not shared:FindFirstChild(n) then local h=make("Folder") h.Name=n h.Parent=shared data[h].mod=n end end
++local C=loadstring(SRC.Config)()
++local p,r=addPlayer("Walker",844,390,2)
++p:SetAttribute("Taken",string.rep("0",#C.Spots)) p:SetAttribute("MapZone","starter") p:SetAttribute("Flock","")
++local ctx,parent={player=p},{}
++function parent:WaitForChild(n) return {__mod=n,Parent=self} end
++local gone=signal()
++local f=assert(loadstring(SRC.Ocean)) setfenv(f,envFor(ctx,"Ocean",{Parent=parent,Destroying=gone}))
++local O=f() context=ctx O.start(C,p,workspace:GetServerTimeNow()) context=nil
++local surf=workspace.LocalSurf
++local function wait(s) for _=1,math.ceil(s*30) do step(1/30) end end
++-- Which duck this is and how it is built, without where it stands.
++local function shape(m)
++    local open,t=0,{}
++    for _,q in ipairs(m:GetDescendants()) do if q:IsA("BasePart") then
++        if q.Name=="Eye" then open+=q.Size.Y end
++        table.insert(t,string.format("%.2f %.2f %.2f %.3f %.3f %.3f",q.Size.X,if q.Name=="Eye" then 0 else q.Size.Y,q.Size.Z,q.Color.R,q.Color.G,q.Color.B))
++    end end
++    return table.concat(t,";"),#t
++end
++local looks={}
++local function waiting()
++    local n,at=0,{}
++    for _,m in ipairs(surf:GetChildren()) do
++        local id=m:GetAttribute("SupplyExtraSpot")
++        if id then
++            n+=1 check(not at[id],"two ducks on spot "..id) at[id]=true
++            local bird=C.Birds[C.Spots[id].kind].name
++            check(m.Name==bird,"spot "..id.." shows "..m.Name.." and not "..bird)
++            local s=shape(m) looks[bird]=looks[bird] or s check(looks[bird]==s,bird.." looks different when used again")
++        end
++    end
++    return n
++end
++local cells=require("./RescueCellLayout").StarterCells
++local function tour() for _,c in ipairs(cells) do r.CFrame=CFrame.new(c.x,9,c.z) wait(.4) check(waiting()>10,"no ducks at "..c.id) end end
++wait(.5) tour()
++local before=created tour() local second=created-before
++-- The flock in every order: joining, lost, swapped, golden.
++local function line(text) p:SetAttribute("Flock",text) wait(.3) end
++line("1,2,3,4,5") line("") before=created line("1,2,3,4,5") local again=created-before line("2g,1") line("1,2g") line("")
++p:SetAttribute("MapZone","outer") wait(.3) p:SetAttribute("MapZone","starter") wait(.5) check(waiting()>10,"no ducks after coming back")
++gone:Fire() wait(.2)
++local left=0 for _,d in pairs(raw) do if d.attr and d.attr.SupplyExtraSpot and not d.dead then left+=1 end end
++check(left==0 and not workspace:FindFirstChild("LocalSurf"),"ducks left behind "..left)
++print("PASS duck reuse: objects built on a second tour of "..#cells.." fields "..second..", for the same flock again "..again)
+-- 
+2.43.0
+
