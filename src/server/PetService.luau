@@ -16,6 +16,7 @@ local Q=require(Rep.Shared.RoutePermitPolicy)
 local hasTransit,Transit=pcall(function() return require(script.Parent.MapExpansionSession) end)
 local hasSkillMap,SkillMap=pcall(function() return require(Rep.Shared.MapExpansionPolicy) end)
 local hasSkillEvidence,SkillEvidence=pcall(function() return require(script.Parent.AcceptedMovementEvidence) end)
+local hasOuter,Outer=pcall(function() return require(Rep.Shared.OuterRescueRoute) end)
 local crew
 local Pet={}
 local Net=Rep.Dock
@@ -168,7 +169,7 @@ local function cancelEffect(pl,s,id)
  if origin then local key=id or s.preview or s.data.equipped; if P.Pets[key] then effect("SkillCancel",pl,key,origin) end end
 end
 local function clear(pl,s)
- s.phase=nil; s.expires=nil; s.marks={}; s.anchor=nil; s.shield=0; s.expandedCell=nil
+ s.phase=nil; s.expires=nil; s.marks={}; s.anchor=nil; s.shield=0; s.skillRegion=nil
  s.castChar=nil; s.replayChar=nil; s.replayOrigin=nil; s.generation=(s.generation or 0)+1; s.recordNext=0
  if s.targets then s.targets:Destroy(); s.targets=nil end; s.practice=nil
 end
@@ -253,7 +254,7 @@ function Pet.cancel(pl)
 end
 function Pet.shield(pl,p)
  local s=states[pl]
- if s and not s.preview and s.phase=="shelter" and s.expires>clock() and s.shield<3 and p.last and (Vector3.new(p.last.x,9,p.last.z)-s.anchor).Magnitude<=12 then
+ if s and not s.preview and zoneOf and zoneOf(pl)=="outer" and s.phase=="shelter" and s.expires>clock() and s.shield<3 and p.last and (Vector3.new(p.last.x,9,p.last.z)-s.anchor).Magnitude<=12 then
     s.shield+=1
     effect("SkillMark",pl,"moth",s.anchor,s.anchor,{s.anchor})
     send(pl,s,"Sanctuary charge "..s.shield.."/3")
@@ -273,88 +274,107 @@ local function pos(p,pl)
 end
 local function finite(v)
  return typeof(v)=="Vector3" and v.X==v.X and v.Y==v.Y and v.Z==v.Z
-  and math.abs(v.X)<1000 and math.abs(v.Y)<100 and math.abs(v.Z)<1000
+  and math.abs(v.X)<2000 and math.abs(v.Y)<100 and math.abs(v.Z)<2000
 end
--- Expanded skills are limited to the same authored starter rescue cell, with
--- fresh private accepted dry-deck movement. No hub, bridges, remote-zone, air,
--- water, arbitrary root mirror or cross-cell grant. Legacy path stays intact.
-local function expandedTrusted(pl,p,v,cell,explicit)
- if not (hasSkillMap and hasSkillEvidence and zoneOf and zoneOf(pl)=="starter" and cell) then return false end
- if SkillMap.starterCell(v.X,v.Z)~=cell then return false end
+-- The Starter is a travel/egg district. Live active skills use only genuine
+-- Outer rescue regions (one authored cell or one of the four legacy islands).
+-- No hub, bank, bridge, water, wrong tenancy, cross-region aim or client proof.
+local function activeRegion(x,z)
+ if not (hasSkillMap and hasOuter and SkillMap.onWalkable("outer",x,z)) or Outer.home(x,z) then return nil end
+ local cell=SkillMap.outerCell(x,z)
+ if cell then return cell.id end
+ local map=SkillMap.Zones.outer
+ for i,island in ipairs(map.islands) do
+  if i>1 and island.route and island.route>0 and (x-island.x)^2+(z-island.z)^2<=island.r^2 then
+   return "island:"..i
+  end
+ end
+ return nil
+end
+local function skillTrusted(pl,p,v,region,explicit)
+ if not (hasSkillMap and hasSkillEvidence and zoneOf and type(region)=="string") then return false end
+ local current=zoneOf(pl)
+ local practice=region=="practice:starter" or region=="practice:outer"
+ if practice then
+   if not Run:IsStudio() or (current~="starter" and current~="outer") or region~="practice:"..current or not SkillMap.onWalkable(current,v.X,v.Z) then return false end
+ elseif current~="outer" or activeRegion(v.X,v.Z)~=region then return false end
  local m=p.motion
  local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
  local age=m and clock()-m.t
- if not (m and m.accepted and m.character==pl.Character and m.zone=="starter"
+ if not (m and m.accepted and m.character==pl.Character and m.zone==current
    and m.supported and m.supportKind=="deck" and age>=0 and age<=.16 and root
    and math.abs(v.X-m.x)<=.25 and math.abs(v.Z-m.z)<=.25
    and math.abs(root.Position.X-m.x)<=1.5 and math.abs(root.Position.Z-m.z)<=1.5
    and math.abs(root.Position.Y-v.Y)<=1.5) then return false end
  if explicit then
   local e=SkillEvidence.read(pl)
-  if not (e and e.characterIdentity==pl.Character and e.zone=="starter" and e.supported and e.supportKind=="deck"
+  if not (e and e.characterIdentity==pl.Character and e.zone==current and e.supported and e.supportKind=="deck"
       and math.abs(e.x-m.x)<=.25 and math.abs(e.z-m.z)<=.25) then return false end
  end
  return true
 end
-local skillCast=nil
-local function expandedAimSupported(ground)
- local harbor=workspace:FindFirstChild("Harbor")
- if not harbor then return false end
- if not skillCast or skillCast.root~=harbor then
+local skillCasts={}
+local function aimSupported(ground,current)
+ local geometry=workspace:FindFirstChild("MapExpansionPreview")
+ local model=if current=="starter" then workspace:FindFirstChild("Harbor") else geometry and geometry:FindFirstChild(current)
+ if not model then return false end
+ local cast=skillCasts[current]
+ if not cast or cast.root~=model then
   local params=RaycastParams.new()
   params.FilterType=Enum.RaycastFilterType.Include
-  params.FilterDescendantsInstances={harbor}
-  skillCast={root=harbor,params=params}
+  params.FilterDescendantsInstances={model}
+  cast={root=model,params=params};skillCasts[current]=cast
  end
- local hit=workspace:Raycast(ground,Vector3.new(0,-4,0),skillCast.params)
+ local hit=workspace:Raycast(ground,Vector3.new(0,-4,0),cast.params)
  return hit~=nil and hit.Instance.CanCollide and math.abs(hit.Position.Y-C.Floor)<=.15
 end
-local function validAim(a,v,pl,p)
- if not finite(a) then return nil end
+local function validAim(a,v,pl,p,preview)
+ if not finite(a) or not zoneOf or not hasSkillMap then return nil end
  local ground=Vector3.new(a.X,9,a.Z)
  if (ground-Vector3.new(v.X,9,v.Z)).Magnitude>P.AimDistance then return nil end
- local _,along,side=C.locate(ground.X,ground.Z)
- if math.abs(a.X)<150 and math.abs(a.Z)<150 and
-   (along<=23 or (along<=95 and side<=10) or (math.abs(along-55)<=11 and side<=19) or ((along-94)^2+side^2<=18^2)) then
-  -- Newly reachable causeways/cells cannot use the legacy aim branch to
-  -- bypass same-cell proof. Players on the original geometry are unchanged.
-  if hasSkillMap and SkillMap.RescueCells and SkillMap.RescueCells.starterDeck(v.X,v.Z)
-      and not SkillMap.onLegacyStarter(v.X,v.Z) then return nil end
-  return ground,nil
- end
- local cell=hasSkillMap and SkillMap.starterCell and SkillMap.starterCell(ground.X,ground.Z)
- if not cell or not expandedTrusted(pl,p,v,cell,true) or not expandedAimSupported(ground) then return nil end
- return ground,cell
+ local current=zoneOf(pl)
+ local region=nil
+ if preview and Run:IsStudio() and (current=="starter" or current=="outer") then
+  if not SkillMap.onWalkable(current,ground.X,ground.Z) then return nil end
+  region="practice:"..current
+ elseif current=="outer" then region=activeRegion(ground.X,ground.Z) end
+ if not region or not skillTrusted(pl,p,v,region,true) or not aimSupported(ground,current) then return nil end
+ return ground,region
 end
-local function candidates(p,center,radius,cell)
+local function candidates(p,center,radius,region)
  local out={}
- for _,i in ipairs(C.nearby(C.Spots,center.X,center.Z,radius)) do
-   local spot=C.Spots[i]
-   if (if cell then spot.cell==cell.id else spot.cell==nil) then
+ if not hasOuter or not region or activeRegion(center.X,center.Z)~=region or not aimSupported(center,"outer") then return out end
+ for _,index in ipairs(C.nearby(Outer.Spots,center.X,center.Z,radius)) do
+   local spot=Outer.Spots[index]
+   local id=Outer.StartId+index
+   if activeRegion(spot.x,spot.z)==region then
      local v=Vector3.new(spot.x,9,spot.z)
      local distance=(v-center).Magnitude
-     if R.canCapture(p,crew,i) and distance<=radius then table.insert(out,{id=i,pos=v,dist=distance}) end
+     if R.canCapture(p,crew,id) and distance<=radius and aimSupported(v,"outer") then
+       table.insert(out,{id=id,pos=v,dist=distance})
+     end
    end
  end
  table.sort(out,function(a,b) return a.dist<b.dist or (a.dist==b.dist and a.id<b.id) end)
  return out
 end
-local function capture(p,center,radius,max,points,practice,cell)
+local function capture(p,center,radius,max,points,practice,region)
  if practice then
    local n=0
    for _,part in ipairs(practice) do
      if n>=max then break end
      if part.Parent and (part.Position-center).Magnitude<=radius then
-       table.insert(points,part.Position); part:Destroy(); n+=1
+       table.insert(points,part.Position);part:Destroy();n+=1
      end
    end
    return n
  end
  local n=0
- for _,target in ipairs(candidates(p,center,radius,cell)) do
-   if R.full(p,C) or n>=max then break end
-   if R.capture(p,C,crew,target.id) then
-     table.insert(points,target.pos); n+=1
+ if not hasOuter then return n end
+ for _,target in ipairs(candidates(p,center,radius,region)) do
+   if R.full(p,Outer.All) or n>=max then break end
+   if R.capture(p,Outer.All,crew,target.id) then
+     table.insert(points,target.pos);n+=1
    end
  end
  return n
@@ -372,21 +392,21 @@ local function finish(pl,p,s,id,v,aim,expired,sync)
  local anchor=s.anchor or v
  local points={}
  local practice=s.practice
- local expandedCell=s.expandedCell
+ local skillRegion=s.skillRegion
  local phase=s.phase
  local marks=s.marks or {}
  if phase=="orbit" then
    local elapsed=clock()-s.started
    local timed=not expired and math.abs(elapsed-2.8)<=.65
-   capture(p,anchor,if expired then 13 else 10,if timed then 3 else 2,points,practice,expandedCell)
-   if not expired then capture(p,aim or v,if timed then 10 else 6,math.min(P.Budgets.maxCapture-#points,if timed then 2 else 1),points,practice,expandedCell) end
+   capture(p,anchor,if expired then 13 else 10,if timed then 3 else 2,points,practice,skillRegion)
+   if not expired then capture(p,aim or v,if timed then 10 else 6,math.min(P.Budgets.maxCapture-#points,if timed then 2 else 1),points,practice,skillRegion) end
  elseif phase=="route" then
-   for _,mark in ipairs(marks) do capture(p,mark,6,1,points,practice,expandedCell) end
-   if #marks==0 then capture(p,aim or v,9,2,points,practice,expandedCell) end
+   for _,mark in ipairs(marks) do capture(p,mark,6,1,points,practice,skillRegion) end
+   if #marks==0 then capture(p,aim or v,9,2,points,practice,skillRegion) end
  elseif phase=="shelter" then
    if not expired then
      local endpoint=aim or v
-     for i=1,math.min(4,1+s.shield) do capture(p,anchor:Lerp(endpoint,i/math.min(4,1+s.shield)),7,1,points,practice,expandedCell) end
+     for i=1,math.min(4,1+s.shield) do capture(p,anchor:Lerp(endpoint,i/math.min(4,1+s.shield)),7,1,points,practice,skillRegion) end
    end
  elseif phase=="record" then
    -- Echoes replay only points sampled from the authoritative accepted movement.
@@ -400,11 +420,11 @@ local function finish(pl,p,s,id,v,aim,expired,sync)
    for echo=1,3 do
      task.delay(echo*.42,function()
        if states[pl]~=s or s.generation~=generation or pl.Character~=s.replayChar then return end
-       local current=pos(p,pl); if not current then return end
-       if expandedCell and not expandedTrusted(pl,p,current,expandedCell,false) then Pet.cancel(pl);return end
+       local current=pos(p,pl); if not current then Pet.cancel(pl);return end
+       if not skillTrusted(pl,p,current,skillRegion,false) then Pet.cancel(pl);return end
        local result={}
        for _,mark in ipairs(marks) do
-         if (mark-current).Magnitude<=40 then capture(p,mark,4,1,result,practice,expandedCell) end
+         if (mark-current).Magnitude<=40 then capture(p,mark,4,1,result,practice,skillRegion) end
          if #result>=2 then break end
        end
        sync(pl,p)
@@ -425,25 +445,7 @@ end
 -- Passive bonuses are server-generated physical pickups, never wallet grants.
 -- Route scope is derived from actual accepted motion and authored cells/islands.
 local function passiveRegion(zone,x,z)
- if zone=="starter" then
-  if SkillMap.onHubSafe(x,z) or C.onBank(x,z)
-      or (SkillMap.RescueCells.onFerryWalk and SkillMap.RescueCells.onFerryWalk(x,z)) then return nil end
-  local cell=SkillMap.starterCell(x,z)
-  if cell then
-   -- Authored center axes are safe pickup-free travel/bank approaches.
-   if math.abs(x-cell.x)<6 or math.abs(z-cell.z)<6 then return nil end
-   return cell.id
-  end
-  if SkillMap.onLegacyStarter(x,z) then
-   local lane,along,side=C.locate(x,z)
-   -- The original +/-5.7-stud bypass and its side-dock crossover must
-   -- stay empty for players walking the linked route to a portal.
-   if (along>=18 and along<=112 and side>=4.8 and side<=7.5)
-     or (along>=47 and along<=64 and side<=7.5) then return nil end
-   return "legacy:"..lane
-  end
-  return nil
- end
+ if zone=="starter" then return nil end
  if zone=="outer" then
   local cell=SkillMap.outerCell(x,z)
   if cell then
@@ -462,6 +464,7 @@ function Pet.passiveTick(pl,p,sync,route,current,supportAt)
  local s=states[pl]
  if not s then return end
  local function idle() s.pulsePose=nil end
+ if current=="starter" then idle();return end
  if not (hasSkillMap and zoneOf and zoneOf(pl)==current and type(supportAt)=="function")
     or not s.ready or s.failed or s.busy or s.leaving or s.phase or s.preview or s.replayChar or s.targets
     or (hasTransit and Transit.isPending(pl)) or pl:GetAttribute("SecretObbyActive")==true then idle();return end
@@ -473,7 +476,7 @@ function Pet.passiveTick(pl,p,sync,route,current,supportAt)
     and math.abs(v.X-m.x)<=.25 and math.abs(v.Z-m.z)<=.25
     and math.abs(root.Position.X-m.x)<=1.5 and math.abs(root.Position.Z-m.z)<=1.5
     and math.abs(root.Position.Y-v.Y)<=1.5 and SkillMap.onWalkable(current,v.X,v.Z)) then idle();return end
- if (current=="starter")~=(route==nil) then idle();return end
+ if not route or (current=="outer" and (not hasOuter or route~=Outer)) then idle();return end
  if route and route.home(v.X,v.Z) then idle();return end
  local region=passiveRegion(current,v.X,v.Z)
  if not region then idle();return end
@@ -485,16 +488,16 @@ function Pet.passiveTick(pl,p,sync,route,current,supportAt)
    Net.PetEffect:FireClient(pl,"PassiveClock",pl,s.data.equipped,v,{passiveClock=passiveClock(pl,s)})
   end
  end
- if not s.pulses or #s.pulses==0 or R.full(p,route and route.All or C) then idle();return end
+ if not s.pulses or #s.pulses==0 or R.full(p,route.All) then idle();return end
  if t<(s.nextPulseScan or 0) then return end
  s.nextPulseScan=t+.12
  local previous=s.pulsePose
  s.pulsePose={x=v.X,z=v.Z,t=t,region=region}
  if not previous or previous.region~=region or t-previous.t>.4 or (v.X-previous.x)^2+(v.Z-previous.z)^2<.25 then return end
  local inv=s.data.inventory
- local spots=if route then route.Spots else C.Spots
- local all=if route then route.All else C
- local start=if route then route.StartId else 0
+ local spots=route.Spots
+ local all=route.All
+ local start=route.StartId
  for i,slot in ipairs(s.pulses) do
   if t<slot.readyAt or slot.key~=inv.slots[i] then continue end
   local stack=inv.stacks[slot.key]
@@ -528,7 +531,7 @@ function Pet.tick(pl,p,sync)
  local s=states[pl]
  if not s or not s.phase then return end
  local v=pos(p,pl)
- if not v or s.castChar~=pl.Character or (s.expandedCell and not expandedTrusted(pl,p,v,s.expandedCell,false)) then Pet.cancel(pl); return end
+ if not v or s.castChar~=pl.Character or not skillTrusted(pl,p,v,s.skillRegion,false) then Pet.cancel(pl); return end
  local id=s.preview or s.data.equipped
  local t=clock()
  if s.phase=="record" and t>=s.recordNext and #s.marks<P.Budgets.maxReplaySamples then
@@ -606,13 +609,19 @@ function Pet.install(roster,sync,sharedCrew)
    s.nextAction=clock()+.15
    if action=="State" then send(pl,s); return end
    if hasTransit and Transit.isPending(pl) then send(pl,s,"Finish travelling first"); return end
-   if zoneOf and zoneOf(pl)~="starter" and (action=="Skill" or action=="Commit" or action=="Undo" or action=="Preview") then
-     send(pl,s,"Pet skills are unavailable on this expedition route"); return
+   if action=="Skill" or action=="Commit" or action=="Undo" then
+     local current=zoneOf and zoneOf(pl)
+     if current~="outer" and not (Run:IsStudio() and s.preview and current=="starter") then
+       send(pl,s,"Pet rescue skills are available in Outer Harbor");return
+     end
+   elseif action=="Preview" and zoneOf then
+     local current=zoneOf(pl)
+     if current~="starter" and current~="outer" then return end
    end
    if s.busy then send(pl,s,"Please wait"); return end
    local v=pos(p,pl)
    if not v then return end
-   if action=="Undo" and s.phase=="route" then table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
+   if action=="Undo" and s.phase=="route" then if not skillTrusted(pl,p,v,s.skillRegion,true) then Pet.cancel(pl);return end;table.remove(s.marks); send(pl,s,"Last mark removed"); effect("SkillMark",pl,s.preview or s.data.equipped,s.anchor,s.anchor,s.marks); return end
    if action=="CarryUpgrade" then
      if not K.validLevel(arg) or mode~=nil or s.failed or s.phase then return end
      if arg~=s.data.carryLevel then send(pl,s,"Carry upgrade: quote changed; review again"); return end
@@ -740,14 +749,14 @@ function Pet.install(roster,sync,sharedCrew)
    elseif action=="Skill" or action=="Commit" then
      local id=s.preview or s.data.equipped
      if not P.Pets[id] or (not s.preview and not s.data.owned[id]) then return end
-     local aim,expandedCell=validAim(arg,v,pl,p)
-     if not aim then send(pl,s,"Aim at the nearby harbor path"); return end
+     local aim,skillRegion=validAim(arg,v,pl,p,s.preview~=nil)
+     if not aim then send(pl,s,"Aim at a supported Outer Harbor rescue area"); return end
      if s.phase then
-       if s.expandedCell~=expandedCell then Pet.cancel(pl);return end
+       if s.skillRegion~=skillRegion then Pet.cancel(pl);return end
        if s.castChar~=pl.Character or (v-s.anchor).Magnitude>45 then Pet.cancel(pl); return end
        if s.phase=="route" and action=="Skill" then
          if #s.marks>=P.Budgets.maxMarks then send(pl,s,"Route full; commit"); return end
-         local list=candidates(p,aim,8,expandedCell)
+         local list=candidates(p,aim,8,skillRegion)
          local mark=if list[1] then list[1].pos else nil
          if s.preview then
            mark=nil; local distance=8
@@ -767,14 +776,14 @@ function Pet.install(roster,sync,sharedCrew)
      local duration={orbit=P.Budgets.orbitTime,route=P.Budgets.routeTime,shelter=P.Budgets.shelterTime,record=P.Budgets.recordTime}
      local phase=phases[id]
      if not phase then
-       local found={}; local info=P.Pets[id]; capture(p,aim,info.scoopRadius or 8,info.scoopCap or 2,found,s.practice,expandedCell); sync(pl,p)
+       local found={}; local info=P.Pets[id]; capture(p,aim,info.scoopRadius or 8,info.scoopCap or 2,found,s.practice,skillRegion); sync(pl,p)
        effect("SkillRelease",pl,id,v,aim,found); s.cooldown=if s.preview then 0 else clock()+P.Pets[id].cooldown; send(pl,s); return
      end
-     clear(pl,s); s.phase=phase; s.expandedCell=expandedCell; s.anchor=if phase=="orbit" or phase=="shelter" then aim else v
+     clear(pl,s); s.phase=phase; s.skillRegion=skillRegion; s.anchor=if phase=="orbit" or phase=="shelter" then aim else v
      s.castChar=pl.Character; s.started=clock(); s.expires=s.started+duration[phase]
      if s.preview then practiceTargets(pl,s,s.anchor) end
      if phase=="route" then
-       local list=candidates(p,aim,8,expandedCell)
+       local list=candidates(p,aim,8,skillRegion)
        if s.preview then local closest=nil; local distance=8; for _,part in ipairs(s.practice or {}) do if (part.Position-aim).Magnitude<=distance then closest=part.Position; distance=(part.Position-aim).Magnitude end end; if closest then table.insert(s.marks,closest) end elseif list[1] then table.insert(s.marks,list[1].pos) end
      end
      effect("SkillStart",pl,id,s.anchor,aim,s.marks)

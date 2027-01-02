@@ -121,15 +121,16 @@ openBtn.Name="HarborPetsButton"
 local shopBtn=button(gui,0,0,76,46,"SHOP",gold);shopBtn.Name="HarborShopButton"
 local petRail,shopRail=Rail.decorate(openBtn,"pets",player),Rail.decorate(shopBtn,"shop",player)
 Rail.label(petRail,"Pets");Rail.label(shopRail,"Shop")
-local skillDock=glass(gui,0,0,370,126)
+local skillDock=glass(gui,0,0,370,126);skillDock.Name="OuterPetSkillDock"
 local passive=require(script.Parent:WaitForChild("PetPassiveHud")).new(skillDock,player,Catalog.Pets,frame,text)
+do local ok,value=pcall(function() return require(Shared.Main1HazardRules) end);if ok then passive.outerHazard=value end end
 skillDock.AnchorPoint=Vector2.new(.5,1)
 skillDock.Position=UDim2.new(.5,0,1,-16)
 local skillScale=make(skillDock,"UIScale",{Scale=1})
 local skillAccent=stripe(skillDock,14,9,31,3,mint)
 local skillName=text(skillDock,52,1,305,30,"",16,gold,true)
 local skillHint=text(skillDock,14,34,342,30,"",13,cream,true,Enum.Font.GothamMedium)
-local cast=button(skillDock,10,74,350,44,"SKILL",mint)
+local cast=button(skillDock,10,74,350,44,"SKILL",mint);cast.Name="OuterPetSkillCast"
 local coolProgress=make(cast,"Frame",{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-3),Size=UDim2.new(1,0,0,3),BackgroundColor3=gold,BorderSizePixel=0,Visible=false})
 local undo=button(skillDock,157,74,83,44,"Undo",cream)
 undo.Visible=false
@@ -423,7 +424,10 @@ local function activeId()
     return state.equipped
 end
 function passive.manualZone()
-    return (player:GetAttribute("MapZone") or "starter")=="starter" and not player:GetAttribute("SecretObbyActive")
+    local current=player:GetAttribute("MapZone") or "starter"
+    local target=Dock:GetAttribute("FirstRescueZone") or "outer"
+    local preview=Run:IsStudio() and type(state.preview)=="string" and Catalog.Pets[state.preview]~=nil
+    return not player:GetAttribute("SecretObbyActive") and (current==target or (preview and current=="starter"))
 end
 local function castSkill(commitNow,buttonPress)
     if not passive.manualZone() or skip.Visible or panel.Visible or reveal.Visible or not received or player:GetAttribute("LocalUpgradeOpen")==true then return end
@@ -1246,7 +1250,7 @@ local function updateState(new)
         learnedEquip=true
         if Inventory.v2(new) then
             if revealStackKey and Inventory.count(new,revealStackKey)>revealStackCount then clearReveal(); announce("Added to your companion team") end
-        elseif revealId==new.equipped then clearReveal(); announce("Equipped • aim and try your companion skill") end
+        elseif revealId==new.equipped then clearReveal(); announce(if passive.manualZone() then "Equipped • aim and try your companion skill" else "Equipped • rescue skills are available in Outer Harbor") end
     end
     -- Always visible, also on phones where the section title is hidden.
     expeditionBalance()
@@ -1458,6 +1462,10 @@ local function render()
         local starter=(player:GetAttribute("MapZone") or "starter")=="starter"
         local safe=hasHub and Hub.onHubSafe(r.Position.X,r.Position.Z)
         local impact=starter and not safe and Config.contact(dist,along,v.X*dir.x+v.Z*dir.z,side)
+        if not starter and passive.outerHazard and player:GetAttribute("MapZone")=="outer" then
+            local f=passive.outerHazard.forecast(workspace:GetServerTimeNow(),r.Position.X,r.Position.Z,tonumber(player:GetAttribute("JumpAppliedPower")) or 58,v.Z)
+            impact=f and f.active and f.seconds or nil
+        end
         if impact and impact<1.45 then if panel.Visible then toggle(false) end; if reveal.Visible then clearReveal() end; announce("Wave ahead • jump!") end
     end
     for _,item in ipairs(eggButtons) do
@@ -1482,8 +1490,8 @@ local function render()
     local compactCastWidth=math.max(controlMin,70)
     local baseHeight=math.max(if touch then 89 else 68,compactCastHeight+16)
     local fightHeight=math.max(126,74+controlMin+8)
-    local extraHeight=passive:render(state,server,skillDock.Visible and compactSkill,width)
-    -- Expedition routes accept passive pickups but the server rejects manual casts.
+    local extraHeight=passive:render(state,server,skillDock.Visible and compactSkill and (player:GetAttribute("MapZone") or "starter")~="starter",width)
+    -- Outer Harbor supports active and passive rescue; later expeditions retain passive only.
     if not manual and extraHeight==0 then skillDock.Visible=false end
     local height=if not manual then 48 elseif compactSkill then baseHeight+extraHeight else fightHeight
     if passive.dockHeight~=height or passive.dockTouch~=touch or passive.dockManual~=manual or passive.controlMin~=controlMin then
