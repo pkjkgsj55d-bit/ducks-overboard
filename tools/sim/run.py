@@ -97,7 +97,7 @@ if a.scene == 'harbor_district_visual':
     out.append(open(here/'linked_main1.luau').read())
 # A published server with saving switched on. STORE is an in-memory stand-in; no live data store is touched.
 if a.scene=='frostbell_earned':
-    out.append('function methods.GetServerTimeNow() return (if SEED==2 then 1801440000 else 1798761600)+clock end\nlocal calls=0\nRandom.new=function() return {NextInteger=function(_,a,b) calls+=1;return if calls%2==1 then 9001 else 10000 end} end')
+    out.append('function methods.GetServerTimeNow() return (if SEED==2 then 1801440000 else 1798761600)+clock end\nlocal calls=0\nRandom.new=function() return {NextInteger=function(_,a,b) calls+=1;return if calls%2==1 then 9001 elseif SEED==3 then 2000 elseif SEED==4 then 2001 else 10000 end} end')
 if a.scene=='storage_fence':
     out.append('''local n SRC.Config,n=SRC.Config:gsub("SaveEnabled%s*=%s*false","SaveEnabled=true") assert(n==1)
 game.GameId=123 methods.IsStudio=function() return false end
