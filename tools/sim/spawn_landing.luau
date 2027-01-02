@@ -121,3 +121,18 @@ wait(.1);check(order==p:GetAttribute("Order") and trim==p:GetAttribute("Trim"),"
 r.CFrame=CFrame.new(0,9.189,-192);wait(.18)
 check(E.read(p) and E.read(p).supported,"new body landing did not independently revalidate")
 print("PASS recovery grace cannot restart; real respawn identity gets fresh landing")
+-- Independent repeated frozen frames do not create an indefinite grant or
+-- reset the sampled age. Ordinary frame-aged hover expiry already tested.
+local hp,hr=scaled("RepeatedFreeze",1.21,6.83,-191.97)
+wait(.18)
+for i=1,20 do
+    if at(hr,0,0) then break end
+    step(1.96)
+    if not at(hr,0,0) then
+        check(at(hr,1.21,-191.97),"frozen pending body left trusted spawn")
+        noGrant(hp)
+    end
+    if i==5 then check(at(hr,1.21,-191.97),"wall elapsed alone expired pending spawn") end
+end
+check(at(hr,0,0),"repeated frozen frames never expired sampled hover")
+print("PASS repeated frozen frames age monotonically, pending remains non-authoritative, sampled hover expires")
