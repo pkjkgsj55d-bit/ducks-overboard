@@ -21,6 +21,9 @@ local function kept() local n=0 for _,m in ipairs(made) do if not gone[m] then n
 local held=0 local first={}
 for _,zone in pairs(M.Zones) do for _,q in ipairs(zone.islands) do
  stay(q.x,q.z,4) local s=small() check(#s==1,q.title.." has "..#s.." small groups") local all=solid(s[1]) most=math.max(most,#solid(root))
+ local coral=0
+ for _,x in ipairs(all) do if x.Name=="ReefCoral" then coral+=1 end end
+ check(if q.id:match("^outer_rescue_") then coral>0 and coral<=80 and coral%8==0 else coral==0,"unexpected reef decorations: "..q.id.." "..coral)
  local trees for _,m in ipairs(root:GetChildren()) do if m.Name=="Trees" then local a=solid(m)[1].Position if (a.X-q.x)^2+(a.Z-q.z)^2<q.r^2 then trees=m end end end check(trees,"no trees on "..q.title)
  local was={} local function each(x) return x end for _,x in ipairs(all) do was[x]=x.CFrame.Position end for _,x in ipairs(solid(trees)) do was[x]=x.CFrame.Position table.insert(all,x) end
  local eyes,shut={},0 for _,x in ipairs(solid(s[1])) do if math.abs(x.Color.R-34/255)<.001 and math.abs(x.Color.B-58/255)<.001 then table.insert(eyes,{x,x.Size.Y}) end end check(#eyes==(if Glade and q.x==Glade.Center.x and q.z==Glade.Center.z then 4 else 6),q.title.." eyes "..#eyes)

@@ -286,7 +286,7 @@ def main_hub(root):
         disc(g,label+'Deck',(x,6.025,z),r,.05,'B5E3D3' if x==0 else 'F3DDB0',material='Marble')
         disc(g,label+'Edge',(x,6.063,z),r-.8,.025,tint)
         disc(g,label+'Inlay',(x,6.086,z),r-2.4,.022,'FFF4DF')
-        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'65D6CA' if x==0 else 'E7D5B9')
+        disc(g,label+'Center',(x,6.11,z),r-4.4,.022,'78C963' if x==0 else 'E7D5B9',material='Grass' if x==0 else 'SmoothPlastic')
         # Small mosaic panels, not extra collision.
         for i in range(12):
             a=i*tau/12
@@ -362,6 +362,10 @@ def main_hub(root):
         disc(g,'PlanterGreen',(x,7.1,z),2.7,.42,'38B77A')
         disc(g,'GardenLamp',(x,9.1,z),.28,4.1,INK)
         disc(g,'GardenLight',(x,11.4,z),.85,1.15,'FFE39B',material='Neon')
+    # Claude's garden palette, adapted to the existing compass and boardwalks.
+    # One shallow limestone ribbon joins the bridges under the compass bezel,
+    # inside the outer mosaic and inside the existing 1450-part budget.
+    part(g,'GardenPath',(0,6.125,-192),(86,.004,10),'EBCB94',material='Marble')
     # Wading floor below the new district; invisible and never authorizes deck support.
     part(group(root,'HubShallows'),'HubSeabed',(0,1.1,-210),(300,1,120),SAND,solid=True,alpha=1)
 

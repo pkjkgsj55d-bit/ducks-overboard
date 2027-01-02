@@ -136,6 +136,23 @@ local function clump(model,at,look,seed)
     end
     return rig
 end
+-- Claude's reef colors and coral silhouettes, fitted into the existing
+-- eight-part plant budget. The scatter/LowFX/culling rules remain shared.
+local function reefClump(model,at,look,seed)
+    local rest=C(at)*A(0,seed*1.3,0)
+    local rig={rest=rest,parts={},bend=.045,phase=at.X*.13+at.Z*.1}
+    put(rig,model,hex("E9C7A2"),V(.18,2.1,2.1),C(0,.12,0)*up,rod,Enum.Material.Sand)
+    put(rig,model,hex("D4B69E"),V(1.25,.5,1.2),C(0,.28,0),ball)
+    for i=1,3 do
+        local a=i*2*pi/3
+        local h=1.35+.65*hash(seed+i)
+        local tint=hex(look[4][i%2+1])
+        put(rig,model,tint,V(h,.32,.32),A(0,a,0)*C(.48,h/2+.2,0)*A(0,0,-.22)*up,rod)
+        put(rig,model,tint:Lerp(hex("FFF3DA"),.3),V(.57,.57,.57),A(0,a,0)*C(.7,h+.12,0),ball)
+    end
+    for _,q in ipairs(rig.parts) do q.part.Name="ReefCoral" end
+    return rig
+end
 local function flyer(model,at,look,seed)
     local rig={rest=C(at+V(0,2,0)),parts={},home=at,seed=seed}
     put(rig,model,hex("3A2F3F"),V(.14,.14,.6),C(0,0,0),ball)
@@ -210,7 +227,7 @@ local function fill(it)
     -- Animals first, so they keep open ground to roam.
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,3,seed+7,4.2,3)) do table.insert(it.animals,animal(model,at,look,seed+i*3)) end
     for i,at in ipairs(scatter(p,it.zone,it.spots,used,if p.route==0 then 10 else 20,seed,1,1.5)) do
-        table.insert(it.plants,clump(model,at,look,seed+i))
+        table.insert(it.plants,if p.id:match("^outer_rescue_") and i%2==0 then reefClump(model,at,look,seed+i) else clump(model,at,look,seed+i))
         if i%4==0 and (not isGlade(p,it.zone) or glade.flyerClear(at.X,at.Z)) then table.insert(it.flyers,flyer(model,at,look,seed+i)) end
     end
 end
