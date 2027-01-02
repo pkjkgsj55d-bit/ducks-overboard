@@ -1174,6 +1174,7 @@ local function trailing(p,color,width)
     trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.05),NumberSequenceKeypoint.new(1,1)})
     trail.WidthScale=NumberSequence.new(1,0)
     trail.Parent=p
+    return trail
 end
 function visuals.cancelSkill(owner)
     if not owner then return end
@@ -1461,23 +1462,52 @@ function visuals.hatch(id,origin,reduced,localOwner,owner,extra)
     task.delay(duration+.1,cancel)
     return cancel,duration
 end
+-- Follow the moving rescuer on the return leg. The pearl is cosmetic and cannot
+-- touch the deck, and the owning effect group bounds the trail lifetime.
+local function returnPearl(f,owner,slot,target,color,tier)
+    local shades=tierPaint[tier]
+    local light=if shades then shades[1] else hex("FFF4D7")
+    local pearl=part(f,light,V(.44,.44,.44),C(target),ball,neon)
+    pearl.Name="RescuePearl"
+    local line=trailing(pearl,color,.36)
+    line.Color=ColorSequence.new(light,if shades then shades[#shades] else color)
+    local index=slot.index
+    local elapsed=0
+    local connection
+    connection=Run.RenderStepped:Connect(function(dt)
+        elapsed+=dt
+        local state=follow[owner]
+        if not f.Parent or not state or state.slots[index]~=slot or not slot.last or lowFx(false)
+            or (slot.last.Position-target).Magnitude>40 then
+            connection:Disconnect()
+            if pearl.Parent then pearl:Destroy() end
+            return
+        end
+        local t=math.min(1,elapsed/.52)
+        local pos=target+(slot.last.Position-target)*t+V(0,8*t*(1-t),0)
+        pearl.CFrame=C(pos)
+        pearl.Transparency=math.clamp((t-.75)*4,0,1)
+        if t>=1 then line.Enabled=false; connection:Disconnect() end
+    end)
+end
 function visuals.passive(id,origin,extra,owner)
     if owner~=player or type(extra)~="table" or typeof(extra.aim)~="Vector3" or not PetNames[id]
         or type(extra.slot)~="number" or extra.slot%1~=0 or extra.slot<1 or extra.slot>4 then return end
     local slot=follow[owner] and follow[owner].slots[extra.slot]
-    if slot and slot.id==id and not slot.action then
-        local now=os.clock()
-        slot.action={start=now,released=now,from=HOLD*.5}
-        if slot.last then origin=slot.last.Position end
-    end
+    if not slot or slot.id~=id or slot.desc.key~=extra.key or slot.desc.variant~=extra.variant
+        or slot.desc.tier~=extra.tier or slot.action then return end
+    if slot.last then origin=slot.last.Position end
     local target=V(extra.aim.X,6.25,extra.aim.Z)
     local base=V(origin.X,6.25,origin.Z)
     if (target-base).Magnitude>35 then return end
+    local now=os.clock()
+    slot.action={start=now,released=now,from=HOLD*.5}
     local f=group("Auto_"..id,if id=="hydra" then 2.3 else 1.15,owner)
     if not f then return end
     local color=eventPaint[extra.variant] or PetNames[id].color
     burst(f,target+V(0,.65,0),color,if lowFx(false) then 3 else 12,1.5)
     if lowFx(false) then return end
+    if slot.last then returnPearl(f,owner,slot,target+V(0,.85,0),color,extra.tier) end
     releaseRibbons(f,id,base,target,{target},owner)
     sculpt(f,id,base,target,owner,extra.variant)
 end

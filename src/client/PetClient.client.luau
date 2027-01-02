@@ -122,12 +122,11 @@ local shopBtn=button(gui,0,0,76,46,"SHOP",gold);shopBtn.Name="HarborShopButton"
 local petRail,shopRail=Rail.decorate(openBtn,"pets",player),Rail.decorate(shopBtn,"shop",player)
 Rail.label(petRail,"Pets");Rail.label(shopRail,"Shop")
 local skillDock=glass(gui,0,0,370,126)
+local passive=require(script.Parent:WaitForChild("PetPassiveHud")).new(skillDock,player,Catalog.Pets,frame,text)
 skillDock.AnchorPoint=Vector2.new(.5,1)
 skillDock.Position=UDim2.new(.5,0,1,-16)
 local skillScale=make(skillDock,"UIScale",{Scale=1})
 local skillAccent=stripe(skillDock,14,9,31,3,mint)
-local dockCompact=nil
-local dockTouch=nil
 local skillName=text(skillDock,52,1,305,30,"",16,gold,true)
 local skillHint=text(skillDock,14,34,342,30,"",13,cream,true,Enum.Font.GothamMedium)
 local cast=button(skillDock,10,74,350,44,"SKILL",mint)
@@ -423,8 +422,11 @@ local function activeId()
     if Run:IsStudio() and type(state.preview)=="string" and Catalog.Pets[state.preview] then return state.preview end
     return state.equipped
 end
+function passive.manualZone()
+    return (player:GetAttribute("MapZone") or "starter")=="starter" and not player:GetAttribute("SecretObbyActive")
+end
 local function castSkill(commitNow,buttonPress)
-    if skip.Visible or panel.Visible or reveal.Visible or not received or player:GetAttribute("LocalUpgradeOpen")==true then return end
+    if not passive.manualZone() or skip.Visible or panel.Visible or reveal.Visible or not received or player:GetAttribute("LocalUpgradeOpen")==true then return end
     local pet=Catalog.Pets[activeId()]
     if not pet then return end
     if commitNow then
@@ -437,7 +439,7 @@ end
 cast.Activated:Connect(function() castSkill(false,true) end)
 commit.Activated:Connect(function() castSkill(true,true) end)
 local function undoRoute()
-    if state.phase=="route" and not panel.Visible and not skip.Visible and player:GetAttribute("LocalUpgradeOpen")~=true then send("Undo",aim()) end
+    if passive.manualZone() and state.phase=="route" and not panel.Visible and not skip.Visible and player:GetAttribute("LocalUpgradeOpen")~=true then send("Undo",aim()) end
 end
 undo.Activated:Connect(undoRoute)
 local previewCleanups={}
@@ -988,18 +990,18 @@ local function inputAction(_,phase)
     if phase~=Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
     if Inputs:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
     if panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
-    if not Catalog.Pets[activeId()] then return Enum.ContextActionResult.Pass end
+    if not passive.manualZone() or not Catalog.Pets[activeId()] then return Enum.ContextActionResult.Pass end
     castSkill(false)
     return Enum.ContextActionResult.Sink
 end
 Context:BindAction("PetCast",inputAction,false,Enum.KeyCode.Q,Enum.KeyCode.ButtonX)
 Context:BindAction("PetRouteCommit",function(_,phase)
-    if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or activeId()~="jackal" or state.phase=="" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
+    if phase~=Enum.UserInputState.Begin or not passive.manualZone() or Inputs:GetFocusedTextBox() or activeId()~="jackal" or state.phase=="" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
     castSkill(true)
     return Enum.ContextActionResult.Sink
 end,false,Enum.KeyCode.R,Enum.KeyCode.ButtonR1)
 Context:BindAction("PetUndoRoute",function(_,phase)
-    if phase~=Enum.UserInputState.Begin or Inputs:GetFocusedTextBox() or state.phase~="route" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
+    if phase~=Enum.UserInputState.Begin or not passive.manualZone() or Inputs:GetFocusedTextBox() or state.phase~="route" or panel.Visible or skip.Visible or reveal.Visible or player:GetAttribute("LocalUpgradeOpen")==true then return Enum.ContextActionResult.Pass end
     undoRoute()
     return Enum.ContextActionResult.Sink
 end,false,Enum.KeyCode.T,Enum.KeyCode.ButtonL2)
@@ -1171,6 +1173,7 @@ local function updateState(new)
     if type(new)~="table" then return end
     local old=state
     state=new
+    passive:sync(new.passiveClock)
     received=true
     pendingInventoryUntil=0
     local v2=Inventory.v2(new)
@@ -1258,8 +1261,15 @@ for _,attr in ipairs({"JumpUnlockedStage","JumpAppliedStage"}) do
 end
 listen(Effects.OnClientEvent,function(event,owner,id,position,extra)
     if not Catalog.Pets[id] or typeof(position)~="Vector3" then return end
+    if event=="PassiveClock" then
+        if owner==player and type(extra)=="table" then passive:sync(extra.passiveClock) end
+        return
+    end
     if event=="SkillCancel" then Visuals.cancelSkill(owner); return end
-    if event=="PassivePulse" then Visuals.passive(id,position,extra,owner); return end
+    if event=="PassivePulse" then
+        if owner==player and passive:pulse(state,id,extra) then Visuals.passive(id,position,extra,owner) end
+        return
+    end
     local reduced=player:GetAttribute("LowFX")==true
     local mine=owner==player
     local r=root()
@@ -1460,23 +1470,35 @@ local function render()
     local id=activeId()
     local pet=Catalog.Pets[id]
     skillDock.Visible=not panel.Visible and not skip.Visible and not reveal.Visible and pet~=nil and player:GetAttribute("LocalUpgradeOpen")~=true
-    local fighting=state.phase and state.phase~=""
+    local manual=passive.manualZone()
+    local fighting=manual and state.phase and state.phase~=""
     local input=Inputs:GetLastInputType()
     local controller=input.Name:find("Gamepad")~=nil
     local touch=input==Enum.UserInputType.Touch
     local compactSkill=not fighting
-    if dockCompact~=compactSkill or dockTouch~=touch then
-        dockCompact,dockTouch=compactSkill,touch
+    local width=if touch then 210 else 288
+    local controlMin=math.ceil(44/math.max(.56,skillScale.Scale))
+    local compactCastHeight=math.max(controlMin,if touch then 72 else 52)
+    local compactCastWidth=math.max(controlMin,70)
+    local baseHeight=math.max(if touch then 89 else 68,compactCastHeight+16)
+    local fightHeight=math.max(126,74+controlMin+8)
+    local extraHeight=passive:render(state,server,skillDock.Visible and compactSkill,width)
+    -- Expedition routes accept passive pickups but the server rejects manual casts.
+    if not manual and extraHeight==0 then skillDock.Visible=false end
+    local height=if not manual then 48 elseif compactSkill then baseHeight+extraHeight else fightHeight
+    if passive.dockHeight~=height or passive.dockTouch~=touch or passive.dockManual~=manual or passive.controlMin~=controlMin then
+        passive.dockHeight,passive.dockTouch,passive.dockManual,passive.controlMin=height,touch,manual,controlMin
+        skillAccent.Visible,skillName.Visible,skillHint.Visible,cast.Visible=manual,manual,manual,manual
         if compactSkill then
-            local width=if touch then 210 else 288
-            skillDock.Size=U(width,if touch then 89 else 68)
+            skillDock.Size=U(width,height)
             skillDock.Position=UDim2.new(.5,0,1,-12)
-            skillAccent.Position=U(10,7); skillAccent.Size=U(21,2)
-            skillName.Position=U(10,11); skillName.Size=U(width-94,20); skillName.TextSize=14
-            skillHint.Position=U(10,32); skillHint.Size=U(width-94,if touch then 48 else 31); skillHint.TextSize=12
-            cast.Position=U(width-78,8); cast.Size=U(70,if touch then 72 else 52)
+            -- Grow upward so the cast target stays fixed when the auto row appears.
+            skillAccent.Position=U(10,7+extraHeight); skillAccent.Size=U(21,2)
+            skillName.Position=U(10,11+extraHeight); skillName.Size=U(width-24-compactCastWidth,20); skillName.TextSize=14
+            skillHint.Position=U(10,32+extraHeight); skillHint.Size=U(width-24-compactCastWidth,if touch then 48 else 31); skillHint.TextSize=12
+            cast.Position=U(width-8-compactCastWidth,8+extraHeight); cast.Size=U(compactCastWidth,compactCastHeight)
         else
-            skillDock.Size=U(370,126)
+            skillDock.Size=U(370,fightHeight)
             skillDock.Position=UDim2.new(.5,0,1,if touch then -100 else -16)
             skillAccent.Position=U(14,9); skillAccent.Size=U(31,3)
             skillName.Position=U(52,1); skillName.Size=U(305,30); skillName.TextSize=16
@@ -1484,18 +1506,22 @@ local function render()
             cast.Position=U(10,74)
         end
     end
-    reticle.Visible=skillDock.Visible and (controller or touch)
+    reticle.Visible=manual and skillDock.Visible and (controller or touch)
     if not pet then return end
     skillAccent.BackgroundColor3=rarityColor(pet)
     skillName.Text=(if state.preview==id then "PRACTICE · " else "")..tostring(pet.skill or "Skill")
     local key=if controller then "X" elseif touch then "Tap" else "Q"
     local cool=math.max(0,(state.cooldownUntil or 0)-server)
-    coolProgress.Visible=cool>0 and not fighting
+    coolProgress.Visible=manual and cool>0 and not fighting
     coolProgress.Size=UDim2.new(math.clamp(1-cool/math.max(1,pet.cooldown or 1),0,1),0,0,3)
     local markMode=fighting and id=="jackal"
     commit.Visible=markMode
     undo.Visible=markMode
-    if fighting then cast.Size=if markMode then U(138,44) else U(350,44) end
+    if fighting then
+        local controlH=math.max(44,controlMin)
+        cast.Size=if markMode then U(138,controlH) else U(350,controlH)
+        undo.Size=U(83,controlH);commit.Size=U(114,controlH)
+    end
     timerBar.Visible=fighting
     cast.BackgroundColor3=if cool>0 and not fighting then cream else mint
     local instructions=detail[id]

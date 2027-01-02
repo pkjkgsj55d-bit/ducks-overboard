@@ -111,6 +111,16 @@ local function refreshPulses(s,t)
  end
  for i=#s.pulses,#inv.slots+1,-1 do s.pulses[i]=nil end
 end
+-- Private, indexed by equipped copy. Never replicate timers as player attributes.
+-- A loadout can exist well before this character first enters a rescue lane.
+local function passiveClock(pl,s)
+ local slots={}
+ for i,slot in ipairs(s.pulses) do
+  slots[i]={key=slot.key,readyAt=slot.readyAt}
+ end
+ return {slots=slots,zone=s.pulseZone or "",character=s.pulseCharacter==pl.Character and pl.Character or nil,
+  enabled=not s.failed}
+end
 local function send(pl,s,msg,hatchPresentationId)
  if not pl.Parent then return end
  pl:SetAttribute("HasPet",next(s.data.owned)~=nil)
@@ -133,7 +143,7 @@ local function send(pl,s,msg,hatchPresentationId)
  for _,egg in ipairs(P.allEggs()) do eggOdds[egg.id]=Rules.actualOdds(Rules.earnedPool(egg.pool,P.Pets,s.data),P.Pets,s.data,P.Guarantee) end
  Net.PetState:FireClient(pl,{dryRare=s.data.dryRare or 0,dryChase=s.data.dryChase or 0,tokens=s.data.tokens,owned=table.clone(s.data.owned),equipped=s.data.equipped,
  inventoryVersion=2,inventory=s.data.inventory.stacks,equippedSlots=table.clone(s.data.inventory.slots),creditedDucks=s.data.creditedDucks,passiveIntervals=passiveIntervals,
- lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
+ passiveClock=passiveClock(pl,s),lifetimeCreditedDucks=s.data.lifetimeCreditedDucks,expedition=expeditionState(s),
  carryLevel=s.data.carryLevel,carryCapacity=K.capacity(s.data.carryLevel),carryUpgradeCost=K.cost(s.data.carryLevel),carryUpgradeMax=K.MaxLevel,
  carryNextCapacity=if s.data.carryLevel<K.MaxLevel then K.capacity(s.data.carryLevel+1) else 0,carryUpgradeAvailable=not s.failed and s.data.carryLevel<K.MaxLevel,
  duckMultiplier=stats.duckMultiplier,eventMultiplier=stats.eventMultiplier,speciesMultiplier=stats.speciesMultiplier,luckMultiplier=stats.luckMultiplier,eggOdds=eggOdds,practiceOnly=true,
@@ -471,6 +481,9 @@ function Pet.passiveTick(pl,p,sync,route,current,supportAt)
  if changed then
   s.pulseCharacter=pl.Character;s.pulseZone=current;s.pulsePose=nil
   s.pulses={};refreshPulses(s,t)
+  if #s.pulses>0 then
+   Net.PetEffect:FireClient(pl,"PassiveClock",pl,s.data.equipped,v,{passiveClock=passiveClock(pl,s)})
+  end
  end
  if not s.pulses or #s.pulses==0 or R.full(p,route and route.All or C) then idle();return end
  if t<(s.nextPulseScan or 0) then return end
@@ -504,8 +517,9 @@ function Pet.passiveTick(pl,p,sync,route,current,supportAt)
   local interval=passiveIntervals[stack.tier]
   slot.readyAt=t+interval
   sync(pl,p)
-  Net.PetEffect:FireAllClients("PassivePulse",pl,stack.species,v,{
-    aim=target.pos,points={target.pos},slot=i,variant=stack.variant,tier=stack.tier,interval=interval,
+  Net.PetEffect:FireClient(pl,"PassivePulse",pl,stack.species,v,{
+    aim=target.pos,points={target.pos},slot=i,key=slot.key,variant=stack.variant,tier=stack.tier,interval=interval,
+    passiveClock=passiveClock(pl,s),
   })
   return -- one physical pulse per accepted scan; no catch-up or burst
  end

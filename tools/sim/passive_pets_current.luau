@@ -166,7 +166,11 @@ ck(rates.Normal==10 and rates.Gold==5 and rates.Diamond==4 and rates.Prismatic==
 ck(state(A).eventMultiplier==250 and state(A).luckMultiplier==10 and state(A).speciesMultiplier==2.2,"preserved event/species modifiers")
 local function pulses()
  local list={}
- for _,e in ipairs(effects) do if e[1]=="PassivePulse" then table.insert(list,e[5]) end end
+ for _,e in ipairs(effects) do ck(e[1]~="PassivePulse" and e[1]~="PassiveClock","no broadcast of private passive clocks") end
+ for _,e in ipairs(events) do
+  if e[1]=="PassivePulse" then ck(e.to==A.p.Name and e[2]==A.p,"owner-only passive delivery");table.insert(list,e[5])
+  elseif e[1]=="PassiveClock" then ck(e.to==e[2].Name and e[5].passiveClock,"owner-only clock delivery") end
+ end
  return list
 end
 path(A,{{106,-192},{0,-192},{-32,-162},{-32,-20},{-8,-20},{0,0}})
@@ -251,16 +255,50 @@ path(A,{{0,245},{0,420},{175,420},{600,420}})
 ck(flock(A)==0,"outer satellite bank arrives empty")
 local outer=L.OuterCells[5]
 ck(outer.x==600 and outer.z==420,"actual Outer satellite")
+local zoneReset
+for _,e in ipairs(events) do
+ if e[1]=="PassiveClock" and e[5].passiveClock.zone=="outer" then
+  ck(e[3]=="sproutling" and tyof(e[4])=="Vector3","valid effect envelope")
+  zoneReset=e
+ end
+end
+local remoteClock=zoneReset and zoneReset[5].passiveClock
+ck(remoteClock and remoteClock.character==A.p.Character and remoteClock.slots[1].key==fused,"private reset in new zone")
+ck(math.abs(remoteClock.slots[1].readyAt-(1000+zoneReset.t+5))<.01,"fresh Gold timer on new deck")
 action(A,"EquipSlots",{})
 local os=L.outerSpots(outer)[1]
 walk(A,os.x+9,os.z)
+-- Attach the actual client for the final equip, idle, pickup and bank. Round-trip
+-- the server's descriptor array through the simulator's JSON fixture.
+local snapshots,encode={},methods.JSONEncode
+function methods.JSONEncode(service,rows)
+ local encoded=encode(service,rows)
+ snapshots[encoded]=rows
+ return encoded
+end
+function methods.JSONDecode(_,encoded) return assert(snapshots[encoded]) end
+local client=runScript("PetClient",petContext(A.p))
+local gui=assert(A.p.PlayerGui:FindFirstChild("PetLookout"))
+local strip
+for _,o in ipairs(gui:GetDescendants()) do
+ if o:IsA("GuiObject") and not o.Size then raw[o].p.Size=UDim2.fromOffset(100,100) end
+ if o.Name=="AutoRescue" then strip=o end
+end
+setSize(gui,844,390)
+wait(1.3)
 action(A,"EquipSlots",{fused})
+ck(strip.Visible and strip.AutoSlot1.Status.Text=="5s" and strip.Hint.Text:find("Auto only"),"earned Gold appears on expedition HUD")
 local remotePulse=#pulses();local remoteWallet=state(A).creditedDucks
 wait(5.1)
-ck(#pulses()==remotePulse,"remote idle does not farm")
+ck(#pulses()==remotePulse and strip.AutoSlot1.Status.Text=="Ready","ready remote idle does not farm")
 walk(A,os.x+6,os.z)
+wait(.15)
 ck(#pulses()==remotePulse+1 and flock(A)==1,"actual current remote same-cell passive")
+ck(pulses()[remotePulse+1].passiveClock.zone=="outer","new zone timer")
+ck(strip.AutoSlot1.Status.Text=="+1" and strip.Hint.Text=="Sproutling  +1 duck","actual server event confirmed on HUD")
+ck(workspace.PetPresentation.Effects.Auto_sproutling.RescuePearl.Anchored,"earned follower art")
 ck(state(A).creditedDucks==remoteWallet,"remote pulse cannot grant directly")
 walk(A,600,420)
 ck(flock(A)==0 and state(A).creditedDucks>remoteWallet and B.p:GetAttribute("Saved")==0,"real remote bank and peer isolation")
+client.Destroying:Fire()
 print("PASS exact current actual geometry, four normal slots/10s, no idle, Gold fusion5s, preserved 250x/10x, legacy/expanded/Outer indexed capture, equipped bypass, physical banks and peer")
